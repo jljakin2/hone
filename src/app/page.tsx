@@ -1,4 +1,7 @@
+import Link from "next/link";
+
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 
 export default function Home() {
   return (
@@ -10,6 +13,9 @@ export default function Home() {
         A writing tool for people who want to keep thinking for themselves.
       </p>
       <Badge variant="outline">Not usable yet</Badge>
+      <Link href="/shell" className={buttonVariants({ variant: "link" })}>
+        Compare the app shell options
+      </Link>
     </main>
   );
 }
