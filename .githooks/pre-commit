@@ -1,0 +1,16 @@
+#!/bin/sh
+# Runs before every commit. A failure refuses the commit. See docs/checks.md.
+set -e
+cd "$(git rev-parse --show-toplevel)"
+
+echo "pre-commit 1/4: secret scan"
+pnpm run --silent scan:staged
+
+echo "pre-commit 2/4: type-check"
+pnpm run --silent typecheck
+
+echo "pre-commit 3/4: lint"
+pnpm run --silent lint
+
+echo "pre-commit 4/4: unit tests"
+pnpm run --silent test

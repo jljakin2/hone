@@ -1,0 +1,27 @@
+node_modules/
+.next/
+out/
+dist/
+coverage/
+playwright-report/
+test-results/
+proof/
+.env
+.env.*
+!.env.example
+.DS_Store
+.claude/settings.local.json
+.claude/worktrees/
+.vercel/
+supabase/.temp/
+
+# Added with the app baseline
+.pnp
+.pnp.*
+*.pem
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+.pnpm-debug.log*
+blob-report/
+.playwright-cli/

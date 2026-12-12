@@ -1,0 +1,81 @@
+# Hone: product context
+
+The owner's decisions, recorded 2026-12-09 to 2026-12-11. Agents read this; only the owner changes it. What each screen holds is in `docs/design.md`.
+
+## Why it exists
+
+The ambition is to help people fight back against brain rot. The invitation is "join the rebellion".
+
+Thinking is getting rarer because AI makes it easy not to. People who keep the ability to think and learn will be far ahead. Hone is for them: a place to collect what you learn and turn it into finished writing, one step at a time, with an assistant that makes the writer better and never does the writing.
+
+The first user is the owner. He keeps a notes vault and writes short pieces from it. Collecting works. Writing breaks down: sharpening what the piece is about, seeing how the other notes fit, and moving one idea at a time from structure to sentences.
+
+## How the assistant behaves
+
+The owner's words: "Jarvis would absolutely tell Tony an interesting idea it had so Tony could do better work. But Tony would never ask Jarvis to think for him."
+
+- **It may offer.** It can surface the writer's own notes as possible connections, unprompted, and ask questions. Every suggestion is marked as coming from Hone and can be added or dismissed.
+- **It never does the thinking.** It does not write the claim, the outline or a sentence, and it does not rewrite one. It never adds a note to a piece or links two notes by itself.
+
+A test must fail if the assistant ever returns prose for the writer to keep. That test exists before the first assistant feature does.
+
+## Collecting
+
+- **Notes.** A note has a title, a body, an optional source, tags, and a kind: idea, question, quote, story or experiment. The kind exists so a note can be found later; it is not a stage a note moves through.
+- **Inbox.** The quick dump for when the writer is out and hears or thinks of something.
+- **Tags.** The writer picks from the tags they already have, and can add new ones.
+- **Links.** A link is a link. There are no link types.
+- **Tying a note back.** The point of a new note is to connect it to as many relevant notes as possible, including ones that cut against it. The writer's order is: think of connections from memory, then look under tags, then walk the graph. Suggestions from Hone are available alongside; nothing is locked.
+- **Stepping stones.** The graph is local: the current note or piece in the middle and its linked notes two steps out, with readable labels. Picking two notes starts a piece from them. There is no view of the whole graph; the owner finds it useless.
+
+## Writing a piece
+
+Four steps, and the writer can move between them freely.
+
+1. **Ideas.** A first guess at what the piece says, then loose ideas in any order. Notes can be opened here too, in case one sparked the piece.
+2. **Gather.** Pick anything from the notes that could be useful: by tag, by note, by walking the stones. Suggestions from Hone appear here, separate from what the writer found.
+3. **Arrange.** A free whiteboard. Ideas and gathered notes are cards the writer drags around. Order comes from arrows drawn between cards, as a flow or a tree.
+4. **Write.** A free page. The writer types normally; putting the cursor in a sentence opens a second try under it, and they keep whichever is better. Each sentence keeps its history.
+
+## Decisions that shape the code
+
+- **Standalone app.** Web first, desktop soon after. Not a plugin for another notes tool.
+- **The app's database is the source of truth.** The cloud is not only for sync. A vault is imported, not linked live.
+- **Notes are never trapped.** A note's body is stored as plain Markdown text, with tags and links in the form an Obsidian vault uses. Anything imported from a vault can be exported back as a folder of Markdown with nothing lost, and a test proves that round trip.
+- **The live folder comes with desktop.** The desktop version adds a two-way link between a workspace and a folder on disk. It is not attempted in the browser.
+- **Workspaces from day one.** Every note and piece belongs to a workspace, even while a workspace has one member. Others will join workspaces later.
+- **One path for now.** The writing path is built directly. Other paths are not abstracted for in advance.
+- **Private for now.** The repository is private. Whether and when to open the source is undecided.
+
+## Build order
+
+1. The baseline: app, checks, CI.
+2. The app shell.
+3. Sign-in and a workspace.
+4. Notes, tags, links and stepping stones.
+5. Vault import, then Markdown export. The owner needs his existing notes in here to use it, and needs to be able to take them back out.
+6. The four steps of a piece.
+7. Suggestions from Hone.
+8. Thinking tools.
+9. A second path for product discovery, ending in a decision memo.
+10. Shared workspaces and realtime.
+
+Later, not placed: citations, reviewer feedback, the desktop live folder, mobile.
+
+## Look and feel
+
+- **The base is crisp, like Linear.** Sharp and simple on the surface, with a lot of information and data behind it. This is the foundation of every screen.
+- **Whiteboards and the graph feel like Mural.** Where the writer is being messy and figuring things out, the surface is a canvas.
+- **Accents come later.** A garden (watercolour greens and colours, the hope being that the tools help grow a mind garden), a sketch feel, and a journal written by hand. The owner's view is that the best thinking is done on paper. None of this is applied until the base is in.
+- **A reference he loves:** https://untools.co/six-thinking-hats/, for its design and for how the site collects tools that help people think.
+- **The bar:** it must not look like a vibe-coded app. Every design option is judged against the best shipped products, using Mobbin, before the owner sees it.
+
+## Thinking tools
+
+Hone will carry a collection of thinking tools, in the spirit of the reference above. The likely home is the whiteboard: tools the writer pulls onto the board while getting messy. This is undecided.
+
+A thinking tool is a structure the writer fills in. The assistant never fills it in for them.
+
+## Naming
+
+The product is Hone. What a writer makes is called a "piece" in code and docs until the owner picks the word users see.

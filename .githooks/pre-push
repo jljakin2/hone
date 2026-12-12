@@ -1,0 +1,10 @@
+#!/bin/sh
+# Runs before every push. A failure refuses the push. See docs/checks.md.
+set -e
+cd "$(git rev-parse --show-toplevel)"
+
+echo "pre-push 1/2: unit tests with the 85% coverage floor"
+pnpm run --silent test:coverage
+
+echo "pre-push 2/2: browser tests"
+pnpm run --silent test:e2e
