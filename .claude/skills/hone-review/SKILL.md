@@ -1,6 +1,6 @@
 ---
-name: review
-description: Hone's pre-handoff pass on one card's changes. Runs deslop, then code review, then an interface review when the change touches UI, then checks the diff against the card. Run by the builder before it reports done, or by the owner with /review.
+name: hone-review
+description: Hone's pre-handoff pass on one card's changes. Runs deslop, then code review, then an interface review when the change touches UI, then checks the diff against the card. Run by the builder before it reports done, or by the owner with /hone-review.
 argument-hint: "[working|branch] (default: branch + uncommitted)"
 ---
 
@@ -16,7 +16,7 @@ The scope touches UI when any file in it is a component, stylesheet, design toke
 
 ## Pass 1: Deslop (mutates)
 
-Follow `.claude/skills/deslop/SKILL.md` on the scope.
+Follow `.claude/skills/hone-deslop/SKILL.md` on the scope.
 
 ## Pass 2: Code review (read-only)
 

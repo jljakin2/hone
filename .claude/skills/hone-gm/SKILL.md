@@ -1,6 +1,6 @@
 ---
-name: gm
-description: Start a general-manager session for Hone. Works the Linear queue: schedules cards by file overlap, delegates each to a background subagent, has a separate evaluator check the proof, and hands the result back for the owner's review. Use only when the owner types /gm, or when a scheduled run's prompt says to run it once.
+name: hone-gm
+description: Start a general-manager session for Hone. Works the Linear queue: schedules cards by file overlap, delegates each to a background subagent, has a separate evaluator check the proof, and hands the result back for the owner's review. Use only when the owner types /hone-gm, or when a scheduled run's prompt says to run it once.
 disable-model-invocation: true
 argument-hint: "[once] (once = unattended: one card, no questions, then stop)"
 ---
@@ -47,7 +47,7 @@ WHEN A CARD STARTS
   manage the worktree.
 - The builder sends you a short plan first. Approve it or correct it.
 - The builder writes the failing test for each "Done when" line, then
-  the code. It runs the deslop skill, then the review skill, on its
+  the code. It follows `.claude/skills/hone-deslop/SKILL.md`, then `.claude/skills/hone-review/SKILL.md`, on its
   own changes, then typecheck and the tests. It may commit freely in
   its worktree.
 - It reports review findings outside the card instead of fixing them.

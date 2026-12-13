@@ -14,7 +14,7 @@ The assistant may offer; it never does the thinking. It can surface the writer's
 - A card has four parts: Why, Done when, Not in this card, Proof. If one is missing, do not start. Say which.
 - Stay inside the card. Something worth doing that the card does not ask for becomes a new Draft card, not code.
 - Done means every "Done when" line is shown true by the proof the card names, and all checks pass.
-- `/gm` runs the queue. `.claude/skills/gm/SKILL.md` is the procedure.
+- `/hone-gm` runs the queue. `.claude/skills/hone-gm/SKILL.md` is the procedure. The owner also has a personal skill called `gm`; it is for other repos. In this repo, follow only the files under `.claude/skills/hone-*`.
 - The owner tests every card by using it. Only the owner moves a card from Draft to Open, or from In review onward.
 
 ## Stack
