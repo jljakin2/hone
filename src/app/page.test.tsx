@@ -28,4 +28,11 @@ describe("home page", () => {
     const badge = screen.getByText("Not usable yet");
     expect(badge.getAttribute("data-slot")).toBe("badge");
   });
+
+  it("links to the app shell options", () => {
+    render(<Home />);
+
+    const link = screen.getByRole("link", { name: "Compare the app shell options" });
+    expect(link.getAttribute("href")).toBe("/shell");
+  });
 });
