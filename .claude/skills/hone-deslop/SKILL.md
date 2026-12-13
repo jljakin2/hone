@@ -1,6 +1,6 @@
 ---
-name: deslop
-description: Remove AI-generated slop from the lines a change introduced. Use when a builder finishes a card, before review, or when the owner runs /deslop.
+name: hone-deslop
+description: Remove AI-generated slop from the lines a change introduced. Use when a builder finishes a card, before review, or when the owner runs /hone-deslop.
 ---
 
 # Remove AI code slop

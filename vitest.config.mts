@@ -6,7 +6,8 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   test: {
     environment: "jsdom",
-    exclude: [...configDefaults.exclude, "e2e/**"],
+    // .claude/ holds card worktrees, each a full copy of the repo with its own tests.
+    exclude: [...configDefaults.exclude, "e2e/**", ".claude/**"],
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],
