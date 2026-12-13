@@ -28,7 +28,7 @@ export function NotePanes({
         )}
       >
         <div className="hidden h-12 shrink-0 items-center gap-2 border-b px-4 text-sm font-medium md:flex">
-          Notes
+          Notecards
           <span className="text-muted-foreground tabular-nums">{sampleNotes.length}</span>
         </div>
         <NoteList notes={sampleNotes} openId={note.id} onOpen={onOpen} />

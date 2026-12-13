@@ -16,11 +16,13 @@ Two shells, each a real page holding the same sample (five notes, one open). Eac
 
 ## Sections
 
-The docs do not list the main sections, so the shell uses the smallest set `docs/product.md` supports:
+The first build guessed the names from `docs/product.md` (Inbox, Notes, Pieces) and left them as an open question on the card. The owner chose the names on 2026-12-13:
 
-- **Inbox**, from "Collecting".
-- **Notes**, from "Collecting".
-- **Pieces**, from "Writing a piece". "Piece" is the working word until the owner picks the one users see.
+- **Inbox**
+- **Notecards**
+- **Essays**
+
+The single item in Notecards is still a note.
 
 Tags, sources and stepping stones are ways into notes (`docs/design.md`, "The note screen"), not sections. The whiteboard is out of this card.
 
@@ -32,4 +34,4 @@ Tags, sources and stepping stones are ways into notes (`docs/design.md`, "The no
 
 ## Not built
 
-Search, new note, the workspace switcher and the Inbox and Pieces links are placeholders: they show where each control lives and do nothing yet.
+Search, new note, the workspace switcher and the Inbox and Essays links are placeholders: they show where each control lives and do nothing yet.

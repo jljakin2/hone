@@ -42,7 +42,7 @@ export function ShellA() {
             <Sidebar onNavigate={() => setMenuOpen(false)} />
           </SheetContent>
         </Sheet>
-        <span className="text-sm font-medium">Notes</span>
+        <span className="text-sm font-medium">Notecards</span>
       </header>
 
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">

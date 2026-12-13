@@ -22,14 +22,14 @@ describe("shell option B, the quiet rail", () => {
     expect(rail().getByRole("button", { name: "Workspace: Sample workspace" })).toBeTruthy();
   });
 
-  it("names every icon in the rail Inbox, Notes and Pieces", () => {
+  it("names every icon in the rail Inbox, Notecards and Essays", () => {
     render(<ShellB />);
 
     const nav = rail().getByRole("navigation", { name: "Sections" });
     const names = within(nav)
       .getAllByRole("link")
       .map((link) => link.getAttribute("aria-label"));
-    expect(names).toEqual(["Inbox", "Notes", "Pieces"]);
+    expect(names).toEqual(["Inbox", "Notecards", "Essays"]);
   });
 
   it("puts search and new note in the command bar above the work", () => {
@@ -54,7 +54,7 @@ describe("shell option B, the quiet rail", () => {
     const names = within(tabBar().getByRole("navigation", { name: "Sections" }))
       .getAllByRole("link")
       .map((link) => link.textContent);
-    expect(names).toEqual(["Inbox", "Notes", "Pieces"]);
+    expect(names).toEqual(["Inbox", "Notecards", "Essays"]);
     expect(tabBar().getByRole("button", { name: "Search" })).toBeTruthy();
   });
 
@@ -70,7 +70,7 @@ describe("shell option B, the quiet rail", () => {
   it("shows the sample notes as a list and the first one open", () => {
     render(<ShellB />);
 
-    const list = screen.getByRole("list", { name: "Notes" });
+    const list = screen.getByRole("list", { name: "Notecards" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(sampleNotes.length);
     expect(
       within(screen.getByRole("article")).getByRole("heading", { level: 1 }).textContent,
@@ -88,7 +88,7 @@ describe("shell option B, the quiet rail", () => {
       within(screen.getByRole("article")).getByRole("heading", { level: 1 }).textContent,
     ).toBe(sampleNotes[3].title);
 
-    fireEvent.click(screen.getByRole("button", { name: "Back to notes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Notecards" }));
     expect(shell.getAttribute("data-view")).toBe("list");
   });
 });

@@ -11,7 +11,7 @@ export function NoteList({
   onOpen: (id: string) => void;
 }) {
   return (
-    <ul aria-label="Notes" className="flex flex-col gap-px p-2">
+    <ul aria-label="Notecards" className="flex flex-col gap-px p-2">
       {notes.map((note) => {
         const titleId = `note-title-${note.id}`;
         const isOpen = note.id === openId;

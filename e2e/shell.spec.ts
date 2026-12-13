@@ -7,24 +7,24 @@ const firstNote = "Writing shows me what I actually think";
 const thirdNote = "A note is a letter to a later self";
 
 async function expectListAndOpenNote(page: Page) {
-  await expect(page.getByRole("list", { name: "Notes" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Notecards" })).toBeVisible();
   await expect(page.getByRole("article").getByRole("heading", { level: 1 })).toHaveText(
     firstNote,
   );
 }
 
 async function expectPhoneListThenNote(page: Page) {
-  await expect(page.getByRole("list", { name: "Notes" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Notecards" })).toBeVisible();
   await expect(page.getByRole("article")).toBeHidden();
 
   await page.getByRole("button", { name: thirdNote }).click();
   await expect(page.getByRole("article").getByRole("heading", { level: 1 })).toHaveText(
     thirdNote,
   );
-  await expect(page.getByRole("list", { name: "Notes" })).toBeHidden();
+  await expect(page.getByRole("list", { name: "Notecards" })).toBeHidden();
 
-  await page.getByRole("button", { name: "Back to notes" }).click();
-  await expect(page.getByRole("list", { name: "Notes" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to Notecards" }).click();
+  await expect(page.getByRole("list", { name: "Notecards" })).toBeVisible();
 }
 
 async function expectNoSideways(page: Page) {
@@ -50,6 +50,7 @@ test.describe("shell option A at desktop width", () => {
     await expect(sidebar.getByRole("button", { name: "New note" })).toBeVisible();
     await expect(sidebar.getByText("Room for a second member")).toBeVisible();
     await expect(page.getByRole("button", { name: "Open menu" })).toBeHidden();
+    await expect(page.getByText(/^Notecards\s*\d+$/)).toBeVisible();
     await expectListAndOpenNote(page);
   });
 });
@@ -63,6 +64,7 @@ test.describe("shell option A at phone width", () => {
     await page.goto("/shell/a");
 
     await expect(page.getByTestId("shell-a-sidebar")).toBeHidden();
+    await expect(page.getByRole("banner").getByText("Notecards")).toBeVisible();
     await expectNoSideways(page);
     await expectPhoneListThenNote(page);
 
@@ -89,8 +91,8 @@ test.describe("shell option B at desktop width", () => {
     await expect(rail).toBeVisible();
     await expect(rail.getByRole("button", { name: "Workspace: Sample workspace" })).toBeVisible();
     await expect(rail.getByRole("link", { name: "Inbox" })).toBeVisible();
-    await expect(rail.getByRole("link", { name: "Notes" })).toBeVisible();
-    await expect(rail.getByRole("link", { name: "Pieces" })).toBeVisible();
+    await expect(rail.getByRole("link", { name: "Notecards" })).toBeVisible();
+    await expect(rail.getByRole("link", { name: "Essays" })).toBeVisible();
     await expect(rail.getByLabel("Room for a second member")).toBeVisible();
     await expect(bar.getByRole("button", { name: "Search or run a command" })).toBeVisible();
     await expect(bar.getByRole("button", { name: "New note" })).toBeVisible();
@@ -112,6 +114,8 @@ test.describe("shell option B at phone width", () => {
     await expect(page.getByTestId("shell-b-rail")).toBeHidden();
     await expect(tabBar).toBeVisible();
     await expect(tabBar.getByRole("link", { name: "Inbox" })).toBeVisible();
+    await expect(tabBar.getByRole("link", { name: "Notecards" })).toBeVisible();
+    await expect(tabBar.getByRole("link", { name: "Essays" })).toBeVisible();
     await expect(tabBar.getByRole("button", { name: "Search" })).toBeVisible();
     await expect(header.getByText("Sample workspace")).toBeVisible();
     await expect(header.getByRole("button", { name: "New note" })).toBeVisible();
@@ -148,7 +152,7 @@ test.describe("shell comparison page", () => {
         const title = `Option ${letter} at ${width} width`;
         await expect(section.getByTitle(title)).toBeVisible();
         await expect(
-          section.frameLocator(`iframe[title="${title}"]`).getByRole("list", { name: "Notes" }),
+          section.frameLocator(`iframe[title="${title}"]`).getByRole("list", { name: "Notecards" }),
         ).toBeVisible();
       }
 

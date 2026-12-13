@@ -20,14 +20,14 @@ describe("shell option A, the Linear frame", () => {
     expect(sidebar().getByRole("button", { name: "New note" })).toBeTruthy();
   });
 
-  it("lists the main sections Inbox, Notes and Pieces in the sidebar", () => {
+  it("lists the main sections Inbox, Notecards and Essays in the sidebar", () => {
     render(<ShellA />);
 
     const nav = sidebar().getByRole("navigation", { name: "Sections" });
     const names = within(nav)
       .getAllByRole("link")
       .map((link) => link.textContent);
-    expect(names).toEqual(["Inbox", "Notes", "Pieces"]);
+    expect(names).toEqual(["Inbox", "Notecards", "Essays"]);
   });
 
   it("holds a place for a second workspace member under Members", () => {
@@ -41,7 +41,7 @@ describe("shell option A, the Linear frame", () => {
   it("shows the sample notes as a list and the first one open", () => {
     render(<ShellA />);
 
-    const list = screen.getByRole("list", { name: "Notes" });
+    const list = screen.getByRole("list", { name: "Notecards" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(sampleNotes.length);
 
     const note = screen.getByRole("article");
@@ -62,7 +62,7 @@ describe("shell option A, the Linear frame", () => {
       within(screen.getByRole("article")).getByRole("heading", { level: 1 }).textContent,
     ).toBe(sampleNotes[2].title);
 
-    fireEvent.click(screen.getByRole("button", { name: "Back to notes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Notecards" }));
     expect(shell.getAttribute("data-view")).toBe("list");
   });
 
