@@ -43,6 +43,7 @@ Done when:
   - [ ] a writer can add and remove tags on a note by picking from their existing tags, and can create a new tag
   - [ ] notes can be listed by kind, by tag and by text search
   - [ ] a second user never sees the first user's notes or tags
+  - [ ] the sidebar can be collapsed to an icon rail and expanded again, and stays as the writer left it
 Not in this card: links between notes, the graph, vault import.
 Proof: browser tests for each line; the second-user test.
 Blocked by: 3.
