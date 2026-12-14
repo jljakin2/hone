@@ -9,6 +9,6 @@ Copied unchanged except where noted. Each folder carries its upstream licence. T
 | `playwright-cli/` | github.com/microsoft/playwright-cli, `skills/playwright-cli` | 9d4d8e9 | 2026-12-11 | Apache-2.0 | Nothing |
 | `shadcn/` | github.com/shadcn-ui/ui, `skills/shadcn` | c666d3c | 2026-12-11 | MIT | `evals/`, `agents/` |
 
-Written for Hone, with a credited source: `deslop/` (Cursor's `/deslop`, as shared publicly), `card/` (adapted from mattpocock/skills, MIT, commit 26fa27a).
+Written for Hone, with a credited source: `deslop/` (Cursor's `/deslop`, as shared publicly).
 
 Written for Hone: `gm/`, `review/`.

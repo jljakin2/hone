@@ -4,4 +4,4 @@ A writing tool for people who want to keep thinking for themselves. Collect note
 
 Not usable yet. The app is being built by coding agents working from cards, with every change tested by a person before it ships. How that works is in `AGENTS.md`; what is being built is in `docs/product.md`.
 
-No licence yet: all rights reserved while the repository is private. Skills copied from other projects keep their own licences; see `.claude/skills/VENDORED.md`.
+MIT licensed. Skills copied from other projects keep their own licences; see `.claude/skills/VENDORED.md`.

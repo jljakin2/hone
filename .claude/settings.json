@@ -13,7 +13,31 @@
     "emil@emilkowalski": true
   },
   "extraKnownMarketplaces": {
-    "interfaces": { "source": { "source": "github", "repo": "jakubkrehel/skills" } },
-    "emilkowalski": { "source": { "source": "github", "repo": "emilkowalski/skills" } }
+    "interfaces": {
+      "source": {
+        "source": "github",
+        "repo": "jakubkrehel/skills"
+      }
+    },
+    "emilkowalski": {
+      "source": {
+        "source": "github",
+        "repo": "emilkowalski/skills"
+      }
+    }
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/cloud-setup.sh",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
   }
 }
