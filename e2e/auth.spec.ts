@@ -1,0 +1,89 @@
+import {
+  adminClient,
+  deleteAccountByEmail,
+  expect,
+  newCredentials,
+  signInThroughPage,
+  test,
+} from "./support/accounts";
+
+// The only sign-up through the page. It needs Confirm email off in the
+// Supabase project; the other tests make accounts with the secret key.
+test.describe("making an account", () => {
+  test.describe.configure({ retries: 0 });
+  const credentials = newCredentials();
+
+  test.afterEach(async () => {
+    await deleteAccountByEmail(credentials.email);
+  });
+
+  test("a person can make an account, land in their workspace and sign out", async ({ page }) => {
+    await page.goto("/sign-in");
+    await page.getByRole("link", { name: "Create one" }).click();
+    await expect(page).toHaveURL("/sign-up");
+
+    await page.getByLabel("Email").fill(credentials.email);
+    await page.getByLabel("Password").fill(credentials.password);
+    await page.getByRole("button", { name: "Create account" }).click();
+
+    await expect(page).toHaveURL("/");
+    await expect(page.getByRole("heading", { level: 1, name: "My workspace" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Members" })).toContainText(credentials.email);
+
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL("/sign-in");
+  });
+});
+
+test("a person can sign in and sign out", async ({ page, account }) => {
+  await signInThroughPage(page, account);
+  await expect(page.getByRole("heading", { level: 1, name: "My workspace" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL("/sign-in");
+
+  await page.goto("/");
+  await expect(page).toHaveURL("/sign-in");
+});
+
+test("signing in with a wrong password says so and stays on sign-in", async ({
+  page,
+  account,
+}) => {
+  await page.goto("/sign-in");
+  await page.getByLabel("Email").fill(account.email);
+  await page.getByLabel("Password").fill("not the password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+
+  await expect(
+    page.getByRole("alert").filter({ hasText: "That email and password don't match." }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Email")).toHaveValue(account.email);
+  await expect(page).toHaveURL("/sign-in");
+});
+
+test("a new account gets one workspace with themselves as its only member", async ({
+  page,
+  signedIn,
+}) => {
+  await expect(page.getByRole("heading", { level: 1, name: "My workspace" })).toBeVisible();
+  const members = page.getByRole("list", { name: "Members" });
+  await expect(members.getByRole("listitem")).toHaveCount(1);
+  await expect(members.getByRole("listitem")).toContainText(signedIn.email);
+
+  const { data, error } = await adminClient()
+    .from("workspaces")
+    .select("workspace_members(user_id)")
+    .eq("created_by", signedIn.id);
+  expect(error).toBeNull();
+  expect(data).toEqual([{ workspace_members: [{ user_id: signedIn.id }] }]);
+});
+
+for (const path of ["/", "/shell", "/shell/a", "/shell/b"]) {
+  test(`a signed-out visitor who opens ${path} is sent to sign-in`, async ({ page }) => {
+    await page.goto(path);
+
+    await expect(page).toHaveURL("/sign-in");
+    await expect(page.getByRole("heading", { name: "Sign in to Hone" })).toBeVisible();
+  });
+}

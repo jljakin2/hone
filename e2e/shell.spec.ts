@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+import { expect, signedInTest as test } from "./support/accounts";
 
 const desktop = { width: 1440, height: 900 };
 const phone = { width: 390, height: 844 };

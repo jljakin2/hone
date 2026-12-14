@@ -1,0 +1,149 @@
+import type { createClient } from "@/lib/supabase/server";
+
+import { isKind, type Kind } from "./kinds";
+import type { FarLink, StoneNote } from "./stones";
+
+type Client = Awaited<ReturnType<typeof createClient>>;
+
+export type Tag = { id: string; name: string };
+
+export type NoteSummary = {
+  id: string;
+  title: string;
+  kind: Kind | null;
+  createdAt: string;
+  tags: Tag[];
+};
+
+export type Note = NoteSummary & {
+  body: string;
+  source: string | null;
+  inInbox: boolean;
+};
+
+export type NoteFilters = {
+  section: "inbox" | "notecards";
+  kind?: Kind;
+  tagId?: string;
+  search?: string;
+};
+
+type TagRows = { tags: Tag | null }[];
+
+function tagsOf(rows: TagRows): Tag[] {
+  return rows
+    .flatMap((row) => (row.tags ? [row.tags] : []))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// Row-level security limits every query here to the signed-in person's workspace.
+
+export async function listNotes(supabase: Client, filters: NoteFilters): Promise<NoteSummary[]> {
+  // `tagged` is a second, filtering join, so `tags` still lists every tag on the note.
+  let query = supabase
+    .from("notes")
+    .select(
+      filters.tagId
+        ? "id, title, kind, created_at, tags:note_tags(tags(id, name)), tagged:note_tags!inner(tag_id)"
+        : "id, title, kind, created_at, tags:note_tags(tags(id, name))",
+    )
+    .eq("in_inbox", filters.section === "inbox")
+    .order("created_at", { ascending: false });
+
+  if (filters.kind) query = query.eq("kind", filters.kind);
+  if (filters.tagId) query = query.eq("tagged.tag_id", filters.tagId);
+  if (filters.search) {
+    query = query.textSearch("search", filters.search, { type: "websearch", config: "english" });
+  }
+
+  const { data, error } = await query.overrideTypes<
+    { id: string; title: string; kind: string | null; created_at: string; tags: TagRows }[],
+    { merge: false }
+  >();
+  if (error) throw error;
+
+  return data.map((row) => ({
+    id: row.id,
+    title: row.title,
+    kind: isKind(row.kind) ? row.kind : null,
+    createdAt: row.created_at,
+    tags: tagsOf(row.tags),
+  }));
+}
+
+export async function getNote(supabase: Client, id: string): Promise<Note | null> {
+  const { data, error } = await supabase
+    .from("notes")
+    .select("id, title, kind, source, body, in_inbox, created_at, tags:note_tags(tags(id, name))")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+
+  return {
+    id: data.id,
+    title: data.title,
+    kind: isKind(data.kind) ? data.kind : null,
+    source: data.source,
+    body: data.body,
+    inInbox: data.in_inbox,
+    createdAt: data.created_at,
+    tags: tagsOf(data.tags),
+  };
+}
+
+export async function listTags(supabase: Client): Promise<Tag[]> {
+  const { data, error } = await supabase.from("tags").select("id, name").order("name");
+  if (error) throw error;
+  return data;
+}
+
+type LinkRow = {
+  note_a: string;
+  note_b: string;
+  created_at: string;
+  a: StoneNote | null;
+  b: StoneNote | null;
+};
+
+const linkColumns =
+  "note_a, note_b, created_at, a:notes!note_links_note_a_workspace_id_fkey(id, title), b:notes!note_links_note_b_workspace_id_fkey(id, title)";
+
+/** The notes linked to a note, most recently linked first. */
+export async function getLinkedNotes(supabase: Client, noteId: string): Promise<StoneNote[]> {
+  const { data, error } = await supabase
+    .from("note_links")
+    .select(linkColumns)
+    .or(`note_a.eq.${noteId},note_b.eq.${noteId}`)
+    .overrideTypes<LinkRow[], { merge: false }>();
+  if (error) throw error;
+
+  return data
+    .flatMap((row) => {
+      const note = row.note_a === noteId ? row.b : row.a;
+      return note ? [{ note, linkedAt: row.created_at }] : [];
+    })
+    // Links made in one go share a time, so the title breaks the tie.
+    .sort((x, y) => y.linkedAt.localeCompare(x.linkedAt) || x.note.title.localeCompare(y.note.title))
+    .map(({ note }) => note);
+}
+
+/** Each link from one of these notes to another note, seen from the first. */
+export async function getLinksFrom(supabase: Client, noteIds: string[]): Promise<FarLink[]> {
+  if (!noteIds.length) return [];
+  const ids = noteIds.join(",");
+  const { data, error } = await supabase
+    .from("note_links")
+    .select(linkColumns)
+    .or(`note_a.in.(${ids}),note_b.in.(${ids})`)
+    .overrideTypes<LinkRow[], { merge: false }>();
+  if (error) throw error;
+
+  const from = new Set(noteIds);
+  return data.flatMap((row) => {
+    const links: FarLink[] = [];
+    if (from.has(row.note_a) && row.b) links.push({ from: row.note_a, to: row.b });
+    if (from.has(row.note_b) && row.a) links.push({ from: row.note_b, to: row.a });
+    return links;
+  });
+}

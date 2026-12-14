@@ -1,6 +1,6 @@
 # 0002: App shell options
 
-Date: 2026-12-12. Card HON-1. Not yet decided: the owner picks one of the two options.
+Date: 2026-12-12. Card HON-1. Decided 2026-12-14: the owner chose one collapsible sidebar, Option A expanded and Option B's icon rail collapsed, with A's menu sheet on a phone. Built in card 4; see 0004.
 
 ## Built
 

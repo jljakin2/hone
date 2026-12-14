@@ -1,4 +1,10 @@
+import { existsSync } from "node:fs";
+
 import { defineConfig, devices } from "@playwright/test";
+
+// Test helpers reach Supabase directly, so they need the same variables as the
+// app. CI sets them as secrets; on a machine they live in .env.local.
+if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 // A port of its own, so the tests never run against a dev server left open on 3000.
 const port = 3100;
