@@ -45,7 +45,7 @@ Four steps, and the writer can move between them freely.
 - **The live folder comes with desktop.** The desktop version adds a two-way link between a workspace and a folder on disk. It is not attempted in the browser.
 - **Workspaces from day one.** Every note and piece belongs to a workspace, even while a workspace has one member. Others will join workspaces later.
 - **One path for now.** The writing path is built directly. Other paths are not abstracted for in advance.
-- **Private for now.** The repository is private. Whether and when to open the source is undecided.
+- **Open source.** The repository is public under the MIT licence.
 
 ## Build order
 

@@ -2,7 +2,7 @@
 
 Setup is not cards. The baseline (app, checks, CI) is built once from `docs/baseline-brief.md`. Cards start here, at the first things the owner can use and judge. They follow the build order in `docs/product.md` and the screens in `docs/design.md`.
 
-Paste these into Linear as Draft, edit them into what you mean, and move the ones you approve to Open. They are a starting draft, not decisions.
+To build one, tell `/hone-gm` its number, for example "card 3", and say what you want different. They are a starting draft, not decisions. Card 1 is done.
 
 ---
 
@@ -20,14 +20,7 @@ Blocked by: nothing.
 
 ## 2. A preview link for every pull request
 
-Why: the owner reviews by using the app, including from a phone.
-Done when:
-  - [ ] every pull request gets its own preview address, posted on the pull request
-  - [ ] previews use a development database, never production
-  - [ ] the preview opens on a phone after one sign-in to the host
-Not in this card: a production deployment, a custom domain, per-branch databases.
-Proof: the preview link on this card's own pull request.
-Blocked by: nothing. Owner first: create the hosting and Supabase projects and add their keys as secrets.
+Not a card. The owner imports the repository into Vercel once; after that Vercel builds every pull request and posts its preview link there.
 
 ## 3. Sign in and get a workspace
 
@@ -38,7 +31,7 @@ Done when:
   - [ ] a signed-out visitor who opens any app page is sent to sign-in
 Not in this card: inviting others, more than one workspace, profile settings.
 Proof: a browser test of sign-up through sign-out; a test that a second user cannot read the first user's workspace.
-Blocked by: 1, 2.
+Blocked by: 1. Owner first: create the development Supabase project and add its keys to Vercel and to `.env.local`.
 
 ## 4. Notes, kinds and tags
 
