@@ -1,32 +1,22 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import Home from "./page";
+vi.mock("@/app/auth/actions", () => ({ signOut: vi.fn() }));
+vi.mock("@/components/workspace/workspace", () => ({
+  Workspace: () => <h1>My workspace</h1>,
+}));
+
+const { default: Home } = await import("./page");
 
 afterEach(cleanup);
 
 describe("home page", () => {
-  it("shows the name Hone as the page heading", () => {
+  it("shows the workspace under a header with Hone and a way to sign out", () => {
     render(<Home />);
 
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Hone");
-  });
-
-  it("says in one line what Hone is", () => {
-    render(<Home />);
-
-    expect(
-      screen.getByText(
-        "A writing tool for people who want to keep thinking for themselves.",
-      ),
-    ).toBeTruthy();
-  });
-
-  it("uses a shadcn component to say it is not usable yet", () => {
-    render(<Home />);
-
-    const badge = screen.getByText("Not usable yet");
-    expect(badge.getAttribute("data-slot")).toBe("badge");
+    expect(screen.getByRole("banner").textContent).toContain("Hone");
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "My workspace" })).toBeTruthy();
   });
 
   it("links to the app shell options", () => {

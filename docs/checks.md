@@ -69,6 +69,8 @@ The floor is 85% of lines, functions, branches and statements across `src/`. It 
 
 Playwright, with tests in `e2e/`, in Chromium. Each run builds the app and starts it on port 3100. If something is already using that port the run fails. Stop it and run again.
 
+They talk to the development Supabase project named in `.env.example`, so the three variables there must be set: in `.env.local` or the shell on a machine, as repository secrets in CI. Tests make their accounts with the secret key and delete them when done. One test signs up through the page; it needs "Confirm email" off in the Supabase project.
+
 After a failure, `pnpm exec playwright show-report` opens the report.
 
 ## What the hooks cannot see
