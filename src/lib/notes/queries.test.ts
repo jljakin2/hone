@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { fakeSupabase } from "@/test/fake-supabase";
 
-import { getNote, listNotes, listTags } from "./queries";
+import { getLinkedNotes, getLinksFrom, getNote, listNotes, listTags } from "./queries";
 
 const row = {
   id: "n1",
@@ -87,5 +87,71 @@ describe("listTags", () => {
     const tags = [{ id: "t1", name: "paper" }];
     expect(await listTags(fakeSupabase({ tags: { data: tags } }).client)).toEqual(tags);
     await expect(listTags(fakeSupabase({ tags: { error: new Error("down") } }).client)).rejects.toThrow("down");
+  });
+});
+
+const a = { id: "a", title: "Writing is thinking" };
+const b = { id: "b", title: "Drafts stall" };
+const c = { id: "c", title: "A claim is a bet" };
+
+describe("getLinkedNotes", () => {
+  it("lists the other note of each link, most recently linked first, then by title", async () => {
+    const { client, callsTo } = fakeSupabase({
+      note_links: {
+        data: [
+          { note_a: "a", note_b: "b", created_at: "2026-12-01T00:00:00Z", a, b },
+          { note_a: "a", note_b: "c", created_at: "2026-12-02T00:00:00Z", a, b: c },
+          { note_a: "0", note_b: "a", created_at: "2026-12-01T00:00:00Z", a: { id: "0", title: "Zebra" }, b: a },
+          // A note the reader cannot see is left out.
+          { note_a: "a", note_b: "d", created_at: "2026-12-03T00:00:00Z", a, b: null },
+        ],
+      },
+    });
+
+    expect(await getLinkedNotes(client, "a")).toEqual([c, b, { id: "0", title: "Zebra" }]);
+    expect(callsTo("note_links", "or")[0].args).toEqual(["note_a.eq.a,note_b.eq.a"]);
+  });
+
+  it("passes on an error", async () => {
+    const { client } = fakeSupabase({ note_links: { error: new Error("down") } });
+    await expect(getLinkedNotes(client, "a")).rejects.toThrow("down");
+  });
+});
+
+describe("getLinksFrom", () => {
+  it("reads each link from the given notes' side", async () => {
+    const { client, callsTo } = fakeSupabase({
+      note_links: {
+        data: [
+          { note_a: "a", note_b: "c", created_at: "", a, b: c },
+          { note_a: "a", note_b: "b", created_at: "", a, b },
+        ],
+      },
+    });
+
+    expect(await getLinksFrom(client, ["b", "c"])).toEqual([
+      { from: "c", to: a },
+      { from: "b", to: a },
+    ]);
+    expect(callsTo("note_links", "or")[0].args).toEqual(["note_a.in.(b,c),note_b.in.(b,c)"]);
+  });
+
+  it("reads both ends of a link between two of the given notes", async () => {
+    const { client } = fakeSupabase({ note_links: { data: [{ note_a: "a", note_b: "b", created_at: "", a, b }] } });
+    expect(await getLinksFrom(client, ["a", "b"])).toEqual([
+      { from: "a", to: b },
+      { from: "b", to: a },
+    ]);
+  });
+
+  it("asks for nothing when there are no notes", async () => {
+    const { client, calls } = fakeSupabase();
+    expect(await getLinksFrom(client, [])).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it("passes on an error", async () => {
+    const { client } = fakeSupabase({ note_links: { error: new Error("down") } });
+    await expect(getLinksFrom(client, ["a"])).rejects.toThrow("down");
   });
 });

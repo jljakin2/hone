@@ -28,7 +28,9 @@ const foldIfCollapsed = `(function (sidebar) {
 
 // Shared with the real frame, so the skeleton lines up with it exactly.
 export const frameHeaderClass = "flex h-12 shrink-0 items-center gap-2 border-b px-2";
-export const frameColumnClass = "mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6 md:px-6";
+// A page marked data-page="wide" has a side column on a wide screen.
+export const frameColumnClass =
+  "mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6 md:px-6 lg:has-data-[page=wide]:max-w-6xl";
 
 // One sidebar row: an icon, and a label the icon rail hides. Fixed widths, so
 // the server and the browser draw the same thing.

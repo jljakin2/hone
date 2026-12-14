@@ -1,6 +1,7 @@
 import type { createClient } from "@/lib/supabase/server";
 
 import { isKind, type Kind } from "./kinds";
+import type { FarLink, StoneNote } from "./stones";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
@@ -95,4 +96,54 @@ export async function listTags(supabase: Client): Promise<Tag[]> {
   const { data, error } = await supabase.from("tags").select("id, name").order("name");
   if (error) throw error;
   return data;
+}
+
+type LinkRow = {
+  note_a: string;
+  note_b: string;
+  created_at: string;
+  a: StoneNote | null;
+  b: StoneNote | null;
+};
+
+const linkColumns =
+  "note_a, note_b, created_at, a:notes!note_links_note_a_workspace_id_fkey(id, title), b:notes!note_links_note_b_workspace_id_fkey(id, title)";
+
+/** The notes linked to a note, most recently linked first. */
+export async function getLinkedNotes(supabase: Client, noteId: string): Promise<StoneNote[]> {
+  const { data, error } = await supabase
+    .from("note_links")
+    .select(linkColumns)
+    .or(`note_a.eq.${noteId},note_b.eq.${noteId}`)
+    .overrideTypes<LinkRow[], { merge: false }>();
+  if (error) throw error;
+
+  return data
+    .flatMap((row) => {
+      const note = row.note_a === noteId ? row.b : row.a;
+      return note ? [{ note, linkedAt: row.created_at }] : [];
+    })
+    // Links made in one go share a time, so the title breaks the tie.
+    .sort((x, y) => y.linkedAt.localeCompare(x.linkedAt) || x.note.title.localeCompare(y.note.title))
+    .map(({ note }) => note);
+}
+
+/** Each link from one of these notes to another note, seen from the first. */
+export async function getLinksFrom(supabase: Client, noteIds: string[]): Promise<FarLink[]> {
+  if (!noteIds.length) return [];
+  const ids = noteIds.join(",");
+  const { data, error } = await supabase
+    .from("note_links")
+    .select(linkColumns)
+    .or(`note_a.in.(${ids}),note_b.in.(${ids})`)
+    .overrideTypes<LinkRow[], { merge: false }>();
+  if (error) throw error;
+
+  const from = new Set(noteIds);
+  return data.flatMap((row) => {
+    const links: FarLink[] = [];
+    if (from.has(row.note_a) && row.b) links.push({ from: row.note_a, to: row.b });
+    if (from.has(row.note_b) && row.a) links.push({ from: row.note_b, to: row.a });
+    return links;
+  });
 }

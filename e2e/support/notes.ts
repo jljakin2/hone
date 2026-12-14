@@ -78,3 +78,28 @@ export async function tagsOfNote(noteId: string): Promise<string[]> {
   // One tag per row; flatMap reads it whether the client types it as a row or a list.
   return data.flatMap((row) => row.tags).map((tag) => tag.name).sort();
 }
+
+/** Links each pair of notes, stored once with the smaller id first, as the app does. */
+export async function seedLinks(accountId: string, pairs: [string, string][]) {
+  const workspaceId = await workspaceIdOf(accountId);
+  const { error } = await adminClient()
+    .from("note_links")
+    .insert(
+      pairs.map(([one, other]) =>
+        one < other
+          ? { note_a: one, note_b: other, workspace_id: workspaceId }
+          : { note_a: other, note_b: one, workspace_id: workspaceId },
+      ),
+    );
+  if (error) throw error;
+}
+
+/** The ids of the notes linked to a note, read past row-level security. */
+export async function linksOf(noteId: string): Promise<string[]> {
+  const { data, error } = await adminClient()
+    .from("note_links")
+    .select("note_a, note_b")
+    .or(`note_a.eq.${noteId},note_b.eq.${noteId}`);
+  if (error) throw error;
+  return data.map((link) => (link.note_a === noteId ? link.note_b : link.note_a)).sort();
+}

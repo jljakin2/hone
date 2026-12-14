@@ -7,6 +7,43 @@ export type Database = {
   };
   public: {
     Tables: {
+      note_links: {
+        Row: {
+          created_at: string;
+          note_a: string;
+          note_b: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          note_a: string;
+          note_b: string;
+          workspace_id: string;
+        };
+        Update: {
+          created_at?: string;
+          note_a?: string;
+          note_b?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "note_links_note_a_workspace_id_fkey";
+            columns: ["note_a", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "notes";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "note_links_note_b_workspace_id_fkey";
+            columns: ["note_b", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "notes";
+            referencedColumns: ["id", "workspace_id"];
+          },
+        ];
+      };
       note_tags: {
         Row: {
           created_at: string;

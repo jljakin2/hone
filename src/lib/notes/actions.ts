@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
 import { isUuid, parseNoteForm, parseTagName, titleMax } from "./note-input";
+import { getLinkedNotes } from "./queries";
+import type { StoneNote } from "./stones";
 
 export type SaveState = { error?: string; saved?: "saved" | "filed" };
 
@@ -174,4 +176,73 @@ export async function removeTag(noteId: string, tagId: string): Promise<TagResul
 
   refreshNotes();
   return {};
+}
+
+export type LinkResult = { error?: string };
+
+/**
+ * A link has no direction, so each pair is stored once, smaller id first.
+ * Lower case ids sort as Postgres sorts uuids.
+ */
+function linkPair(noteId: string, otherId: string) {
+  const [one, other] = [noteId.toLowerCase(), otherId.toLowerCase()];
+  return one < other ? { note_a: one, note_b: other } : { note_a: other, note_b: one };
+}
+
+export async function linkNotes(noteId: string, otherId: string): Promise<LinkResult> {
+  if (!isUuid(noteId) || !isUuid(otherId) || noteId.toLowerCase() === otherId.toLowerCase()) {
+    return { error: unexpected };
+  }
+
+  const supabase = await signedInClient();
+  const note = await supabase.from("notes").select("workspace_id").eq("id", noteId).single();
+  if (note.error) return { error: unexpected };
+
+  const { error } = await supabase
+    .from("note_links")
+    .insert({ ...linkPair(noteId, otherId), workspace_id: note.data.workspace_id });
+  // 23505: the notes are already linked, which is what was asked for.
+  if (error && error.code !== "23505") return { error: unexpected };
+
+  refreshNotes();
+  return {};
+}
+
+export async function unlinkNotes(noteId: string, otherId: string): Promise<LinkResult> {
+  if (!isUuid(noteId) || !isUuid(otherId)) return { error: unexpected };
+
+  const supabase = await signedInClient();
+  const { note_a, note_b } = linkPair(noteId, otherId);
+  const { error } = await supabase.from("note_links").delete().eq("note_a", note_a).eq("note_b", note_b);
+  if (error) return { error: unexpected };
+
+  refreshNotes();
+  return {};
+}
+
+const findMax = 8;
+
+/**
+ * The writer's own notes whose title holds what they typed, leaving out this
+ * note and the notes already linked to it. Nothing here suggests a note the
+ * writer did not ask for.
+ */
+export async function findNotesToLink(rawNoteId: string, rawQuery: string): Promise<{ notes: StoneNote[] }> {
+  const query = rawQuery.trim().slice(0, titleMax);
+  if (!isUuid(rawNoteId) || !query) return { notes: [] };
+  const noteId = rawNoteId.toLowerCase();
+
+  const supabase = await signedInClient();
+  const linked = await getLinkedNotes(supabase, noteId);
+  const { data, error } = await supabase
+    .from("notes")
+    .select("id, title")
+    .not("id", "in", `(${[noteId, ...linked.map((note) => note.id)].join(",")})`)
+    // PostgREST reads * as %, with no escape for it, so a typed * stands for
+    // any one character instead.
+    .ilike("title", `%${query.replace(/[\\%_]/g, "\\$&").replaceAll("*", "_")}%`)
+    .order("title")
+    .limit(findMax);
+  if (error) throw error;
+  return { notes: data };
 }

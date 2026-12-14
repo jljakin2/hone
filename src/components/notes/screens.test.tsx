@@ -11,6 +11,9 @@ vi.mock("@/lib/notes/actions", () => ({
   addTag: vi.fn(),
   createTag: vi.fn(),
   removeTag: vi.fn(),
+  findNotesToLink: vi.fn(),
+  linkNotes: vi.fn(),
+  unlinkNotes: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -86,6 +89,7 @@ describe("NoteScreen", () => {
         },
       },
       tags: { data: [{ id: tagId, name: "paper" }] },
+      note_links: { data: [] },
     });
     render(await NoteScreen({ params: Promise.resolve({ id: noteId }) }));
 
@@ -95,15 +99,44 @@ describe("NoteScreen", () => {
     expect(screen.getByRole("button", { name: "Delete note" })).toBeTruthy();
   });
 
+  it("ties the note back and shows its stepping stones", async () => {
+    const claim = { id: "c1", title: "A claim is a bet" };
+    const paper = { id: "p1", title: "Paper beats screens" };
+    const self = { id: noteId, title: "Why drafts stall" };
+    fake = fakeSupabase({
+      notes: { data: { ...row, source: null, body: "", in_inbox: false } },
+      tags: { data: [] },
+      note_links: [
+        { data: [{ note_a: "c1", note_b: noteId, created_at: "2026-12-11T00:00:00Z", a: claim, b: self }] },
+        { data: [{ note_a: "c1", note_b: "p1", created_at: "2026-12-11T00:00:00Z", a: claim, b: paper }] },
+      ],
+    });
+    render(await NoteScreen({ params: Promise.resolve({ id: noteId }) }));
+
+    const tie = screen.getByRole("region", { name: "Tie it back" });
+    expect(within(tie).getByRole("link", { name: "A claim is a bet" }).getAttribute("href")).toBe("/notes/c1");
+    const stones = screen.getByRole("region", { name: "Stepping stones" });
+    expect(within(stones).getByRole("list", { name: "Linked to this note" }).textContent).toBe("A claim is a bet");
+    expect(
+      within(within(stones).getByRole("list", { name: "One step further" })).getByRole("link", {
+        name: "Paper beats screens",
+      }),
+    ).toBeTruthy();
+    expect(fake.callsTo("note_links", "or").map((call) => call.args)).toEqual([
+      [`note_a.eq.${noteId},note_b.eq.${noteId}`],
+      ["note_a.in.(c1),note_b.in.(c1)"],
+    ]);
+  });
+
   it("is not found for a bad id or a note the writer cannot see", async () => {
     await expect(NoteScreen({ params: Promise.resolve({ id: "nope" }) })).rejects.toThrow("not found");
 
-    fake = fakeSupabase({ notes: { data: null }, tags: { data: [] } });
+    fake = fakeSupabase({ notes: { data: null }, tags: { data: [] }, note_links: { data: [] } });
     await expect(NoteScreen({ params: Promise.resolve({ id: noteId }) })).rejects.toThrow("not found");
   });
 
   it("has a quiet placeholder while loading", () => {
     const { container } = render(<NoteSkeleton />);
-    expect(container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(3);
+    expect(container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(4);
   });
 });
