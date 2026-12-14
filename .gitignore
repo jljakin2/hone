@@ -25,3 +25,6 @@ npm-debug.log*
 .pnpm-debug.log*
 blob-report/
 .playwright-cli/
+
+# Screenshots made for the owner. Not part of the app.
+screenshots/
