@@ -53,6 +53,17 @@ FOOTPRINT AND SCHEDULING (when working several cards in one session)
   alone.
 - At most six running at once.
 
+WORK THAT DEPENDS ON UNMERGED WORK
+- If a card needs a card whose pull request is still open, do not wait
+  for me to merge. Start it from that card's branch once that card has
+  passed its proof and been pushed.
+- Open its pull request against main as usual. First line of the body:
+  "Merge after #N." Its preview then contains everything before it.
+- Build in dependency order. Stop at the review cap and tell me the
+  order to test and merge in.
+- If I send an earlier card back, fix it on its own branch, then merge
+  that branch into each later one and re-run their checks.
+
 WHEN A CARD STARTS
 - Every card runs in a worktree, on its own branch, named for what the
   card delivers. I never want to see or manage the worktree.
