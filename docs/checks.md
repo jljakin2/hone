@@ -75,14 +75,14 @@ They talk to the development Supabase project named in `.env.example`, so the th
 
 Supabase Auth limits password sign-ins by IP address: a burst of 30, then 150 every 5 minutes. A run that signs in more often has its last sign-ins refused, and their tests fail. So a run may sign in at most 20 times, set in `e2e/support/sign-in-budget.ts`.
 
-- `signedIn` and `signedInTest` use one account per worker. It signs in once, and each test gets its session cookies. Before each test, the account's workspace is deleted and made again exactly as the sign-up trigger made it, so every test starts with an empty workspace.
+- `signedIn` and `signedInTest` use one account per worker. It signs in once a run, and each test gets its session cookies. The session is saved on disk under the worker's index, so when a test fails and Playwright starts a new worker in its place, the new worker reuses it instead of signing in again. Before each test, the account's workspace is deleted and made again exactly as the sign-up trigger made it, so every test starts with an empty workspace. The run deletes these accounts when it ends.
 - `account` is a fresh account per test that is not signed in. Tests about signing up, signing in and signing out use it with the real forms.
-- `signInAs` signs each account in once per worker and reuses the session after that. Row-level security files run in order in one worker, so each of their accounts signs in once.
+- `signInAs` gives an account a session from a sign-in link made with the secret key. The link is checked at `/auth/v1/verify`, which has a limit of its own (a burst of 30, then 360 an hour), not at `/auth/v1/token`, so it is not counted. Each account gets one session per worker and reuses it after that. Row-level security files run in order in one worker, so each of their accounts gets one.
 - The config caps a run at 4 workers, so the count does not grow with the number of cores. Passing `--workers` overrides it.
 
-The global setup, `e2e/support/global-setup.ts`, counts every sign-in: those the helpers make, and every form the page posts to `/sign-in` or `/sign-up`. After the run it prints the count and fails the run if it is over 20. A unit test refuses a spec that takes `test` from `@playwright/test` instead of `e2e/support/accounts.ts`, where the counting happens.
+The global setup, `e2e/support/global-setup.ts`, counts every password sign-in: those the helpers make, and every form the page posts to `/sign-in` or `/sign-up`. After the run it deletes the workers' accounts, prints the count and fails the run if it is over 20. A unit test refuses a spec that takes `test` from `@playwright/test` instead of `e2e/support/accounts.ts`, where the counting happens.
 
-A full run signs in about 14 times. A retried test may sign in again in a new worker; the rest of the 20 is room for that.
+A full run signs in about 8 times: once for each of the 4 workers and 4 times through the forms. A new spec file adds none unless it posts a form. A failed test does not add any; a retried test that posts a form adds one each time it posts.
 
 If a change pushes the count over, reuse a session rather than raising the budget.
 

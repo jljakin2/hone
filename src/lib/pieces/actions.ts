@@ -4,11 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { isUuid, titleMax, titlePattern } from "@/lib/notes/note-input";
-import type { StoneNote } from "@/lib/notes/stones";
+import { isKind } from "@/lib/notes/kinds";
 import { signedInClient, workspaceId } from "@/lib/supabase/signed-in";
 
 import { claimMax, ideaMax, parseClaim, parseIdea } from "./piece-input";
-import type { Idea } from "./queries";
+import type { GatheredNote, Idea } from "./queries";
 
 export type StartState = { error?: string };
 export type PieceResult = { error?: string };
@@ -162,20 +162,56 @@ export async function reorderIdeas(pieceId: string, ideaIds: string[]): Promise<
   return {};
 }
 
+/** Adds one of the writer's notes to the piece. Adding it twice keeps it once. */
+export async function gatherNote(pieceId: string, noteId: string): Promise<PieceResult> {
+  if (!isUuid(pieceId) || !isUuid(noteId)) return { error: unexpected };
+
+  const supabase = await signedInClient();
+  const piece = await supabase.from("pieces").select("workspace_id").eq("id", pieceId).single();
+  if (piece.error) return { error: unexpected };
+  // The note must be in the piece's workspace: the database refuses any other.
+  const { error } = await supabase
+    .from("piece_notes")
+    .upsert(
+      { piece_id: pieceId, note_id: noteId.toLowerCase(), workspace_id: piece.data.workspace_id },
+      { onConflict: "piece_id,note_id", ignoreDuplicates: true },
+    );
+  if (error) return { error: unexpected };
+
+  refreshPieces();
+  return {};
+}
+
+/** Takes a note out of the piece. The note itself stays. */
+export async function removeGatheredNote(pieceId: string, noteId: string): Promise<PieceResult> {
+  if (!isUuid(pieceId) || !isUuid(noteId)) return { error: unexpected };
+
+  const supabase = await signedInClient();
+  const { error } = await supabase
+    .from("piece_notes")
+    .delete()
+    .eq("piece_id", pieceId)
+    .eq("note_id", noteId.toLowerCase());
+  if (error) return { error: unexpected };
+
+  refreshPieces();
+  return {};
+}
+
 const findMax = 8;
 
 /** The writer's own notes whose title holds what they typed. Nothing is offered unasked. */
-export async function findNotes(rawQuery: string): Promise<{ notes: StoneNote[] }> {
+export async function findNotes(rawQuery: string): Promise<{ notes: GatheredNote[] }> {
   const query = rawQuery.trim().slice(0, titleMax);
   if (!query) return { notes: [] };
 
   const supabase = await signedInClient();
   const { data, error } = await supabase
     .from("notes")
-    .select("id, title")
+    .select("id, title, kind")
     .ilike("title", titlePattern(query))
     .order("title")
     .limit(findMax);
   if (error) throw error;
-  return { notes: data };
+  return { notes: data.map((note) => ({ ...note, kind: isKind(note.kind) ? note.kind : null })) };
 }

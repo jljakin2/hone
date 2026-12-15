@@ -15,6 +15,8 @@ export type Idea = { id: string; body: string };
 
 export type GatheredNote = { id: string; title: string; kind: Kind | null };
 
+export type TagCount = { id: string; name: string; noteCount: number };
+
 export type Piece = {
   id: string;
   claim: string;
@@ -84,4 +86,28 @@ export async function getPieceClaim(supabase: Client, id: string): Promise<{ id:
   const { data, error } = await supabase.from("pieces").select("id, claim").eq("id", id).maybeSingle();
   if (error) throw error;
   return data;
+}
+
+/** The writer's tags, by name, each with how many notes are under it. */
+export async function listTagCounts(supabase: Client): Promise<TagCount[]> {
+  const { data, error } = await supabase
+    .from("tags")
+    .select("id, name, notes:note_tags(count)")
+    .order("name")
+    .overrideTypes<{ id: string; name: string; notes: { count: number }[] }[], { merge: false }>();
+  if (error) throw error;
+  return data.map((tag) => ({ id: tag.id, name: tag.name, noteCount: tag.notes[0]?.count ?? 0 }));
+}
+
+/** Every note under any of these tags, by title. */
+export async function listNotesUnderTags(supabase: Client, tagIds: string[]): Promise<GatheredNote[]> {
+  if (!tagIds.length) return [];
+  const { data, error } = await supabase
+    .from("notes")
+    .select("id, title, kind, tagged:note_tags!inner(tag_id)")
+    .in("tagged.tag_id", tagIds)
+    .order("title")
+    .overrideTypes<{ id: string; title: string; kind: string | null }[], { merge: false }>();
+  if (error) throw error;
+  return data.map((note) => ({ id: note.id, title: note.title, kind: isKind(note.kind) ? note.kind : null }));
 }

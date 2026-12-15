@@ -1,19 +1,42 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { StepBar } from "./step-bar";
+import { PieceSteps, StepBar } from "./step-bar";
+
+const segment = vi.hoisted(() => ({ current: null as string | null }));
+vi.mock("next/navigation", () => ({ useSelectedLayoutSegment: () => segment.current }));
 
 afterEach(cleanup);
 
-describe("StepBar", () => {
-  it("shows the four steps, with only the current one ready", () => {
-    render(<StepBar current="Ideas" />);
-    const steps = within(screen.getByRole("navigation", { name: "Steps" }));
+function steps() {
+  return within(screen.getByRole("navigation", { name: "Steps" }));
+}
 
-    expect(steps.getByText("Ideas").getAttribute("aria-current")).toBe("step");
-    for (const step of ["Gather", "Arrange", "Write"]) {
-      expect(steps.getByText(step).getAttribute("aria-disabled")).toBe("true");
+describe("StepBar", () => {
+  it("links the built steps, marks the current one and shows the rest as not ready", () => {
+    render(<StepBar pieceId="p1" current="Gather" />);
+
+    expect(steps().getByRole("link", { name: "Ideas" }).getAttribute("href")).toBe("/pieces/p1");
+    expect(steps().getByRole("link", { name: "Ideas" }).getAttribute("aria-current")).toBeNull();
+    const gather = steps().getByRole("link", { name: "Gather" });
+    expect(gather.getAttribute("href")).toBe("/pieces/p1/gather");
+    expect(gather.getAttribute("aria-current")).toBe("step");
+    for (const step of ["Arrange", "Write"]) {
+      expect(steps().getByText(step).getAttribute("aria-disabled")).toBe("true");
     }
-    expect(steps.queryAllByRole("link")).toHaveLength(0);
+    expect(steps().getAllByRole("link")).toHaveLength(2);
+  });
+});
+
+describe("PieceSteps", () => {
+  it("marks the step the page is on", () => {
+    segment.current = null;
+    render(<PieceSteps pieceId="p1" />);
+    expect(steps().getByRole("link", { name: "Ideas" }).getAttribute("aria-current")).toBe("step");
+    cleanup();
+
+    segment.current = "gather";
+    render(<PieceSteps pieceId="p1" />);
+    expect(steps().getByRole("link", { name: "Gather" }).getAttribute("aria-current")).toBe("step");
   });
 });

@@ -172,15 +172,38 @@ test("clicking a stone opens that note", async ({ page, signedIn }) => {
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Paper beats screens");
 });
 
-function overlaps(a: { x: number; y: number; width: number; height: number }, b: typeof a) {
+type Box = { x: number; y: number; width: number; height: number };
+
+function overlaps(a: Box, b: Box) {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
-async function expectNoOverlap(locators: Locator[]) {
-  const boxes = await Promise.all(locators.map((l) => l.boundingBox()));
+// Every match in one trip to the page, so the boxes all come from one moment.
+// A bounding box measured one element at a time reads as missing when the page
+// re-renders between finding the element and measuring it, as it can just
+// after it loads.
+async function boxesOf(locator: Locator): Promise<Box[]> {
+  const boxes = await locator.evaluateAll((elements) =>
+    elements.map((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    }),
+  );
+  // As a bounding box would, anything that does not show fails here.
+  for (const box of boxes) expect(box.width * box.height, "it shows").toBeGreaterThan(0);
+  return boxes;
+}
+
+async function boxOf(locator: Locator): Promise<Box> {
+  const boxes = await boxesOf(locator);
+  expect(boxes, "exactly one").toHaveLength(1);
+  return boxes[0];
+}
+
+function expectNoOverlap(boxes: Box[]) {
   for (let i = 0; i < boxes.length; i++) {
     for (let j = i + 1; j < boxes.length; j++) {
-      expect(overlaps(boxes[i]!, boxes[j]!), `stones ${i} and ${j} overlap`).toBe(false);
+      expect(overlaps(boxes[i], boxes[j]), `stones ${i} and ${j} overlap`).toBe(false);
     }
   }
 }
@@ -223,26 +246,27 @@ test("at most 6 near and 12 far stones show, the rest are counted, and none over
     await expect(region.getByText("+2 more linked notes")).toBeVisible();
     await expect(region.getByText("+4 more one step further")).toBeVisible();
 
-    const centreStone = region.getByText("This note:").locator("..");
-    await expectNoOverlap([centreStone, ...(await nearStones.all()), ...(await farStones.all())]);
+    const centreBox = await boxOf(region.getByText("This note:").locator(".."));
+    const nearBoxes = await boxesOf(nearStones);
+    const farBoxes = await boxesOf(farStones);
+    expectNoOverlap([centreBox, ...nearBoxes, ...farBoxes]);
 
     // Every stone sits inside the stones' own box, so nothing spills off a phone,
     // and each near stone shows enough of its title to read.
-    const box = (await region.getByRole("group", { name: "Map of nearby notes" }).boundingBox())!;
-    for (const stone of [...(await nearStones.all()), ...(await farStones.all())]) {
-      const b = (await stone.boundingBox())!;
+    const box = await boxOf(region.getByRole("group", { name: "Map of nearby notes" }));
+    for (const b of [...nearBoxes, ...farBoxes]) {
       expect(b.x).toBeGreaterThanOrEqual(box.x);
       expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width);
       expect(b.x + b.width).toBeLessThanOrEqual(viewport.width);
     }
-    for (const stone of await nearStones.all()) {
-      expect((await stone.boundingBox())!.width).toBeGreaterThanOrEqual(70);
+    for (const b of nearBoxes) {
+      expect(b.width).toBeGreaterThanOrEqual(70);
     }
   }
 
   // On a phone, the stones come after Tie it back.
-  const tie = (await tieItBack(page).boundingBox())!;
-  const map = (await stones(page).boundingBox())!;
+  const tie = await boxOf(tieItBack(page));
+  const map = await boxOf(stones(page));
   expect(map.y).toBeGreaterThan(tie.y + tie.height - 1);
 });
 

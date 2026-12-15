@@ -3,15 +3,18 @@ import { cache } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { isUuid } from "@/lib/notes/note-input";
-import { getPiece, listPieces } from "@/lib/pieces/queries";
+import { getLinksFrom } from "@/lib/notes/queries";
+import { nearMax } from "@/lib/notes/stones";
+import { getPiece, listNotesUnderTags, listPieces, listTagCounts } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
 
 import { ClaimField } from "./claim-field";
+import { Gather } from "./gather";
 import { GatheredNotes } from "./gathered-notes";
 import { IdeasList } from "./ideas-list";
 import { OpenNote } from "./open-note";
 import { PieceList } from "./piece-list";
-import { StepBar } from "./step-bar";
+import { PieceSteps } from "./step-bar";
 
 // The data-reading parts of the piece screens. Each page wraps one in Suspense.
 
@@ -37,7 +40,7 @@ export async function PieceHeader({ params }: { params: Promise<{ id: string }> 
 
   return (
     <PinnedHeader>
-      <StepBar current="Ideas" />
+      <PieceSteps pieceId={piece.id} />
       {/* A piece with no claim yet asks for a first guess. */}
       <ClaimField key={piece.id} pieceId={piece.id} claim={piece.claim} autoFocus={!piece.claim} />
     </PinnedHeader>
@@ -91,6 +94,68 @@ export function IdeasSkeleton() {
       {[0, 1, 2].map((row) => (
         <Skeleton key={row} className="h-8 w-full" />
       ))}
+    </div>
+  );
+}
+
+/** The tags ticked in the address, as ids, each once. */
+function tickedTags(raw: string | string[] | undefined): string[] {
+  const values = raw === undefined ? [] : [raw].flat();
+  return [...new Set(values.filter(isUuid).map((id) => id.toLowerCase()))];
+}
+
+export async function GatherStep({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const piece = await pieceFrom(params);
+  const ticked = tickedTags((await searchParams).tag);
+
+  const supabase = await createClient();
+  // The stones start from what was gathered last.
+  const latestFirst = [...piece.notes].reverse();
+  const [tags, underTags, farLinks] = await Promise.all([
+    listTagCounts(supabase),
+    listNotesUnderTags(supabase, ticked),
+    getLinksFrom(
+      supabase,
+      latestFirst.slice(0, nearMax).map((note) => note.id),
+    ),
+  ]);
+  return (
+    <Gather
+      key={piece.id}
+      pieceId={piece.id}
+      tags={tags}
+      // A tag that is gone, or not the writer's, is simply not ticked.
+      ticked={ticked.filter((id) => tags.some((tag) => tag.id === id))}
+      underTags={underTags}
+      gathered={piece.notes}
+      centre={{ id: piece.id, title: piece.claim || "No claim yet" }}
+      farLinks={farLinks}
+    />
+  );
+}
+
+export function GatherSkeleton() {
+  return (
+    <div aria-hidden="true" className="grid grid-cols-1 gap-10 lg:grid-cols-[12rem_minmax(0,1fr)] xl:grid-cols-[12rem_minmax(0,1fr)_20rem]">
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-4 w-12" />
+        {[0, 1, 2, 3].map((row) => (
+          <Skeleton key={row} className="h-7 w-full" />
+        ))}
+      </div>
+      <div className="flex flex-col gap-3">
+        <Skeleton className="h-8 w-full" />
+        {[0, 1, 2].map((row) => (
+          <Skeleton key={row} className="h-9 w-full" />
+        ))}
+      </div>
+      <Skeleton className="hidden aspect-square w-full xl:block" />
     </div>
   );
 }

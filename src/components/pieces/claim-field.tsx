@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { Textarea } from "@/components/ui/textarea";
 import { saveClaim } from "@/lib/pieces/actions";
@@ -14,6 +14,10 @@ export const claimPlaceholder = "What does this piece say? A first guess is enou
 
 export const claimFieldClass =
   "min-h-0 resize-none rounded-none border-transparent px-0 py-1 text-xl leading-snug font-semibold tracking-tight shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-xl dark:bg-transparent";
+
+const subscribeToNothing = () => () => {};
+const onClient = () => true;
+const onServer = () => false;
 
 // The claim is one line of the writer's own words, however long.
 export const oneLine = (value: string) => value.replace(/[\r\n]+/g, " ");
@@ -31,6 +35,9 @@ export function ClaimField({ pieceId, claim, autoFocus }: { pieceId: string; cla
   const confirmed = useRef<string>(undefined);
   const id = useId();
   const statusId = useId();
+  // Until the page is interactive an edit could not be saved, and the page
+  // coming to life would undo or mangle it, so the claim cannot be changed yet.
+  const interactive = useSyncExternalStore(subscribeToNothing, onClient, onServer);
 
   async function save() {
     const next = value.trim();
@@ -65,6 +72,7 @@ export function ClaimField({ pieceId, claim, autoFocus }: { pieceId: string; cla
         rows={1}
         autoFocus={autoFocus}
         value={value}
+        readOnly={!interactive}
         maxLength={claimMax}
         placeholder={claimPlaceholder}
         aria-describedby={statusId}
