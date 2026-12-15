@@ -1,10 +1,18 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { layoutStones } from "@/lib/notes/stones";
 
-import { SteppingStones } from "./stepping-stones";
+const startPieceFromNotes = vi.fn();
+vi.mock("@/lib/pieces/actions", () => ({
+  startPieceFromNotes: (...args: unknown[]) => startPieceFromNotes(...args),
+}));
 
+const { SteppingStones } = await import("./stepping-stones");
+
+beforeEach(() => {
+  startPieceFromNotes.mockReset().mockResolvedValue({});
+});
 afterEach(cleanup);
 
 const centre = { id: "c", title: "Writing is thinking" };
@@ -44,5 +52,65 @@ describe("SteppingStones", () => {
 
     expect(screen.getByText("+1 more linked note")).toBeTruthy();
     expect(screen.getByText("+1 more one step further")).toBeTruthy();
+  });
+});
+
+describe("picking two stones", () => {
+  const stones = () =>
+    layoutStones(centre, [note("a", "Drafts stall"), note("b", "Paper first")], [{ from: "a", to: note("x", "A claim is a bet") }]);
+  const pressed = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed");
+
+  it("is not offered before the note has stones", () => {
+    render(<SteppingStones stones={layoutStones(centre, [], [])} />);
+    expect(screen.queryByRole("button", { name: "Pick two to start a piece" })).toBeNull();
+  });
+
+  it("turns the stones into toggles and starts a piece from the two picked", async () => {
+    render(<SteppingStones stones={stones()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Pick two to start a piece" }));
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
+    const start = screen.getByRole("button", { name: "Start a piece from these" }) as HTMLButtonElement;
+    expect(start.disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "This note: Writing is thinking" }));
+    fireEvent.click(screen.getByRole("button", { name: "A claim is a bet" }));
+    expect(pressed("This note: Writing is thinking")).toBe("true");
+    expect(pressed("A claim is a bet")).toBe("true");
+    expect(screen.getByText("2 of 2 picked")).toBeTruthy();
+    // The rest wait until one is put back.
+    expect((screen.getByRole("button", { name: "Drafts stall" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "A claim is a bet" }));
+    expect(pressed("A claim is a bet")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "Paper first" }));
+
+    fireEvent.click(start);
+    await waitFor(() => expect(startPieceFromNotes).toHaveBeenCalledWith(["c", "b"]));
+  });
+
+  it("says when the piece does not start", async () => {
+    startPieceFromNotes.mockResolvedValue({ error: "That didn't save. Try again." });
+    render(<SteppingStones stones={stones()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Pick two to start a piece" }));
+    fireEvent.click(screen.getByRole("button", { name: "Drafts stall" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paper first" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start a piece from these" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("That didn't save. Try again.");
+  });
+
+  it("stops picking on Escape or Cancel, with the stones opening notes again", () => {
+    render(<SteppingStones stones={stones()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Pick two to start a piece" }));
+    const stone = screen.getByRole("button", { name: "Drafts stall" });
+    fireEvent.click(stone);
+    fireEvent.keyDown(stone, { key: "Escape" });
+    expect(screen.getByRole("link", { name: "Drafts stall" })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Pick two to start a piece" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Pick two to start a piece" }));
+    // Nothing stays picked from before.
+    expect(pressed("Drafts stall")).toBe("false");
+    fireEvent.keyDown(screen.getByRole("button", { name: "Drafts stall" }), { key: "a" });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
   });
 });

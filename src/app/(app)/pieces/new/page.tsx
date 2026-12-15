@@ -1,0 +1,14 @@
+import type { Metadata } from "next";
+
+import { NewPieceForm } from "@/components/pieces/new-piece-form";
+
+export const metadata: Metadata = { title: "Start a piece · Hone" };
+
+export default function NewPiecePage() {
+  return (
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+      <h1 className="text-xl font-semibold tracking-tight">Start a piece</h1>
+      <NewPieceForm />
+    </div>
+  );
+}

@@ -3,32 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { createClient } from "@/lib/supabase/server";
+import { signedInClient, workspaceId, type Client } from "@/lib/supabase/signed-in";
 
-import { isUuid, parseNoteForm, parseTagName, titleMax } from "./note-input";
+import { isUuid, parseNoteForm, parseTagName, titleMax, titlePattern } from "./note-input";
 import { getLinkedNotes } from "./queries";
 import type { StoneNote } from "./stones";
 
 export type SaveState = { error?: string; saved?: "saved" | "filed" };
 
 const unexpected = "That didn't save. Try again.";
-
-type Client = Awaited<ReturnType<typeof createClient>>;
-
-// Server actions can be called by anyone with a POST, so each one checks for
-// a session. Row-level security decides which rows the person can touch.
-async function signedInClient() {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  if (!data?.claims) redirect("/sign-in");
-  return supabase;
-}
-
-async function workspaceId(supabase: Client) {
-  const { data, error } = await supabase.from("workspaces").select("id").limit(1).single();
-  if (error) throw error;
-  return data.id;
-}
 
 function refreshNotes() {
   revalidatePath("/", "layout");
@@ -238,9 +221,7 @@ export async function findNotesToLink(rawNoteId: string, rawQuery: string): Prom
     .from("notes")
     .select("id, title")
     .not("id", "in", `(${[noteId, ...linked.map((note) => note.id)].join(",")})`)
-    // PostgREST reads * as %, with no escape for it, so a typed * stands for
-    // any one character instead.
-    .ilike("title", `%${query.replace(/[\\%_]/g, "\\$&").replaceAll("*", "_")}%`)
+    .ilike("title", titlePattern(query))
     .order("title")
     .limit(findMax);
   if (error) throw error;

@@ -63,3 +63,11 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 export function isUuid(value: unknown): value is string {
   return typeof value === "string" && uuidPattern.test(value);
 }
+
+/**
+ * An ilike pattern for titles holding the typed words. PostgREST reads * as %,
+ * with no escape for it, so a typed * stands for any one character instead.
+ */
+export function titlePattern(query: string): string {
+  return `%${query.replace(/[\\%_]/g, "\\$&").replaceAll("*", "_")}%`;
+}

@@ -4,12 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { stubMatchMedia } from "@/test/match-media";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/inbox" }));
+let pathname = "/inbox";
+vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 
 const { AppSidebar } = await import("./app-sidebar");
 
 let media: ReturnType<typeof stubMatchMedia>;
 beforeEach(() => {
+  pathname = "/inbox";
   media = stubMatchMedia(false);
   document.cookie = "sidebar_state=; max-age=0; path=/";
 });
@@ -44,12 +46,20 @@ describe("AppSidebar", () => {
     const sections = within(screen.getByRole("navigation", { name: "Sections" }));
     expect(sections.getByRole("link", { name: "Inbox" }).getAttribute("aria-current")).toBe("page");
     expect(sections.getByRole("link", { name: "Notecards" }).getAttribute("aria-current")).toBeNull();
-    expect(sections.getByText("Essays")).toBeTruthy();
+    expect(sections.getByRole("link", { name: "Essays" }).getAttribute("href")).toBe("/essays");
 
     expect(screen.getByText("you@example.com")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Import notes" }).getAttribute("href")).toBe("/import");
     expect(screen.getByRole("link", { name: "Export notes" }).getAttribute("href")).toBe("/export");
+  });
+
+  it("marks Essays as the current section on a piece's own pages", () => {
+    pathname = "/pieces/4f0c1d1e-8a33-4a4b-9c4d-0c7a1d2b3e4f";
+    renderSidebar();
+    const sections = within(screen.getByRole("navigation", { name: "Sections" }));
+    expect(sections.getByRole("link", { name: "Essays" }).getAttribute("aria-current")).toBe("page");
+    expect(sections.getByRole("link", { name: "Inbox" }).getAttribute("aria-current")).toBeNull();
   });
 
   it("collapses to a rail and remembers it, by button or by Ctrl+B", () => {
