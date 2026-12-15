@@ -44,6 +44,11 @@ export function fakeSupabase(
   const client = {
     auth: { getClaims: async () => ({ data: claims ? { claims } : null }) },
     from: (table: string) => query(table),
+    // A function's results are queued under its name, like a table's.
+    rpc: (fn: string, args: unknown) => {
+      calls.push({ table: fn, method: "rpc", args: [args] });
+      return query(fn);
+    },
   };
 
   return {
