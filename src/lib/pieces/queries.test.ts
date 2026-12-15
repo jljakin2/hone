@@ -2,7 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import { fakeSupabase } from "@/test/fake-supabase";
 
-import { getBoard, getPiece, getPieceClaim, listNotesUnderTags, listPieces, listTagCounts } from "./queries";
+import {
+  getBoard,
+  getNoteBodies,
+  getParagraphs,
+  getPiece,
+  getPieceClaim,
+  listNotesUnderTags,
+  listPieces,
+  listTagCounts,
+} from "./queries";
 
 describe("listPieces", () => {
   it("lists the pieces with their counts, the last changed first", async () => {
@@ -161,5 +170,79 @@ describe("getBoard", () => {
     await expect(getBoard(fake.client, "p1")).rejects.toThrow("down");
     fake = fakeSupabase({ board_cards: { data: [] }, board_arrows: { error: new Error("down") } });
     await expect(getBoard(fake.client, "p1")).rejects.toThrow("down");
+  });
+});
+
+describe("getParagraphs", () => {
+  it("reads each paragraph's sentences in order, the taken-out ones apart, and every try in the order written", async () => {
+    const fake = fakeSupabase({
+      piece_paragraphs: {
+        data: [
+          {
+            id: "g1",
+            idea_id: "i1",
+            note_id: null,
+            sentences: [
+              {
+                id: "s2",
+                position: 1,
+                gap: "",
+                chosen_try: "t3",
+                tries: [{ id: "t3", body: "Second.", position: 0 }],
+              },
+              {
+                id: "s1",
+                position: 0,
+                gap: " ",
+                chosen_try: "t2",
+                tries: [
+                  { id: "t2", body: "First, again.", position: 1 },
+                  { id: "t1", body: "First.", position: 0 },
+                ],
+              },
+              { id: "s3", position: null, gap: " ", chosen_try: "t4", tries: [{ id: "t4", body: "Out.", position: 0 }] },
+            ],
+          },
+        ],
+      },
+    });
+
+    expect(await getParagraphs(fake.client, "p1")).toEqual([
+      {
+        id: "g1",
+        ideaId: "i1",
+        noteId: null,
+        placed: [
+          {
+            id: "s1",
+            gap: " ",
+            chosen: "t2",
+            tries: [
+              { id: "t1", body: "First." },
+              { id: "t2", body: "First, again." },
+            ],
+          },
+          { id: "s2", gap: "", chosen: "t3", tries: [{ id: "t3", body: "Second." }] },
+        ],
+        taken: [{ id: "s3", gap: " ", chosen: "t4", tries: [{ id: "t4", body: "Out." }] }],
+      },
+    ]);
+    expect(fake.callsTo("piece_paragraphs", "eq")[0].args).toEqual(["piece_id", "p1"]);
+  });
+
+  it("passes on an error", async () => {
+    await expect(getParagraphs(fakeSupabase({ piece_paragraphs: { error: new Error("down") } }).client, "p1")).rejects.toThrow(
+      "down",
+    );
+  });
+});
+
+describe("getNoteBodies", () => {
+  it("reads the bodies of the notes asked for, and nothing when none are", async () => {
+    const fake = fakeSupabase({ notes: { data: [{ id: "n1", body: "Body" }] } });
+    expect(await getNoteBodies(fake.client, ["n1"])).toEqual(new Map([["n1", "Body"]]));
+    expect(fake.callsTo("notes", "in")[0].args).toEqual(["id", ["n1"]]);
+    expect(await getNoteBodies(fake.client, [])).toEqual(new Map());
+    await expect(getNoteBodies(fakeSupabase({ notes: { error: new Error("down") } }).client, ["n1"])).rejects.toThrow("down");
   });
 });

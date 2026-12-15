@@ -1,0 +1,47 @@
+# 0010: Write, with any number of tries at a sentence
+
+Date: 2026-12-15. Card 10.
+
+The card asked for "a second try at any sentence". On 2026-12-15 the owner widened it: any number of tries, every one written by the writer, a favourite picked to go in the piece, and every other try kept in that sentence's history to be chosen again. Hone writes, suggests and rewrites nothing on this step.
+
+## Chosen
+
+- **Write is the fourth live step.** `/pieces/[id]/write`. Every step in the step bar is now a link. The claim stays pinned and editable above the page, as on the other steps. A note opened from Write leads back to Write.
+- **The points come from the board.** `readPoints` in `src/lib/pieces/write-points.ts` runs card 9's `readOrder` and numbers the points as Arrange does (1, 2, 2.1). Its problems ("points to 2 cards", a loop) are shown as Arrange words them, with a link back to Arrange. Ideas and notes the arrows do not place are not guessed into the order. They sit under "Not in the order", labelled "On the board, no arrows yet", "Caught in a loop of arrows" or "In the tray", and can still be written under.
+- **Three columns on the widest screens.** Left: the points as a list of links that put the cursor in that paragraph. Middle: the page, one block per point with its heading and a paragraph. Right: "This point", the card for the paragraph being written, held in view as the page scrolls. A note's card shows its body and an "Open the note" link. Below `xl` the card folds into a "Card" disclosure under each point. Below `lg` the list of points goes and the page is one column.
+- **A paragraph is a plain textarea.** It grows with its text. A layer behind it, with the same text, marks the sentence the cursor is in and puts a dotted line under sentences that have more than one try. The writer types freely; nothing is locked.
+- **Sentences are found by `Intl.Segmenter` (sentence, "en")** and kept by `reflow` in `src/lib/pieces/sentences.ts`. Each edit is compared with the text before it, around the cursor. Only the boundaries near the edit are decided again; every other sentence keeps its id and its tries. A sentence's identity follows its unchanged part, and when two run together the first keeps its id.
+- **Fixing a split.** With the cursor in a sentence, a small toolbar shows "Another try", "Join with previous", "Join with next" and "Split here". A join or split the writer makes stays made: later typing elsewhere does not undo it.
+- **Tries.** "Another try" or Ctrl/Cmd+Enter opens a box directly under the sentence. The paragraph stays in view but cannot be typed in while the box is open, and the sentence is highlighted. The box lists every try as a radio group; the one in the piece is badged "In the piece". The writer writes a new try in a field under the list. Picking a try puts it in the piece at once. Escape, the × button, "Done" or a click on the paragraph closes it, and the cursor returns to the end of the sentence. Typing in the paragraph edits only the try in the piece; the others are never changed or deleted.
+- **History is never invisible.** A sentence with more than one try that the writer deletes from the text is not thrown away. It moves to "Taken out (N)" under its paragraph, showing its text, its number of tries and "Put back". Put back inserts it after the sentence the cursor was last in, or at the end, with every try. Typing the same words again also brings it back. A sentence with one try that is deleted is just deleted, as in any editor. There is no delete for taken-out sentences in this card.
+- **Words stay with their card.** A paragraph belongs to an idea or a gathered note, never to a board card, so moving cards, redrawing arrows or putting a card back in the tray does not move the words. If the idea is deleted or the note leaves the piece, the paragraph stays under "Written under a card that's gone".
+- **Data.** Three tables, each with row-level security through workspace membership: `piece_paragraphs` (one per idea or note of a piece; the link is set null when that card leaves), `paragraph_sentences` (a position, or none when taken out; the gap before it; the chosen try) and `sentence_tries` (each try's body, 1 to 2,000 characters). A deferred foreign key makes the chosen try one of the sentence's own. The update policy lets a member change only the body of the try that is in the piece. A paragraph is saved whole by one function, `save_paragraph` (security invoker), in one transaction. It refuses another paragraph's sentence, another sentence's try, or a change to a try that is not in the piece. Saving moves the piece up Essays. Only plain spaces, tabs and line breaks sit between sentences; any other space, a non-breaking one say, belongs to the sentence, so the page and the database agree on it. Three migrations: the tables and function, an index the advisor asked for, then the revision below.
+- **Saving.** Typing saves 800 ms after the writer pauses, at once when they leave the paragraph, and at once when they leave the page by a link. A new try, a choice, a join, a split and a put-back save at once. One save per paragraph is on its way at a time; a change made meanwhile follows it. The leave-page warning stays on until the words are saved. A failed save keeps the words on screen with what went wrong and a Try again button. A try edited and then swapped out before the save goes through is saved with the choice: the function changes the choice after the tries.
+- **A page out of date cannot overwrite.** Each paragraph has a revision. A save names the one its page loaded and is refused if the paragraph was saved since, from another tab or from a page the browser's Back button brought back. That page stops saving and says "This paragraph changed in another tab or window. Reload the page to see it." with a Reload button. Its unsaved words stay on screen to copy.
+- **RadioGroup** is shadcn's Base UI radio group, copied in by hand from the shadcn source in `node_modules`. The shadcn CLI could not reach its registry from this session, as with card 8's checkbox. It is a source file, not a new package.
+
+## References (Mobbin)
+
+- Microsoft Loop's page, a quiet document with a slim outline, named in `docs/design.md`. Taken: the plain page in the middle and nothing loud around it.
+- Craft's table of contents beside a document: https://mobbin.com/screens/95f70982-8610-42e6-87fb-c7eff80f1c41. Taken: the points as a list of links on the left that move the cursor. Not taken: nesting the list under headings inside the text.
+- Plane's outline beside a page: https://mobbin.com/screens/d572f5bc-d900-4896-802d-2c54a6e1f5f4. Taken: the current point marked in the list.
+- Confluence's inline comment, a panel opening at the text it belongs to: https://mobbin.com/screens/e5d6b988-c4f4-4b06-9680-998ab1e7badc. Taken: the tries open right at the sentence, not in a side panel. Not taken: the floating overlay; the box pushes the rest of the paragraph down so nothing is covered.
+- Grammarly's card under a marked phrase: https://mobbin.com/screens/82d0d01f-8aa2-4fe4-a658-1498c92fb1ae. Taken: the sentence highlighted while its box is open. Not taken: anything that proposes words.
+- Linear's and Notion's version history: https://mobbin.com/screens/68d3a291-4609-4664-b9f1-09a9c6b5f4fe and https://mobbin.com/screens/3647446f-f959-4e58-baba-ef7e4f9ab6b0. Taken: every version listed, one marked current, any one restorable. Not taken: dates and authors; a try is known by its words.
+- Jasper's document with a side panel: https://mobbin.com/screens/8fd7a550-99c0-4e65-abe1-04d9a0973ad5. Taken: a reference card held beside the page while writing. Not taken: the generation controls in it.
+- Hashnode, Obvious, Gamma and Evernote's "rewrite with AI" menus: https://mobbin.com/screens/092a8062-a1d1-47e9-beee-49031a9832d5, https://mobbin.com/screens/25c52872-5e51-45a6-ba86-ad1c39482917, https://mobbin.com/screens/9c722748-1af1-4cab-a352-c8706aad29d2, https://mobbin.com/screens/3809d51c-a4cf-440d-83d7-f464366fbadf. Not taken, by the product rule: each writes the other version for the writer. In Hone the box is empty until the writer types.
+
+## Rejected
+
+- **A rich-text editor (ProseMirror, Tiptap, Lexical).** Each would be a large new dependency for a page of plain sentences, and the sentence marks are easier to keep right in a textarea with a layer behind it.
+- **A floating popover for the tries.** It covered the words after the sentence and fought the textarea for the cursor. A box in the flow, under the sentence, does neither and works the same on a phone.
+- **The whole paragraph as one JSON value.** Simpler to save, but row-level security could not tell the try in the piece from the others, and the database could not promise that a try is never changed.
+- **The sentence with more tries keeping its id on a join.** It made the result of a join depend on history the writer cannot see. The first sentence keeps its id. The other goes to Taken out if it had history, so nothing is lost.
+- **Hiding a deleted sentence's history until the same words are typed again.** The writer could not know it was kept. Taken out shows it.
+
+## Not built
+
+- **The stones button** from `docs/design.md`, which brings up the point's linked notes while writing. It is a later card.
+- Anything from Hone on this step: no questions, no suggestions.
+- Export, reordering points after writing, deleting taken-out sentences.
+- Merging two tabs' words. The second is refused and asked to reload.

@@ -246,6 +246,49 @@ export type Database = {
           },
         ];
       };
+      paragraph_sentences: {
+        Row: {
+          chosen_try: string;
+          gap: string;
+          id: string;
+          paragraph_id: string;
+          position: number | null;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          chosen_try: string;
+          gap?: string;
+          id: string;
+          paragraph_id: string;
+          position?: number | null;
+          workspace_id: string;
+        };
+        Update: {
+          chosen_try?: string;
+          gap?: string;
+          id?: string;
+          paragraph_id?: string;
+          position?: number | null;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "paragraph_sentences_chosen_try_id_fkey";
+            columns: ["chosen_try", "id"];
+            isOneToOne: false;
+            referencedRelation: "sentence_tries";
+            referencedColumns: ["id", "sentence_id"];
+          },
+          {
+            foreignKeyName: "paragraph_sentences_paragraph_id_workspace_id_fkey";
+            columns: ["paragraph_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "piece_paragraphs";
+            referencedColumns: ["id", "workspace_id"];
+          },
+        ];
+      };
       piece_ideas: {
         Row: {
           body: string;
@@ -319,6 +362,62 @@ export type Database = {
           },
         ];
       };
+      piece_paragraphs: {
+        Row: {
+          created_at: string;
+          id: string;
+          idea_id: string | null;
+          note_id: string | null;
+          piece_id: string;
+          revision: number;
+          updated_at: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id: string;
+          idea_id?: string | null;
+          note_id?: string | null;
+          piece_id: string;
+          revision?: number;
+          updated_at?: string;
+          workspace_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          idea_id?: string | null;
+          note_id?: string | null;
+          piece_id?: string;
+          revision?: number;
+          updated_at?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "piece_paragraphs_idea_id_piece_id_workspace_id_fkey";
+            columns: ["idea_id", "piece_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "piece_ideas";
+            referencedColumns: ["id", "piece_id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "piece_paragraphs_piece_id_note_id_fkey";
+            columns: ["piece_id", "note_id"];
+            isOneToOne: true;
+            referencedRelation: "piece_notes";
+            referencedColumns: ["piece_id", "note_id"];
+          },
+          {
+            foreignKeyName: "piece_paragraphs_piece_id_workspace_id_fkey";
+            columns: ["piece_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "pieces";
+            referencedColumns: ["id", "workspace_id"];
+          },
+        ];
+      };
       pieces: {
         Row: {
           claim: string;
@@ -352,6 +451,42 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "workspaces";
             referencedColumns: ["id"];
+          },
+        ];
+      };
+      sentence_tries: {
+        Row: {
+          body: string;
+          created_at: string;
+          id: string;
+          position: number;
+          sentence_id: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          created_at?: string;
+          id: string;
+          position: number;
+          sentence_id: string;
+          workspace_id: string;
+        };
+        Update: {
+          body?: string;
+          created_at?: string;
+          id?: string;
+          position?: number;
+          sentence_id?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "sentence_tries_sentence_id_workspace_id_fkey";
+            columns: ["sentence_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "paragraph_sentences";
+            referencedColumns: ["id", "workspace_id"];
           },
         ];
       };
@@ -453,6 +588,11 @@ export type Database = {
       reorder_piece_ideas: {
         Args: { idea_ids: string[]; piece: string };
         Returns: undefined;
+      };
+      save_paragraph: {
+        // Generated as string; the function takes null for a paragraph under an idea, or under a note.
+        Args: { idea: string | null; note: string | null; paragraph: string; piece: string; seen: number; sentences: Json };
+        Returns: number;
       };
       start_piece_from_notes: { Args: { note_ids: string[] }; Returns: string };
     };

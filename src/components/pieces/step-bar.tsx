@@ -9,21 +9,15 @@ const steps = ["Ideas", "Gather", "Arrange", "Write"] as const;
 
 export type Step = (typeof steps)[number];
 
-// The steps built so far, and where each one lives under the piece.
-const paths: Partial<Record<Step, string>> = { Ideas: "", Gather: "/gather", Arrange: "/arrange" };
+// Where each step lives under the piece.
+const paths: Record<Step, string> = { Ideas: "", Gather: "/gather", Arrange: "/arrange", Write: "/write" };
 
-/**
- * The four steps of a piece. The built ones are links the writer moves
- * between freely; the others show where the piece goes next and are marked as
- * not ready yet.
- */
+/** The four steps of a piece, as links the writer moves between freely. */
 export function StepBar({ pieceId, current }: { pieceId: string; current: Step }) {
   return (
     <nav aria-label="Steps">
       <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
-        {steps.map((step, i) => {
-          const path = paths[step];
-          return (
+        {steps.map((step, i) => (
             <Fragment key={step}>
               {i > 0 && (
                 <li aria-hidden="true" className="text-muted-foreground/60">
@@ -34,24 +28,16 @@ export function StepBar({ pieceId, current }: { pieceId: string; current: Step }
                 <span aria-hidden="true" className="text-xs text-muted-foreground tabular-nums">
                   {i + 1}
                 </span>
-                {path === undefined ? (
-                  <span aria-disabled="true" className="cursor-not-allowed py-1 text-muted-foreground/60">
-                    {step}
-                    <span className="sr-only">, not ready yet</span>
-                  </span>
-                ) : (
-                  <Link
-                    href={`/pieces/${pieceId}${path}`}
-                    aria-current={step === current ? "step" : undefined}
-                    className="rounded-sm border-b-2 border-transparent py-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=step]:border-foreground aria-[current=step]:font-medium aria-[current=step]:text-foreground"
-                  >
-                    {step}
-                  </Link>
-                )}
+                <Link
+                  href={`/pieces/${pieceId}${paths[step]}`}
+                  aria-current={step === current ? "step" : undefined}
+                  className="rounded-sm border-b-2 border-transparent py-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=step]:border-foreground aria-[current=step]:font-medium aria-[current=step]:text-foreground"
+                >
+                  {step}
+                </Link>
               </li>
             </Fragment>
-          );
-        })}
+        ))}
       </ol>
     </nav>
   );

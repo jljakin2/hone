@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import {
   adminClient,
   anonClient,
@@ -63,7 +65,16 @@ test.describe("pieces row-level security", () => {
     await Promise.all([first, second].filter(Boolean).map((a) => deleteAccount(a.id)));
     if (!firstWorkspaceId) return;
     const admin = adminClient();
-    for (const table of ["pieces", "piece_ideas", "piece_notes", "board_cards", "board_arrows"]) {
+    for (const table of [
+      "pieces",
+      "piece_ideas",
+      "piece_notes",
+      "board_cards",
+      "board_arrows",
+      "piece_paragraphs",
+      "paragraph_sentences",
+      "sentence_tries",
+    ]) {
       const { count } = await admin
         .from(table)
         .select("*", { count: "exact", head: true })
@@ -242,7 +253,16 @@ test.describe("pieces row-level security", () => {
   });
 
   test("a signed-out visitor reads no pieces", async () => {
-    for (const table of ["pieces", "piece_ideas", "piece_notes", "board_cards", "board_arrows"]) {
+    for (const table of [
+      "pieces",
+      "piece_ideas",
+      "piece_notes",
+      "board_cards",
+      "board_arrows",
+      "piece_paragraphs",
+      "paragraph_sentences",
+      "sentence_tries",
+    ]) {
       const { data } = await anonClient().from(table).select("*");
       expect(data ?? [], table).toEqual([]);
     }
@@ -430,5 +450,161 @@ test.describe("pieces row-level security", () => {
     expect(out.error).toBeNull();
     const cards = await admin.from("board_cards").select("*", { count: "exact", head: true }).eq("piece_id", pieceId);
     expect(cards.count).toBe(0);
+  });
+
+  // Writing: one paragraph under the first account's idea, with two sentences.
+  const paragraph = randomUUID();
+  const [kept, out] = [randomUUID(), randomUUID()];
+  const tries = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  type SentenceState = { id: string; placed: boolean; gap: string; chosen: string; tries: { id: string; body: string }[] };
+  function sentences(chosen = tries[0], edits: Record<string, string> = {}): SentenceState[] {
+    const body = (id: string, text: string) => edits[id] ?? text;
+    return [
+      {
+        id: kept,
+        placed: true,
+        gap: " ",
+        chosen,
+        tries: [
+          { id: tries[0], body: body(tries[0], "First try.") },
+          { id: tries[1], body: body(tries[1], "Second try.") },
+        ],
+      },
+      {
+        id: out,
+        placed: false,
+        gap: "",
+        chosen: tries[2],
+        tries: [
+          { id: tries[2], body: "Taken out." },
+          { id: tries[3], body: "Out again." },
+        ],
+      },
+    ];
+  }
+  // seen: the revision of the paragraph the save was made from.
+  const save = (state: SentenceState[], seen: number, id = paragraph, piece = pieceId) => ({
+    paragraph: id,
+    piece,
+    idea: ideaId,
+    note: null,
+    seen,
+    sentences: state,
+  });
+  const typed = { [tries[0]]: "First try, typed.", [tries[1]]: "Second try, typed." };
+
+  test("a member saves a paragraph's sentences and tries, and only the try in the piece changes", async () => {
+    const client = anonClient();
+    await signInAs(client, first);
+    const admin = adminClient();
+    const before = await admin.from("pieces").select("updated_at").eq("id", pieceId).single();
+
+    const saved = await client.rpc("save_paragraph", save(sentences(), 0));
+    expect(saved.data).toBe(1);
+    expect((await client.rpc("save_paragraph", save(sentences(), 1))).data).toBe(2);
+    // A page showing an older revision is refused, and so is making the paragraph again.
+    const stale = await client.rpc("save_paragraph", save([], 1));
+    expect(stale.error?.code).toBe("40001");
+    expect((await client.rpc("save_paragraph", save([], 0))).error?.code).toBe("40001");
+    const after = await admin.from("pieces").select("updated_at").eq("id", pieceId).single();
+    expect(after.data!.updated_at > before.data!.updated_at).toBe(true);
+
+    const rows = await client.from("paragraph_sentences").select("id, position, chosen_try").order("position");
+    expect(rows.data).toEqual([
+      { id: kept, position: 0, chosen_try: tries[0] },
+      { id: out, position: null, chosen_try: tries[2] },
+    ]);
+
+    // Typing in the try in the piece and then choosing another reach the database in one save.
+    const chosen = await client.rpc("save_paragraph", save(sentences(tries[1], { [tries[0]]: typed[tries[0]] }), 2));
+    expect(chosen.error).toBeNull();
+    // Typing in the newly chosen try; the first try stays as written.
+    expect((await client.rpc("save_paragraph", save(sentences(tries[1], typed), 3))).data).toBe(4);
+    const bodies = await admin.from("sentence_tries").select("body").eq("sentence_id", kept).order("position");
+    expect(bodies.data).toEqual([{ body: "First try, typed." }, { body: "Second try, typed." }]);
+
+    // A try not in the piece is never rewritten, by the function or directly.
+    const rewrite = await client.rpc("save_paragraph", save(sentences(tries[1], { ...typed, [tries[0]]: "Rewritten." }), 4));
+    expect(rewrite.error).not.toBeNull();
+    const direct = await client.from("sentence_tries").update({ body: "Rewritten." }).eq("id", tries[0]).select();
+    expect(direct.data ?? []).toEqual([]);
+    // A try is never deleted on its own, and a sentence chooses only its own tries.
+    const deleted = await client.from("sentence_tries").delete().eq("id", tries[0]).select();
+    expect(deleted.error).not.toBeNull();
+    const borrowed = await client.rpc("save_paragraph", save(sentences(tries[2], typed), 4));
+    expect(borrowed.error).not.toBeNull();
+    const stolenTry = sentences(tries[1], typed);
+    stolenTry[0].tries.push({ id: tries[2], body: "Taken out." });
+    expect((await client.rpc("save_paragraph", save(stolenTry, 4))).error).not.toBeNull();
+
+    const still = await admin.from("sentence_tries").select("body").eq("sentence_id", kept).order("position");
+    expect(still.data).toEqual([{ body: "First try, typed." }, { body: "Second try, typed." }]);
+    const revision = await admin.from("piece_paragraphs").select("revision").eq("id", paragraph).single();
+    expect(revision.data!.revision).toBe(4);
+    const state = await admin.from("paragraph_sentences").select("chosen_try").eq("id", kept).single();
+    expect(state.data!.chosen_try).toBe(tries[1]);
+  });
+
+  test("a second account cannot read, save into or change the first account's paragraphs", async () => {
+    const client = anonClient();
+    await signInAs(client, second);
+    const admin = adminClient();
+
+    for (const table of ["piece_paragraphs", "paragraph_sentences", "sentence_tries"]) {
+      const read = await client.from(table).select("*");
+      expect(read.data, table).toEqual([]);
+    }
+    const overwrite = await client.rpc("save_paragraph", save(sentences(tries[0], { [tries[1]]: "Planted." }), 4));
+    expect(overwrite.error).not.toBeNull();
+    const planted = await client.rpc("save_paragraph", save([], 0, randomUUID()));
+    expect(planted.error).not.toBeNull();
+    const emptied = await client.rpc("save_paragraph", save([], 4));
+    expect(emptied.error).not.toBeNull();
+
+    const edited = await client.from("sentence_tries").update({ body: "Planted." }).eq("id", tries[1]).select();
+    expect(edited.data ?? []).toEqual([]);
+    const moved = await client.from("paragraph_sentences").update({ chosen_try: tries[0] }).eq("id", kept).select();
+    expect(moved.data ?? []).toEqual([]);
+    const removed = await client.from("paragraph_sentences").delete().eq("id", kept).select();
+    expect(removed.data ?? []).toEqual([]);
+    const added = await client.from("sentence_tries").insert({
+      id: randomUUID(),
+      sentence_id: kept,
+      workspace_id: secondWorkspaceId,
+      position: 9,
+      body: "Planted.",
+    });
+    expect(added.error).not.toBeNull();
+
+    const own = await client.from("pieces").insert({ workspace_id: secondWorkspaceId }).select("id").single();
+    if (own.error) throw own.error;
+    // Not under the first account's idea, even from the second account's own piece.
+    const borrowed = await client.rpc("save_paragraph", save([], 0, randomUUID(), own.data.id));
+    expect(borrowed.error).not.toBeNull();
+
+    const bodies = await admin.from("sentence_tries").select("body").eq("sentence_id", kept).order("position");
+    expect(bodies.data).toEqual([{ body: "First try, typed." }, { body: "Second try, typed." }]);
+    const count = await admin.from("paragraph_sentences").select("*", { count: "exact", head: true }).eq("paragraph_id", paragraph);
+    expect(count.count).toBe(2);
+    await admin.from("pieces").delete().eq("id", own.data.id);
+  });
+
+  test("deleting the idea keeps the words written under it", async () => {
+    const client = anonClient();
+    await signInAs(client, first);
+    const admin = adminClient();
+
+    const removed = await client.from("piece_ideas").delete().eq("id", ideaId);
+    expect(removed.error).toBeNull();
+    const row = await admin.from("piece_paragraphs").select("idea_id, note_id").eq("id", paragraph).single();
+    expect(row.data).toEqual({ idea_id: null, note_id: null });
+    const bodies = await admin.from("sentence_tries").select("body").eq("sentence_id", kept).order("position");
+    expect(bodies.data).toHaveLength(2);
+
+    // Saving with only the kept sentence deletes the one left out, with its tries.
+    const one = await client.rpc("save_paragraph", save(sentences(tries[1], typed).slice(0, 1), 4));
+    expect(one.error).toBeNull();
+    const gone = await admin.from("sentence_tries").select("*", { count: "exact", head: true }).eq("sentence_id", out);
+    expect(gone.count).toBe(0);
   });
 });

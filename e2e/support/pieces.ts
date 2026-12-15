@@ -126,3 +126,48 @@ export async function boardOf(pieceId: string) {
     arrows: arrows.data!.map((arrow) => `${label.get(arrow.from_card)} → ${label.get(arrow.to_card)}`).sort(),
   };
 }
+
+/**
+ * What is written under a piece's points, as stored: for each paragraph, the
+ * idea or note it is under (null once that has left the piece), its sentences
+ * in order with every try and the chosen one, and the sentences taken out.
+ */
+export async function writingOf(pieceId: string) {
+  const admin = adminClient();
+  const paragraphs = await admin.from("piece_paragraphs").select("id, idea_id, note_id").eq("piece_id", pieceId);
+  if (paragraphs.error) throw paragraphs.error;
+  const ids = paragraphs.data.map((one) => one.id);
+  const [sentences, ideas, notes] = await Promise.all([
+    admin.from("paragraph_sentences").select("id, paragraph_id, position, chosen_try").in("paragraph_id", ids),
+    admin.from("piece_ideas").select("id, body").eq("piece_id", pieceId),
+    admin
+      .from("notes")
+      .select("id, title")
+      .in("id", paragraphs.data.flatMap((one) => (one.note_id ? [one.note_id] : []))),
+  ]);
+  for (const result of [sentences, ideas, notes]) if (result.error) throw result.error;
+  const tries = await admin
+    .from("sentence_tries")
+    .select("id, sentence_id, body, position")
+    .in("sentence_id", sentences.data!.map((one) => one.id))
+    .order("position");
+  if (tries.error) throw tries.error;
+
+  const titles = new Map<string, string>([
+    ...ideas.data!.map((idea): [string, string] => [idea.id, idea.body]),
+    ...notes.data!.map((note): [string, string] => [note.id, note.title]),
+  ]);
+  const sentence = (one: { id: string; chosen_try: string }) => {
+    const own = tries.data.filter((t) => t.sentence_id === one.id);
+    return { text: own.find((t) => t.id === one.chosen_try)?.body ?? "", tries: own.map((t) => t.body) };
+  };
+  return paragraphs.data.map((paragraph) => {
+    const own = sentences.data!.filter((one) => one.paragraph_id === paragraph.id);
+    const placed = own.filter((one) => one.position !== null).sort((a, b) => a.position! - b.position!);
+    return {
+      under: titles.get(paragraph.idea_id ?? paragraph.note_id ?? "") ?? null,
+      sentences: placed.map(sentence),
+      taken: own.filter((one) => one.position === null).map(sentence),
+    };
+  });
+}
