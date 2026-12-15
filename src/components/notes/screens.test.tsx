@@ -246,6 +246,17 @@ describe("NoteScreen", () => {
     );
   });
 
+  it("leads back to the page when the note was opened from Write", async () => {
+    const writePiece = "1c2d3e4f-5061-4b7c-9d8e-0f1a2b3c4d5e";
+    fake = fakeSupabase({
+      pieces: { data: { id: writePiece, claim: "" } },
+    });
+    render(await BackToPiece({ searchParams: Promise.resolve({ piece: writePiece, step: "write" }) }));
+    expect(screen.getByRole("link", { name: "Back to the piece" }).getAttribute("href")).toBe(
+      `/pieces/${writePiece}/write`,
+    );
+  });
+
   it("offers no way back for a bad id or a piece that is not one of the writer's", async () => {
     fake = fakeSupabase({ pieces: { data: null } });
     expect(

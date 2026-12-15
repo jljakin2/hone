@@ -2,6 +2,7 @@ import { isKind, type Kind } from "@/lib/notes/kinds";
 import type { createClient } from "@/lib/supabase/server";
 
 import type { BoardArrow } from "./board-order";
+import type { Paragraph, Sentence } from "./sentences";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
@@ -131,4 +132,59 @@ export async function getBoard(supabase: Client, pieceId: string): Promise<Board
     cards: cards.data.map((card) => ({ id: card.id, ideaId: card.idea_id, noteId: card.note_id, x: card.x, y: card.y })),
     arrows: arrows.data.map((arrow) => ({ id: arrow.id, from: arrow.from_card, to: arrow.to_card })),
   };
+}
+
+export type StoredParagraph = Paragraph & { id: string; ideaId: string | null; noteId: string | null; revision: number };
+
+type SentenceRow = {
+  id: string;
+  position: number | null;
+  gap: string;
+  chosen_try: string;
+  tries: { id: string; body: string; position: number }[];
+};
+
+function sentenceFrom(row: SentenceRow): Sentence {
+  return {
+    id: row.id,
+    gap: row.gap,
+    chosen: row.chosen_try,
+    tries: [...row.tries].sort((a, b) => a.position - b.position).map(({ id, body }) => ({ id, body })),
+  };
+}
+
+/** What the writer wrote under the piece's points: each paragraph's sentences and every try at them. */
+export async function getParagraphs(supabase: Client, pieceId: string): Promise<StoredParagraph[]> {
+  const { data, error } = await supabase
+    .from("piece_paragraphs")
+    .select(
+      "id, idea_id, note_id, revision, sentences:paragraph_sentences(id, position, gap, chosen_try, tries:sentence_tries!sentence_tries_sentence_id_workspace_id_fkey(id, body, position))",
+    )
+    .eq("piece_id", pieceId)
+    .order("created_at")
+    .overrideTypes<
+      { id: string; idea_id: string | null; note_id: string | null; revision: number; sentences: SentenceRow[] }[],
+      { merge: false }
+    >();
+  if (error) throw error;
+
+  return data.map((row) => {
+    const placed = row.sentences.filter((one) => one.position !== null);
+    return {
+      id: row.id,
+      ideaId: row.idea_id,
+      noteId: row.note_id,
+      revision: row.revision,
+      placed: placed.sort((a, b) => (a.position as number) - (b.position as number)).map(sentenceFrom),
+      taken: row.sentences.filter((one) => one.position === null).map(sentenceFrom),
+    };
+  });
+}
+
+/** The bodies of these notes, by id, to read beside the page. */
+export async function getNoteBodies(supabase: Client, ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  const { data, error } = await supabase.from("notes").select("id, body").in("id", ids);
+  if (error) throw error;
+  return new Map(data.map((note) => [note.id, note.body]));
 }

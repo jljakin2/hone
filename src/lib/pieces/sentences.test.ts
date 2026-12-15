@@ -1,0 +1,291 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  addTry,
+  chooseTry,
+  emptyParagraph,
+  joinWithNext,
+  paragraphText,
+  putBack,
+  reflow,
+  segment,
+  sentenceAt,
+  sentenceRanges,
+  splitAt,
+  textOf,
+  type Paragraph,
+  type Sentence,
+} from "./sentences";
+
+/** Ids in the order they are made, so tests can name them. */
+function ids() {
+  let n = 0;
+  return () => `id${++n}`;
+}
+
+function typed(text: string, newId = ids()): Paragraph {
+  return reflow(emptyParagraph, text, newId);
+}
+
+const texts = (paragraph: Paragraph) => paragraph.placed.map(textOf);
+
+describe("segment", () => {
+  it("splits text into sentences, each keeping the space after it", () => {
+    expect(segment("Mr. Smith came. He sat.")).toEqual([
+      { text: "Mr.", gap: " " },
+      { text: "Smith came.", gap: " " },
+      { text: "He sat.", gap: "" },
+    ]);
+  });
+
+  it("keeps blank lines with the sentence before them, and drops a paragraph of only spaces", () => {
+    expect(segment("A. B.\n\nC")).toEqual([
+      { text: "A.", gap: " " },
+      { text: "B.", gap: "\n\n" },
+      { text: "C", gap: "" },
+    ]);
+    expect(segment("   ")).toEqual([]);
+    expect(segment("\n\nHello")).toEqual([{ text: "\n\nHello", gap: "" }]);
+  });
+
+  it("keeps a non-breaking space with the sentence, since only plain spaces and line breaks sit between", () => {
+    expect(segment("Hello.\u00a0World.")).toEqual([
+      { text: "Hello.\u00a0", gap: "" },
+      { text: "World.", gap: "" },
+    ]);
+  });
+});
+
+describe("reflow", () => {
+  it("turns typed text into sentences with one try each, and gives back exactly what was typed", () => {
+    const text = "Writing is thinking. Drafts stall without a claim.\n\nPaper first.";
+    const paragraph = typed(text);
+    expect(texts(paragraph)).toEqual(["Writing is thinking.", "Drafts stall without a claim.", "Paper first."]);
+    expect(paragraphText(paragraph.placed)).toBe(text);
+    for (const sentence of paragraph.placed) {
+      expect(sentence.tries).toHaveLength(1);
+      expect(sentence.chosen).toBe(sentence.tries[0].id);
+    }
+  });
+
+  it("keeps a sentence's id while the writer types inside it or after it", () => {
+    const newId = ids();
+    let paragraph = typed("H", newId);
+    const id = paragraph.placed[0].id;
+    for (const next of ["He", "Hel", "Hello.", "Hello. "]) paragraph = reflow(paragraph, next, newId);
+    expect(paragraph.placed.map((s) => s.id)).toEqual([id]);
+
+    paragraph = reflow(paragraph, "Hello. W", newId);
+    expect(texts(paragraph)).toEqual(["Hello.", "W"]);
+    expect(paragraph.placed[0].id).toBe(id);
+  });
+
+  it("does not give a sentence's history to a new sentence typed in front of it", () => {
+    const newId = ids();
+    let paragraph = typed("First. Second.", newId);
+    const second = paragraph.placed[1];
+    paragraph = { ...paragraph, placed: [paragraph.placed[0], addTry(second, "Second again.", newId)] };
+
+    paragraph = reflow(paragraph, "First. New one. Second.", newId, 16);
+    expect(texts(paragraph)).toEqual(["First.", "New one.", "Second."]);
+    expect(paragraph.placed[2].id).toBe(second.id);
+    expect(paragraph.placed[2].tries).toHaveLength(2);
+    expect(paragraph.placed[1].tries).toHaveLength(1);
+  });
+
+  it("edits the try in the piece when the writer types in the sentence, and leaves the others", () => {
+    const newId = ids();
+    let paragraph = typed("A cat sat.", newId);
+    const withTry = addTry(paragraph.placed[0], "The cat sat.", newId);
+    paragraph = { ...paragraph, placed: [chooseTry(withTry, withTry.tries[1].id)] };
+
+    paragraph = reflow(paragraph, "The cat sat down.", newId);
+    expect(paragraph.placed[0].tries.map((t) => t.body)).toEqual(["A cat sat.", "The cat sat down."]);
+    expect(textOf(paragraph.placed[0])).toBe("The cat sat down.");
+  });
+
+  it("keeps a split the writer fixed when they type elsewhere in the sentence", () => {
+    const newId = ids();
+    let paragraph = typed("Mr. Smith came.", newId);
+    expect(texts(paragraph)).toEqual(["Mr.", "Smith came."]);
+    paragraph = joinWithNext(paragraph, 0);
+    expect(texts(paragraph)).toEqual(["Mr. Smith came."]);
+
+    paragraph = reflow(paragraph, "Mr. Smith came home.", newId);
+    expect(texts(paragraph)).toEqual(["Mr. Smith came home."]);
+    // A new sentence typed at the end still splits off.
+    paragraph = reflow(paragraph, "Mr. Smith came home. He sat.", newId);
+    expect(texts(paragraph)).toEqual(["Mr. Smith came home.", "He sat."]);
+  });
+
+  it("splits where a period is typed in the middle of a sentence", () => {
+    const newId = ids();
+    let paragraph = typed("I went home Then I slept.", newId);
+    paragraph = reflow(paragraph, "I went home. Then I slept.", newId);
+    expect(texts(paragraph)).toEqual(["I went home.", "Then I slept."]);
+  });
+
+  it("splits a pasted paragraph everywhere", () => {
+    const newId = ids();
+    let paragraph = typed("Start.", newId);
+    paragraph = reflow(paragraph, "Start. One. Two. Three.", newId);
+    expect(texts(paragraph)).toEqual(["Start.", "One.", "Two.", "Three."]);
+  });
+
+  it("takes out a deleted sentence with history and brings it back when its text returns", () => {
+    const newId = ids();
+    let paragraph = typed("One. Two. Three.", newId);
+    const two = addTry(paragraph.placed[1], "Deux.", newId);
+    paragraph = { ...paragraph, placed: [paragraph.placed[0], two, paragraph.placed[2]] };
+
+    paragraph = reflow(paragraph, "One. Three.", newId, 5);
+    expect(texts(paragraph)).toEqual(["One.", "Three."]);
+    expect(paragraph.taken.map((s) => s.id)).toEqual([two.id]);
+
+    // A sentence with only the one try is simply gone.
+    paragraph = reflow(paragraph, "Three.", newId, 0);
+    expect(paragraph.taken.map((s) => s.id)).toEqual([two.id]);
+
+    paragraph = reflow(paragraph, "Two. Three.", newId, 5);
+    expect(paragraph.placed[0].id).toBe(two.id);
+    expect(paragraph.placed[0].tries).toHaveLength(2);
+    expect(paragraph.taken).toEqual([]);
+  });
+
+  it("gives back a sentence merged away by a deleted period once the period is typed again", () => {
+    const newId = ids();
+    let paragraph = typed("One. Two.", newId);
+    const two = addTry(paragraph.placed[1], "Deux.", newId);
+    paragraph = { ...paragraph, placed: [paragraph.placed[0], two] };
+
+    paragraph = reflow(paragraph, "One Two.", newId, 3);
+    expect(texts(paragraph)).toEqual(["One Two."]);
+    expect(paragraph.taken.map(textOf)).toEqual(["Two."]);
+
+    paragraph = reflow(paragraph, "One. Two.", newId, 4);
+    expect(texts(paragraph)).toEqual(["One.", "Two."]);
+    expect(paragraph.placed[1].id).toBe(two.id);
+    expect(paragraph.taken).toEqual([]);
+  });
+
+  it("returns the same paragraph when nothing changed, and nothing for empty text", () => {
+    const paragraph = typed("Same.");
+    expect(reflow(paragraph, "Same.", ids())).toBe(paragraph);
+    expect(reflow(paragraph, "", ids()).placed).toEqual([]);
+  });
+
+  it("keeps the spaces of a paragraph that became blank with the sentence before", () => {
+    const newId = ids();
+    let paragraph = typed("One.", newId);
+    paragraph = reflow(paragraph, "One.\n\n", newId);
+    expect(paragraph.placed).toHaveLength(1);
+    expect(paragraph.placed[0].gap).toBe("\n\n");
+  });
+});
+
+describe("fixing a split", () => {
+  it("joins a sentence with the next, keeping the first's id and taking out the second's history", () => {
+    const newId = ids();
+    let paragraph = typed("Mr. Smith came. He sat.", newId);
+    const smith = addTry(paragraph.placed[1], "Smith arrived.", newId);
+    paragraph = { ...paragraph, placed: [paragraph.placed[0], smith, paragraph.placed[2]] };
+    const first = paragraph.placed[0].id;
+
+    paragraph = joinWithNext(paragraph, 0);
+    expect(texts(paragraph)).toEqual(["Mr. Smith came.", "He sat."]);
+    expect(paragraph.placed[0].id).toBe(first);
+    expect(paragraph.taken.map((s) => s.id)).toEqual([smith.id]);
+    expect(paragraphText(paragraph.placed)).toBe("Mr. Smith came. He sat.");
+  });
+
+  it("does nothing when there is no next sentence", () => {
+    const paragraph = typed("Only.");
+    expect(joinWithNext(paragraph, 0)).toBe(paragraph);
+  });
+
+  it("splits a sentence at the cursor, moving the spaces into the gap", () => {
+    const newId = ids();
+    let paragraph = typed("I went home then I slept. End.", newId);
+    paragraph = joinWithNext(paragraph, 0);
+    const id = paragraph.placed[0].id;
+
+    // The cursor sits before "then".
+    paragraph = splitAt(paragraph, 0, "I went home ".length, newId);
+    expect(texts(paragraph)).toEqual(["I went home", "then I slept. End."]);
+    expect(paragraph.placed[0].id).toBe(id);
+    expect(paragraph.placed[0].gap).toBe(" ");
+    expect(paragraphText(paragraph.placed)).toBe("I went home then I slept. End.");
+  });
+
+  it("does not split at either end of a sentence", () => {
+    const paragraph = typed("Whole.");
+    expect(splitAt(paragraph, 0, 0, ids())).toBe(paragraph);
+    expect(splitAt(paragraph, 0, 6, ids())).toBe(paragraph);
+  });
+});
+
+describe("tries", () => {
+  it("adds a try after the others without choosing it, and chooses any try", () => {
+    const newId = ids();
+    const [sentence] = typed("Draft.", newId).placed;
+    const more = addTry(addTry(sentence, "  Second.  ", newId), "Third.", newId);
+    expect(more.tries.map((t) => t.body)).toEqual(["Draft.", "Second.", "Third."]);
+    expect(more.chosen).toBe(sentence.chosen);
+
+    const chosen = chooseTry(more, more.tries[2].id);
+    expect(textOf(chosen)).toBe("Third.");
+    expect(chooseTry(chosen, "nope")).toBe(chosen);
+    expect(addTry(chosen, "   ", newId)).toBe(chosen);
+  });
+});
+
+describe("putBack", () => {
+  function withTaken(): Paragraph {
+    const newId = ids();
+    let paragraph = typed("One. Two. Three", newId);
+    const two = addTry(paragraph.placed[1], "Deux.", newId);
+    paragraph = { ...paragraph, placed: [paragraph.placed[0], two, paragraph.placed[2]] };
+    return reflow(paragraph, "One. Three", newId, 5);
+  }
+
+  it("puts a taken-out sentence back after the one given, with its tries", () => {
+    const paragraph = withTaken();
+    const back = putBack(paragraph, paragraph.taken[0].id, 0);
+    expect(texts(back)).toEqual(["One.", "Two.", "Three"]);
+    expect(back.placed[1].tries).toHaveLength(2);
+    expect(back.taken).toEqual([]);
+    expect(paragraphText(back.placed)).toBe("One. Two. Three");
+  });
+
+  it("puts it at the end, with a space before it", () => {
+    const paragraph = withTaken();
+    const back = putBack(paragraph, paragraph.taken[0].id);
+    expect(paragraphText(back.placed)).toBe("One. Three Two.");
+    expect(putBack(paragraph, "nope")).toBe(paragraph);
+  });
+});
+
+describe("where the cursor is", () => {
+  const paragraph = typed("One. Two. Three.");
+
+  it("finds the sentence the cursor is in, counting the space after a sentence as part of it", () => {
+    expect(sentenceAt(paragraph.placed, 0)).toBe(0);
+    expect(sentenceAt(paragraph.placed, 4)).toBe(0);
+    expect(sentenceAt(paragraph.placed, 5)).toBe(1);
+    expect(sentenceAt(paragraph.placed, 16)).toBe(2);
+    expect(sentenceAt([], 0)).toBe(-1);
+  });
+
+  it("gives each sentence's place in the text, without the space after it", () => {
+    expect(sentenceRanges(paragraph.placed)).toEqual([
+      { start: 0, end: 4 },
+      { start: 5, end: 9 },
+      { start: 10, end: 16 },
+    ]);
+  });
+});
+
+it("has no sentences in an empty paragraph", () => {
+  const none: Sentence[] = [];
+  expect(emptyParagraph).toEqual({ placed: none, taken: none });
+});

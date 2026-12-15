@@ -184,7 +184,7 @@ test("the step bar moves between ideas and gather, and a note opened from gather
   const claim = page.getByRole("textbox", { name: "Claim" });
   await expect(claim).toHaveValue("Think on paper first");
   await expect(steps.getByRole("link", { name: "Arrange" })).toHaveAttribute("href", `/pieces/${pieceId}/arrange`);
-  await expect(steps.getByText("Write")).toHaveAttribute("aria-disabled", "true");
+  await expect(steps.getByRole("link", { name: "Write" })).toHaveAttribute("href", `/pieces/${pieceId}/write`);
 
   await gathered(page).getByRole("link", { name: "Writing is thinking" }).click();
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Writing is thinking");

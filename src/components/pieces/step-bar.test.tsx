@@ -13,7 +13,7 @@ function steps() {
 }
 
 describe("StepBar", () => {
-  it("links the built steps, marks the current one and shows the rest as not ready", () => {
+  it("links every step and marks the current one", () => {
     render(<StepBar pieceId="p1" current="Gather" />);
 
     expect(steps().getByRole("link", { name: "Ideas" }).getAttribute("href")).toBe("/pieces/p1");
@@ -22,8 +22,8 @@ describe("StepBar", () => {
     expect(gather.getAttribute("href")).toBe("/pieces/p1/gather");
     expect(gather.getAttribute("aria-current")).toBe("step");
     expect(steps().getByRole("link", { name: "Arrange" }).getAttribute("href")).toBe("/pieces/p1/arrange");
-    expect(steps().getByText("Write").getAttribute("aria-disabled")).toBe("true");
-    expect(steps().getAllByRole("link")).toHaveLength(3);
+    expect(steps().getByRole("link", { name: "Write" }).getAttribute("href")).toBe("/pieces/p1/write");
+    expect(steps().getAllByRole("link")).toHaveLength(4);
   });
 });
 
@@ -42,5 +42,10 @@ describe("PieceSteps", () => {
     segment.current = "arrange";
     render(<PieceSteps pieceId="p1" />);
     expect(steps().getByRole("link", { name: "Arrange" }).getAttribute("aria-current")).toBe("step");
+    cleanup();
+
+    segment.current = "write";
+    render(<PieceSteps pieceId="p1" />);
+    expect(steps().getByRole("link", { name: "Write" }).getAttribute("aria-current")).toBe("step");
   });
 });
