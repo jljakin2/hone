@@ -10,7 +10,7 @@ const steps = ["Ideas", "Gather", "Arrange", "Write"] as const;
 export type Step = (typeof steps)[number];
 
 // The steps built so far, and where each one lives under the piece.
-const paths: Partial<Record<Step, string>> = { Ideas: "", Gather: "/gather" };
+const paths: Partial<Record<Step, string>> = { Ideas: "", Gather: "/gather", Arrange: "/arrange" };
 
 /**
  * The four steps of a piece. The built ones are links the writer moves
@@ -60,5 +60,6 @@ export function StepBar({ pieceId, current }: { pieceId: string; current: Step }
 /** The step bar inside a piece, with the step the page is on marked. */
 export function PieceSteps({ pieceId }: { pieceId: string }) {
   const segment = useSelectedLayoutSegment();
-  return <StepBar pieceId={pieceId} current={segment === "gather" ? "Gather" : "Ideas"} />;
+  const current = steps.find((step) => paths[step] === `/${segment}`) ?? "Ideas";
+  return <StepBar pieceId={pieceId} current={current} />;
 }

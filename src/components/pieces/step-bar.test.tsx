@@ -21,10 +21,9 @@ describe("StepBar", () => {
     const gather = steps().getByRole("link", { name: "Gather" });
     expect(gather.getAttribute("href")).toBe("/pieces/p1/gather");
     expect(gather.getAttribute("aria-current")).toBe("step");
-    for (const step of ["Arrange", "Write"]) {
-      expect(steps().getByText(step).getAttribute("aria-disabled")).toBe("true");
-    }
-    expect(steps().getAllByRole("link")).toHaveLength(2);
+    expect(steps().getByRole("link", { name: "Arrange" }).getAttribute("href")).toBe("/pieces/p1/arrange");
+    expect(steps().getByText("Write").getAttribute("aria-disabled")).toBe("true");
+    expect(steps().getAllByRole("link")).toHaveLength(3);
   });
 });
 
@@ -38,5 +37,10 @@ describe("PieceSteps", () => {
     segment.current = "gather";
     render(<PieceSteps pieceId="p1" />);
     expect(steps().getByRole("link", { name: "Gather" }).getAttribute("aria-current")).toBe("step");
+    cleanup();
+
+    segment.current = "arrange";
+    render(<PieceSteps pieceId="p1" />);
+    expect(steps().getByRole("link", { name: "Arrange" }).getAttribute("aria-current")).toBe("step");
   });
 });

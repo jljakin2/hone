@@ -235,6 +235,17 @@ describe("NoteScreen", () => {
     ).toBe(`/pieces/${gatherPiece}/gather?tag=${tagId}`);
   });
 
+  it("leads back to the board when the note was opened from Arrange", async () => {
+    const boardPiece = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
+    fake = fakeSupabase({
+      pieces: { data: { id: boardPiece, claim: "" } },
+    });
+    render(await BackToPiece({ searchParams: Promise.resolve({ piece: boardPiece, step: "arrange" }) }));
+    expect(screen.getByRole("link", { name: "Back to the piece" }).getAttribute("href")).toBe(
+      `/pieces/${boardPiece}/arrange`,
+    );
+  });
+
   it("offers no way back for a bad id or a piece that is not one of the writer's", async () => {
     fake = fakeSupabase({ pieces: { data: null } });
     expect(

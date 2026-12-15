@@ -26,7 +26,7 @@ export async function Pieces() {
 // The header and the step read the same piece once per request.
 const readPiece = cache(async (id: string) => getPiece(await createClient(), id));
 
-async function pieceFrom(params: Promise<{ id: string }>) {
+export async function pieceFrom(params: Promise<{ id: string }>) {
   const raw = (await params).id;
   if (!isUuid(raw)) notFound();
   const piece = await readPiece(raw.toLowerCase());

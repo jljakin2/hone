@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { fakeSupabase } from "@/test/fake-supabase";
 
-import { getPiece, getPieceClaim, listNotesUnderTags, listPieces, listTagCounts } from "./queries";
+import { getBoard, getPiece, getPieceClaim, listNotesUnderTags, listPieces, listTagCounts } from "./queries";
 
 describe("listPieces", () => {
   it("lists the pieces with their counts, the last changed first", async () => {
@@ -129,5 +129,37 @@ describe("listNotesUnderTags", () => {
   it("passes on an error", async () => {
     const fake = fakeSupabase({ notes: { error: new Error("down") } });
     await expect(listNotesUnderTags(fake.client, ["t1"])).rejects.toThrow("down");
+  });
+});
+
+describe("getBoard", () => {
+  it("reads the piece's cards with their spots and its arrows, the oldest first", async () => {
+    const fake = fakeSupabase({
+      board_cards: {
+        data: [
+          { id: "c1", idea_id: "i1", note_id: null, x: 10, y: 20 },
+          { id: "c2", idea_id: null, note_id: "n1", x: -5.5, y: 0 },
+        ],
+      },
+      board_arrows: { data: [{ id: "a1", from_card: "c1", to_card: "c2" }] },
+    });
+
+    expect(await getBoard(fake.client, "p1")).toEqual({
+      cards: [
+        { id: "c1", ideaId: "i1", noteId: null, x: 10, y: 20 },
+        { id: "c2", ideaId: null, noteId: "n1", x: -5.5, y: 0 },
+      ],
+      arrows: [{ id: "a1", from: "c1", to: "c2" }],
+    });
+    expect(fake.callsTo("board_cards", "eq")[0].args).toEqual(["piece_id", "p1"]);
+    expect(fake.callsTo("board_arrows", "eq")[0].args).toEqual(["piece_id", "p1"]);
+    expect(fake.callsTo("board_arrows", "order")[0].args).toEqual(["created_at"]);
+  });
+
+  it("passes on an error", async () => {
+    let fake = fakeSupabase({ board_cards: { error: new Error("down") } });
+    await expect(getBoard(fake.client, "p1")).rejects.toThrow("down");
+    fake = fakeSupabase({ board_cards: { data: [] }, board_arrows: { error: new Error("down") } });
+    await expect(getBoard(fake.client, "p1")).rejects.toThrow("down");
   });
 });

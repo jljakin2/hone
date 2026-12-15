@@ -1,6 +1,8 @@
 import { isKind, type Kind } from "@/lib/notes/kinds";
 import type { createClient } from "@/lib/supabase/server";
 
+import type { BoardArrow } from "./board-order";
+
 type Client = Awaited<ReturnType<typeof createClient>>;
 
 export type PieceSummary = {
@@ -16,6 +18,10 @@ export type Idea = { id: string; body: string };
 export type GatheredNote = { id: string; title: string; kind: Kind | null };
 
 export type TagCount = { id: string; name: string; noteCount: number };
+
+export type BoardCard = { id: string; ideaId: string | null; noteId: string | null; x: number; y: number };
+
+export type Board = { cards: BoardCard[]; arrows: BoardArrow[] };
 
 export type Piece = {
   id: string;
@@ -110,4 +116,19 @@ export async function listNotesUnderTags(supabase: Client, tagIds: string[]): Pr
     .overrideTypes<{ id: string; title: string; kind: string | null }[], { merge: false }>();
   if (error) throw error;
   return data.map((note) => ({ id: note.id, title: note.title, kind: isKind(note.kind) ? note.kind : null }));
+}
+
+/** The piece's whiteboard: the cards on it, where they sit, and the arrows between them. */
+export async function getBoard(supabase: Client, pieceId: string): Promise<Board> {
+  const [cards, arrows] = await Promise.all([
+    supabase.from("board_cards").select("id, idea_id, note_id, x, y").eq("piece_id", pieceId),
+    supabase.from("board_arrows").select("id, from_card, to_card").eq("piece_id", pieceId).order("created_at"),
+  ]);
+  if (cards.error) throw cards.error;
+  if (arrows.error) throw arrows.error;
+
+  return {
+    cards: cards.data.map((card) => ({ id: card.id, ideaId: card.idea_id, noteId: card.note_id, x: card.x, y: card.y })),
+    arrows: arrows.data.map((arrow) => ({ id: arrow.id, from: arrow.from_card, to: arrow.to_card })),
+  };
 }
