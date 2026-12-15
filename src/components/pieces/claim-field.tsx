@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState, useSyncExternalStore } from "react";
 
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { saveClaim } from "@/lib/pieces/actions";
 import { claimMax } from "@/lib/pieces/piece-input";
@@ -57,9 +58,9 @@ export function ClaimField({ pieceId, claim, autoFocus }: { pieceId: string; cla
   return (
     <div className="flex flex-col gap-0.5">
       <div className="flex items-baseline justify-between gap-3">
-        <label htmlFor={id} className="text-xs font-medium text-muted-foreground">
-          Claim
-        </label>
+        <Label htmlFor={id}>
+          <span className="text-xs text-muted-foreground">Claim</span>
+        </Label>
         <p id={statusId} aria-live="polite" className="text-xs text-muted-foreground">
           {status.saving && "Saving…"}
           {status.saved && "Saved"}

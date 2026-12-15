@@ -91,7 +91,7 @@ export async function BackToPiece({
   const piece = await getPieceClaim(supabase, fromPiece.toLowerCase());
   if (!piece) return null;
   return (
-    <p className="mb-6 flex min-w-0 items-center gap-2 text-sm">
+    <p className="mb-6 flex min-w-0 items-center gap-2 text-sm text-pretty">
       <Link
         href={
           param(query.step) === "gather"

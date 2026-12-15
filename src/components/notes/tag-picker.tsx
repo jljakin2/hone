@@ -1,12 +1,12 @@
 "use client";
 
-import { Combobox as ComboboxPrimitive } from "@base-ui/react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useId, useState, useTransition } from "react";
 
 import {
   Combobox,
   ComboboxChip,
+  ComboboxChipRemove,
   ComboboxChips,
   ComboboxChipsInput,
   ComboboxContent,
@@ -116,12 +116,9 @@ export function TagPicker({
               value.map((tag) => (
                 <ComboboxChip key={tag.id} showRemove={false} aria-label={tag.name}>
                   {tag.name}
-                  <ComboboxPrimitive.ChipRemove
-                    aria-label={`Remove ${tag.name}`}
-                    className="-me-0.5 flex size-4 items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-                  >
+                  <ComboboxChipRemove aria-label={`Remove ${tag.name}`}>
                     <XIcon className="size-3" />
-                  </ComboboxPrimitive.ChipRemove>
+                  </ComboboxChipRemove>
                 </ComboboxChip>
               ))
             }
@@ -130,7 +127,7 @@ export function TagPicker({
             aria-labelledby={labelledBy}
             aria-describedby={error ? errorId : undefined}
             placeholder={selected.length ? "" : "Add a tag"}
-            className="h-5 text-sm"
+            className="h-5"
           />
         </ComboboxChips>
         <ComboboxContent anchor={anchor}>

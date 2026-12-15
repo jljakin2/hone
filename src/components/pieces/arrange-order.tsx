@@ -35,7 +35,7 @@ export function ArrangeOrder({ order, arrows, names: texts, removing, onDraw, on
         <h2 id={headingId} className="text-sm font-medium">
           Order
         </h2>
-        <p className="text-xs text-muted-foreground">Read only from your arrows.</p>
+        <p className="text-xs text-muted-foreground text-pretty">Read only from your arrows.</p>
       </div>
 
       {order.items.length ? (
@@ -60,7 +60,7 @@ export function ArrangeOrder({ order, arrows, names: texts, removing, onDraw, on
         </ol>
       ) : (
         !arrows.length && (
-          <p className="text-sm text-muted-foreground">Draw an arrow from one card to another to set the order.</p>
+          <p className="text-sm text-muted-foreground text-pretty">Draw an arrow from one card to another to set the order.</p>
         )
       )}
 
@@ -79,7 +79,7 @@ export function ArrangeOrder({ order, arrows, names: texts, removing, onDraw, on
 
       {order.unconnected.length > 0 && (
         <div className="flex flex-col gap-1">
-          <h3 className="text-xs font-medium text-muted-foreground">On the board, no arrows yet</h3>
+          <h3 className="text-xs font-medium text-muted-foreground text-balance">On the board, no arrows yet</h3>
           <ul aria-label="On the board, no arrows yet" className="flex flex-col gap-1 text-sm">
             {order.unconnected.map((id) => (
               <li key={id}>{name(id)}</li>

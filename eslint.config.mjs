@@ -1,10 +1,30 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import outtrue from "outtrue";
 
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // Outtrue's recommended rules. docs/checks.md gives the reason for each rule turned off.
+  {
+    files: ["**/*.{ts,tsx}"],
+    plugins: { outtrue },
+    rules: {
+      ...outtrue.configs.recommended.rules,
+      "outtrue/index-in-sync": "off",
+    },
+    settings: { outtrue: { primitives: "src/components/ui" } },
+  },
+  {
+    files: ["src/components/ui/**"],
+    rules: {
+      "outtrue/layout-only-classname": "off",
+      "outtrue/no-important": "off",
+      "outtrue/no-reach-in-selectors": "off",
+      "outtrue/no-raw-values": "off",
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

@@ -52,7 +52,7 @@ export function Write({ pieceId, items, cards, arrows, paragraphs, gone, noteBod
   const notes = (
     <div className="flex flex-col gap-2 text-sm">
       {!points.length && (
-        <p className="text-muted-foreground">
+        <p className="text-muted-foreground text-pretty">
           No order yet. Draw arrows between cards on{" "}
           <Link href={`/pieces/${pieceId}/arrange`} className="underline underline-offset-4">
             Arrange
@@ -148,10 +148,10 @@ export function Write({ pieceId, items, cards, arrows, paragraphs, gone, noteBod
         {apart.length > 0 && (
           <section aria-labelledby="not-in-order" className="flex flex-col gap-6 border-t pt-6">
             <div className="flex flex-col gap-1">
-              <h2 id="not-in-order" className="text-sm font-medium">
+              <h2 id="not-in-order" className="text-sm font-medium text-balance">
                 Not in the order
               </h2>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground text-pretty">
                 Your arrows don&apos;t place these, so Hone doesn&apos;t either. You can still write under them.
               </p>
             </div>
@@ -171,10 +171,10 @@ export function Write({ pieceId, items, cards, arrows, paragraphs, gone, noteBod
         {gone.length > 0 && (
           <section aria-labelledby="gone" className="flex flex-col gap-6 border-t pt-6">
             <div className="flex flex-col gap-1">
-              <h2 id="gone" className="text-sm font-medium">
+              <h2 id="gone" className="text-sm font-medium text-balance">
                 Written under a card that&apos;s gone
               </h2>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground text-pretty">
                 The idea or note was taken out of the piece. What you wrote under it stays here.
               </p>
             </div>
@@ -205,7 +205,7 @@ export function Write({ pieceId, items, cards, arrows, paragraphs, gone, noteBod
           {currentItem ? (
             <CardView item={currentItem} pieceId={pieceId} noteBody={noteBodies[currentItem.id]} />
           ) : (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-muted-foreground text-pretty">
               {current ? "Its card has left the piece." : "No ideas or notes in this piece yet."}
             </p>
           )}
@@ -258,7 +258,7 @@ function CardView({ item, pieceId, noteBody }: { item: WriteItem; pieceId: strin
       aria-label={item.kind === "idea" ? `Idea: ${item.text}` : `Note: ${item.text}`}
       className={cn(
         "flex flex-col gap-2 rounded-lg border bg-card p-3 text-card-foreground",
-        item.kind === "note" && "border-l-4 border-l-foreground/70",
+        item.kind === "note" && "border-s-4 border-s-foreground/70",
       )}
     >
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">

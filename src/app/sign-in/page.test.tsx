@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/app/auth/actions", () => ({ signIn: vi.fn() }));
+vi.mock("@/lib/auth/actions", () => ({ signIn: vi.fn() }));
 
 const { default: SignInPage } = await import("./page");
 

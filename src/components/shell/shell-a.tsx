@@ -37,9 +37,11 @@ export function ShellA() {
           >
             <MenuIcon />
           </SheetTrigger>
-          <SheetContent side="left" className="gap-0 pt-12">
+          <SheetContent side="left" className="gap-0">
             <SheetTitle className="sr-only">Menu</SheetTitle>
-            <Sidebar onNavigate={() => setMenuOpen(false)} />
+            <div className="min-h-0 flex-1 pt-12">
+              <Sidebar onNavigate={() => setMenuOpen(false)} />
+            </div>
           </SheetContent>
         </Sheet>
         <span className="text-sm font-medium">Notecards</span>
@@ -59,7 +61,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col gap-6 p-2">
       <div className="flex items-center gap-1">
-        <Button variant="ghost" className="min-w-0 flex-1 justify-start gap-2 px-2">
+        <Button variant="ghost" className="min-w-0 flex-1 justify-start gap-2">
           <Avatar size="sm">
             <AvatarFallback>{sampleWorkspace.name[0]}</AvatarFallback>
           </Avatar>

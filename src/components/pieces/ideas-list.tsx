@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { addIdeas, removeIdea, reorderIdeas, updateIdea, type PieceResult } from "@/lib/pieces/actions";
 import { ideaMax } from "@/lib/pieces/piece-input";
 import type { Idea } from "@/lib/pieces/queries";
-import { cn } from "@/lib/utils";
 
 import { attempt, holdLeaving } from "./attempt";
 
@@ -189,55 +188,55 @@ function IdeaRow({
       <span aria-hidden="true" className="w-4 shrink-0 text-end text-xs text-muted-foreground tabular-nums">
         {number}
       </span>
-      <Input
-        aria-label={`Idea ${number}`}
-        value={draft}
-        maxLength={ideaMax}
-        readOnly={idea.pending}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={() => {
-          if (!idea.pending) commit();
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            onNext();
-          } else if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
-            event.preventDefault();
-            onMove(event.key === "ArrowUp" ? -1 : 1);
-          }
-        }}
-        className={cn(fieldClass, "group-hover:pe-20 group-focus-within:pe-20 pointer-coarse:pe-20")}
-      />
+      {/* Narrowed on hover and focus, so the buttons after it never cover its text. */}
+      <div className="min-w-0 flex-1 group-hover:pe-20 group-focus-within:pe-20 pointer-coarse:pe-20">
+        <Input
+          aria-label={`Idea ${number}`}
+          value={draft}
+          maxLength={ideaMax}
+          readOnly={idea.pending}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={() => {
+            if (!idea.pending) commit();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              onNext();
+            } else if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+              event.preventDefault();
+              onMove(event.key === "ArrowUp" ? -1 : 1);
+            }
+          }}
+          className={fieldClass}
+        />
+      </div>
       {/* Over the end of the field, shown on hover and focus, and always on a touch screen. */}
       <div className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-1 opacity-0 transition-opacity group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
         <Button
-          variant="ghost"
+          variant="muted"
           size="icon-xs"
           aria-label={`Move idea ${number} up`}
           disabled={first || idea.pending}
           onClick={() => onMove(-1)}
-          className="text-muted-foreground"
         >
           <ArrowUpIcon />
         </Button>
         <Button
-          variant="ghost"
+          variant="muted"
           size="icon-xs"
           aria-label={`Move idea ${number} down`}
           disabled={last || idea.pending}
           onClick={() => onMove(1)}
-          className="text-muted-foreground"
         >
           <ArrowDownIcon />
         </Button>
         <Button
-          variant="ghost"
+          variant="muted"
           size="icon-xs"
           aria-label={`Remove idea ${number}`}
           disabled={idea.pending}
           onClick={onRemove}
-          className="text-muted-foreground"
         >
           <XIcon />
         </Button>

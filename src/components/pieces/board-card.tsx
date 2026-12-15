@@ -52,7 +52,7 @@ export function BoardCard({ id, data, selected }: NodeProps<CardNode>) {
       data-card={item.kind}
       className={cn(
         "flex w-56 flex-col gap-1.5 rounded-lg border bg-card p-3 text-card-foreground shadow-xs transition-shadow",
-        item.kind === "note" && "border-l-4 border-l-foreground/70 bg-muted/40",
+        item.kind === "note" && "border-s-4 border-s-foreground/70 bg-muted/40",
         selected && "ring-3 ring-ring/50",
       )}
     >
@@ -70,16 +70,18 @@ export function BoardCard({ id, data, selected }: NodeProps<CardNode>) {
             <ArrowUpRightIcon />
           </Link>
         )}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="nodrag"
-          aria-label={`Put ${item.text} back in the tray`}
-          title="Back to the tray"
-          onClick={() => board?.returnToTray(id)}
-        >
-          <Undo2Icon />
-        </Button>
+        {/* React Flow leaves a press inside .nodrag to the button instead of dragging the card. */}
+        <span className="nodrag flex">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Put ${item.text} back in the tray`}
+            title="Back to the tray"
+            onClick={() => board?.returnToTray(id)}
+          >
+            <Undo2Icon />
+          </Button>
+        </span>
       </div>
       <p className={cn("line-clamp-4 text-sm", item.kind === "note" && "font-medium")}>{item.text}</p>
       <Handle type="source" position={Position.Bottom} />

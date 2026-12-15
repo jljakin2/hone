@@ -72,13 +72,13 @@ export function SteppingStones({ stones }: { stones: Stones }) {
           Stepping stones
         </h2>
         {near.length > 0 && !picking && (
-          <Button ref={pickButton} variant="ghost" size="xs" onClick={() => setPicking(true)} className="text-muted-foreground">
+          <Button ref={pickButton} variant="muted" size="xs" onClick={() => setPicking(true)}>
             Pick two to start a piece
           </Button>
         )}
       </div>
       {near.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground text-pretty">
           No stepping stones yet. Tie this note to another and they appear here.
         </p>
       ) : (
@@ -117,7 +117,7 @@ export function SteppingStones({ stones }: { stones: Stones }) {
             </div>
           )}
           {(moreNear > 0 || moreFar > 0) && (
-            <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+            <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground text-pretty">
               {moreNear > 0 && <span>+{moreNear} more linked {moreNear === 1 ? "note" : "notes"}</span>}
               {moreFar > 0 && <span>+{moreFar} more one step further</span>}
             </p>

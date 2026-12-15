@@ -24,9 +24,9 @@ import { useParagraphSave } from "./use-paragraph-save";
 
 const newId = () => crypto.randomUUID();
 
-// The page and the marks drawn behind it share their type and spacing, so a
-// mark sits exactly under its sentence.
-const pageText = "px-3 py-2 text-base leading-7 md:text-base";
+// The marks drawn behind the page share its type and the Textarea's own
+// padding, so a mark sits exactly under its sentence.
+const pageText = "px-2.5 py-2 text-base leading-7";
 
 type EditorProps = {
   pieceId: string;
@@ -119,7 +119,7 @@ export function ParagraphEditor({ pieceId, place, revision, initial, labelledBy,
           </span>
         </div>
       ) : (
-        <div className="relative">
+        <div className="relative text-base leading-7">
           <div
             ref={backdrop}
             aria-hidden="true"
@@ -149,7 +149,8 @@ export function ParagraphEditor({ pieceId, place, revision, initial, labelledBy,
             aria-labelledby={labelledBy}
             value={text}
             placeholder="Write under this point…"
-            className={cn("relative min-h-24 resize-none bg-transparent shadow-none dark:bg-transparent", pageText)}
+            variant="page"
+            className="relative min-h-24 resize-none"
             onChange={(event) => {
               const element = event.currentTarget;
               change(reflow(paragraph, element.value, newId, element.selectionStart));
@@ -188,7 +189,7 @@ export function ParagraphEditor({ pieceId, place, revision, initial, labelledBy,
             aria-keyshortcuts="Control+Enter Meta+Enter"
           >
             Another try
-            <kbd className="ml-1 text-xs text-muted-foreground">Ctrl ↵</kbd>
+            <kbd className="ms-1 text-xs text-muted-foreground">Ctrl ↵</kbd>
           </Button>
           <Button size="sm" variant="ghost" disabled={index < 1} onClick={() => joinWith(index - 1)}>
             Join with previous

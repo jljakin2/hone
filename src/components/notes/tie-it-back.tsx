@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useId, useOptimistic, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import {
   Combobox,
   ComboboxContent,
@@ -90,9 +91,9 @@ export function TieItBack({ noteId, linked }: { noteId: string; linked: StoneNot
         Tie it back
       </h2>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={fieldId} className="text-sm text-muted-foreground">
-          What does this remind you of?
-        </label>
+        <Label htmlFor={fieldId}>
+          <span className="text-sm font-normal text-muted-foreground">What does this remind you of?</span>
+        </Label>
         <Combobox
           items={results}
           filter={null}
@@ -144,11 +145,11 @@ export function TieItBack({ noteId, linked }: { noteId: string; linked: StoneNot
                 {note.title}
               </Link>
               <Button
-                variant="ghost"
+                variant="muted"
                 size="icon-xs"
                 aria-label={`Unlink ${note.title}`}
                 onClick={() => save({ remove: note.id }, () => unlinkNotes(noteId, note.id))}
-                className="me-1 text-muted-foreground"
+                className="me-1"
               >
                 <XIcon />
               </Button>

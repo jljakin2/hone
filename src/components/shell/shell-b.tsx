@@ -43,9 +43,11 @@ export function ShellB() {
             data-testid="shell-b-command-bar"
             className="hidden h-12 shrink-0 items-center gap-2 border-b px-3 md:flex"
           >
-            <Button variant="outline" className="w-full max-w-md justify-start text-muted-foreground">
-              <SearchIcon data-icon="inline-start" />
-              Search or run a command
+            <Button variant="outline" className="w-full max-w-md justify-start">
+              <span className="contents text-muted-foreground">
+                <SearchIcon data-icon="inline-start" />
+                Search or run a command
+              </span>
             </Button>
             <Button variant="ghost" className="ms-auto">
               <SquarePenIcon data-icon="inline-start" />
@@ -173,7 +175,7 @@ function TabBar() {
           })}
         </ul>
       </nav>
-      <Button variant="outline" size="icon-lg" className="size-11 rounded-full" aria-label="Search">
+      <Button variant="outline" size="icon-lg" className="size-11" aria-label="Search">
         <SearchIcon />
       </Button>
     </div>

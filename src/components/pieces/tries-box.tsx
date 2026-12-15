@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { addTry, chooseTry, type Sentence } from "@/lib/pieces/sentences";
@@ -47,7 +48,7 @@ export function TriesBox({ sentence, onAdd, onChoose, onClose }: TriesProps) {
       }}
     >
       <div className="flex items-center justify-between gap-2">
-        <h3 id={headingId} className="text-sm font-medium">
+        <h3 id={headingId} className="text-sm font-medium text-balance">
           Tries at this sentence
         </h3>
         <div className="flex items-center gap-1">
@@ -82,25 +83,28 @@ export function TriesBox({ sentence, onAdd, onChoose, onClose }: TriesProps) {
       </RadioGroup>
 
       <div className="flex flex-col gap-2">
-        <label htmlFor={fieldId} className="text-xs font-medium text-muted-foreground">
-          Write another try
-        </label>
-        <Textarea
-          id={fieldId}
-          autoFocus
-          rows={1}
-          value={draft}
-          className="min-h-0 text-base leading-6 md:text-base"
-          onChange={(event) => setDraft(event.target.value.replace(/[\r\n]+/g, " "))}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              add();
-            }
-          }}
-        />
+        <Label htmlFor={fieldId}>
+          <span className="text-xs text-muted-foreground">Write another try</span>
+        </Label>
+        <div className="text-base leading-6">
+          <Textarea
+            id={fieldId}
+            autoFocus
+            rows={1}
+            value={draft}
+            variant="page"
+            className="min-h-0"
+            onChange={(event) => setDraft(event.target.value.replace(/[\r\n]+/g, " "))}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                add();
+              }
+            }}
+          />
+        </div>
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">Enter adds it. Pick the one for the piece above.</p>
+          <p className="text-xs text-muted-foreground text-pretty">Enter adds it. Pick the one for the piece above.</p>
           <div className="flex gap-1">
             <Button size="sm" variant="outline" disabled={!draft.trim()} onClick={add}>
               Add try

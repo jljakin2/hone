@@ -7,7 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import type { AuthState } from "@/app/auth/actions";
+import type { AuthState } from "@/lib/auth/actions";
 
 type Action = (state: AuthState, formData: FormData) => Promise<AuthState>;
 

@@ -38,7 +38,9 @@ function Row({ label }: { label: string }) {
   return (
     <SidebarMenuItem>
       <div className="flex h-8 items-center gap-2 rounded-md px-2">
-        <Skeleton className="size-4 shrink-0 rounded-sm" />
+        <div className="size-4 shrink-0 overflow-hidden rounded-sm">
+          <Skeleton className="size-full" />
+        </div>
         <Skeleton className={cn("h-3.5 group-data-[collapsible=icon]:hidden", label)} />
       </div>
     </SidebarMenuItem>

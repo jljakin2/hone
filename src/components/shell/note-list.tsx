@@ -1,5 +1,5 @@
+import { Button } from "@/components/ui/button";
 import type { SampleNote } from "@/lib/sample-notes";
-import { cn } from "@/lib/utils";
 
 export function NoteList({
   notes,
@@ -17,25 +17,24 @@ export function NoteList({
         const isOpen = note.id === openId;
         return (
           <li key={note.id}>
-            <button
-              type="button"
+            <Button
+              variant={isOpen ? "secondary" : "ghost"}
               aria-labelledby={titleId}
               aria-current={isOpen ? "true" : undefined}
               onClick={() => onOpen(note.id)}
-              className={cn(
-                "flex w-full flex-col gap-1 rounded-md px-3 py-2.5 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50 hover:bg-accent",
-                isOpen && "bg-accent",
-              )}
+              className="h-auto w-full"
             >
-              <span id={titleId} className="truncate text-sm font-medium">
-                {note.title}
+              <span className="flex min-w-0 flex-1 flex-col items-start gap-1 px-0.5 py-2 text-start font-normal">
+                <span id={titleId} className="w-full truncate text-sm font-medium">
+                  {note.title}
+                </span>
+                <span className="flex gap-2 text-xs text-muted-foreground">
+                  <span className="capitalize">{note.kind}</span>
+                  <span aria-hidden="true">·</span>
+                  <time dateTime={note.date}>{note.dateLabel}</time>
+                </span>
               </span>
-              <span className="flex gap-2 text-xs text-muted-foreground">
-                <span className="capitalize">{note.kind}</span>
-                <span aria-hidden="true">·</span>
-                <time dateTime={note.date}>{note.dateLabel}</time>
-              </span>
-            </button>
+            </Button>
           </li>
         );
       })}

@@ -4,6 +4,7 @@ import { useActionState, useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { SaveState } from "@/lib/notes/actions";
@@ -48,7 +49,7 @@ export function NoteEditor({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1 text-xl font-semibold tracking-tight">
         <label htmlFor={`${formId}-title`} className="sr-only">
           Title
         </label>
@@ -61,7 +62,7 @@ export function NoteEditor({
           placeholder="Untitled"
           maxLength={titleMax}
           required
-          className="h-auto border-transparent px-0 py-1 text-xl font-semibold tracking-tight shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-xl dark:bg-transparent"
+          variant="bare"
         />
       </div>
 
@@ -93,9 +94,9 @@ export function NoteEditor({
         </dd>
 
         <dt>
-          <label htmlFor={`${formId}-source`} className="text-muted-foreground">
-            Source
-          </label>
+          <Label htmlFor={`${formId}-source`}>
+            <span className="text-sm font-normal text-muted-foreground">Source</span>
+          </Label>
         </dt>
         <dd>
           <Input
@@ -113,19 +114,22 @@ export function NoteEditor({
       </dl>
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${formId}-body`} className="text-sm text-muted-foreground">
-          Body
-        </label>
-        <Textarea
-          id={`${formId}-body`}
-          form={formId}
-          name="body"
-          value={body}
-          onChange={(event) => setBody(event.target.value)}
-          placeholder="Write in Markdown"
-          spellCheck
-          className="min-h-64 font-mono text-sm leading-relaxed md:text-sm"
-        />
+        <Label htmlFor={`${formId}-body`}>
+          <span className="text-sm font-normal text-muted-foreground">Body</span>
+        </Label>
+        <div className="font-mono text-sm leading-relaxed">
+          <Textarea
+            id={`${formId}-body`}
+            form={formId}
+            name="body"
+            value={body}
+            onChange={(event) => setBody(event.target.value)}
+            placeholder="Write in Markdown"
+            spellCheck
+            variant="page"
+            className="min-h-64"
+          />
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

@@ -64,12 +64,15 @@ export function AppSidebar({
             <SidebarMenuButton
               render={<Link href="/" onClick={closeSheet} />}
               tooltip={workspaceName}
-              className="min-w-0 flex-1 font-medium"
+              className="min-w-0 flex-1"
             >
-              <Avatar size="sm" className="size-4 rounded-sm">
-                <AvatarFallback className="rounded-sm text-[0.625rem]">{workspaceName[0]}</AvatarFallback>
-              </Avatar>
-              <span className="truncate">{workspaceName}</span>
+              <span
+                aria-hidden="true"
+                className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-muted text-xs text-muted-foreground"
+              >
+                {workspaceName[0]}
+              </span>
+              <span className="truncate font-medium">{workspaceName}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
@@ -133,7 +136,7 @@ export function AppSidebar({
               }
               isActive={pathname === "/import"}
               tooltip="Import notes"
-              className="text-muted-foreground"
+              variant="muted"
             >
               <FolderInputIcon aria-hidden="true" strokeWidth={1.5} />
               <span>Import notes</span>
@@ -150,28 +153,28 @@ export function AppSidebar({
               }
               isActive={pathname === "/export"}
               tooltip="Export notes"
-              className="text-muted-foreground"
+              variant="muted"
             >
               <FolderOutputIcon aria-hidden="true" strokeWidth={1.5} />
               <span>Export notes</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-        <SidebarGroup className="p-0">
+        <div className="relative flex w-full min-w-0 flex-col">
           <SidebarGroupLabel>Members</SidebarGroupLabel>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton render={<div />} tooltip={memberEmail} className="cursor-default hover:bg-transparent">
-                <Avatar size="sm" className="size-4">
-                  <AvatarFallback className="text-[0.625rem]">{memberEmail[0]?.toUpperCase()}</AvatarFallback>
+              <SidebarMenuButton render={<div />} tooltip={memberEmail} variant="static">
+                <Avatar size="sm">
+                  <AvatarFallback>{memberEmail[0]?.toUpperCase()}</AvatarFallback>
                 </Avatar>
                 <span className="truncate">{memberEmail}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
-        </SidebarGroup>
+        </div>
         <form action={signOut}>
-          <SidebarMenuButton type="submit" tooltip="Sign out" className="text-muted-foreground">
+          <SidebarMenuButton type="submit" tooltip="Sign out" variant="muted">
             <LogOutIcon aria-hidden="true" strokeWidth={1.5} />
             <span>Sign out</span>
           </SidebarMenuButton>

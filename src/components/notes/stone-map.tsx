@@ -1,14 +1,11 @@
 "use client";
 
 import { CheckIcon } from "lucide-react";
-import Link from "next/link";
 
+import { Stone } from "@/components/ui/stone";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { Point, Stones } from "@/lib/notes/stones";
 import { cn } from "@/lib/utils";
-
-// A picked stone has a heavy outline and a tick, not only a change of colour.
-const pickedClass = "aria-pressed:border-2 aria-pressed:border-foreground aria-pressed:font-medium";
 
 const at = ({ x, y }: Point) => ({ left: `${x}%`, top: `${y}%` });
 
@@ -25,14 +22,11 @@ function stoneProps(id: string, picking: Picking | null) {
   const pressed = picking.picked.includes(id);
   return {
     pressed,
-    button: (
-      <button
-        type="button"
-        aria-pressed={pressed}
-        disabled={!pressed && picking.picked.length >= pickCount}
-        onClick={() => picking.toggle(id)}
-      />
-    ),
+    props: {
+      "aria-pressed": pressed,
+      disabled: !pressed && picking.picked.length >= pickCount,
+      onClick: () => picking.toggle(id),
+    },
   };
 }
 
@@ -96,13 +90,9 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
       {centreStone ? (
         <Tooltip>
           <TooltipTrigger
-            render={centreStone.button}
+            render={<Stone ring="centre" className="absolute -translate-1/2" {...centreStone.props} />}
             aria-label={`${centreLabel}: ${centre.title}`}
             style={{ ...at(middle), maxWidth: "36%" }}
-            className={cn(
-              "absolute flex w-max -translate-1/2 items-center gap-1 rounded-full border-2 border-foreground bg-background px-2.5 py-0.5 text-xs leading-4 font-medium outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50",
-              pickedClass,
-            )}
           >
             {centreStone.pressed && <CheckIcon aria-hidden="true" className="size-3 shrink-0" />}
             <span className="truncate">{centre.title}</span>
@@ -130,11 +120,7 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
             >
               <Tooltip>
                 <TooltipTrigger
-                  render={toggle?.button ?? <Link href={hrefFor(stone.id)} />}
-                  className={cn(
-                    "flex min-w-0 items-center gap-1 rounded-full border bg-background px-2.5 py-1 text-xs leading-4 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50",
-                    pickedClass,
-                  )}
+                  render={<Stone ring="near" {...(toggle ? toggle.props : { href: hrefFor(stone.id) })} />}
                 >
                   {toggle?.pressed && <CheckIcon aria-hidden="true" className="size-3 shrink-0" />}
                   <span className="truncate">{stone.title}</span>
@@ -153,9 +139,8 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
             <li key={stone.id} style={at(stone)} className="absolute -translate-1/2">
               <Tooltip>
                 <TooltipTrigger
-                  render={toggle?.button ?? <Link href={hrefFor(stone.id)} />}
+                  render={<Stone ring="far" {...(toggle ? toggle.props : { href: hrefFor(stone.id) })} />}
                   aria-label={stone.title}
-                  className="group/stone flex size-6 items-center justify-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
                 >
                   {/* Picked, the hollow stone fills and gains a ring. */}
                   <span
