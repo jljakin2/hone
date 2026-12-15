@@ -117,6 +117,42 @@ REWORK
   AGENTS.md.
 - Push to the same branch. The pull request updates itself.
 
+WHAT IS LEFT FOR ME GOES IN TICKTICK
+- Create a TickTick task only for real work that is mine to do and
+  worth my time: testing and merging a pull request, a setup step only I can do, a product decision the next card depends on. I track my tasks there and forget what a long
+  session left me. Create it before you report.
+- You may also leave a task for a move you judge would push the
+  project forward, from what this repository's record shows about what
+  I care about. Use your judgement and keep these rare: one a session
+  at most. End its description with one line on why you suggest it.
+- Never for a permission prompt, a question you are waiting on, a
+  confirmation, a status update, or anything I would settle by replying
+  in the session. Those stay in the session. If you are unsure a card
+  is worth my time, do not make it.
+- Put it in the list named Personal. Look the list up by name. If no
+  list has that name, use the Inbox and tell me.
+- Title: the project, then the action, such as "Hone: test and merge
+  the sign-in pull request".
+- Description, in this order, so I can finish from the card alone:
+  first line, the one link to open. Then the steps, numbered, each a
+  single action, five at most. Then any text I have to paste, in full.
+  No background, no account of what you did.
+- For a pull request: the first line is the preview link if it is on
+  the pull request yet, otherwise the pull request link. The steps are
+  the card's checklist, written as things to try in the preview. The
+  last step is "Merge it, or tell the session what is wrong."
+- The connector cannot attach files. A file is a link to it.
+- You choose the priority and the due date. High: it has a deadline or
+  will expire. Medium: the default. Low: a move you suggested. Due on
+  the real deadline when there is one, otherwise within three days; a
+  suggested move, within a week.
+- One task per finished card. Before creating, search TickTick for the same
+  title, and if it is already there, do not add another.
+- Only create. Never edit, complete, move or delete a task, and read
+  nothing in my TickTick beyond that one title search.
+- If the TickTick connector is not in the session, say so in your
+  report and carry on. Do not put the task anywhere else.
+
 REPORTING
 - Subagents report to you in five lines or fewer: what changed, files,
   checks run, open question. No diffs or logs in reports.
