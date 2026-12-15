@@ -1,0 +1,87 @@
+import { isKind, type Kind } from "@/lib/notes/kinds";
+import type { createClient } from "@/lib/supabase/server";
+
+type Client = Awaited<ReturnType<typeof createClient>>;
+
+export type PieceSummary = {
+  id: string;
+  claim: string;
+  updatedAt: string;
+  ideaCount: number;
+  noteCount: number;
+};
+
+export type Idea = { id: string; body: string };
+
+export type GatheredNote = { id: string; title: string; kind: Kind | null };
+
+export type Piece = {
+  id: string;
+  claim: string;
+  ideas: Idea[];
+  notes: GatheredNote[];
+};
+
+// Row-level security limits every query here to the signed-in person's workspace.
+
+/** The writer's pieces, the one last changed first. */
+export async function listPieces(supabase: Client): Promise<PieceSummary[]> {
+  const { data, error } = await supabase
+    .from("pieces")
+    .select("id, claim, updated_at, ideas:piece_ideas(count), notes:piece_notes(count)")
+    .order("updated_at", { ascending: false })
+    .overrideTypes<
+      { id: string; claim: string; updated_at: string; ideas: { count: number }[]; notes: { count: number }[] }[],
+      { merge: false }
+    >();
+  if (error) throw error;
+
+  return data.map((row) => ({
+    id: row.id,
+    claim: row.claim,
+    updatedAt: row.updated_at,
+    ideaCount: row.ideas[0]?.count ?? 0,
+    noteCount: row.notes[0]?.count ?? 0,
+  }));
+}
+
+/** A piece with its ideas in the writer's order and the notes gathered for it. */
+export async function getPiece(supabase: Client, id: string): Promise<Piece | null> {
+  const { data, error } = await supabase
+    .from("pieces")
+    .select(
+      "id, claim, ideas:piece_ideas(id, body, position, created_at), notes:piece_notes(created_at, note:notes(id, title, kind))",
+    )
+    .eq("id", id)
+    .maybeSingle()
+    .overrideTypes<
+      {
+        id: string;
+        claim: string;
+        ideas: { id: string; body: string; position: number; created_at: string }[];
+        notes: { created_at: string; note: { id: string; title: string; kind: string | null } | null }[];
+      } | null,
+      { merge: false }
+    >();
+  if (error) throw error;
+  if (!data) return null;
+
+  return {
+    id: data.id,
+    claim: data.claim,
+    ideas: data.ideas
+      .sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at))
+      .map(({ id, body }) => ({ id, body })),
+    notes: data.notes
+      // Notes gathered in one go share a time, so the title breaks the tie.
+      .sort((a, b) => a.created_at.localeCompare(b.created_at) || (a.note?.title ?? "").localeCompare(b.note?.title ?? ""))
+      .flatMap(({ note }) => (note ? [{ id: note.id, title: note.title, kind: isKind(note.kind) ? note.kind : null }] : [])),
+  };
+}
+
+/** Just the claim, for the way back to a piece from a note. */
+export async function getPieceClaim(supabase: Client, id: string): Promise<{ id: string; claim: string } | null> {
+  const { data, error } = await supabase.from("pieces").select("id, claim").eq("id", id).maybeSingle();
+  if (error) throw error;
+  return data;
+}
