@@ -11,7 +11,7 @@ Every check runs in three places: by hand, in a git hook, and in CI on every pul
 | Lint | Any ESLint error or warning | `pnpm lint` |
 | Unit tests | A failing unit test | `pnpm test` |
 | Coverage floor | Unit tests covering less than 85% of `src/` | `pnpm test:coverage` |
-| Browser tests | A failing test against the production build | `pnpm test:e2e` |
+| Browser tests | A failing test against the production build, or a run with more sign-ins than the budget | `pnpm test:e2e` |
 
 `pnpm check` runs all six in order.
 
@@ -61,7 +61,7 @@ ESLint with the Next.js rules. Warnings fail. It skips build output, test output
 
 ## Unit tests and the coverage floor
 
-Vitest, with tests beside the code they cover as `*.test.ts` or `*.test.tsx`.
+Vitest, with tests beside the code they cover as `*.test.ts` or `*.test.tsx`. That includes the helpers in `e2e/support/`; the `*.spec.ts` files in `e2e/` are Playwright's.
 
 The floor is 85% of lines, functions, branches and statements across `src/`. It is set in `vitest.config.mts`. Two things are not counted: test files, and `src/components/ui/`, which holds shadcn components as its CLI generated them.
 
@@ -70,6 +70,21 @@ The floor is 85% of lines, functions, branches and statements across `src/`. It 
 Playwright, with tests in `e2e/`, in Chromium. Each run builds the app and starts it on port 3100. If something is already using that port the run fails. Stop it and run again.
 
 They talk to the development Supabase project named in `.env.example`, so the three variables there must be set: in `.env.local` or the shell on a machine, as repository secrets in CI. Tests make their accounts with the secret key and delete them when done. One test signs up through the page; it needs "Confirm email" off in the Supabase project.
+
+### The sign-in budget
+
+Supabase Auth limits password sign-ins by IP address: a burst of 30, then 150 every 5 minutes. A run that signs in more often has its last sign-ins refused, and their tests fail. So a run may sign in at most 20 times, set in `e2e/support/sign-in-budget.ts`.
+
+- `signedIn` and `signedInTest` use one account per worker. It signs in once, and each test gets its session cookies. Before each test, the account's workspace is deleted and made again exactly as the sign-up trigger made it, so every test starts with an empty workspace.
+- `account` is a fresh account per test that is not signed in. Tests about signing up, signing in and signing out use it with the real forms.
+- `signInAs` signs each account in once per worker and reuses the session after that. Row-level security files run in order in one worker, so each of their accounts signs in once.
+- The config caps a run at 4 workers, so the count does not grow with the number of cores. Passing `--workers` overrides it.
+
+The global setup, `e2e/support/global-setup.ts`, counts every sign-in: those the helpers make, and every form the page posts to `/sign-in` or `/sign-up`. After the run it prints the count and fails the run if it is over 20. A unit test refuses a spec that takes `test` from `@playwright/test` instead of `e2e/support/accounts.ts`, where the counting happens.
+
+A full run signs in about 14 times. A retried test may sign in again in a new worker; the rest of the 20 is room for that.
+
+If a change pushes the count over, reuse a session rather than raising the budget.
 
 After a failure, `pnpm exec playwright show-report` opens the report.
 

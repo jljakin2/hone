@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 
 import { test as base, expect, type Page } from "@playwright/test";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createServerClient } from "@supabase/ssr";
+import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
+
+import { recordSignIn } from "./sign-in-budget";
 
 function env(name: string): string {
   const value = process.env[name];
@@ -60,12 +63,87 @@ export async function deleteAccountByEmail(email: string) {
   }
 }
 
+// Each account signs in once per worker; later calls reuse its session, which
+// costs a check of the token rather than a sign-in. See docs/checks.md.
+const sessions = new Map<string, Pick<Session, "access_token" | "refresh_token">>();
+
 export async function signInAs(client: SupabaseClient, account: Account) {
+  const saved = sessions.get(account.id);
+  if (saved) {
+    const { data, error } = await client.auth.setSession(saved);
+    if (error) throw error;
+    if (data.session) sessions.set(account.id, data.session);
+    return;
+  }
+  recordSignIn("password");
+  const { data, error } = await client.auth.signInWithPassword({
+    email: account.email,
+    password: account.password,
+  });
+  if (error) throw error;
+  sessions.set(account.id, data.session);
+}
+
+type SessionCookie = { name: string; value: string };
+
+// The cookies the app sets when this account signs in, made by the same
+// library the app uses, so a test can start signed in without the form.
+async function sessionCookiesOf(account: Account): Promise<SessionCookie[]> {
+  const jar = new Map<string, string>();
+  const client = createServerClient(supabaseUrl(), publishableKey(), {
+    cookies: {
+      getAll: () => [...jar].map(([name, value]) => ({ name, value })),
+      setAll: (cookies) => {
+        for (const { name, value } of cookies) {
+          if (value) jar.set(name, value);
+          else jar.delete(name);
+        }
+      },
+    },
+  });
+  recordSignIn("password");
   const { error } = await client.auth.signInWithPassword({
     email: account.email,
     password: account.password,
   });
   if (error) throw error;
+  return [...jar].map(([name, value]) => ({ name, value }));
+}
+
+type Row = Record<string, unknown>;
+type Workspace = { row: Row; members: Row[] };
+
+function without(row: Row, keys: string[]): Row {
+  return Object.fromEntries(Object.entries(row).filter(([key]) => !keys.includes(key)));
+}
+
+// Everything about the workspace except the ids and times the database makes anew.
+async function workspaceOf(accountId: string): Promise<Workspace> {
+  const { data, error } = await adminClient()
+    .from("workspaces")
+    .select("*, workspace_members(*)")
+    .eq("created_by", accountId)
+    .single();
+  if (error) throw error;
+  return {
+    row: without(data, ["id", "created_at", "workspace_members"]),
+    members: (data.workspace_members as Row[]).map((m) => without(m, ["workspace_id", "created_at"])),
+  };
+}
+
+// Deleting the workspace removes every row that belongs to it, whatever the
+// table. It is then made again exactly as the sign-up trigger made it.
+async function emptyWorkspace(accountId: string, made: Workspace) {
+  const admin = adminClient();
+  const removed = await admin.from("workspaces").delete().eq("created_by", accountId);
+  if (removed.error) throw removed.error;
+  const { data, error } = await admin.from("workspaces").insert(made.row).select("id").single();
+  if (error) throw error;
+  const members = await admin
+    .from("workspace_members")
+    .insert(made.members.map((member) => ({ ...member, workspace_id: data.id })));
+  if (members.error) throw members.error;
+  expect(await workspaceOf(accountId), "the emptied workspace matches the trigger's").toEqual(made);
 }
 
 export async function signInThroughPage(page: Page, account: Pick<Account, "email" | "password">) {
@@ -76,15 +154,49 @@ export async function signInThroughPage(page: Page, account: Pick<Account, "emai
   await expect(page).toHaveURL("/");
 }
 
-// A fresh, confirmed account, signed in on the page, deleted after the test.
-export const test = base.extend<{ account: Account; signedIn: Account }>({
+type WorkerAccount = { account: Account; workspace: Workspace; cookies: SessionCookie[] };
+
+export const test = base.extend<
+  { account: Account; signedIn: Account; countFormSignIns: void },
+  { workerAccount: WorkerAccount }
+>({
+  // Sign-ins through the app's forms happen on its server, out of the tests'
+  // sight, so they are counted as the page posts them.
+  countFormSignIns: [
+    async ({ context }, provide) => {
+      context.on("request", (request) => {
+        if (request.method() !== "POST") return;
+        const { pathname } = new URL(request.url());
+        if (pathname === "/sign-in") recordSignIn("sign-in form");
+        if (pathname === "/sign-up") recordSignIn("sign-up form");
+      });
+      await provide();
+    },
+    { auto: true },
+  ],
+  // A fresh, confirmed account, not signed in, deleted after the test.
   account: async ({}, provide) => {
     const account = await createAccount();
     await provide(account);
     await deleteAccount(account.id);
   },
-  signedIn: async ({ page, account }, provide) => {
-    await signInThroughPage(page, account);
+  // One account per worker, signed in once. Its tests run one after another.
+  workerAccount: [
+    async ({}, provide) => {
+      const account = await createAccount();
+      const workspace = await workspaceOf(account.id);
+      await provide({ account, workspace, cookies: await sessionCookiesOf(account) });
+      await deleteAccount(account.id);
+    },
+    { scope: "worker" },
+  ],
+  // Signed in on the page, with an empty workspace of its own.
+  signedIn: async ({ page, baseURL, workerAccount }, provide) => {
+    const { account, workspace, cookies } = workerAccount;
+    await emptyWorkspace(account.id, workspace);
+    await page.context().addCookies(cookies.map((cookie) => ({ ...cookie, url: baseURL })));
+    await page.goto("/");
+    await expect(page).toHaveURL("/");
     await provide(account);
   },
 });
@@ -92,8 +204,8 @@ export const test = base.extend<{ account: Account; signedIn: Account }>({
 // For tests about what a signed-in person sees, where who they are does not matter.
 export const signedInTest = test.extend<{ autoSignIn: void }>({
   autoSignIn: [
-    async ({ page, account }, provide) => {
-      await signInThroughPage(page, account);
+    async ({ signedIn }, provide) => {
+      void signedIn;
       await provide();
     },
     { auto: true },

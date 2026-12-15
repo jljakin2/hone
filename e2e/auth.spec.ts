@@ -62,21 +62,24 @@ test("signing in with a wrong password says so and stays on sign-in", async ({
   await expect(page).toHaveURL("/sign-in");
 });
 
+// Signs in through the page rather than with the worker's shared account, so
+// the workspace checked is the one the sign-up trigger made.
 test("a new account gets one workspace with themselves as its only member", async ({
   page,
-  signedIn,
+  account,
 }) => {
+  await signInThroughPage(page, account);
   await expect(page.getByRole("heading", { level: 1, name: "My workspace" })).toBeVisible();
   const members = page.getByRole("list", { name: "Members" });
   await expect(members.getByRole("listitem")).toHaveCount(1);
-  await expect(members.getByRole("listitem")).toContainText(signedIn.email);
+  await expect(members.getByRole("listitem")).toContainText(account.email);
 
   const { data, error } = await adminClient()
     .from("workspaces")
     .select("workspace_members(user_id)")
-    .eq("created_by", signedIn.id);
+    .eq("created_by", account.id);
   expect(error).toBeNull();
-  expect(data).toEqual([{ workspace_members: [{ user_id: signedIn.id }] }]);
+  expect(data).toEqual([{ workspace_members: [{ user_id: account.id }] }]);
 });
 
 for (const path of ["/", "/shell", "/shell/a", "/shell/b"]) {
