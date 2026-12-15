@@ -18,7 +18,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const { addIdeas, findNotes, removeIdea, reorderIdeas, saveClaim, startPiece, startPieceFromNotes, updateIdea } =
+const { addIdeas, findNotes, gatherNote, removeGatheredNote, removeIdea, reorderIdeas, saveClaim, startPiece, startPieceFromNotes, updateIdea } =
   await import("./actions");
 
 const pieceId = "4f0c1d1e-8a33-4a4b-9c4d-0c7a1d2b3e4f";
@@ -275,10 +275,18 @@ describe("reorderIdeas", () => {
 describe("findNotes", () => {
   it("searches the writer's note titles for what was typed", async () => {
     fake = fakeSupabase({
-      notes: { data: [{ id: noteA, title: "100% paper" }] },
+      notes: {
+        data: [
+          { id: noteA, title: "100% paper", kind: "story" },
+          { id: noteB, title: "100% screens", kind: "rant" },
+        ],
+      },
     });
     expect(await findNotes(" 100% ")).toEqual({
-      notes: [{ id: noteA, title: "100% paper" }],
+      notes: [
+        { id: noteA, title: "100% paper", kind: "story" },
+        { id: noteB, title: "100% screens", kind: null },
+      ],
     });
     expect(fake.callsTo("notes", "ilike")[0].args).toEqual(["title", "%100\\%%"]);
   });
@@ -290,5 +298,47 @@ describe("findNotes", () => {
 
     fake = fakeSupabase({ notes: { error: new Error("down") } });
     await expect(findNotes("x")).rejects.toThrow("down");
+  });
+});
+
+describe("gatherNote", () => {
+  it("adds the note in the piece's workspace, keeping it once however often it is added", async () => {
+    fake = fakeSupabase({ pieces: { data: { workspace_id: "w1" } }, piece_notes: {} });
+    expect(await gatherNote(pieceId, noteA.toUpperCase())).toEqual({});
+    const [upsert] = fake.callsTo("piece_notes", "upsert");
+    expect(upsert.args).toEqual([
+      { piece_id: pieceId, note_id: noteA, workspace_id: "w1" },
+      { onConflict: "piece_id,note_id", ignoreDuplicates: true },
+    ]);
+    expect(revalidatePath).toHaveBeenCalledWith("/", "layout");
+  });
+
+  it("refuses ids that are not ids, a piece it cannot read, and a refused save", async () => {
+    expect(await gatherNote("nope", noteA)).toEqual(failed);
+    expect(await gatherNote(pieceId, "nope")).toEqual(failed);
+    fake = fakeSupabase({ pieces: { error: { code: "PGRST116" } } });
+    expect(await gatherNote(pieceId, noteA)).toEqual(failed);
+    fake = fakeSupabase({ pieces: { data: { workspace_id: "w1" } }, piece_notes: { error: { code: "23503" } } });
+    expect(await gatherNote(pieceId, noteA)).toEqual(failed);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe("removeGatheredNote", () => {
+  it("takes the note out of the piece only", async () => {
+    fake = fakeSupabase({ piece_notes: {} });
+    expect(await removeGatheredNote(pieceId, noteB)).toEqual({});
+    expect(fake.callsTo("piece_notes", "eq").map((call) => call.args)).toEqual([
+      ["piece_id", pieceId],
+      ["note_id", noteB],
+    ]);
+    expect(fake.callsTo("piece_notes", "delete")).toHaveLength(1);
+    expect(fake.callsTo("notes")).toEqual([]);
+  });
+
+  it("refuses ids that are not ids and a refused delete", async () => {
+    expect(await removeGatheredNote(pieceId, "nope")).toEqual(failed);
+    fake = fakeSupabase({ piece_notes: { error: { code: "42501" } } });
+    expect(await removeGatheredNote(pieceId, noteA)).toEqual(failed);
   });
 });

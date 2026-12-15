@@ -196,6 +196,51 @@ test.describe("pieces row-level security", () => {
     await admin.from("piece_ideas").delete().eq("id", second.data!.id);
   });
 
+  test("a second account cannot gather into or take notes out of the first account's piece", async () => {
+    const client = anonClient();
+    await signInAs(client, second);
+    const removed = await client.from("piece_notes").delete().eq("piece_id", pieceId).select();
+    expect(removed.data ?? []).toEqual([]);
+    const ignored = await client
+      .from("piece_notes")
+      .upsert(
+        { piece_id: pieceId, note_id: firstNotes[1], workspace_id: firstWorkspaceId },
+        { onConflict: "piece_id,note_id", ignoreDuplicates: true },
+      );
+    expect(ignored.error).not.toBeNull();
+
+    const notes = await adminClient().from("piece_notes").select("note_id").eq("piece_id", pieceId);
+    expect(notes.data).toEqual([{ note_id: firstNotes[0] }]);
+  });
+
+  test("a member gathers a note once however often it is added, and can take it out again", async () => {
+    const client = anonClient();
+    await signInAs(client, first);
+    const admin = adminClient();
+    const before = await admin.from("pieces").select("updated_at").eq("id", pieceId).single();
+
+    const row = { piece_id: pieceId, note_id: firstNotes[1], workspace_id: firstWorkspaceId };
+    for (let i = 0; i < 2; i++) {
+      const gathered = await client.from("piece_notes").upsert(row, { onConflict: "piece_id,note_id", ignoreDuplicates: true });
+      expect(gathered.error).toBeNull();
+    }
+    const twice = await admin.from("piece_notes").select("note_id").eq("piece_id", pieceId).eq("note_id", firstNotes[1]);
+    expect(twice.data).toHaveLength(1);
+    // Gathering changes the piece, so it moves up the list.
+    const after = await admin.from("pieces").select("updated_at").eq("id", pieceId).single();
+    expect(after.data!.updated_at > before.data!.updated_at).toBe(true);
+
+    for (let i = 0; i < 2; i++) {
+      const removed = await client.from("piece_notes").delete().eq("piece_id", pieceId).eq("note_id", firstNotes[1]);
+      expect(removed.error).toBeNull();
+    }
+    const notes = await admin.from("piece_notes").select("note_id").eq("piece_id", pieceId);
+    expect(notes.data).toEqual([{ note_id: firstNotes[0] }]);
+    // The note itself stays.
+    const note = await admin.from("notes").select("id").eq("id", firstNotes[1]);
+    expect(note.data).toHaveLength(1);
+  });
+
   test("a signed-out visitor reads no pieces", async () => {
     for (const table of ["pieces", "piece_ideas", "piece_notes"]) {
       const { data } = await anonClient().from(table).select("*");
@@ -217,7 +262,11 @@ test.describe("pieces row-level security", () => {
       .from("piece_ideas")
       .insert({ piece_id: piece.data.id, workspace_id: firstWorkspaceId, body: "Goes too", position: 0 });
 
+    const before = await admin.from("pieces").select("updated_at").eq("id", piece.data.id).single();
     await admin.from("notes").delete().eq("id", lone);
+    // The writer did not work on the piece, so it keeps its place in the list.
+    const after = await admin.from("pieces").select("updated_at").eq("id", piece.data.id).single();
+    expect(after.data!.updated_at).toBe(before.data!.updated_at);
     const gathered = await admin
       .from("piece_notes")
       .select("*", { count: "exact", head: true })

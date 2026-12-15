@@ -9,6 +9,7 @@ import { NoteList } from "@/components/notes/note-list";
 import { SteppingStones } from "@/components/notes/stepping-stones";
 import { TagPicker } from "@/components/notes/tag-picker";
 import { TieItBack } from "@/components/notes/tie-it-back";
+import { gatherHref } from "@/components/pieces/gathered-notes";
 import { Skeleton } from "@/components/ui/skeleton";
 import { deleteNote, updateNote } from "@/lib/notes/actions";
 import { isKind } from "@/lib/notes/kinds";
@@ -83,7 +84,8 @@ export async function BackToPiece({
 }: {
   searchParams: SearchParams;
 }) {
-  const fromPiece = param((await searchParams).piece);
+  const query = await searchParams;
+  const fromPiece = param(query.piece);
   if (!isUuid(fromPiece)) return null;
   const supabase = await createClient();
   const piece = await getPieceClaim(supabase, fromPiece.toLowerCase());
@@ -91,7 +93,11 @@ export async function BackToPiece({
   return (
     <p className="mb-6 flex min-w-0 items-center gap-2 text-sm">
       <Link
-        href={`/pieces/${piece.id}`}
+        href={
+          param(query.step) === "gather"
+            ? gatherHref(piece.id, [query.tag ?? []].flat().filter(isUuid))
+            : `/pieces/${piece.id}`
+        }
         className="flex shrink-0 items-center gap-1.5 rounded-md font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <ArrowLeftIcon aria-hidden="true" className="size-4" />

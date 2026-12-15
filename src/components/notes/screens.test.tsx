@@ -218,6 +218,23 @@ describe("NoteScreen", () => {
     expect(screen.getByText("Think on paper first")).toBeTruthy();
   });
 
+  it("leads back to the gather step, with its ticked tags, when the note was opened from there", async () => {
+    const gatherPiece = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
+    fake = fakeSupabase({
+      pieces: { data: { id: gatherPiece, claim: "" } },
+    });
+    render(
+      await BackToPiece({
+        searchParams: Promise.resolve({ piece: gatherPiece, step: "gather", tag: [tagId, "nope"] }),
+      }),
+    );
+    expect(
+      screen
+        .getByRole("link", { name: "Back to the piece" })
+        .getAttribute("href"),
+    ).toBe(`/pieces/${gatherPiece}/gather?tag=${tagId}`);
+  });
+
   it("offers no way back for a bad id or a piece that is not one of the writer's", async () => {
     fake = fakeSupabase({ pieces: { data: null } });
     expect(

@@ -143,8 +143,9 @@ test("the claim stays pinned on the piece and can be changed at any time", async
     "aria-current",
     "step",
   );
-  // The other steps show, but are not ready yet.
-  for (const step of ["Gather", "Arrange", "Write"]) {
+  // Gather is a step away; the later steps show, but are not ready yet.
+  await expect(steps.getByRole("link", { name: "Gather" })).toHaveAttribute("href", `/pieces/${pieceId}/gather`);
+  for (const step of ["Arrange", "Write"]) {
     await expect(steps.getByRole("link", { name: step })).toHaveCount(0);
     await expect(steps.getByText(step)).toHaveAttribute(
       "aria-disabled",

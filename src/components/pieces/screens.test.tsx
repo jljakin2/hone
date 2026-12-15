@@ -12,15 +12,19 @@ vi.mock("@/lib/pieces/actions", () => ({
   removeIdea: vi.fn(),
   reorderIdeas: vi.fn(),
   findNotes: vi.fn(),
+  gatherNote: vi.fn(),
+  removeGatheredNote: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useSelectedLayoutSegment: () => null,
   notFound: () => {
     throw new Error("not found");
   },
 }));
 
-const { IdeasSkeleton, IdeasStep, PieceHeader, PieceHeaderSkeleton, Pieces } = await import("./screens");
+const { GatherSkeleton, GatherStep, IdeasSkeleton, IdeasStep, PieceHeader, PieceHeaderSkeleton, Pieces } =
+  await import("./screens");
 
 afterEach(cleanup);
 
@@ -82,6 +86,62 @@ describe("IdeasStep", () => {
   });
 });
 
+describe("GatherStep", () => {
+  const craft = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
+  const gone = "1c2d3e4f-5061-4b7c-9d8e-0f1a2b3c4d5e";
+
+  it("ticks the tags in the address, lists the notes under them and draws the stones around what is gathered", async () => {
+    fake = fakeSupabase({
+      pieces: {
+        data: {
+          id: pieceId,
+          claim: "",
+          ideas: [],
+          notes: [
+            { created_at: "2026-12-15T00:00:00Z", note: { id: "n1", title: "Writing is thinking", kind: "idea" } },
+            { created_at: "2026-12-15T00:00:01Z", note: { id: "n2", title: "Paper beats screens", kind: "story" } },
+          ],
+        },
+      },
+      tags: { data: [{ id: craft, name: "craft", notes: [{ count: 1 }] }] },
+      notes: { data: [{ id: "n3", title: "Sleep on a draft", kind: "experiment" }] },
+      note_links: { data: [{ note_a: "n1", note_b: "n9", a: { id: "n1", title: "Writing is thinking" }, b: { id: "n9", title: "A claim is a bet" } }] },
+    });
+    render(
+      await GatherStep({
+        params,
+        searchParams: Promise.resolve({ tag: [craft.toUpperCase(), gone, "nope", craft] }),
+      }),
+    );
+
+    // What is not an id is dropped, and each tag is asked for once.
+    expect(fake.callsTo("notes", "in")[0].args).toEqual(["tagged.tag_id", [craft, gone]]);
+    expect(screen.getByRole("checkbox", { name: "craft 1 note" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("button", { name: "Add Sleep on a draft" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Sleep on a draft/ }).getAttribute("href")).toBe(
+      `/notes/n3?piece=${pieceId}&step=gather&tag=${craft}`,
+    );
+    // A piece with no claim yet still sits in the middle of its stones.
+    expect(screen.getByText("No claim yet")).toBeTruthy();
+    const near = screen.getByRole("list", { name: "Gathered for this piece" });
+    expect([...near.querySelectorAll("a")].map((link) => link.textContent)).toEqual([
+      "Paper beats screens",
+      "Writing is thinking",
+    ]);
+    expect(screen.getByRole("link", { name: "A claim is a bet" })).toBeTruthy();
+  });
+
+  it("asks for nothing under tags when none is ticked", async () => {
+    fake = fakeSupabase({
+      pieces: { data: { id: pieceId, claim: "A claim", ideas: [], notes: [] } },
+      tags: { data: [] },
+    });
+    render(await GatherStep({ params, searchParams: Promise.resolve({ tag: "nope" }) }));
+    expect(fake.callsTo("notes")).toEqual([]);
+    expect(screen.getByText("Tick a tag to see the notes under it.")).toBeTruthy();
+  });
+});
+
 describe("skeletons", () => {
   it("hold the shape of the header and the ideas while loading", () => {
     const { container } = render(
@@ -91,5 +151,10 @@ describe("skeletons", () => {
       </>,
     );
     expect(container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(7);
+  });
+
+  it("hold the shape of the gather step while loading", () => {
+    const { container } = render(<GatherSkeleton />);
+    expect(container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(10);
   });
 });
