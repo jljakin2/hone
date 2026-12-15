@@ -1,0 +1,294 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { fakeSupabase } from "@/test/fake-supabase";
+
+let fake = fakeSupabase();
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => fake.client,
+}));
+
+const revalidatePath = vi.fn();
+vi.mock("next/cache", () => ({
+  revalidatePath: (...args: unknown[]) => revalidatePath(...args),
+}));
+
+vi.mock("next/navigation", () => ({
+  redirect: (path: string) => {
+    throw new Error(`redirect ${path}`);
+  },
+}));
+
+const { addIdeas, findNotes, removeIdea, reorderIdeas, saveClaim, startPiece, startPieceFromNotes, updateIdea } =
+  await import("./actions");
+
+const pieceId = "4f0c1d1e-8a33-4a4b-9c4d-0c7a1d2b3e4f";
+const ideaId = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+const noteA = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
+const noteB = "1c2d3e4f-5061-4b7c-9d8e-0f1a2b3c4d5e";
+const failed = { error: "That didn't save. Try again." };
+
+function form(fields: Record<string, string>) {
+  const data = new FormData();
+  for (const [name, value] of Object.entries(fields)) data.set(name, value);
+  return data;
+}
+
+beforeEach(() => {
+  revalidatePath.mockClear();
+});
+
+describe("every action", () => {
+  it("sends a signed-out visitor to sign in", async () => {
+    fake = fakeSupabase({}, null);
+    await expect(startPiece({}, form({ claim: "x" }))).rejects.toThrow("redirect /sign-in");
+    await expect(saveClaim(pieceId, "x")).rejects.toThrow("redirect /sign-in");
+    await expect(findNotes("x")).rejects.toThrow("redirect /sign-in");
+  });
+});
+
+describe("startPiece", () => {
+  it("starts a piece with the claim on one line and opens it", async () => {
+    fake = fakeSupabase({
+      workspaces: { data: { id: "w1" } },
+      pieces: { data: { id: pieceId } },
+    });
+
+    await expect(startPiece({}, form({ claim: " Writing is\nthinking " }))).rejects.toThrow(`redirect /pieces/${pieceId}`);
+    expect(fake.callsTo("pieces", "insert")[0].args[0]).toEqual({
+      workspace_id: "w1",
+      claim: "Writing is thinking",
+    });
+    expect(revalidatePath).toHaveBeenCalledWith("/", "layout");
+  });
+
+  it("starts a piece with no claim yet", async () => {
+    fake = fakeSupabase({
+      workspaces: { data: { id: "w1" } },
+      pieces: { data: { id: pieceId } },
+    });
+    await expect(startPiece({}, new FormData())).rejects.toThrow("redirect");
+    expect(fake.callsTo("pieces", "insert")[0].args[0]).toEqual({
+      workspace_id: "w1",
+      claim: "",
+    });
+  });
+
+  it("refuses a claim that is not text", async () => {
+    const data = new FormData();
+    data.set("claim", new Blob(["x"]));
+    expect(await startPiece({}, data)).toEqual(failed);
+  });
+
+  it("keeps the claim under 500 characters, and says when saving fails", async () => {
+    expect(await startPiece({}, form({ claim: "a".repeat(501) }))).toEqual({
+      error: "Keep the claim under 500 characters.",
+    });
+
+    fake = fakeSupabase({
+      workspaces: { data: { id: "w1" } },
+      pieces: { error: { code: "500" } },
+    });
+    expect(await startPiece({}, form({ claim: "x" }))).toEqual(failed);
+  });
+});
+
+describe("startPieceFromNotes", () => {
+  it("starts a piece with no claim and the two notes gathered, in one go", async () => {
+    fake = fakeSupabase({ start_piece_from_notes: { data: pieceId } });
+
+    await expect(startPieceFromNotes([noteA, noteB.toUpperCase()])).rejects.toThrow(`redirect /pieces/${pieceId}`);
+    expect(fake.callsTo("start_piece_from_notes", "rpc")[0].args[0]).toEqual({
+      note_ids: [noteA, noteB],
+    });
+    expect(revalidatePath).toHaveBeenCalledWith("/", "layout");
+  });
+
+  it("needs exactly two different notes", async () => {
+    fake = fakeSupabase();
+    for (const ids of [[noteA], [noteA, noteA], [noteA, noteB, pieceId], [noteA, "nope"]]) {
+      expect(await startPieceFromNotes(ids)).toEqual({
+        error: "Pick two notes.",
+      });
+    }
+    expect(fake.calls).toEqual([]);
+  });
+
+  it("says when the piece is not started", async () => {
+    fake = fakeSupabase({
+      start_piece_from_notes: { error: { code: "P0002" } },
+    });
+    expect(await startPieceFromNotes([noteA, noteB])).toEqual(failed);
+  });
+});
+
+describe("saveClaim", () => {
+  it("saves the claim on one line", async () => {
+    fake = fakeSupabase({ pieces: { data: [{ id: pieceId }] } });
+    expect(await saveClaim(pieceId, "A sharper\r\nguess ")).toEqual({});
+    expect(fake.callsTo("pieces", "update")[0].args[0]).toMatchObject({
+      claim: "A sharper guess",
+    });
+    expect(fake.callsTo("pieces", "eq")[0].args).toEqual(["id", pieceId]);
+  });
+
+  it("refuses a long claim or a bad id, and says when nothing was saved", async () => {
+    expect(await saveClaim(pieceId, "a".repeat(501))).toEqual({
+      error: "Keep the claim under 500 characters.",
+    });
+    expect(await saveClaim("nope", "x")).toEqual(failed);
+
+    fake = fakeSupabase({ pieces: { data: [] } });
+    expect(await saveClaim(pieceId, "x")).toEqual(failed);
+  });
+});
+
+describe("addIdeas", () => {
+  it("adds the ideas after the last one, in the order given, in one go", async () => {
+    fake = fakeSupabase({
+      pieces: { data: { workspace_id: "w1" } },
+      piece_ideas: [
+        { data: [{ position: 4 }] },
+        {
+          data: [
+            { id: "i2", body: "Rewrite less", position: 6 },
+            { id: ideaId, body: "Paper first", position: 5 },
+          ],
+        },
+      ],
+    });
+
+    expect(await addIdeas(pieceId, [" Paper\nfirst ", "Rewrite less"])).toEqual({
+      ideas: [
+        { id: ideaId, body: "Paper first" },
+        { id: "i2", body: "Rewrite less" },
+      ],
+    });
+    expect(fake.callsTo("piece_ideas", "insert").map((call) => call.args[0])).toEqual([
+      [
+        {
+          piece_id: pieceId,
+          workspace_id: "w1",
+          body: "Paper first",
+          position: 5,
+        },
+        {
+          piece_id: pieceId,
+          workspace_id: "w1",
+          body: "Rewrite less",
+          position: 6,
+        },
+      ],
+    ]);
+  });
+
+  it("starts the list at 0", async () => {
+    fake = fakeSupabase({
+      pieces: { data: { workspace_id: "w1" } },
+      piece_ideas: [{ data: [] }, { data: [{ id: ideaId, body: "x", position: 0 }] }],
+    });
+    await addIdeas(pieceId, ["x"]);
+    expect(fake.callsTo("piece_ideas", "insert")[0].args[0]).toMatchObject([{ position: 0 }]);
+  });
+
+  it("asks for words, keeps each idea short and says when saving fails", async () => {
+    expect(await addIdeas(pieceId, ["x", " "])).toEqual({
+      error: "Write the idea first.",
+    });
+    expect(await addIdeas(pieceId, ["a".repeat(501)])).toEqual({
+      error: "Keep an idea under 500 characters.",
+    });
+    expect(await addIdeas(pieceId, [])).toEqual(failed);
+    expect(
+      await addIdeas(
+        pieceId,
+        Array.from({ length: 101 }, () => "x"),
+      ),
+    ).toEqual(failed);
+    expect(await addIdeas(pieceId, "x" as unknown as string[])).toEqual(failed);
+    expect(await addIdeas("nope", ["x"])).toEqual(failed);
+
+    fake = fakeSupabase({ pieces: { error: { code: "PGRST116" } } });
+    expect(await addIdeas(pieceId, ["x"])).toEqual(failed);
+
+    fake = fakeSupabase({
+      pieces: { data: { workspace_id: "w1" } },
+      piece_ideas: { error: { code: "500" } },
+    });
+    expect(await addIdeas(pieceId, ["x"])).toEqual(failed);
+
+    fake = fakeSupabase({
+      pieces: { data: { workspace_id: "w1" } },
+      piece_ideas: [{ data: [] }, { error: { code: "500" } }],
+    });
+    expect(await addIdeas(pieceId, ["x"])).toEqual(failed);
+  });
+});
+
+describe("updateIdea and removeIdea", () => {
+  it("change only an idea of this piece", async () => {
+    fake = fakeSupabase({ piece_ideas: { data: [{ id: ideaId }] } });
+    expect(await updateIdea(pieceId, ideaId, "Paper first")).toEqual({});
+    expect(fake.callsTo("piece_ideas", "update")[0].args[0]).toEqual({
+      body: "Paper first",
+    });
+    expect(fake.callsTo("piece_ideas", "eq").map((call) => call.args)).toEqual([
+      ["id", ideaId],
+      ["piece_id", pieceId],
+    ]);
+
+    fake = fakeSupabase({ piece_ideas: {} });
+    expect(await removeIdea(pieceId, ideaId)).toEqual({});
+    expect(fake.callsTo("piece_ideas", "delete")).toHaveLength(1);
+  });
+
+  it("say when nothing was saved", async () => {
+    expect(await updateIdea(pieceId, ideaId, "")).toEqual({
+      error: "Write the idea first.",
+    });
+    expect(await updateIdea(pieceId, "nope", "x")).toEqual(failed);
+    expect(await removeIdea("nope", ideaId)).toEqual(failed);
+
+    fake = fakeSupabase({ piece_ideas: { data: [] } });
+    expect(await updateIdea(pieceId, ideaId, "x")).toEqual(failed);
+    fake = fakeSupabase({ piece_ideas: { error: { code: "500" } } });
+    expect(await removeIdea(pieceId, ideaId)).toEqual(failed);
+  });
+});
+
+describe("reorderIdeas", () => {
+  it("stores the order given in one go", async () => {
+    fake = fakeSupabase({ reorder_piece_ideas: {} });
+    expect(await reorderIdeas(pieceId, [noteB, noteA])).toEqual({});
+    expect(fake.callsTo("reorder_piece_ideas", "rpc")[0].args[0]).toEqual({
+      piece: pieceId,
+      idea_ids: [noteB, noteA],
+    });
+  });
+
+  it("says when an id is bad or the order is refused", async () => {
+    expect(await reorderIdeas(pieceId, ["nope"])).toEqual(failed);
+    fake = fakeSupabase({ reorder_piece_ideas: { error: { code: "22023" } } });
+    expect(await reorderIdeas(pieceId, [noteA])).toEqual(failed);
+  });
+});
+
+describe("findNotes", () => {
+  it("searches the writer's note titles for what was typed", async () => {
+    fake = fakeSupabase({
+      notes: { data: [{ id: noteA, title: "100% paper" }] },
+    });
+    expect(await findNotes(" 100% ")).toEqual({
+      notes: [{ id: noteA, title: "100% paper" }],
+    });
+    expect(fake.callsTo("notes", "ilike")[0].args).toEqual(["title", "%100\\%%"]);
+  });
+
+  it("finds nothing for nothing typed, and passes on an error", async () => {
+    fake = fakeSupabase({ notes: { data: [] } });
+    expect(await findNotes("  ")).toEqual({ notes: [] });
+    expect(fake.calls).toEqual([]);
+
+    fake = fakeSupabase({ notes: { error: new Error("down") } });
+    await expect(findNotes("x")).rejects.toThrow("down");
+  });
+});

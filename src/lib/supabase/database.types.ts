@@ -140,6 +140,115 @@ export type Database = {
           },
         ];
       };
+      piece_ideas: {
+        Row: {
+          body: string;
+          created_at: string;
+          id: string;
+          piece_id: string;
+          position: number;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          created_at?: string;
+          id?: string;
+          piece_id: string;
+          position: number;
+          workspace_id: string;
+        };
+        Update: {
+          body?: string;
+          created_at?: string;
+          id?: string;
+          piece_id?: string;
+          position?: number;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "piece_ideas_piece_id_workspace_id_fkey";
+            columns: ["piece_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "pieces";
+            referencedColumns: ["id", "workspace_id"];
+          },
+        ];
+      };
+      piece_notes: {
+        Row: {
+          created_at: string;
+          note_id: string;
+          piece_id: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          note_id: string;
+          piece_id: string;
+          workspace_id: string;
+        };
+        Update: {
+          created_at?: string;
+          note_id?: string;
+          piece_id?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "piece_notes_note_id_workspace_id_fkey";
+            columns: ["note_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "notes";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "piece_notes_piece_id_workspace_id_fkey";
+            columns: ["piece_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "pieces";
+            referencedColumns: ["id", "workspace_id"];
+          },
+        ];
+      };
+      pieces: {
+        Row: {
+          claim: string;
+          created_at: string;
+          created_by: string;
+          id: string;
+          updated_at: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          claim?: string;
+          created_at?: string;
+          created_by?: string;
+          id?: string;
+          updated_at?: string;
+          workspace_id: string;
+        };
+        Update: {
+          claim?: string;
+          created_at?: string;
+          created_by?: string;
+          id?: string;
+          updated_at?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "pieces_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       tags: {
         Row: {
           created_at: string;
@@ -235,6 +344,11 @@ export type Database = {
         Args: { p_notes: Json; p_workspace_id: string };
         Returns: Json;
       };
+      reorder_piece_ideas: {
+        Args: { idea_ids: string[]; piece: string };
+        Returns: undefined;
+      };
+      start_piece_from_notes: { Args: { note_ids: string[] }; Returns: string };
     };
     Enums: {
       [_ in never]: never;

@@ -1,3 +1,5 @@
+import { ArrowLeftIcon } from "lucide-react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { DeleteNote } from "@/components/notes/delete-note";
@@ -11,8 +13,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { deleteNote, updateNote } from "@/lib/notes/actions";
 import { isKind } from "@/lib/notes/kinds";
 import { isUuid, param } from "@/lib/notes/note-input";
-import { getLinkedNotes, getLinksFrom, getNote, listNotes, listTags } from "@/lib/notes/queries";
+import {
+  getLinkedNotes,
+  getLinksFrom,
+  getNote,
+  listNotes,
+  listTags,
+} from "@/lib/notes/queries";
 import { layoutStones, nearMax } from "@/lib/notes/stones";
+import { getPieceClaim } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
 
 // The data-reading parts of the note screens. Each page wraps one in Suspense.
@@ -25,7 +34,11 @@ export async function InboxNotes() {
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-export async function Notecards({ searchParams }: { searchParams: SearchParams }) {
+export async function Notecards({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
   const params = await searchParams;
   const kind = param(params.kind);
   const tagId = param(params.tag);
@@ -46,7 +59,11 @@ export async function Notecards({ searchParams }: { searchParams: SearchParams }
       <NoteFilters tags={tags} current={current} />
       <NoteList
         notes={notes}
-        empty={filtered ? "No notes match." : "No notecards yet. File a note from the inbox, or make a new one."}
+        empty={
+          filtered
+            ? "No notes match."
+            : "No notecards yet. File a note from the inbox, or make a new one."
+        }
       />
     </div>
   );
@@ -59,7 +76,39 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
-export async function NoteScreen({ params }: { params: Promise<{ id: string }> }) {
+// A note opened from a piece leads back to it. Kept apart from the note itself,
+// which must not depend on the query string.
+export async function BackToPiece({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
+  const fromPiece = param((await searchParams).piece);
+  if (!isUuid(fromPiece)) return null;
+  const supabase = await createClient();
+  const piece = await getPieceClaim(supabase, fromPiece.toLowerCase());
+  if (!piece) return null;
+  return (
+    <p className="mb-6 flex min-w-0 items-center gap-2 text-sm">
+      <Link
+        href={`/pieces/${piece.id}`}
+        className="flex shrink-0 items-center gap-1.5 rounded-md font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        <ArrowLeftIcon aria-hidden="true" className="size-4" />
+        Back to the piece
+      </Link>
+      {piece.claim && (
+        <span className="truncate text-muted-foreground">{piece.claim}</span>
+      )}
+    </p>
+  );
+}
+
+export async function NoteScreen({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
   const raw = (await params).id;
   if (!isUuid(raw)) notFound();
   // Ids from the database are lower case, and links are matched against them.
@@ -72,12 +121,22 @@ export async function NoteScreen({ params }: { params: Promise<{ id: string }> }
     getLinkedNotes(supabase, id),
   ]);
   if (!note) notFound();
-  const farLinks = await getLinksFrom(supabase, linked.slice(0, nearMax).map((other) => other.id));
-  const stones = layoutStones({ id: note.id, title: note.title }, linked, farLinks);
+  const farLinks = await getLinksFrom(
+    supabase,
+    linked.slice(0, nearMax).map((other) => other.id),
+  );
+  const stones = layoutStones(
+    { id: note.id, title: note.title },
+    linked,
+    farLinks,
+  );
 
   // Beside the note on a wide screen; under it on a narrow one.
   return (
-    <div data-page="wide" className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div
+      data-page="wide"
+      className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]"
+    >
       <div className="flex min-w-0 flex-col gap-6">
         <h1 className="sr-only">{note.title}</h1>
         <NoteEditor
@@ -89,20 +148,34 @@ export async function NoteScreen({ params }: { params: Promise<{ id: string }> }
             <>
               <dt className="text-muted-foreground">Added</dt>
               <dd>
-                <time dateTime={note.createdAt}>{dateFormat.format(new Date(note.createdAt))}</time>
+                <time dateTime={note.createdAt}>
+                  {dateFormat.format(new Date(note.createdAt))}
+                </time>
               </dd>
-              <dt id="note-tags-label" className="self-start pt-1.5 text-muted-foreground">
+              <dt
+                id="note-tags-label"
+                className="self-start pt-1.5 text-muted-foreground"
+              >
                 Tags
               </dt>
               <dd>
-                <TagPicker noteId={note.id} noteTags={note.tags} allTags={tags} labelledBy="note-tags-label" />
+                <TagPicker
+                  noteId={note.id}
+                  noteTags={note.tags}
+                  allTags={tags}
+                  labelledBy="note-tags-label"
+                />
               </dd>
             </>
           }
           footer={
             <DeleteNote
               title={note.title}
-              action={deleteNote.bind(null, note.id, note.inInbox ? "/inbox" : "/notecards")}
+              action={deleteNote.bind(
+                null,
+                note.id,
+                note.inInbox ? "/inbox" : "/notecards",
+              )}
             />
           }
         />
@@ -117,7 +190,11 @@ export async function NoteScreen({ params }: { params: Promise<{ id: string }> }
 
 export function NoteSkeleton() {
   return (
-    <div data-page="wide" className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]" aria-hidden="true">
+    <div
+      data-page="wide"
+      className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]"
+      aria-hidden="true"
+    >
       <div className="flex flex-col gap-6">
         <Skeleton className="h-8 w-2/3" />
         <Skeleton className="h-20 w-full" />

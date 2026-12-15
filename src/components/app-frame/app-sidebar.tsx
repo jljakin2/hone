@@ -31,6 +31,8 @@ import {
 const sections = [
   { href: "/inbox", label: "Inbox", icon: InboxIcon },
   { href: "/notecards", label: "Notecards", icon: NotebookTextIcon },
+  // A piece's own pages sit under Essays.
+  { href: "/essays", label: "Essays", icon: PenLineIcon, also: "/pieces/" },
 ] as const;
 
 /**
@@ -93,8 +95,9 @@ export function AppSidebar({
           <SidebarGroupContent>
             <nav aria-label="Sections">
               <SidebarMenu>
-                {sections.map(({ href, label, icon: Icon }) => {
-                  const current = pathname === href;
+                {sections.map((section) => {
+                  const { href, label, icon: Icon } = section;
+                  const current = pathname === href || ("also" in section && pathname.startsWith(section.also));
                   return (
                     <SidebarMenuItem key={href}>
                       <SidebarMenuButton
@@ -110,13 +113,6 @@ export function AppSidebar({
                     </SidebarMenuItem>
                   );
                 })}
-                <SidebarMenuItem>
-                  {/* Essays has no screen until the writing cards. */}
-                  <SidebarMenuButton aria-disabled="true" tooltip="Essays, not built yet" className="opacity-50">
-                    <PenLineIcon aria-hidden="true" strokeWidth={1.5} />
-                    <span>Essays</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
               </SidebarMenu>
             </nav>
           </SidebarGroupContent>
