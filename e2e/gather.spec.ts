@@ -183,9 +183,8 @@ test("the step bar moves between ideas and gather, and a note opened from gather
   // The claim stays pinned and can be changed here too.
   const claim = page.getByRole("textbox", { name: "Claim" });
   await expect(claim).toHaveValue("Think on paper first");
-  for (const step of ["Arrange", "Write"]) {
-    await expect(steps.getByText(step)).toHaveAttribute("aria-disabled", "true");
-  }
+  await expect(steps.getByRole("link", { name: "Arrange" })).toHaveAttribute("href", `/pieces/${pieceId}/arrange`);
+  await expect(steps.getByText("Write")).toHaveAttribute("aria-disabled", "true");
 
   await gathered(page).getByRole("link", { name: "Writing is thinking" }).click();
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Writing is thinking");

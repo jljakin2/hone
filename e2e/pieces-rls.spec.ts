@@ -63,7 +63,7 @@ test.describe("pieces row-level security", () => {
     await Promise.all([first, second].filter(Boolean).map((a) => deleteAccount(a.id)));
     if (!firstWorkspaceId) return;
     const admin = adminClient();
-    for (const table of ["pieces", "piece_ideas", "piece_notes"]) {
+    for (const table of ["pieces", "piece_ideas", "piece_notes", "board_cards", "board_arrows"]) {
       const { count } = await admin
         .from(table)
         .select("*", { count: "exact", head: true })
@@ -242,7 +242,7 @@ test.describe("pieces row-level security", () => {
   });
 
   test("a signed-out visitor reads no pieces", async () => {
-    for (const table of ["pieces", "piece_ideas", "piece_notes"]) {
+    for (const table of ["pieces", "piece_ideas", "piece_notes", "board_cards", "board_arrows"]) {
       const { data } = await anonClient().from(table).select("*");
       expect(data ?? [], table).toEqual([]);
     }
@@ -279,5 +279,156 @@ test.describe("pieces row-level security", () => {
       .select("*", { count: "exact", head: true })
       .eq("piece_id", piece.data.id);
     expect(ideas.count).toBe(0);
+  });
+
+  // The board: firstCards are the first account's idea and gathered note, placed.
+  let firstCards: string[] = [];
+
+  test("a member places the piece's own idea and note on the board, moves a card and draws an arrow", async () => {
+    const client = anonClient();
+    await signInAs(client, first);
+    const admin = adminClient();
+    const before = await admin.from("pieces").select("updated_at").eq("id", pieceId).single();
+
+    const placed = await client
+      .from("board_cards")
+      .insert([
+        { piece_id: pieceId, workspace_id: firstWorkspaceId, idea_id: ideaId, x: 0, y: 0 },
+        { piece_id: pieceId, workspace_id: firstWorkspaceId, note_id: firstNotes[0], x: 300, y: 0 },
+      ])
+      .select("id");
+    expect(placed.error).toBeNull();
+    firstCards = placed.data!.map((card) => card.id);
+    // Placing changes the piece, so it moves up the list.
+    const after = await admin.from("pieces").select("updated_at").eq("id", pieceId).single();
+    expect(after.data!.updated_at > before.data!.updated_at).toBe(true);
+
+    const moved = await client.from("board_cards").update({ x: 40, y: 80 }).eq("id", firstCards[0]).select("x, y");
+    expect(moved.data).toEqual([{ x: 40, y: 80 }]);
+    // A card's spot changes; what it is does not.
+    const swapped = await client.from("board_cards").update({ idea_id: null, note_id: firstNotes[0] }).eq("id", firstCards[0]);
+    expect(swapped.error).not.toBeNull();
+
+    const arrow = await client
+      .from("board_arrows")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, from_card: firstCards[0], to_card: firstCards[1] })
+      .select("id");
+    expect(arrow.error).toBeNull();
+    // One arrow each way at most, and never from a card to itself.
+    const twice = await client
+      .from("board_arrows")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, from_card: firstCards[0], to_card: firstCards[1] });
+    expect(twice.error).not.toBeNull();
+    const itself = await client
+      .from("board_arrows")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, from_card: firstCards[0], to_card: firstCards[0] });
+    expect(itself.error).not.toBeNull();
+
+    // Only a note gathered for the piece can be a card, and each only once.
+    const ungathered = await client
+      .from("board_cards")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, note_id: firstNotes[1], x: 0, y: 0 });
+    expect(ungathered.error).not.toBeNull();
+    const again = await client
+      .from("board_cards")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, idea_id: ideaId, x: 0, y: 0 });
+    expect(again.error).not.toBeNull();
+  });
+
+  test("a card and an arrow stay in their own piece", async () => {
+    const client = anonClient();
+    await signInAs(client, first);
+    const other = await client
+      .from("pieces")
+      .insert({ workspace_id: firstWorkspaceId, claim: "Another piece" })
+      .select("id")
+      .single();
+    if (other.error) throw other.error;
+
+    // The first piece's idea cannot be a card on another piece's board.
+    const borrowed = await client
+      .from("board_cards")
+      .insert({ piece_id: other.data.id, workspace_id: firstWorkspaceId, idea_id: ideaId, x: 0, y: 0 });
+    expect(borrowed.error).not.toBeNull();
+
+    const idea = await client
+      .from("piece_ideas")
+      .insert({ piece_id: other.data.id, workspace_id: firstWorkspaceId, body: "Elsewhere", position: 0 })
+      .select("id")
+      .single();
+    const card = await client
+      .from("board_cards")
+      .insert({ piece_id: other.data.id, workspace_id: firstWorkspaceId, idea_id: idea.data!.id, x: 0, y: 0 })
+      .select("id")
+      .single();
+    expect(card.error).toBeNull();
+    // No arrow joins cards on two boards.
+    for (const piece of [pieceId, other.data.id]) {
+      const across = await client
+        .from("board_arrows")
+        .insert({ piece_id: piece, workspace_id: firstWorkspaceId, from_card: firstCards[0], to_card: card.data!.id });
+      expect(across.error, piece).not.toBeNull();
+    }
+
+    await adminClient().from("pieces").delete().eq("id", other.data.id);
+  });
+
+  test("a second account cannot read, place, move or remove the first account's cards and arrows", async () => {
+    const client = anonClient();
+    await signInAs(client, second);
+    const admin = adminClient();
+
+    for (const table of ["board_cards", "board_arrows"]) {
+      const read = await client.from(table).select("*").eq("piece_id", pieceId);
+      expect(read.data ?? [], table).toEqual([]);
+    }
+    const moved = await client.from("board_cards").update({ x: 999 }).eq("id", firstCards[0]).select();
+    expect(moved.data ?? []).toEqual([]);
+    const removedCards = await client.from("board_cards").delete().eq("piece_id", pieceId).select();
+    expect(removedCards.data ?? []).toEqual([]);
+    const removedArrows = await client.from("board_arrows").delete().eq("piece_id", pieceId).select();
+    expect(removedArrows.data ?? []).toEqual([]);
+
+    // Not on the first account's board, and not on a board in the second account's own workspace.
+    const intoFirst = await client
+      .from("board_arrows")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, from_card: firstCards[1], to_card: firstCards[0] });
+    expect(intoFirst.error).not.toBeNull();
+    const ownPiece = await client
+      .from("pieces")
+      .insert({ workspace_id: secondWorkspaceId, claim: "Mine" })
+      .select("id")
+      .single();
+    if (ownPiece.error) throw ownPiece.error;
+    const stolen = await client
+      .from("board_cards")
+      .insert({ piece_id: ownPiece.data.id, workspace_id: secondWorkspaceId, idea_id: ideaId, x: 0, y: 0 });
+    expect(stolen.error).not.toBeNull();
+    const intoTheirs = await client
+      .from("board_cards")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, idea_id: ideaId, x: 0, y: 0 });
+    expect(intoTheirs.error).not.toBeNull();
+
+    const cards = await admin.from("board_cards").select("x, y").eq("id", firstCards[0]).single();
+    expect(cards.data).toEqual({ x: 40, y: 80 });
+    const arrows = await admin.from("board_arrows").select("id").eq("piece_id", pieceId);
+    expect(arrows.data).toHaveLength(1);
+    await admin.from("pieces").delete().eq("id", ownPiece.data.id);
+  });
+
+  test("a card back in the tray takes its arrows, and taking a note out of the piece takes its card", async () => {
+    const client = anonClient();
+    await signInAs(client, first);
+    const admin = adminClient();
+
+    const tray = await client.from("board_cards").delete().eq("id", firstCards[0]);
+    expect(tray.error).toBeNull();
+    const arrows = await admin.from("board_arrows").select("*", { count: "exact", head: true }).eq("piece_id", pieceId);
+    expect(arrows.count).toBe(0);
+
+    const out = await client.from("piece_notes").delete().eq("piece_id", pieceId).eq("note_id", firstNotes[0]);
+    expect(out.error).toBeNull();
+    const cards = await admin.from("board_cards").select("*", { count: "exact", head: true }).eq("piece_id", pieceId);
+    expect(cards.count).toBe(0);
   });
 });

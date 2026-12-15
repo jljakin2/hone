@@ -143,15 +143,11 @@ test("the claim stays pinned on the piece and can be changed at any time", async
     "aria-current",
     "step",
   );
-  // Gather is a step away; the later steps show, but are not ready yet.
+  // Gather and Arrange are a step away; Write shows, but is not ready yet.
   await expect(steps.getByRole("link", { name: "Gather" })).toHaveAttribute("href", `/pieces/${pieceId}/gather`);
-  for (const step of ["Arrange", "Write"]) {
-    await expect(steps.getByRole("link", { name: step })).toHaveCount(0);
-    await expect(steps.getByText(step)).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-  }
+  await expect(steps.getByRole("link", { name: "Arrange" })).toHaveAttribute("href", `/pieces/${pieceId}/arrange`);
+  await expect(steps.getByRole("link", { name: "Write" })).toHaveCount(0);
+  await expect(steps.getByText("Write")).toHaveAttribute("aria-disabled", "true");
 
   // Far down the list, the claim is still in view and can be changed there.
   await ideas(page).getByRole("textbox", { name: "Idea 40" }).click();

@@ -57,3 +57,72 @@ export async function piecesOf(accountId: string): Promise<string[]> {
   if (error) throw error;
   return data.map((piece) => piece.id);
 }
+
+// A card on the board is an idea, named by its text, or a gathered note, by its id.
+type SeedCard = ({ idea: string } | { note: string }) & { x: number; y: number };
+
+/** Puts cards on a piece's board, and arrows between them by their place in the list. Returns the card ids. */
+export async function seedBoard(pieceId: string, cards: SeedCard[], arrows: [number, number][] = []): Promise<string[]> {
+  const admin = adminClient();
+  const piece = await admin.from("pieces").select("workspace_id").eq("id", pieceId).single();
+  if (piece.error) throw piece.error;
+  const ideas = await admin.from("piece_ideas").select("id, body").eq("piece_id", pieceId);
+  if (ideas.error) throw ideas.error;
+  const ideaId = (body: string) => ideas.data.find((idea) => idea.body === body)?.id;
+
+  const ids: string[] = [];
+  for (const card of cards) {
+    const { data, error } = await admin
+      .from("board_cards")
+      .insert({
+        piece_id: pieceId,
+        workspace_id: piece.data.workspace_id,
+        idea_id: "idea" in card ? ideaId(card.idea) : null,
+        note_id: "note" in card ? card.note : null,
+        x: card.x,
+        y: card.y,
+      })
+      .select("id")
+      .single();
+    if (error) throw error;
+    ids.push(data.id);
+  }
+  if (arrows.length) {
+    const { error } = await admin.from("board_arrows").insert(
+      arrows.map(([from, to]) => ({
+        piece_id: pieceId,
+        workspace_id: piece.data.workspace_id,
+        from_card: ids[from],
+        to_card: ids[to],
+      })),
+    );
+    if (error) throw error;
+  }
+  return ids;
+}
+
+/** A piece's board as stored: each card by its text, with its spot, and the arrows between them. */
+export async function boardOf(pieceId: string) {
+  const admin = adminClient();
+  const [cards, arrows, ideas] = await Promise.all([
+    admin.from("board_cards").select("id, idea_id, note_id, x, y").eq("piece_id", pieceId),
+    admin.from("board_arrows").select("from_card, to_card").eq("piece_id", pieceId),
+    admin.from("piece_ideas").select("id, body").eq("piece_id", pieceId),
+  ]);
+  for (const result of [cards, arrows, ideas]) if (result.error) throw result.error;
+  const notes = await admin
+    .from("notes")
+    .select("id, title")
+    .in("id", cards.data!.flatMap((card) => (card.note_id ? [card.note_id] : [])));
+  if (notes.error) throw notes.error;
+
+  const titles = new Map<string, string>([
+    ...ideas.data!.map((idea): [string, string] => [idea.id, idea.body]),
+    ...notes.data.map((note): [string, string] => [note.id, note.title]),
+  ]);
+  const label = new Map(cards.data!.map((card) => [card.id, titles.get(card.idea_id ?? card.note_id) ?? "?"]));
+  return {
+    cards: Object.fromEntries(cards.data!.map((card) => [label.get(card.id), { x: card.x, y: card.y }])),
+    arrows: arrows.data!.map((arrow) => `${label.get(arrow.from_card)} → ${label.get(arrow.to_card)}`).sort(),
+  };
+}

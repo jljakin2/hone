@@ -9,6 +9,112 @@ export type Database = {
   };
   public: {
     Tables: {
+      board_arrows: {
+        Row: {
+          created_at: string;
+          from_card: string;
+          id: string;
+          piece_id: string;
+          to_card: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          from_card: string;
+          id?: string;
+          piece_id: string;
+          to_card: string;
+          workspace_id: string;
+        };
+        Update: {
+          created_at?: string;
+          from_card?: string;
+          id?: string;
+          piece_id?: string;
+          to_card?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "board_arrows_from_card_piece_id_workspace_id_fkey";
+            columns: ["from_card", "piece_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "board_cards";
+            referencedColumns: ["id", "piece_id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "board_arrows_piece_id_workspace_id_fkey";
+            columns: ["piece_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "pieces";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "board_arrows_to_card_piece_id_workspace_id_fkey";
+            columns: ["to_card", "piece_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "board_cards";
+            referencedColumns: ["id", "piece_id", "workspace_id"];
+          },
+        ];
+      };
+      board_cards: {
+        Row: {
+          created_at: string;
+          id: string;
+          idea_id: string | null;
+          note_id: string | null;
+          piece_id: string;
+          workspace_id: string;
+          x: number;
+          y: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          idea_id?: string | null;
+          note_id?: string | null;
+          piece_id: string;
+          workspace_id: string;
+          x: number;
+          y: number;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          idea_id?: string | null;
+          note_id?: string | null;
+          piece_id?: string;
+          workspace_id?: string;
+          x?: number;
+          y?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "board_cards_idea_id_piece_id_workspace_id_fkey";
+            columns: ["idea_id", "piece_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "piece_ideas";
+            referencedColumns: ["id", "piece_id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "board_cards_piece_id_note_id_fkey";
+            columns: ["piece_id", "note_id"];
+            isOneToOne: true;
+            referencedRelation: "piece_notes";
+            referencedColumns: ["piece_id", "note_id"];
+          },
+          {
+            foreignKeyName: "board_cards_piece_id_workspace_id_fkey";
+            columns: ["piece_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "pieces";
+            referencedColumns: ["id", "workspace_id"];
+          },
+        ];
+      };
       note_links: {
         Row: {
           created_at: string;
