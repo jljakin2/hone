@@ -96,7 +96,7 @@ export function Gather({ pieceId, tags, ticked, underTags, gathered, centre, far
           pieceId={pieceId}
           ticked={shownTicked}
           notes={underTags}
-                    busy={ticking}
+          busy={ticking}
           gatheredIds={gatheredIds}
           onAdd={add}
         />
@@ -213,6 +213,8 @@ function NotesUnderTags({
                   size="xs"
                   aria-label={`Add ${note.title}`}
                   onClick={() => onAdd(note)}
+                  // While the ticked tags change, a note may be on its way out of the list.
+                  disabled={busy}
                   className="shrink-0 select-none"
                 >
                   Add

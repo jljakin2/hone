@@ -118,7 +118,9 @@ describe("Gather", () => {
     expect(screen.queryByRole("option", { name: "Writing is thinking" })).toBeNull();
     expect(gatherNote).toHaveBeenCalledWith("p1", "n2");
 
-    findNotes.mockResolvedValue({ notes: [writing] });
+    expect(findNotes).toHaveBeenCalledWith("s", ["n1"]);
+
+    findNotes.mockResolvedValue({ notes: [], leftOut: true });
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.change(input, { target: { value: "writing" } });
     expect(await screen.findByText("Already gathered.")).toBeTruthy();

@@ -216,3 +216,46 @@ test("on a phone, a tag name as long as allowed truncates and nothing scrolls si
   }));
   expect(sideways.scroll).toBeLessThanOrEqual(sideways.client);
 });
+
+test("a note found by title can be added even when many notes with that title are already gathered", async ({
+  page,
+  signedIn,
+}) => {
+  const drafts = await seedNotes(
+    signedIn.id,
+    Array.from({ length: 9 }, (_, i) => ({ title: `Draft ${i + 1}`, kind: "idea" })),
+  );
+  const pieceId = await seedPiece(signedIn.id, { claim: "Think on paper first", notes: drafts.slice(0, 8) });
+
+  await page.goto(`/pieces/${pieceId}/gather`);
+  await page.getByRole("combobox", { name: "Add a note by title" }).fill("draft");
+  await page.getByRole("option", { name: "Draft 9" }).click();
+  await expect(gathered(page).getByRole("heading")).toHaveText("Gathered 9");
+});
+
+test("while a tag is being unticked, its notes cannot be added on the way out", async ({ page, signedIn }) => {
+  await seedNotes(signedIn.id, [
+    { title: "Writing is thinking", kind: "idea", tags: ["craft"] },
+    { title: "Sleep on a draft", kind: "experiment", tags: ["habits"] },
+  ]);
+  const pieceId = await seedPiece(signedIn.id, { claim: "Think on paper first" });
+
+  await page.goto(`/pieces/${pieceId}/gather`);
+  await tick(page, "craft").check();
+  await tick(page, "habits").check();
+  const sleep = underTags(page).getByRole("button", { name: "Add Sleep on a draft" });
+  await expect(sleep).toBeEnabled();
+
+  // Hold the new list back so the note leaving it can be seen.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/gather\?/, async (route) => {
+    if (route.request().headers()["rsc"]) await held;
+    await route.continue();
+  });
+  await tick(page, "habits").uncheck();
+  await expect(sleep).toBeDisabled();
+  release();
+  await expect(sleep).toBeHidden();
+  expect((await pieceOf(pieceId)).notes).toEqual([]);
+});

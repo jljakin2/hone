@@ -16,7 +16,7 @@ import type { GatheredNote } from "@/lib/pieces/queries";
 
 import { noteFromPiece } from "./gathered-notes";
 
-type Search = { query: string; notes: GatheredNote[]; failed?: boolean };
+type Search = { query: string; notes: GatheredNote[]; leftOut?: boolean; failed?: boolean };
 
 const searchDelay = 150;
 
@@ -45,12 +45,15 @@ export function NoteSearch({ label, onPick, leaveOut }: NoteSearchProps) {
   const typed = query.trim();
   const matched = found.query === typed ? found.notes : [];
   const results = leaveOut ? matched.filter((note) => !leaveOut.ids.has(note.id)) : matched;
+  // The server leaves these out before it cuts the list short, and searches
+  // again when they change so the list fills back up.
+  const leaveOutKey = leaveOut ? [...leaveOut.ids].sort().join(" ") : "";
   useEffect(() => {
     if (!typed) return;
     let current = true;
     const timer = setTimeout(async () => {
-      const search = await findNotes(typed).then(
-        ({ notes }) => ({ query: typed, notes }),
+      const search = await findNotes(typed, leaveOutKey ? leaveOutKey.split(" ") : []).then(
+        ({ notes, leftOut }) => ({ query: typed, notes, leftOut }),
         () => ({ query: typed, notes: [], failed: true }),
       );
       if (current) setFound(search);
@@ -59,13 +62,13 @@ export function NoteSearch({ label, onPick, leaveOut }: NoteSearchProps) {
       current = false;
       clearTimeout(timer);
     };
-  }, [typed]);
+  }, [typed, leaveOutKey]);
 
   function emptyText() {
     if (!typed) return "Type a few words of a note's title.";
     if (found.query !== typed) return "Searching…";
     if (found.failed) return "The search didn't work. Try again.";
-    return matched.length && leaveOut ? leaveOut.reason : "No notes match.";
+    return (matched.length || found.leftOut) && leaveOut ? leaveOut.reason : "No notes match.";
   }
 
   return (

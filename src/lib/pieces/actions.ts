@@ -200,10 +200,18 @@ export async function removeGatheredNote(pieceId: string, noteId: string): Promi
 
 const findMax = 8;
 
-/** The writer's own notes whose title holds what they typed. Nothing is offered unasked. */
-export async function findNotes(rawQuery: string): Promise<{ notes: GatheredNote[] }> {
+/**
+ * The writer's own notes whose title holds what they typed, without the notes
+ * to leave out. Those are taken out before keeping the first few, so a note
+ * that can still be picked is never crowded out. Nothing is offered unasked.
+ */
+export async function findNotes(
+  rawQuery: string,
+  leaveOutIds: string[] = [],
+): Promise<{ notes: GatheredNote[]; leftOut: boolean }> {
   const query = rawQuery.trim().slice(0, titleMax);
-  if (!query) return { notes: [] };
+  if (!query) return { notes: [], leftOut: false };
+  const leaveOut = new Set(leaveOutIds.filter(isUuid).map((id) => id.toLowerCase()));
 
   const supabase = await signedInClient();
   const { data, error } = await supabase
@@ -211,7 +219,11 @@ export async function findNotes(rawQuery: string): Promise<{ notes: GatheredNote
     .select("id, title, kind")
     .ilike("title", titlePattern(query))
     .order("title")
-    .limit(findMax);
+    .limit(findMax + leaveOut.size);
   if (error) throw error;
-  return { notes: data.map((note) => ({ ...note, kind: isKind(note.kind) ? note.kind : null })) };
+  const kept = data.filter((note) => !leaveOut.has(note.id));
+  return {
+    notes: kept.slice(0, findMax).map((note) => ({ ...note, kind: isKind(note.kind) ? note.kind : null })),
+    leftOut: kept.length < data.length,
+  };
 }

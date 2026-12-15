@@ -28,7 +28,7 @@ describe("OpenNote", () => {
   it("finds a note by title and opens it with the way back to the piece", async () => {
     render(<OpenNote pieceId="p1" />);
     type(field(), "paper");
-    await waitFor(() => expect(findNotes).toHaveBeenCalledWith("paper"));
+    await waitFor(() => expect(findNotes).toHaveBeenCalledWith("paper", []));
     fireEvent.click(await screen.findByRole("option", { name: "Paper beats screens" }));
     expect(push).toHaveBeenCalledWith("/notes/n1?piece=p1");
   });
