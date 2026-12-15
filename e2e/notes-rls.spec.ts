@@ -10,6 +10,9 @@ import {
 } from "./support/accounts";
 
 test.describe("notes and tags row-level security", () => {
+  // In order, in one worker, so each account signs in once for the whole file.
+  test.describe.configure({ mode: "default" });
+
   let first: Account;
   let second: Account;
   let firstWorkspaceId: string;

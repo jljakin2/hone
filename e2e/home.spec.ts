@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/accounts";
 
 test("the sign-in page shows the name Hone and what it is", async ({ page }) => {
   await page.goto("/sign-in");
