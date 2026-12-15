@@ -5,6 +5,7 @@ import { createServerClient } from "@supabase/ssr";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 
 import { recordSignIn } from "./sign-in-budget";
+import { savedForWorker } from "./worker-sessions";
 
 function env(name: string): string {
   const value = process.env[name];
@@ -63,8 +64,9 @@ export async function deleteAccountByEmail(email: string) {
   }
 }
 
-// Each account signs in once per worker; later calls reuse its session, which
-// costs a check of the token rather than a sign-in. See docs/checks.md.
+// Each account gets a session once per worker, from a sign-in link made with
+// the secret key; later calls reuse it. The link is checked at /auth/v1/verify,
+// not the sign-in endpoint the budget guards. See docs/checks.md.
 const sessions = new Map<string, Pick<Session, "access_token" | "refresh_token">>();
 
 export async function signInAs(client: SupabaseClient, account: Account) {
@@ -75,12 +77,14 @@ export async function signInAs(client: SupabaseClient, account: Account) {
     if (data.session) sessions.set(account.id, data.session);
     return;
   }
-  recordSignIn("password");
-  const { data, error } = await client.auth.signInWithPassword({
-    email: account.email,
-    password: account.password,
+  const link = await adminClient().auth.admin.generateLink({ type: "magiclink", email: account.email });
+  if (link.error) throw link.error;
+  const { data, error } = await client.auth.verifyOtp({
+    type: "magiclink",
+    token_hash: link.data.properties.hashed_token,
   });
   if (error) throw error;
+  if (!data.session) throw new Error(`No session for ${account.email}.`);
   sessions.set(account.id, data.session);
 }
 
@@ -154,7 +158,7 @@ export async function signInThroughPage(page: Page, account: Pick<Account, "emai
   await expect(page).toHaveURL("/");
 }
 
-type WorkerAccount = { account: Account; workspace: Workspace; cookies: SessionCookie[] };
+export type WorkerAccount = { account: Account; workspace: Workspace; cookies: SessionCookie[] };
 
 export const test = base.extend<
   { account: Account; signedIn: Account; countFormSignIns: void },
@@ -180,13 +184,20 @@ export const test = base.extend<
     await provide(account);
     await deleteAccount(account.id);
   },
-  // One account per worker, signed in once. Its tests run one after another.
+  // One account per worker index, signed in once a run and saved, so a worker
+  // that restarts after a failed test reuses it. The run deletes it at the end.
   workerAccount: [
-    async ({}, provide) => {
-      const account = await createAccount();
-      const workspace = await workspaceOf(account.id);
-      await provide({ account, workspace, cookies: await sessionCookiesOf(account) });
-      await deleteAccount(account.id);
+    async ({}, provide, workerInfo) => {
+      const saved = await savedForWorker<WorkerAccount>(workerInfo.parallelIndex, async () => {
+        const account = await createAccount();
+        try {
+          return { account, workspace: await workspaceOf(account.id), cookies: await sessionCookiesOf(account) };
+        } catch (error) {
+          await deleteAccount(account.id);
+          throw error;
+        }
+      });
+      await provide(saved);
     },
     { scope: "worker" },
   ],

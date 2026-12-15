@@ -177,6 +177,30 @@ test("the claim stays pinned on the piece and can be changed at any time", async
   await expect.poll(async () => (await pieceOf(pieceId)).claim).toBe("");
 });
 
+test("the claim cannot be changed before the page can save it, so no edit is lost", async ({
+  page,
+  signedIn,
+}) => {
+  const pieceId = await seedPiece(signedIn.id, { claim: "Sharper still" });
+
+  // The page's scripts are held back, so the claim shows before it can save.
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/_next\/static\/chunks\/.*\.js/, async (route) => {
+    await ready;
+    await route.continue();
+  });
+  await page.goto(`/pieces/${pieceId}`, { waitUntil: "commit" });
+  await expect(claim(page)).toHaveValue("Sharper still");
+  await expect(claim(page)).not.toBeEditable();
+
+  release();
+  await claim(page).fill("");
+  await claim(page).press("Enter");
+  await expect(page.getByText("Saved")).toBeVisible();
+  await expect.poll(async () => (await pieceOf(pieceId)).claim).toBe("");
+});
+
 test("a writer picks two stepping stones and starts a piece from them", async ({
   page,
   signedIn,
