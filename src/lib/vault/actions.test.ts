@@ -14,7 +14,8 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const { getImportState, importLinks, importNotes } = await import("./actions");
+const { exportLinks, exportNotes, exportTags, getImportState, importLinks, importNotes } = await import("./actions");
+const { exportPageSize } = await import("./export");
 
 const workspace = { data: { id: "w1" } };
 const row = { path: "a.md", title: "A", body: "Text [[B]]", kind: "idea", tags: ["t"], frontmatter: null };
@@ -23,12 +24,15 @@ beforeEach(() => {
   revalidatePath.mockClear();
 });
 
-describe("every import action", () => {
+describe("every vault action", () => {
   it("sends a signed-out visitor to sign in", async () => {
     fake = fakeSupabase({}, null);
     await expect(getImportState()).rejects.toThrow("redirect /sign-in");
     await expect(importNotes([row])).rejects.toThrow("redirect /sign-in");
     await expect(importLinks([["a.md", "b.md"]])).rejects.toThrow("redirect /sign-in");
+    await expect(exportNotes(null)).rejects.toThrow("redirect /sign-in");
+    await expect(exportLinks()).rejects.toThrow("redirect /sign-in");
+    await expect(exportTags()).rejects.toThrow("redirect /sign-in");
   });
 });
 
@@ -91,5 +95,78 @@ describe("importLinks", () => {
     fake = fakeSupabase({ workspaces: workspace, import_vault_links: { error: { code: "500" } } });
     expect(await importLinks([["a.md"]])).toEqual({ error: "Those links could not be read." });
     expect(await importLinks([["a.md", "b.md"]])).toEqual({ error: "That didn't save. Try again." });
+  });
+});
+
+describe("exportNotes", () => {
+  const stored = {
+    id: "00000000-0000-4000-8000-000000000001",
+    title: "Small habits",
+    body: "Text",
+    kind: "quote",
+    in_inbox: false,
+    source: "A book",
+    source_path: "Habits.md",
+    frontmatter: "kind: quote",
+    created_at: "2026-12-15T00:00:00Z",
+    note_tags: [{ tags: { name: "writing" } }, { tags: null }, { tags: { name: "Habits" } }],
+  };
+  const after = "00000000-0000-4000-8000-000000000000";
+
+  it("reads one page of the workspace's notes after the last one read, with their tags", async () => {
+    fake = fakeSupabase({ workspaces: workspace, notes: { data: [stored, { ...stored, id: "n2", kind: null }] } });
+
+    expect(await exportNotes(after)).toEqual({
+      notes: [
+        {
+          id: stored.id,
+          title: "Small habits",
+          body: "Text",
+          kind: "quote",
+          inInbox: false,
+          source: "A book",
+          sourcePath: "Habits.md",
+          frontmatter: "kind: quote",
+          createdAt: "2026-12-15T00:00:00Z",
+          tags: ["Habits", "writing"],
+        },
+        expect.objectContaining({ id: "n2", kind: null }),
+      ],
+      last: null,
+    });
+    expect(fake.callsTo("notes", "eq")[0].args).toEqual(["workspace_id", "w1"]);
+    expect(fake.callsTo("notes", "gt")[0].args).toEqual(["id", after]);
+    expect(fake.callsTo("notes", "order")[0].args).toEqual(["id"]);
+    expect(fake.callsTo("notes", "limit")[0].args).toEqual([exportPageSize]);
+  });
+
+  it("names the last note when there may be another page, and reads no page it cannot trust", async () => {
+    const full = Array.from({ length: exportPageSize }, (_, i) => ({ ...stored, id: `n${i}` }));
+    fake = fakeSupabase({ workspaces: workspace, notes: { data: full } });
+    expect((await exportNotes(null)).last).toBe(`n${exportPageSize - 1}`);
+    expect(fake.callsTo("notes", "gt")).toEqual([]);
+
+    expect(await exportNotes("1 or 1=1")).toEqual({ notes: [], last: null });
+  });
+
+  it("passes on a failed read", async () => {
+    fake = fakeSupabase({ workspaces: workspace, notes: { error: new Error("down") } });
+    await expect(exportNotes(null)).rejects.toThrow("down");
+  });
+});
+
+describe("exportLinks", () => {
+  it("reads every link in the workspace as pairs of note ids", async () => {
+    fake = fakeSupabase({ workspaces: workspace, note_links: { data: [{ note_a: "a", note_b: "b" }] } });
+    expect(await exportLinks()).toEqual([["a", "b"]]);
+    expect(fake.callsTo("note_links", "eq")[0].args).toEqual(["workspace_id", "w1"]);
+  });
+});
+
+describe("exportTags", () => {
+  it("reads every tag name in the workspace", async () => {
+    fake = fakeSupabase({ workspaces: workspace, tags: { data: [{ name: "alpha" }, { name: "keys" }] } });
+    expect(await exportTags()).toEqual(["alpha", "keys"]);
+    expect(fake.callsTo("tags", "eq")[0].args).toEqual(["workspace_id", "w1"]);
   });
 });

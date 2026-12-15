@@ -2,9 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 
+import { isKind } from "@/lib/notes/kinds";
 import { signedInClient, workspaceId } from "@/lib/supabase/signed-in";
 
 import { parseLinkPairs, parseNoteRows } from "./batches";
+import { exportPageSize, type ExportNote } from "./export";
 import type { AlreadyHere } from "./plan";
 
 export type NotesResult = { notes: number; tags: number } | { error: string };
@@ -80,4 +82,67 @@ export async function importLinks(batch: unknown): Promise<LinksResult> {
 
   revalidatePath("/", "layout");
   return { links: data };
+}
+
+const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+
+/**
+ * One page of the writer's notes, with what an export writes. Pages follow on
+ * from the last note's id, so a note deleted meanwhile cannot make one skipped.
+ */
+export async function exportNotes(after: string | null): Promise<{ notes: ExportNote[]; last: string | null }> {
+  const supabase = await signedInClient();
+  if (after !== null && !(typeof after === "string" && uuid.test(after))) return { notes: [], last: null };
+
+  let query = supabase
+    .from("notes")
+    .select("id, title, body, kind, in_inbox, source, source_path, frontmatter, created_at, note_tags(tags(name))")
+    .eq("workspace_id", await workspaceId(supabase));
+  if (after) query = query.gt("id", after);
+  const { data, error } = await query.order("id").limit(exportPageSize);
+  if (error) throw error;
+
+  return {
+    notes: data.map((note) => ({
+      id: note.id,
+      title: note.title,
+      body: note.body,
+      kind: isKind(note.kind) ? note.kind : null,
+      inInbox: note.in_inbox,
+      source: note.source,
+      sourcePath: note.source_path,
+      frontmatter: note.frontmatter,
+      createdAt: note.created_at,
+      tags: note.note_tags
+        .flatMap((row) => (row.tags ? [row.tags.name] : []))
+        .sort((a, b) => a.localeCompare(b)),
+    })),
+    last: data.length === exportPageSize ? data[data.length - 1].id : null,
+  };
+}
+
+/** Every link in the writer's workspace, as pairs of note ids. */
+export async function exportLinks(): Promise<[string, string][]> {
+  const supabase = await signedInClient();
+  const workspace = await workspaceId(supabase);
+  const links = await everyPage((from, to) =>
+    supabase
+      .from("note_links")
+      .select("note_a, note_b")
+      .eq("workspace_id", workspace)
+      .order("note_a")
+      .order("note_b")
+      .range(from, to),
+  );
+  return links.map((link) => [link.note_a, link.note_b]);
+}
+
+/** Every tag name in the writer's workspace, on a note or not. */
+export async function exportTags(): Promise<string[]> {
+  const supabase = await signedInClient();
+  const workspace = await workspaceId(supabase);
+  const tags = await everyPage((from, to) =>
+    supabase.from("tags").select("name").eq("workspace_id", workspace).order("id").range(from, to),
+  );
+  return tags.map((tag) => tag.name);
 }

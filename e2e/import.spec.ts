@@ -1,23 +1,8 @@
-import path from "node:path";
-
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import { adminClient, expect, test } from "./support/accounts";
 import { workspaceIdOf } from "./support/notes";
-
-// A small Obsidian vault: frontmatter and none, tags in both places, nested
-// folders, aliases, a heading link, a Markdown link, an image, a hidden
-// settings folder and two links to files that are not there.
-const vault = path.resolve("e2e/fixtures/vault");
-
-async function chooseVault(page: Page) {
-  await page.getByLabel("Choose a folder").setInputFiles(vault);
-}
-
-/** The value beside a label in a summary list. */
-function row(summary: Locator, label: string) {
-  return summary.locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::dd[1]");
-}
+import { chooseFolder, importFolder, row } from "./support/vault";
 
 async function counts(accountId: string) {
   const admin = adminClient();
@@ -47,12 +32,7 @@ async function importedNotes(accountId: string) {
   }));
 }
 
-async function importVault(page: Page) {
-  await page.goto("/import");
-  await chooseVault(page);
-  await page.getByRole("button", { name: "Import 4 notes" }).click();
-  await expect(page.getByRole("heading", { name: "Import finished" })).toBeVisible();
-}
+const importVault = (page: Page) => importFolder(page, 4);
 
 test("shows what a vault will bring in before anything is saved", async ({ page, signedIn }) => {
   await page.goto("/notecards");
@@ -60,7 +40,7 @@ test("shows what a vault will bring in before anything is saved", async ({ page,
   await expect(page).toHaveURL("/import");
   await expect(page.getByRole("heading", { name: "Import notes", level: 1 })).toBeVisible();
 
-  await chooseVault(page);
+  await chooseFolder(page);
   const preview = page.getByRole("region", { name: "What will come in" });
   await expect(row(preview, "Notes")).toHaveText("4 new");
   await expect(row(preview, "Tags")).toHaveText("5 new");
@@ -108,7 +88,7 @@ test("brings in each file as a note with its tags and links", async ({ page, sig
 test("lists links to files that were not in the folder", async ({ page, signedIn }) => {
   void signedIn;
   await page.goto("/import");
-  await chooseVault(page);
+  await chooseFolder(page);
 
   const missing = page.getByRole("list", { name: "Links to missing files" });
   await expect(missing.getByRole("listitem")).toHaveText([/^Deep work.*Gone/, /^Welcome.*Missing note/]);
@@ -127,7 +107,7 @@ test("importing the same folder twice adds nothing and keeps the writer's edits"
   const before = await counts(signedIn.id);
 
   await page.getByRole("button", { name: "Import another folder" }).click();
-  await chooseVault(page);
+  await chooseFolder(page);
   const preview = page.getByRole("region", { name: "What will come in" });
   await expect(row(preview, "Notes")).toHaveText("0 new, 4 already here");
   await expect(row(preview, "Tags")).toHaveText("0 new");

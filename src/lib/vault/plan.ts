@@ -25,7 +25,7 @@ export type ImportPlan = {
   skipped: Skipped[];
 };
 
-const byPath = (a: string, b: string) => {
+export const byPath = (a: string, b: string) => {
   const one = a.toLowerCase();
   const other = b.toLowerCase();
   if (one !== other) return one < other ? -1 : 1;
@@ -109,7 +109,7 @@ function join(folder: string, relative: string): string | null {
  * note, then from the top of the vault, then any note whose path ends with the
  * link, the shortest first. Case does not matter.
  */
-function resolver(notes: VaultNote[]) {
+export function resolver(notes: { path: string }[]) {
   const byLowerPath = new Map(notes.map((note) => [note.path.toLowerCase(), note.path]));
   const shortestFirst = [...byLowerPath.keys()].sort((a, b) => a.length - b.length || byPath(a, b));
 

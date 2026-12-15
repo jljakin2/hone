@@ -1,0 +1,129 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { strFromU8, unzipSync } from "fflate";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ExportNote } from "@/lib/vault/export";
+
+const exportNotes = vi.fn();
+const exportLinks = vi.fn();
+const exportTags = vi.fn();
+vi.mock("@/lib/vault/actions", () => ({
+  exportTags: () => exportTags(),
+  exportNotes: (after: string | null) => exportNotes(after),
+  exportLinks: () => exportLinks(),
+}));
+
+const { VaultExport } = await import("./vault-export");
+
+function note(id: string, fields: Partial<ExportNote>): ExportNote {
+  return {
+    id,
+    title: id,
+    body: "",
+    kind: "idea",
+    inInbox: false,
+    source: null,
+    sourcePath: null,
+    frontmatter: null,
+    tags: [],
+    createdAt: "2026-12-15T00:00:00Z",
+    ...fields,
+  };
+}
+
+function row(label: string) {
+  return screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
+}
+
+let downloaded: { name: string; blob: Blob } | null = null;
+
+beforeEach(() => {
+  exportNotes.mockResolvedValue({
+    notes: [
+      note("a", { title: "A", sourcePath: "A.md", body: "See [[B]]", tags: ["one"] }),
+      note("b", { title: "B", sourcePath: "ideas/B.md" }),
+      note("c", { title: "Why? Because", kind: null, inInbox: true }),
+    ],
+    last: null,
+  });
+  exportLinks.mockResolvedValue([
+    ["a", "b"],
+    ["b", "c"],
+  ]);
+  exportTags.mockResolvedValue(["one", "alpha"]);
+  downloaded = null;
+  URL.createObjectURL = vi.fn(() => "blob:export");
+  URL.revokeObjectURL = vi.fn();
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    const blob = (URL.createObjectURL as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0] as Blob;
+    downloaded = { name: this.download, blob };
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+});
+
+describe("VaultExport", () => {
+  it("shows what will go out and every difference before downloading", async () => {
+    render(<VaultExport />);
+
+    await screen.findByRole("heading", { name: "What will go out" });
+    expect(row("Notes")).toBe("3, 1 made in Hone");
+    expect(row("Tags")).toBe("1, 1 on no note left out");
+    expect(row("Links")).toBe("2");
+    expect(row("Different from the vault")).toBe("4");
+
+    const differences = within(screen.getByRole("list", { name: "Differences" }));
+    expect(differences.getAllByRole("listitem").map((item) => item.querySelector("span")?.textContent)).toEqual([
+      "Workspace",
+      "A.md",
+      "ideas/B.md",
+      "Why- Because.md",
+    ]);
+    expect(differences.getByText("1 link made in Hone added under “## Links”.")).toBeTruthy();
+    expect(differences.getByText("Tags on no note aren’t exported: alpha. A vault keeps tags only on notes.")).toBeTruthy();
+    expect(differences.getByText("In the inbox: it comes back filed as an idea.")).toBeTruthy();
+  });
+
+  it("downloads the notes as a .zip of Markdown files", async () => {
+    render(<VaultExport />);
+    fireEvent.click(await screen.findByRole("button", { name: "Download 3 notes" }));
+
+    await screen.findByText("Downloaded hone-notes.zip.");
+    expect(downloaded?.name).toBe("hone-notes.zip");
+    const files = unzipSync(new Uint8Array(await downloaded!.blob.arrayBuffer()));
+    expect(Object.keys(files)).toEqual(["A.md", "ideas/B.md", "Why- Because.md"]);
+    expect(strFromU8(files["A.md"])).toBe("---\ntags:\n  - one\n---\nSee [[B]]");
+  });
+
+  it("reads the notes a page at a time", async () => {
+    exportNotes
+      .mockResolvedValueOnce({ notes: [note("a", { title: "A" })], last: "a" })
+      .mockResolvedValueOnce({ notes: [note("b", { title: "B" })], last: null });
+    exportLinks.mockResolvedValue([]);
+    render(<VaultExport />);
+
+    await screen.findByRole("button", { name: "Download 2 notes" });
+    expect(exportNotes.mock.calls).toEqual([[null], ["a"]]);
+  });
+
+  it("says when there is nothing to export", async () => {
+    exportNotes.mockResolvedValue({ notes: [], last: null });
+    exportLinks.mockResolvedValue([]);
+    render(<VaultExport />);
+
+    await screen.findByText("There are no notes to export yet.");
+    expect(screen.queryByRole("button", { name: /^Download/ })).toBeNull();
+  });
+
+  it("says when the notes cannot be read, and tries again", async () => {
+    exportNotes.mockRejectedValueOnce(new Error("offline"));
+    render(<VaultExport />);
+
+    await screen.findByText("Your notes could not be read. Try again.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("button", { name: "Download 3 notes" });
+  });
+});

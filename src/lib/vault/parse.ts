@@ -36,11 +36,45 @@ export function splitFrontmatter(text: string): { frontmatter: string | null; bo
   return { frontmatter: match[1] ?? "", body: lf.slice(match[0].length) };
 }
 
-/** A plain YAML value: quotes come off, and so does a # comment after an unquoted one. */
+const yamlEscapes: Record<string, string> = {
+  "0": "\0",
+  a: "\x07",
+  b: "\b",
+  t: "\t",
+  "\t": "\t",
+  n: "\n",
+  v: "\v",
+  f: "\f",
+  r: "\r",
+  e: "\x1b",
+  " ": " ",
+  '"': '"',
+  "/": "/",
+  "\\": "\\",
+  N: "\u0085",
+  _: "\u00a0",
+  L: "\u2028",
+  P: "\u2029",
+};
+
+/** Reads a double-quoted YAML string's escapes. One it does not know stays as written. */
+function doubleQuoted(inner: string): string {
+  return inner.replace(/\\(x[\da-fA-F]{2}|u[\da-fA-F]{4}|U[\da-fA-F]{8}|[^xuU])/g, (escape, code: string) => {
+    const point = code.length > 1 ? parseInt(code.slice(1), 16) : null;
+    if (point !== null) return point <= 0x10ffff ? String.fromCodePoint(point) : escape;
+    return yamlEscapes[code] ?? escape;
+  });
+}
+
+/**
+ * A plain YAML value: quotes come off, with their escapes read, and a # comment
+ * after an unquoted value comes off too.
+ */
 function unquote(value: string): string {
   const trimmed = value.trim();
   const quoted = /^(["'])(.*)\1$/.exec(trimmed);
-  return quoted ? quoted[2] : trimmed.replace(/(^|\s)#.*$/, "").trim();
+  if (!quoted) return trimmed.replace(/(^|\s)#.*$/, "").trim();
+  return quoted[1] === '"' ? doubleQuoted(quoted[2]) : quoted[2].replaceAll("''", "'");
 }
 
 function tagWords(values: string[]): string[] {
@@ -51,11 +85,12 @@ function tagWords(values: string[]): string[] {
 }
 
 /**
- * Reads the three keys Hone uses. Frontmatter is YAML; only plain values and
+ * Reads the keys Hone writes: title, tags and kind, which the import uses, and
+ * source, which an export writes. Frontmatter is YAML; only plain values and
  * lists are read here, which is how Obsidian writes these keys. Every other
  * key stays in the frontmatter text untouched.
  */
-export function readFrontmatter(yaml: string): { title?: string; kind?: string; tags: string[] } {
+export function readFrontmatter(yaml: string): { title?: string; kind?: string; source?: string; tags: string[] } {
   const keys = new Map<string, string | string[]>();
   let listKey: string | null = null;
 
@@ -78,9 +113,11 @@ export function readFrontmatter(yaml: string): { title?: string; kind?: string; 
     }
   }
 
-  const read: { title?: string; kind?: string; tags: string[] } = { tags: [] };
+  const read: { title?: string; kind?: string; source?: string; tags: string[] } = { tags: [] };
   const title = keys.get("title");
   if (typeof title === "string" && unquote(title)) read.title = unquote(title);
+  const source = keys.get("source");
+  if (typeof source === "string" && unquote(source)) read.source = unquote(source);
   const kind = keys.get("kind");
   if (typeof kind === "string") read.kind = unquote(kind);
   const tags = keys.get("tags");
