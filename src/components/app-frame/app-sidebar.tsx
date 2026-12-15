@@ -2,6 +2,7 @@
 
 import {
   FolderInputIcon,
+  FolderOutputIcon,
   InboxIcon,
   LogOutIcon,
   NotebookTextIcon,
@@ -140,6 +141,23 @@ export function AppSidebar({
             >
               <FolderInputIcon aria-hidden="true" strokeWidth={1.5} />
               <span>Import notes</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              render={
+                <Link
+                  href="/export"
+                  aria-current={pathname === "/export" ? "page" : undefined}
+                  onClick={closeSheet}
+                />
+              }
+              isActive={pathname === "/export"}
+              tooltip="Export notes"
+              className="text-muted-foreground"
+            >
+              <FolderOutputIcon aria-hidden="true" strokeWidth={1.5} />
+              <span>Export notes</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

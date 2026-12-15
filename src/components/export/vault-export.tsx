@@ -1,0 +1,165 @@
+"use client";
+
+import { strToU8, zipSync } from "fflate";
+import { DownloadIcon } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+
+import { Listing, number, SummaryList } from "@/components/import/import-summary";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { exportLinks, exportNotes, exportTags } from "@/lib/vault/actions";
+import { buildExport, type Export, type ExportNote } from "@/lib/vault/export";
+
+const zipName = "hone-notes.zip";
+
+type Step =
+  | { name: "reading"; read: number }
+  | { name: "failed" }
+  | { name: "ready"; exported: Export; downloaded: boolean };
+
+/** Reads every note, a page at a time, and works out the files in the browser. */
+async function readWorkspace(onPage: (read: number) => void): Promise<Export> {
+  const notes: ExportNote[] = [];
+  let after: string | null = null;
+  do {
+    const page = await exportNotes(after);
+    notes.push(...page.notes);
+    onPage(notes.length);
+    after = page.last;
+  } while (after);
+  const [links, tags] = await Promise.all([exportLinks(), exportTags()]);
+  return buildExport({ notes, links, tags });
+}
+
+/** One .zip of Markdown files: unzipped, it is the folder. */
+function download(exported: Export) {
+  const zip = zipSync(Object.fromEntries(exported.files.map((file) => [file.path, strToU8(file.text)])));
+  const url = URL.createObjectURL(new Blob([zip], { type: "application/zip" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = zipName;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  // Some browsers read the file well after the click returns.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Shows what will go out, and everything that will not come back exactly, then downloads it. */
+export function VaultExport() {
+  const [step, setStep] = useState<Step>({ name: "reading", read: 0 });
+  const headingId = useId();
+
+  // Each try reads the workspace again; a try the writer has left is ignored.
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let current = true;
+    readWorkspace((count) => current && setStep({ name: "reading", read: count })).then(
+      (exported) => current && setStep({ name: "ready", exported, downloaded: false }),
+      () => current && setStep({ name: "failed" }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [attempt]);
+
+  if (step.name === "reading") {
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        Reading your notes…{step.read > 0 && ` ${number(step.read)} so far`}
+      </p>
+    );
+  }
+
+  if (step.name === "failed") {
+    return (
+      <div className="flex flex-col gap-3">
+        <Alert variant="destructive">
+          <AlertDescription>Your notes could not be read. Try again.</AlertDescription>
+        </Alert>
+        <div>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setStep({ name: "reading", read: 0 });
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Try again
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const { exported } = step;
+  const { counts } = exported;
+  if (counts.notes === 0) return <p className="text-sm text-muted-foreground">There are no notes to export yet.</p>;
+
+  const madeInHone = counts.madeInHone ? `, ${number(counts.madeInHone)} made in Hone` : "";
+  const tagsLeftOut = counts.tagsLeftOut ? `, ${number(counts.tagsLeftOut)} on no note left out` : "";
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3">
+        <h2 id={headingId} className="text-sm font-medium">
+          What will go out
+        </h2>
+        <SummaryList
+          rows={[
+            { label: "Notes", value: `${number(counts.notes)}${madeInHone}` },
+            { label: "Tags", value: `${number(counts.tags)}${tagsLeftOut}` },
+            { label: "Links", value: number(counts.links) },
+            { label: "Different from the vault", value: number(counts.differences) },
+          ]}
+        />
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            onClick={() => {
+              download(exported);
+              setStep({ ...step, downloaded: true });
+            }}
+          >
+            <DownloadIcon data-icon="inline-start" aria-hidden="true" strokeWidth={1.5} />
+            Download {number(counts.notes)} {counts.notes === 1 ? "note" : "notes"}
+          </Button>
+          {step.downloaded && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Downloaded {zipName}.
+            </p>
+          )}
+        </div>
+        <p className="text-sm text-muted-foreground">
+          A .zip file: unzipped, it is a folder you can open as an Obsidian vault. Line breaks are written as LF.
+          Only notes go out; images and other files stay where they were.
+        </p>
+      </div>
+
+      {counts.differences > 0 && (
+        <Listing
+          title="Differences"
+          hint="What will not come back exactly if this folder is imported into an empty workspace, worked out by running the import on it."
+        >
+          {exported.notices.map((notice) => (
+            <li key={notice} className="flex flex-col gap-0.5 px-4 py-2">
+              <span className="font-mono text-xs">Workspace</span>
+              <span className="break-words text-muted-foreground">{notice}</span>
+            </li>
+          ))}
+          {exported.differences.map(({ path, changes }) => (
+            <li key={path} className="flex flex-col gap-0.5 px-4 py-2">
+              <span className="break-all font-mono text-xs">{path}</span>
+              {changes.map((change, index) => (
+                <span key={index} className="break-words text-muted-foreground">
+                  {change}
+                </span>
+              ))}
+            </li>
+          ))}
+        </Listing>
+      )}
+    </section>
+  );
+}

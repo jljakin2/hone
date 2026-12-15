@@ -1,0 +1,383 @@
+import { isKind, kindLabels, type Kind } from "@/lib/notes/kinds";
+import { parseTagName } from "@/lib/notes/note-input";
+
+import { findInlineTags, findLinks, readFrontmatter, splitFrontmatter } from "./parse";
+import { byPath, planImport, readVault, resolver } from "./plan";
+
+// Writes a workspace's notes back out as an Obsidian vault: one Markdown file
+// per note, tags in the frontmatter or as #tags in the text, links as
+// [[wikilinks]]. What will not come back exactly is found by running card 6's
+// import over the files in memory and comparing what it would make with the
+// workspace, so the list says what an import really does.
+
+export type ExportNote = {
+  id: string;
+  title: string;
+  body: string;
+  /** Null for a note in the inbox that has no kind yet. */
+  kind: Kind | null;
+  inInbox: boolean;
+  source: string | null;
+  /** Notes made in Hone are named in the order they were made. */
+  createdAt: string;
+  /** Where the note came from in a vault; null for a note made in Hone. */
+  sourcePath: string | null;
+  frontmatter: string | null;
+  tags: string[];
+};
+
+export type ExportData = {
+  notes: ExportNote[];
+  /** Pairs of note ids. */
+  links: [string, string][];
+  /** Every tag in the workspace, on a note or not. */
+  tags: string[];
+};
+
+export type ExportFile = { id: string; path: string; text: string };
+export type Difference = { path: string; title: string; changes: string[] };
+
+export type Export = {
+  files: ExportFile[];
+  /** What differs for the whole workspace rather than one note. */
+  notices: string[];
+  differences: Difference[];
+  counts: {
+    notes: number;
+    madeInHone: number;
+    tags: number;
+    tagsLeftOut: number;
+    links: number;
+    differences: number;
+  };
+};
+
+/** Notes read per request, so no one response carries the whole workspace. */
+export const exportPageSize = 500;
+
+const nameMax = 200;
+
+/** A title as a file name: characters no file system or wikilink allows become "-". */
+export function fileName(title: string): string {
+  const name = title
+    .replace(/[/\\:*?"<>|[\]#^\u0000-\u001f]/g, "-")
+    .trim()
+    .replace(/^\.+/, "")
+    .slice(0, nameMax)
+    .replace(/[\s.]+$/, "");
+  return name || "Untitled";
+}
+
+const lower = (value: string) => value.toLowerCase();
+const baseName = (path: string) => path.split("/").pop()!.replace(/\.md$/i, "");
+const withoutMd = (path: string) => path.replace(/\.md$/i, "");
+
+function listed(words: string[]): string {
+  return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+}
+
+/** Obsidian tags have no spaces, commas or #. */
+const obsidianTag = (name: string) => name.replace(/[\s,#]+/g, "-");
+
+/** A YAML value, plain where YAML and card 6's reader take it as written, else double-quoted. */
+function yamlValue(value: string): string {
+  const plain =
+    !/^[\s\-?:,[\]{}#&*!|>'"%@`]/.test(value) &&
+    !/\s$/.test(value) &&
+    !/:(\s|$)|\s#/.test(value) &&
+    !/^(true|false|null|yes|no|on|off|~)$/i.test(value) &&
+    !/^[-+.]?\d/.test(value) &&
+    !/[\u0000-\u001f]/.test(value);
+  return plain ? value : JSON.stringify(value);
+}
+
+/** Frontmatter split into top-level keys, each with the lines under it, so untouched keys stay as written. */
+type Block = { key: string | null; lines: string[] };
+
+function blocksOf(yaml: string): Block[] {
+  const blocks: Block[] = [];
+  for (const line of yaml.split("\n")) {
+    const key = /^([A-Za-z_][\w-]*):(?:\s|$)/.exec(line)?.[1];
+    if (key || !blocks.length) blocks.push({ key: key ?? null, lines: [line] });
+    else blocks.at(-1)!.lines.push(line);
+  }
+  return blocks;
+}
+
+function setKey(blocks: Block[], key: string, lines: string[], where: "start" | "end") {
+  const found = blocks.findLast((block) => block.key === key);
+  if (found) found.lines = lines;
+  else if (where === "start") blocks.unshift({ key, lines });
+  else blocks.push({ key, lines });
+}
+
+const sameIgnoringCase = (one: string[], other: string[]) => {
+  const a = new Set(one.map(lower));
+  const b = new Set(other.map(lower));
+  return a.size === b.size && [...a].every((value) => b.has(value));
+};
+
+/**
+ * The note's frontmatter: as it was imported, with only the title, tags and
+ * kind lines rewritten, and only where they no longer say what the note says.
+ */
+function frontmatterOf(note: ExportNote, path: string, tags: string[], inline: string[]) {
+  let blocks = note.frontmatter === null ? [] : blocksOf(note.frontmatter);
+  const read = note.frontmatter === null ? { tags: [] } : readFrontmatter(note.frontmatter);
+  const changed: string[] = [];
+
+  if ((read.title ?? baseName(path)).trim() !== note.title) {
+    setKey(blocks, "title", [`title: ${yamlValue(note.title)}`], "start");
+    changed.push("title");
+  }
+
+  const inText = new Set(inline.map(lower));
+  const needed = [...new Map(tags.map((tag) => [lower(tag), tag])).values()].filter((tag) => !inText.has(lower(tag)));
+  const before = read.tags.filter((tag) => parseTagName(tag) !== null);
+  if (!sameIgnoringCase([...before, ...inline], [...needed, ...inline])) {
+    if (needed.length) setKey(blocks, "tags", ["tags:", ...needed.map((tag) => `  - ${yamlValue(tag)}`)], "end");
+    else blocks = blocks.filter((block) => block.key !== "tags");
+    changed.push("tags");
+  }
+
+  const readKind = read.kind?.toLowerCase();
+  const kind = note.kind ?? "idea";
+  if ((isKind(readKind) ? readKind : "idea") !== kind) {
+    setKey(blocks, "kind", [`kind: ${kind}`], "end");
+    changed.push("kind");
+  }
+
+  if (note.source !== null && read.source !== note.source) {
+    // Listed on its own line, since an import does not read it back.
+    setKey(blocks, "source", [`source: ${yamlValue(note.source)}`], "end");
+  }
+
+  const yaml = note.frontmatter === null && !blocks.length ? null : blocks.flatMap((block) => block.lines).join("\n");
+  return { yaml, changed };
+}
+
+/** A path inside the folder: no absolute paths, no "..", nothing an unzip could put elsewhere. */
+const insideFolder = (path: string) =>
+  /\.md$/i.test(path) && !path.includes("\\") && path.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+
+type Placed = { path: string; renamed?: "clash" | "name" | "path" | "case"; caseOf?: string };
+
+/** Each note's path: its own from the vault, or its title, never over another note's path. */
+function pathsOf(notes: ExportNote[]) {
+  const paths = new Map<string, Placed>();
+  const taken = new Map<string, string>();
+  const kept = notes
+    .filter((note) => note.sourcePath !== null && insideFolder(note.sourcePath))
+    .sort((a, b) => byPath(a.sourcePath!, b.sourcePath!));
+  for (const note of kept) {
+    // Paths that differ only in case would be one file on most computers.
+    if (taken.has(lower(note.sourcePath!))) continue;
+    taken.set(lower(note.sourcePath!), note.sourcePath!);
+    paths.set(note.id, { path: note.sourcePath! });
+  }
+
+  for (const note of notes) {
+    if (paths.has(note.id)) continue;
+    const caseOf = note.sourcePath !== null ? taken.get(lower(note.sourcePath)) : undefined;
+    const base = caseOf ? withoutMd(note.sourcePath!) : fileName(note.title);
+    let path = `${base}.md`;
+    for (let n = 2; taken.has(lower(path)); n++) path = `${base} ${n}.md`;
+    taken.set(lower(path), path);
+    const unsafe = note.sourcePath !== null && !insideFolder(note.sourcePath);
+    const renamed = caseOf
+      ? "case"
+      : unsafe
+        ? "path"
+        : path !== `${base}.md`
+          ? "clash"
+          : base !== note.title
+            ? "name"
+            : undefined;
+    paths.set(note.id, { path, renamed, caseOf });
+  }
+  return paths;
+}
+
+/** A link from one file to another that card 6's import, and Obsidian, read back to the same file. */
+function linkText(from: string, to: string, unique: boolean, resolve: (from: string, target: string) => string | null) {
+  for (const target of unique ? [baseName(to), withoutMd(to)] : [withoutMd(to)]) {
+    if (!/[[\]|#^]/.test(target) && resolve(from, target) === to) return `[[${target}]]`;
+  }
+  const fromFolder = from.split("/").slice(0, -1);
+  const toParts = to.split("/");
+  let shared = 0;
+  while (shared < fromFolder.length && shared < toParts.length - 1 && fromFolder[shared] === toParts[shared]) shared++;
+  const relative = [...fromFolder.slice(shared).map(() => ".."), ...toParts.slice(shared)].join("/");
+  const href = encodeURI(relative).replace(/[#?()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `[${baseName(to).replace(/[[\]]/g, "")}](${href})`;
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Writes each note's file, and says what writing it changed. */
+function writeFiles(notes: ExportNote[], paths: Map<string, Placed>, links: [string, string][]) {
+  const pathOf = (id: string) => paths.get(id)!.path;
+  const byFilePath = new Map(notes.map((note) => [pathOf(note.id), note]));
+  const resolve = resolver([...byFilePath.keys()].map((path) => ({ path })));
+
+  const nameCount = new Map<string, number>();
+  for (const path of byFilePath.keys()) {
+    const name = lower(baseName(path));
+    nameCount.set(name, (nameCount.get(name) ?? 0) + 1);
+  }
+
+  // A link made in Hone that neither note's text makes goes under "## Links"
+  // in the note whose path sorts first.
+  const added = new Map<string, string[]>();
+  for (const [a, b] of links) {
+    const [one, other] = [pathOf(a), pathOf(b)].sort(byPath);
+    const linksIn = (from: string, to: string) =>
+      findLinks(byFilePath.get(from)!.body).some((target) => resolve(from, target) === to);
+    if (linksIn(one, other) || linksIn(other, one)) continue;
+    added.set(one, [...(added.get(one) ?? []), other]);
+  }
+
+  return [...byFilePath].map(([path, note]) => {
+    const changes: string[] = [];
+    const placed = paths.get(note.id)!;
+    if (note.sourcePath === null) changes.push("Made in Hone.");
+    if (placed.renamed === "case") {
+      changes.push(`Saved as “${path}”: “${placed.caseOf}” differs from “${note.sourcePath}” only in case.`);
+    }
+    if (placed.renamed === "clash") changes.push(`Saved as “${path}”: another note has that file name.`);
+    if (placed.renamed === "name") changes.push(`Saved as “${path}”: some characters in the title cannot go in a file name.`);
+    if (placed.renamed === "path") changes.push(`Saved as “${path}”: “${note.sourcePath}” is not a path inside the folder.`);
+
+    const tags = note.tags.map(obsidianTag);
+    const { yaml, changed } = frontmatterOf(note, path, tags, findInlineTags(note.body));
+    if (note.sourcePath !== null && changed.length) {
+      changes.push(
+        note.frontmatter === null
+          ? `Frontmatter added for ${listed(changed)}.`
+          : `Frontmatter: ${listed(changed)} updated.`,
+      );
+    }
+    if (note.inInbox) changes.push(`In the inbox: it comes back filed${note.kind === null ? " as an idea" : ""}.`);
+    if (note.source !== null) changes.push("Its source is written as source: in the frontmatter, which an import does not read back yet.");
+
+    let body = note.body;
+    const targets = (added.get(path) ?? []).sort(byPath);
+    if (targets.length) {
+      const lines = targets.map((to) => `- ${linkText(path, to, nameCount.get(lower(baseName(to))) === 1, resolve)}\n`);
+      body += `${body === "" ? "" : body.endsWith("\n") ? "\n" : "\n\n"}## Links\n\n${lines.join("")}`;
+      changes.push(`${plural(targets.length, "link", "links")} made in Hone added under “## Links”.`);
+    }
+
+    let front = yaml;
+    if (front === null && splitFrontmatter(body).frontmatter !== null) {
+      front = "";
+      changes.push("Empty frontmatter added, so the --- line the text starts with stays in the text.");
+    }
+    const text = front === null ? body : `---\n${front}${front === "" ? "" : "\n"}---\n${body}`;
+    return { note, path, body, text, changes };
+  });
+}
+
+const pairKey = (a: string, b: string) => [a, b].sort().join("\n");
+
+export async function buildExport(data: ExportData): Promise<Export> {
+  const notes = [...data.notes].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : byPath(a.id, b.id)));
+  const paths = pathsOf(notes);
+  // A link read after one of its notes was deleted has nothing to point at.
+  const links = data.links.filter(([a, b]) => paths.has(a) && paths.has(b));
+  const written = writeFiles(notes, paths, links);
+
+  // Card 6's import, run over the files into an empty workspace.
+  // In the folder the zip unzips to, as the writer would pick it.
+  const vault = await readVault(written.map(({ path, text }) => ({ path: `hone-notes/${path}`, text: async () => text })));
+  const plan = planImport(vault, { paths: [], tags: [] });
+  const back = new Map(vault.notes.map((note) => [note.path, note]));
+  const spelling = new Map(plan.newTags.map((tag) => [lower(tag), tag]));
+  const resolve = resolver(vault.notes);
+  const idAt = new Map(written.map(({ note, path }) => [path, note.id]));
+  const titleAt = new Map(written.map(({ note, path }) => [path, note.title]));
+
+  const notices: string[] = [];
+  const onNotes = new Set(notes.flatMap((note) => note.tags.map(lower)));
+  const leftOut = data.tags.filter((tag) => !onNotes.has(lower(tag))).sort((a, b) => a.localeCompare(b));
+  if (leftOut.length) notices.push(`Tags on no note aren’t exported: ${leftOut.join(", ")}. A vault keeps tags only on notes.`);
+
+  const recased = new Map<string, string>();
+  const honeLinks = new Set(links.map(([a, b]) => pairKey(a, b)));
+  const plannedLinks = new Set(plan.links.map(([a, b]) => pairKey(idAt.get(a)!, idAt.get(b)!)));
+  const extra = new Map<string, string[]>();
+  for (const [a, b] of plan.links) {
+    if (honeLinks.has(pairKey(idAt.get(a)!, idAt.get(b)!))) continue;
+    // Said on the note whose text makes the link.
+    for (const [from, to] of [
+      [a, b],
+      [b, a],
+    ]) {
+      const target = back.get(from)!.links.find((link) => resolve(from, link) === to);
+      if (!target) continue;
+      const line = `“${target}” in its text points at ${to}, so it comes back linked to ${titleAt.get(to)}, which it is not linked to in Hone.`;
+      extra.set(from, [...(extra.get(from) ?? []), line]);
+    }
+  }
+
+  const differences: Difference[] = [];
+  for (const { note, path, body, changes } of written) {
+    const again = back.get(path);
+    if (!again) {
+      const reasons = vault.skipped.filter((skipped) => skipped.path === path).map((skipped) => skipped.reason);
+      changes.push(`It does not come back on import: ${reasons.join(" ")}`);
+    } else {
+      if (again.title !== note.title) changes.push(`It comes back titled “${again.title}”.`);
+      const kind = note.kind ?? "idea";
+      if (again.kind !== kind) changes.push(`It comes back as ${kindLabels[again.kind].toLowerCase()}, not ${kindLabels[kind].toLowerCase()}.`);
+      if (again.body !== body) changes.push("Its text comes back changed.");
+
+      const tagsAgain = again.tags.map((tag) => spelling.get(lower(tag)) ?? tag);
+      const matched = new Set<string>();
+      for (const tag of note.tags) {
+        const found =
+          tagsAgain.find((again) => lower(again) === lower(tag)) ??
+          tagsAgain.find((again) => lower(again) === lower(obsidianTag(tag)));
+        if (!found) {
+          changes.push(`Tag “${tag}” does not come back on import.`);
+          continue;
+        }
+        matched.add(found);
+        if (found === tag) continue;
+        if (lower(found) === lower(tag)) recased.set(tag, found);
+        else changes.push(`Tag “${tag}” comes back as “${found}”: Obsidian tags have no spaces, commas or #.`);
+      }
+      for (const tag of tagsAgain) {
+        if (!matched.has(tag)) changes.push(`#${tag} is in its text, so it comes back tagged “${tag}”.`);
+      }
+    }
+
+    for (const [a, b] of links) {
+      if (plannedLinks.has(pairKey(a, b)) || (a !== note.id && b !== note.id)) continue;
+      const other = a === note.id ? b : a;
+      changes.push(`The link to ${notes.find((n) => n.id === other)!.title} does not come back on import.`);
+    }
+    changes.push(...(extra.get(path) ?? []));
+    if (changes.length) differences.push({ path, title: note.title, changes });
+  }
+
+  for (const [tag, found] of [...recased].sort(([a], [b]) => a.localeCompare(b))) {
+    const first = plan.notes.find((planned) => planned.tags.includes(found))!;
+    notices.push(`Tag “${tag}” comes back as “${found}”: ${titleAt.get(first.path)} is the first note to write it that way.`);
+  }
+
+  differences.sort((a, b) => byPath(a.path, b.path));
+  return {
+    files: written.map(({ note, path, text }) => ({ id: note.id, path, text })).sort((a, b) => byPath(a.path, b.path)),
+    notices,
+    differences,
+    counts: {
+      notes: notes.length,
+      madeInHone: notes.filter((note) => note.sourcePath === null).length,
+      tags: onNotes.size,
+      tagsLeftOut: leftOut.length,
+      links: links.length,
+      differences: differences.length + notices.length,
+    },
+  };
+}

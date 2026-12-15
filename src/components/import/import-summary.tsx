@@ -41,7 +41,7 @@ export function summaryRows(counts: Counts, done: boolean): SummaryRow[] {
   ];
 }
 
-function Listing({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
+export function Listing({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
   const id = useId();
   return (
     <div className="flex flex-col gap-2">

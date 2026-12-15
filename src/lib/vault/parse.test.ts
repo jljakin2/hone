@@ -55,6 +55,16 @@ describe("readFrontmatter", () => {
     expect(readFrontmatter("title: 'Not # a comment'").title).toBe("Not # a comment");
   });
 
+  it("reads quoted values as YAML does, with escapes in double quotes and doubled single quotes", () => {
+    expect(readFrontmatter('title: "Made \\"here\\": yes \\\\ done"').title).toBe('Made "here": yes \\ done');
+    expect(readFrontmatter("title: 'It''s here'").title).toBe("It's here");
+    expect(readFrontmatter('source: "Atomic Habits, p. 12"').source).toBe("Atomic Habits, p. 12");
+    expect(readFrontmatter("title: \"a # b\"").title).toBe("a # b");
+    expect(readFrontmatter('title: "Tab\\there \\x21 \\u00e9 \\U0001F600 \\q \\UFFFFFFFF"').title).toBe(
+      "Tab\there ! é 😀 \\q \\UFFFFFFFF",
+    );
+  });
+
   it("ignores keys it does not use and values it cannot read", () => {
     expect(readFrontmatter("aliases:\n  - Tiny\ncreated: 2024-01-01\ntitle:\n  - nested")).toEqual({ tags: [] });
     expect(readFrontmatter("not yaml at all")).toEqual({ tags: [] });
