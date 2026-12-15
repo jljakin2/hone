@@ -286,14 +286,30 @@ describe("findNotes", () => {
       notes: [
         { id: noteA, title: "100% paper", kind: "story" },
         { id: noteB, title: "100% screens", kind: null },
-      ],
+      ],      leftOut: false,
     });
     expect(fake.callsTo("notes", "ilike")[0].args).toEqual(["title", "%100\\%%"]);
   });
 
+  it("takes out the notes to leave out before keeping eight, and says when it took any out", async () => {
+    const rows = Array.from({ length: 9 }, (_, i) => ({
+      id: `${i}0000000-0000-4000-8000-000000000000`,
+      title: `Note ${i}`,
+      kind: "idea",
+    }));
+    fake = fakeSupabase({ notes: { data: rows } });
+    const found = await findNotes("note", [rows[0].id.toUpperCase(), rows[0].id, "nope"]);
+    expect(fake.callsTo("notes", "limit")[0].args).toEqual([9]);
+    expect(found.notes.map((note) => note.title)).toEqual(rows.slice(1).map((row) => row.title));
+    expect(found.leftOut).toBe(true);
+
+    fake = fakeSupabase({ notes: { data: rows.slice(1, 3) } });
+    expect((await findNotes("note", [rows[0].id])).leftOut).toBe(false);
+  });
+
   it("finds nothing for nothing typed, and passes on an error", async () => {
     fake = fakeSupabase({ notes: { data: [] } });
-    expect(await findNotes("  ")).toEqual({ notes: [] });
+    expect(await findNotes("  ")).toEqual({ notes: [], leftOut: false });
     expect(fake.calls).toEqual([]);
 
     fake = fakeSupabase({ notes: { error: new Error("down") } });
