@@ -14,6 +14,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { ThemeMenu } from "@/components/app-frame/theme-menu";
 import {
   Sidebar,
   SidebarContent,
@@ -158,6 +159,9 @@ export function AppSidebar({
               <FolderOutputIcon aria-hidden="true" strokeWidth={1.5} />
               <span>Export notes</span>
             </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <ThemeMenu />
           </SidebarMenuItem>
         </SidebarMenu>
         <div className="relative flex w-full min-w-0 flex-col">

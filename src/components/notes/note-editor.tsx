@@ -117,7 +117,7 @@ export function NoteEditor({
         <Label htmlFor={`${formId}-body`}>
           <span className="text-sm font-normal text-muted-foreground">Body</span>
         </Label>
-        <div className="font-mono text-sm leading-relaxed">
+        <div className="max-w-measure text-reading">
           <Textarea
             id={`${formId}-body`}
             form={formId}

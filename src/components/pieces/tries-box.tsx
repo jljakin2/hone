@@ -76,7 +76,7 @@ export function TriesBox({ sentence, onAdd, onChoose, onClose }: TriesProps) {
                 Try {i + 1}
                 {one.id === sentence.chosen && <Badge variant="secondary">In the piece</Badge>}
               </span>
-              <span className="leading-6">{one.body}</span>
+              <span className="text-reading">{one.body}</span>
             </span>
           </label>
         ))}
@@ -86,7 +86,7 @@ export function TriesBox({ sentence, onAdd, onChoose, onClose }: TriesProps) {
         <Label htmlFor={fieldId}>
           <span className="text-xs text-muted-foreground">Write another try</span>
         </Label>
-        <div className="text-base leading-6">
+        <div className="text-reading">
           <Textarea
             id={fieldId}
             autoFocus

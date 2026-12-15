@@ -128,7 +128,7 @@ export function Write({ pieceId, items, cards, arrows, paragraphs, gone, noteBod
         {notes}
       </aside>
 
-      <div className="mx-auto flex w-full max-w-2xl min-w-0 flex-col gap-10">
+      <div className="mx-auto flex w-full max-w-measure min-w-0 flex-col gap-10">
         <div className="lg:hidden">{notes}</div>
         {points.length > 0 && (
           <section aria-label="The page" className="flex flex-col gap-8">
@@ -271,7 +271,7 @@ function CardView({ item, pieceId, noteBody }: { item: WriteItem; pieceId: strin
       {item.kind === "note" && (
         <>
           {noteBody && (
-            <div className="max-h-[50vh] overflow-y-auto text-sm whitespace-pre-wrap text-muted-foreground">
+            <div className="max-h-[50vh] overflow-y-auto text-sm leading-relaxed whitespace-pre-wrap">
               {noteBody}
             </div>
           )}

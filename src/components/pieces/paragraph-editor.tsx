@@ -25,8 +25,10 @@ import { useParagraphSave } from "./use-paragraph-save";
 const newId = () => crypto.randomUUID();
 
 // The marks drawn behind the page share its type and the Textarea's own
-// padding, so a mark sits exactly under its sentence.
-const pageText = "px-2.5 py-2 text-base leading-7";
+// padding, so a mark sits exactly under its sentence. The type comes from the
+// element around them: `cn` would take `text-reading` for a colour and drop the
+// backdrop's `text-transparent`.
+const pageText = "px-2.5 py-2";
 
 type EditorProps = {
   pieceId: string;
@@ -100,7 +102,7 @@ export function ParagraphEditor({ pieceId, place, revision, initial, labelledBy,
   return (
     <div className="flex flex-col gap-2">
       {openIndex >= 0 ? (
-        <div className={cn("rounded-lg border border-transparent whitespace-pre-wrap break-words", pageText)}>
+        <div className={cn("rounded-lg border border-transparent whitespace-pre-wrap break-words text-reading", pageText)}>
           {/* Clicking the words goes back to the page; Close and Escape do the same from the keyboard. */}
           <span className="cursor-text" onClick={closeTries}>
             {text.slice(0, ranges[openIndex].start)}
@@ -119,7 +121,7 @@ export function ParagraphEditor({ pieceId, place, revision, initial, labelledBy,
           </span>
         </div>
       ) : (
-        <div className="relative text-base leading-7">
+        <div className="relative text-reading">
           <div
             ref={backdrop}
             aria-hidden="true"

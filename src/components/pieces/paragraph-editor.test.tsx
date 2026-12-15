@@ -73,6 +73,13 @@ describe("ParagraphEditor", () => {
     expect(document.querySelector('[data-sentence="current"]')?.textContent).toBe("Two.");
   });
 
+  it("draws the marks behind the page with see-through words, so the text is never painted twice", () => {
+    const { field } = setup();
+    cursorAt(field, 6);
+    const backdrop = document.querySelector('[data-sentence="current"]')?.closest('[aria-hidden="true"]');
+    expect(backdrop?.classList.contains("text-transparent")).toBe(true);
+  });
+
   it("saves typing after a pause, and at once when the writer leaves the paragraph", async () => {
     vi.useFakeTimers();
     const { field } = setup({ placed: [], taken: [] });
