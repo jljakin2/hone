@@ -12,7 +12,13 @@ const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
+  // Helpers beside the specs have unit tests of their own, run by Vitest.
+  testMatch: "**/*.spec.ts",
+  // Counts the run's sign-ins and fails it if they near Supabase's rate limit.
+  globalSetup: "./e2e/support/global-setup.ts",
   fullyParallel: true,
+  // Each worker signs in once, so the sign-in count must not grow with the machine's cores.
+  workers: 4,
   forbidOnly: true,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  FolderInputIcon,
   InboxIcon,
   LogOutIcon,
   NotebookTextIcon,
@@ -119,6 +120,25 @@ export function AppSidebar({
       </SidebarContent>
 
       <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              render={
+                <Link
+                  href="/import"
+                  aria-current={pathname === "/import" ? "page" : undefined}
+                  onClick={closeSheet}
+                />
+              }
+              isActive={pathname === "/import"}
+              tooltip="Import notes"
+              className="text-muted-foreground"
+            >
+              <FolderInputIcon aria-hidden="true" strokeWidth={1.5} />
+              <span>Import notes</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
         <SidebarGroup className="p-0">
           <SidebarGroupLabel>Members</SidebarGroupLabel>
           <SidebarMenu>

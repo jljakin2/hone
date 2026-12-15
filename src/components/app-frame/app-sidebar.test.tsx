@@ -36,7 +36,7 @@ function sidebarState() {
 }
 
 describe("AppSidebar", () => {
-  it("holds the workspace, search, new note, the sections and the members", () => {
+  it("holds the workspace, search, new note, the sections, the members and Import notes", () => {
     renderSidebar();
 
     expect(screen.getByRole("link", { name: /My workspace/ }).getAttribute("href")).toBe("/");
@@ -50,6 +50,7 @@ describe("AppSidebar", () => {
 
     expect(screen.getByText("you@example.com")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Import notes" }).getAttribute("href")).toBe("/import");
   });
 
   it("marks Essays as the current section on a piece's own pages", () => {
