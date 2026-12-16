@@ -27,19 +27,21 @@ test.describe("making an account", () => {
     await page.getByRole("button", { name: "Create account" }).click();
 
     await expect(page).toHaveURL("/");
-    await expect(page.getByRole("heading", { level: 1, name: "My workspace" })).toBeVisible();
-    await expect(page.getByRole("list", { name: "Members" })).toContainText(credentials.email);
+    await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
+    await page.getByRole("button", { name: "My workspace, workspace menu" }).click();
+    await expect(page.getByRole("menu")).toContainText(credentials.email);
 
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page).toHaveURL("/sign-in");
   });
 });
 
 test("a person can sign in and sign out", async ({ page, account }) => {
   await signInThroughPage(page, account);
-  await expect(page.getByRole("heading", { level: 1, name: "My workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: /workspace menu/ }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/sign-in");
 
   await page.goto("/");
@@ -69,10 +71,11 @@ test("a new account gets one workspace with themselves as its only member", asyn
   account,
 }) => {
   await signInThroughPage(page, account);
-  await expect(page.getByRole("heading", { level: 1, name: "My workspace" })).toBeVisible();
-  const members = page.getByRole("list", { name: "Members" });
-  await expect(members.getByRole("listitem")).toHaveCount(1);
-  await expect(members.getByRole("listitem")).toContainText(account.email);
+  await page.getByRole("button", { name: "My workspace, workspace menu" }).click();
+  await page.getByRole("menuitem", { name: "Members" }).click();
+  const members = page.getByRole("menu").filter({ hasText: "Owner" });
+  await expect(members.getByRole("menuitem")).toHaveCount(1);
+  await expect(members.getByRole("menuitem")).toContainText(account.email);
 
   const { data, error } = await adminClient()
     .from("workspaces")
@@ -82,7 +85,7 @@ test("a new account gets one workspace with themselves as its only member", asyn
   expect(data).toEqual([{ workspace_members: [{ user_id: account.id }] }]);
 });
 
-for (const path of ["/", "/shell", "/shell/a", "/shell/b"]) {
+for (const path of ["/", "/inbox"]) {
   test(`a signed-out visitor who opens ${path} is sent to sign-in`, async ({ page }) => {
     await page.goto(path);
 

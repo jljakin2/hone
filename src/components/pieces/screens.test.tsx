@@ -34,7 +34,7 @@ const params = Promise.resolve({ id: pieceId.toUpperCase() });
 describe("Pieces", () => {
   it("lists the writer's pieces", async () => {
     fake = fakeSupabase({
-      pieces: { data: [{ id: "p1", claim: "Writing is thinking", updated_at: "2026-12-15T00:00:00Z", ideas: [], notes: [] }] },
+      pieces: { data: [{ id: "p1", claim: "Writing is thinking", updated_at: "2026-12-15T00:00:00Z", ideas: [], notes: [], cards: [], paragraphs: [] }] },
     });
     render(await Pieces());
     expect(screen.getByRole("link", { name: /Writing is thinking/ })).toBeTruthy();

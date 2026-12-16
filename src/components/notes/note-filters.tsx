@@ -2,6 +2,7 @@
 
 import { SearchIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
 
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -12,10 +13,41 @@ const all = "all";
 
 export type CurrentFilters = { kind?: Kind; tagId?: string; search?: string };
 
+// The search field on screen. Next keeps pages the writer has left in the
+// document, hidden; React runs their effects' cleanup while they are hidden,
+// so only the filters on screen hold this.
+let focusField: (() => void) | null = null;
+
+/** Puts the cursor in the search field on screen. False when there is none. */
+export function focusNoteSearch() {
+  focusField?.();
+  return focusField !== null;
+}
+
 /** Kind, tag and search for a list of notes. Each lives in the URL, so a filtered list can be linked to. */
-export function NoteFilters({ tags, current }: { tags: Tag[]; current: CurrentFilters }) {
+export function NoteFilters({
+  tags,
+  current,
+  focusSearch = false,
+}: {
+  tags: Tag[];
+  current: CurrentFilters;
+  /** Arrived by Search notes: start with the cursor in the search field. */
+  focusSearch?: boolean;
+}) {
   const router = useRouter();
   const pathname = usePathname();
+  const field = useRef<HTMLInputElement>(null);
+
+  // Runs again when a kept page comes back on screen, which autoFocus would not.
+  useEffect(() => {
+    const focus = () => field.current?.focus();
+    focusField = focus;
+    if (focusSearch) focus();
+    return () => {
+      if (focusField === focus) focusField = null;
+    };
+  }, [focusSearch]);
 
   function go(next: CurrentFilters) {
     const params = new URLSearchParams();
@@ -49,6 +81,7 @@ export function NoteFilters({ tags, current }: { tags: Tag[]; current: CurrentFi
           </InputGroupAddon>
           <InputGroupInput
             key={current.search ?? ""}
+            ref={field}
             type="search"
             name="q"
             aria-label="Search notes"

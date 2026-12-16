@@ -26,12 +26,19 @@ function theme(page: Page) {
   return page.locator("html");
 }
 
+/** Opens the theme choices in the workspace menu. */
+async function openThemes(page: Page) {
+  await page.getByRole("button", { name: /workspace menu/ }).click();
+  await page.getByRole("menuitem", { name: "Theme" }).click();
+  const themes = page.getByRole("menu").filter({ has: page.getByRole("menuitemradio") });
+  await expect(themes.getByRole("menuitemradio")).toHaveText(["Light", "Dark", "System"]);
+  return themes;
+}
+
 async function choose(page: Page, name: "Light" | "Dark" | "System") {
-  await page.getByRole("button", { name: "Theme", exact: true }).click();
-  const menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitemradio")).toHaveText(["Light", "Dark", "System"]);
-  await menu.getByRole("menuitemradio", { name }).click();
-  await expect(menu).toBeHidden();
+  const themes = await openThemes(page);
+  await themes.getByRole("menuitemradio", { name }).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
 signedInTest("the theme menu offers Light, Dark and System, and the choice sticks on this device", async ({ page }) => {
@@ -41,8 +48,9 @@ signedInTest("the theme menu offers Light, Dark and System, and the choice stick
 
   await choose(page, "Dark");
   await expect(theme(page)).toHaveClass(/\bdark\b/);
-  await page.getByRole("button", { name: "Theme", exact: true }).click();
+  await openThemes(page);
   await expect(page.getByRole("menuitemradio", { name: "Dark" })).toBeChecked();
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
 
   await page.reload();
@@ -93,13 +101,13 @@ signedInTest("the sign-in page and the first page after it paint in the stored t
   await page.context().clearCookies();
   await page.goto("/sign-in");
   expect((await firstPaint(page)).theme).toBe("dark");
-  await expect(page.getByRole("button", { name: "Theme", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /workspace menu/ })).toHaveCount(0);
 
   // The first page with a session, as after signing in, without spending a sign-in.
   await page.context().addCookies(session);
   await page.goto("/");
   expect((await firstPaint(page)).theme).toBe("dark");
-  await expect(page.getByRole("button", { name: "Theme", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /workspace menu/ })).toBeVisible();
 
   // System on a dark device is dark from the first frame too.
   await page.context().clearCookies();
@@ -109,7 +117,7 @@ signedInTest("the sign-in page and the first page after it paint in the stored t
   expect((await firstPaint(page)).theme).toBe("dark");
 });
 
-signedInTest("in the icon rail, the Theme icon opens its menu at a click and names itself on hover", async ({ page }) => {
+signedInTest("in the icon rail, the workspace menu opens at a click, names itself on hover, and still holds the theme", async ({ page }) => {
   await page.goto("/inbox");
   await page.getByRole("button", { name: "Toggle sidebar", exact: true }).click();
   const rail = page
@@ -117,20 +125,22 @@ signedInTest("in the icon rail, the Theme icon opens its menu at a click and nam
     .filter({ has: page.getByRole("navigation", { name: "Sections" }) });
   await expect(rail).toBeVisible();
 
-  // Nothing hidden in the rail sits over an icon in its footer: the middle of each is the icon itself.
-  const covered = () => rail.locator('[data-slot="sidebar-footer"]').evaluate((footer) =>
-    [...footer.querySelectorAll<HTMLElement>('[data-slot="sidebar-menu-button"]')].flatMap((button) => {
+  // Nothing hidden in the rail sits over an icon: the middle of each is the icon itself.
+  const covered = () => rail.evaluate((sidebar) =>
+    [...sidebar.querySelectorAll<HTMLElement>('[data-slot="sidebar-menu-button"]')].flatMap((button) => {
       const box = button.getBoundingClientRect();
+      if (!box.height) return [];
       const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
       return top && button.contains(top) ? [] : [`${button.textContent?.trim()} is under ${top?.textContent?.trim()}`];
     }),
   );
   await expect.poll(covered).toEqual([]);
 
-  const icon = page.getByRole("button", { name: "Theme", exact: true });
+  const icon = rail.getByRole("button", { name: /workspace menu/ });
   await icon.hover();
-  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText("Theme");
+  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText("My workspace");
   const box = (await icon.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(page.getByRole("menu").getByRole("menuitemradio")).toHaveText(["Light", "Dark", "System"]);
+  await page.getByRole("menuitem", { name: "Theme" }).click();
+  await expect(page.getByRole("menuitemradio")).toHaveText(["Light", "Dark", "System"]);
 });

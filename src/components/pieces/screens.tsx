@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
@@ -6,7 +7,9 @@ import { isUuid } from "@/lib/notes/note-input";
 import { getLinksFrom } from "@/lib/notes/queries";
 import { nearMax } from "@/lib/notes/stones";
 import { getPiece, listNotesUnderTags, listPieces, listTagCounts } from "@/lib/pieces/queries";
+import type { Step } from "@/lib/pieces/step";
 import { createClient } from "@/lib/supabase/server";
+import { tabTitle } from "@/lib/tab-title";
 
 import { ClaimField } from "./claim-field";
 import { Gather } from "./gather";
@@ -32,6 +35,14 @@ export async function pieceFrom(params: Promise<{ id: string }>) {
   const piece = await readPiece(raw.toLowerCase());
   if (!piece) notFound();
   return piece;
+}
+
+/** The tab's title on a step of a piece: its claim, then the step. */
+export function pieceTitle(step: Step) {
+  return async ({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> => {
+    const piece = await pieceFrom(params);
+    return { title: tabTitle(piece.claim || "No claim yet", step) };
+  };
 }
 
 /** The step bar with the claim under it, pinned to the top on every step. */

@@ -1,0 +1,22 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+
+import { frameColumnClass, wideColumnClass } from "@/components/app-frame/frame-skeleton";
+
+/**
+ * Pages with side columns on a wide screen: an open note, and every page of a
+ * piece, so the step bar and the claim sit in one place on all four steps.
+ */
+export function isWidePath(pathname: string): boolean {
+  return (pathname.startsWith("/notes/") && pathname !== "/notes/new") || pathname.startsWith("/pieces/");
+}
+
+/**
+ * The column the page sits in. Its width comes from the address, not from
+ * what is in the page: the router keeps pages the writer has left in the
+ * document, hidden, and they must not widen the one they are on.
+ */
+export function FrameColumn({ children }: { children: React.ReactNode }) {
+  return <div className={isWidePath(usePathname()) ? wideColumnClass : frameColumnClass}>{children}</div>;
+}

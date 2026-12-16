@@ -36,7 +36,8 @@ const importVault = (page: Page) => importFolder(page, 4);
 
 test("shows what a vault will bring in before anything is saved", async ({ page, signedIn }) => {
   await page.goto("/notecards");
-  await page.getByRole("link", { name: "Import notes" }).click();
+  await page.getByRole("button", { name: /workspace menu/ }).click();
+  await page.getByRole("menuitem", { name: "Import notes" }).click();
   await expect(page).toHaveURL("/import");
   await expect(page.getByRole("heading", { name: "Import notes", level: 1 })).toBeVisible();
 

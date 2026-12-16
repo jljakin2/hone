@@ -6,8 +6,19 @@ import {
   NoteScreen,
   NoteSkeleton,
 } from "@/components/notes/screens";
+import { isUuid } from "@/lib/notes/note-input";
+import { getNoteTitle } from "@/lib/notes/queries";
+import { createClient } from "@/lib/supabase/server";
+import { tabTitle } from "@/lib/tab-title";
 
-export const metadata: Metadata = { title: "Note · Hone" };
+/** The tab names the note. The tab is no reason to fail the page, so a note it cannot read is "Untitled note". */
+export async function generateMetadata({ params }: PageProps<"/notes/[id]">): Promise<Metadata> {
+  const raw = (await params).id;
+  const title = isUuid(raw)
+    ? await getNoteTitle(await createClient(), raw.toLowerCase()).catch(() => null)
+    : null;
+  return { title: tabTitle(title || "Untitled note") };
+}
 
 export default function NotePage({
   params,

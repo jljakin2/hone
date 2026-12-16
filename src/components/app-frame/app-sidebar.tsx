@@ -1,57 +1,66 @@
 "use client";
 
-import {
-  FolderInputIcon,
-  FolderOutputIcon,
-  InboxIcon,
-  LogOutIcon,
-  NotebookTextIcon,
-  PenLineIcon,
-  SearchIcon,
-  SquarePenIcon,
-} from "lucide-react";
+import { HouseIcon, InboxIcon, NotebookTextIcon, PenLineIcon, SearchIcon, SquarePenIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { ThemeMenu } from "@/components/app-frame/theme-menu";
+import { type Place, useCurrentPlace } from "@/components/app-frame/place";
+import { WorkspaceMenu } from "@/components/app-frame/workspace-menu";
+import { focusNoteSearch } from "@/components/notes/note-filters";
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
 
-const sections = [
-  { href: "/inbox", label: "Inbox", icon: InboxIcon },
-  { href: "/notecards", label: "Notecards", icon: NotebookTextIcon },
-  // A piece's own pages sit under Essays.
-  { href: "/essays", label: "Essays", icon: PenLineIcon, also: "/pieces/" },
-] as const;
+export type SidebarPiece = { id: string; claim: string };
+
+const places = [
+  { place: "home", href: "/", label: "Home", icon: HouseIcon },
+  { place: "inbox", href: "/inbox", label: "Inbox", icon: InboxIcon },
+  { place: "notecards", href: "/notecards", label: "Notecards", icon: NotebookTextIcon },
+  { place: "essays", href: "/essays", label: "Essays", icon: PenLineIcon },
+] as const satisfies readonly { place: Place; href: string; label: string; icon: unknown }[];
 
 /**
- * The owner's shell (decision 0002): Option A's named sidebar, which collapses
- * to Option B's icon rail. On a phone it opens as a menu sheet.
+ * The frame's sidebar (decisions 0002 and 0014), in three tiers. At the top the
+ * workspace menu, holding everything about the workspace and the account. Under
+ * it the two things the writer does from anywhere, quiet: a new note and
+ * search. Then, set apart, the places they work, with the inbox's count and
+ * the essays in progress under Essays. It collapses to an icon rail in the same
+ * order, and on a phone it opens as a sheet.
  */
 export function AppSidebar({
   workspaceName,
   memberEmail,
   signOut,
+  inboxCount,
+  pieces,
 }: {
   workspaceName: string;
   memberEmail: string;
   signOut: () => Promise<void>;
+  inboxCount: number;
+  /** The essays in progress, the last changed first. */
+  pieces: SidebarPiece[];
 }) {
   const pathname = usePathname();
+  const current = useCurrentPlace(pathname);
   const { isMobile, setOpenMobile } = useSidebar();
+  const isOpen = (piece: SidebarPiece) =>
+    pathname === `/pieces/${piece.id}` || pathname.startsWith(`/pieces/${piece.id}/`);
+  // The piece open, when it is listed under Essays; otherwise Essays itself is the page.
+  const listedPiece = pieces.some(isOpen);
   // On a phone the sheet closes once the writer has picked where to go.
   const closeSheet = () => {
     if (isMobile) setOpenMobile(false);
@@ -61,34 +70,41 @@ export function AppSidebar({
     <Sidebar collapsible="icon">
       <SidebarHeader>
         <SidebarMenu>
-          <SidebarMenuItem className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
-            <SidebarMenuButton
-              render={<Link href="/" onClick={closeSheet} />}
-              tooltip={workspaceName}
-              className="min-w-0 flex-1"
-            >
-              <span
-                aria-hidden="true"
-                className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-muted text-xs text-muted-foreground"
-              >
-                {workspaceName[0]}
-              </span>
-              <span className="truncate font-medium">{workspaceName}</span>
-            </SidebarMenuButton>
+          <SidebarMenuItem>
+            <WorkspaceMenu
+              workspaceName={workspaceName}
+              memberEmail={memberEmail}
+              signOut={signOut}
+              isActive={current === "workspace"}
+            />
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
-              render={<Link href="/notecards" onClick={closeSheet} />}
-              tooltip="Search notes"
+              render={<Link href="/notes/new" onClick={closeSheet} />}
+              tooltip="New note"
+              variant="muted"
             >
-              <SearchIcon aria-hidden="true" />
-              <span>Search notes</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton render={<Link href="/notes/new" onClick={closeSheet} />} tooltip="New note">
-              <SquarePenIcon aria-hidden="true" />
+              <SquarePenIcon aria-hidden="true" strokeWidth={1.5} />
               <span>New note</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              render={
+                <Link
+                  href="/notecards?search"
+                  onClick={(event) => {
+                    closeSheet();
+                    // Already on Notecards: there is nowhere to go, only the field to type in.
+                    if (pathname === "/notecards" && focusNoteSearch()) event.preventDefault();
+                  }}
+                />
+              }
+              tooltip="Search notes"
+              variant="muted"
+            >
+              <SearchIcon aria-hidden="true" strokeWidth={1.5} />
+              <span>Search notes</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -96,94 +112,62 @@ export function AppSidebar({
 
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>Sections</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <nav aria-label="Sections">
-              <SidebarMenu>
-                {sections.map((section) => {
-                  const { href, label, icon: Icon } = section;
-                  const current = pathname === href || ("also" in section && pathname.startsWith(section.also));
-                  return (
-                    <SidebarMenuItem key={href}>
-                      <SidebarMenuButton
-                        render={
-                          <Link href={href} aria-current={current ? "page" : undefined} onClick={closeSheet} />
-                        }
-                        isActive={current}
-                        tooltip={label}
-                      >
-                        <Icon aria-hidden="true" strokeWidth={1.5} />
-                        <span>{label}</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  );
-                })}
-              </SidebarMenu>
-            </nav>
-          </SidebarGroupContent>
+          <nav aria-label="Sections">
+            <SidebarMenu>
+              {places.map(({ place, href, label, icon: Icon }) => {
+                const here = current === place && (place !== "essays" || !listedPiece);
+                const waiting = place === "inbox" ? inboxCount : 0;
+                return (
+                  <SidebarMenuItem key={place}>
+                    <SidebarMenuButton
+                      render={<Link href={href} aria-current={here ? "page" : undefined} onClick={closeSheet} />}
+                      isActive={current === place}
+                      tooltip={waiting ? `${label}, ${waiting} waiting` : label}
+                    >
+                      <Icon aria-hidden="true" strokeWidth={1.5} />
+                      <span>{label}</span>
+                    </SidebarMenuButton>
+                    {waiting > 0 && (
+                      <SidebarMenuBadge>
+                        {waiting}
+                        <span className="sr-only"> waiting</span>
+                      </SidebarMenuBadge>
+                    )}
+                    {place === "essays" && pieces.length > 0 && (
+                      <SidebarMenuSub aria-label="Essays in progress">
+                        {pieces.map((piece) => {
+                          const open = isOpen(piece);
+                          return (
+                            <SidebarMenuSubItem key={piece.id}>
+                              <SidebarMenuSubButton
+                                render={
+                                  <Link
+                                    href={`/pieces/${piece.id}`}
+                                    aria-current={open ? "page" : undefined}
+                                    onClick={closeSheet}
+                                  />
+                                }
+                                isActive={open}
+                                variant="muted"
+                              >
+                                {piece.claim ? (
+                                  <span>{piece.claim}</span>
+                                ) : (
+                                  <span className="italic">No claim yet</span>
+                                )}
+                              </SidebarMenuSubButton>
+                            </SidebarMenuSubItem>
+                          );
+                        })}
+                      </SidebarMenuSub>
+                    )}
+                  </SidebarMenuItem>
+                );
+              })}
+            </SidebarMenu>
+          </nav>
         </SidebarGroup>
       </SidebarContent>
-
-      <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              render={
-                <Link
-                  href="/import"
-                  aria-current={pathname === "/import" ? "page" : undefined}
-                  onClick={closeSheet}
-                />
-              }
-              isActive={pathname === "/import"}
-              tooltip="Import notes"
-              variant="muted"
-            >
-              <FolderInputIcon aria-hidden="true" strokeWidth={1.5} />
-              <span>Import notes</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              render={
-                <Link
-                  href="/export"
-                  aria-current={pathname === "/export" ? "page" : undefined}
-                  onClick={closeSheet}
-                />
-              }
-              isActive={pathname === "/export"}
-              tooltip="Export notes"
-              variant="muted"
-            >
-              <FolderOutputIcon aria-hidden="true" strokeWidth={1.5} />
-              <span>Export notes</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <ThemeMenu />
-          </SidebarMenuItem>
-        </SidebarMenu>
-        <div className="relative flex w-full min-w-0 flex-col">
-          <SidebarGroupLabel>Members</SidebarGroupLabel>
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton render={<div />} tooltip={memberEmail} variant="static">
-                <Avatar size="sm">
-                  <AvatarFallback>{memberEmail[0]?.toUpperCase()}</AvatarFallback>
-                </Avatar>
-                <span className="truncate">{memberEmail}</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </div>
-        <form action={signOut}>
-          <SidebarMenuButton type="submit" tooltip="Sign out" variant="muted">
-            <LogOutIcon aria-hidden="true" strokeWidth={1.5} />
-            <span>Sign out</span>
-          </SidebarMenuButton>
-        </form>
-      </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   );

@@ -4,7 +4,6 @@ import { ListSkeleton } from "@/components/notes/list-skeleton";
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarHeader,
   SidebarInset,
@@ -28,9 +27,9 @@ const foldIfCollapsed = `(function (sidebar) {
 
 // Shared with the real frame, so the skeleton lines up with it exactly.
 export const frameHeaderClass = "flex h-12 shrink-0 items-center gap-2 border-b px-2";
-// A page marked data-page="wide" has a side column on a wide screen.
-export const frameColumnClass =
-  "mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6 md:px-6 lg:has-data-[page=wide]:max-w-6xl";
+export const frameColumnClass = "mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6 md:px-6";
+// For a page with a side column on a wide screen. See FrameColumn.
+export const wideColumnClass = `${frameColumnClass} lg:max-w-6xl`;
 
 // One sidebar row: an icon, and a label the icon rail hides. Fixed widths, so
 // the server and the browser draw the same thing.
@@ -59,26 +58,20 @@ export function FrameSkeleton() {
         <SidebarHeader aria-hidden="true">
           <SidebarMenu>
             <Row label="w-28" />
-            <Row label="w-24" />
             <Row label="w-20" />
+            <Row label="w-24" />
           </SidebarMenu>
         </SidebarHeader>
         <SidebarContent aria-hidden="true">
           <SidebarGroup>
             <SidebarMenu>
+              <Row label="w-12" />
               <Row label="w-14" />
               <Row label="w-20" />
               <Row label="w-16" />
             </SidebarMenu>
           </SidebarGroup>
         </SidebarContent>
-        <SidebarFooter aria-hidden="true">
-          <SidebarMenu>
-            <Row label="w-32" />
-            <Row label="w-16" />
-            <Row label="w-14" />
-          </SidebarMenu>
-        </SidebarFooter>
       </Sidebar>
       <script data-sidebar-cookie="" dangerouslySetInnerHTML={{ __html: foldIfCollapsed }} />
       <SidebarInset aria-busy="true">

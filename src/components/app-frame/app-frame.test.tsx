@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { isValidElement, Suspense } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -46,14 +46,20 @@ function sidebarState() {
 }
 
 describe("AppFrame", () => {
-  it("puts the page beside an open sidebar with the workspace and the member", async () => {
-    fake = fakeSupabase({ workspaces: { data: { name: "My workspace" } } });
+  it("puts the page beside an open sidebar with the workspace, the inbox count and the essays in progress", async () => {
+    fake = fakeSupabase({
+      workspaces: { data: { name: "My workspace" } },
+      notes: { data: null, count: 2 },
+      pieces: { data: [{ id: "p1", claim: "Think on paper first", updated_at: "2026-12-16T00:00:00Z", ideas: [], notes: [], cards: [], paragraphs: [] }] },
+    });
     await renderContent();
 
     expect(sidebarState()).toBe("expanded");
     expect(screen.getByRole("main").textContent).toContain("Notecards");
-    expect(screen.getByText("My workspace")).toBeTruthy();
-    expect(screen.getByText("you@example.com")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "My workspace, workspace menu" })).toBeTruthy();
+    expect(document.querySelector('[data-slot="sidebar-menu-badge"]')?.textContent).toBe("2 waiting");
+    expect(screen.getByRole("link", { name: "Think on paper first" }).getAttribute("href")).toBe("/pieces/p1");
+    expect(fake.callsTo("pieces", "limit")[0].args).toEqual([5]);
     expect(screen.getByRole("button", { name: "Toggle sidebar" })).toBeTruthy();
   });
 
@@ -70,12 +76,25 @@ describe("AppFrame", () => {
   });
 
   it("names a workspace and member it cannot find", async () => {
-    fake = fakeSupabase({ workspaces: { data: null } }, { sub: "user-1" });
+    fake = fakeSupabase({ workspaces: { data: null }, pieces: { data: [] } }, { sub: "user-1" });
     await renderContent(false);
 
     expect(sidebarState()).toBe("collapsed");
-    expect(screen.getByText("Workspace")).toBeTruthy();
-    expect(screen.getByText("You")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Workspace, workspace menu" }));
+    expect((await screen.findByRole("menu")).textContent).toContain("You");
+  });
+
+  it("still draws the frame when the inbox count or the essays fail to load", async () => {
+    fake = fakeSupabase({
+      workspaces: { data: { name: "My workspace" } },
+      notes: { error: new Error("down") },
+      pieces: { error: new Error("down") },
+    });
+    await renderContent();
+
+    expect(screen.getByRole("button", { name: "My workspace, workspace menu" })).toBeTruthy();
+    expect(document.querySelector('[data-slot="sidebar-menu-badge"]')).toBeNull();
+    expect(screen.queryByRole("list", { name: "Essays in progress" })).toBeNull();
   });
 
   it("sends a signed-out visitor to sign in", async () => {

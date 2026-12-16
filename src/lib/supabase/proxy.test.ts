@@ -38,7 +38,7 @@ describe("isPublicPath", () => {
 
   it("treats every other page as an app page", () => {
     expect(isPublicPath("/")).toBe(false);
-    expect(isPublicPath("/shell/a")).toBe(false);
+    expect(isPublicPath("/inbox")).toBe(false);
     expect(isPublicPath("/sign-in-elsewhere")).toBe(false);
     expect(isPublicPath("/auth/anything-else")).toBe(false);
   });
@@ -48,7 +48,7 @@ describe("updateSession", () => {
   it("sends a signed-out visitor on an app page to sign-in", async () => {
     getClaims.mockResolvedValue({ data: null });
 
-    const response = await updateSession(request("/shell/a?x=1"));
+    const response = await updateSession(request("/inbox?x=1"));
 
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe("https://hone.test/sign-in");

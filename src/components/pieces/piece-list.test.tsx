@@ -10,8 +10,8 @@ describe("PieceList", () => {
     render(
       <PieceList
         pieces={[
-          { id: "p1", claim: "Writing is thinking", updatedAt: "2026-12-15T09:00:00Z", ideaCount: 1, noteCount: 2 },
-          { id: "p2", claim: "", updatedAt: "2026-12-14T09:00:00Z", ideaCount: 0, noteCount: 1 },
+          { id: "p1", claim: "Writing is thinking", updatedAt: "2026-12-15T09:00:00Z", ideaCount: 1, noteCount: 2, step: "Gather" },
+          { id: "p2", claim: "", updatedAt: "2026-12-14T09:00:00Z", ideaCount: 0, noteCount: 1, step: "Gather" },
         ]}
       />,
     );
