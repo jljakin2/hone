@@ -31,15 +31,21 @@ async function captureAndFile(page: Page, words: string, title: string, kind: st
   await expect(page).toHaveURL(noteUrl);
 }
 
+async function noteRow(id: string) {
+  const { data, error } = await adminClient().from("notes").select("title, kind, source").eq("id", id).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
 test("a writer files a capture, then edits and deletes the note with a title, body, source and kind", async ({
   page,
   signedIn,
 }) => {
   void signedIn;
   await captureAndFile(page, "Written so it still makes sense later.", "A note is a letter to a later self", "Quote");
+  const id = page.url().split("/").pop()!;
   await page.getByLabel("Source").fill("A talk on keeping notes");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status")).toHaveText("Saved");
+  await expect.poll(() => noteRow(id)).toMatchObject({ source: "A talk on keeping notes" });
 
   await page.reload();
   await expect(page.getByLabel("Title")).toHaveValue("A note is a letter to a later self");
@@ -50,8 +56,9 @@ test("a writer files a capture, then edits and deletes the note with a title, bo
   await page.getByLabel("Title").fill("A note is a letter to my later self");
   await pick(page, "Kind", "Idea");
   await page.getByLabel("Source").fill("");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status")).toHaveText("Saved");
+  await expect
+    .poll(() => noteRow(id))
+    .toEqual({ title: "A note is a letter to my later self", kind: "idea", source: null });
 
   await page.reload();
   await expect(page.getByLabel("Title")).toHaveValue("A note is a letter to my later self");
@@ -60,10 +67,11 @@ test("a writer files a capture, then edits and deletes the note with a title, bo
 
   await page.goto("/notecards");
   await noteList(page).getByRole("link", { name: /A note is a letter to my later self/ }).click();
-  await page.getByRole("button", { name: "Delete note" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Note actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete note" }).click();
 
-  await expect(page).toHaveURL("/notecards");
+  // Once the undo runs out, the page goes back to Notecards.
+  await expect(page).toHaveURL("/notecards", { timeout: 15_000 });
   await expect(page.getByRole("link", { name: /A note is a letter to my later self/ })).toHaveCount(0);
 });
 
@@ -71,13 +79,13 @@ test("a note with a long unbroken title can still be deleted", async ({ page, si
   const [noteId] = await seedNotes(signedIn.id, [{ title: "x".repeat(300), kind: "idea" }]);
 
   await page.goto(`/notes/${noteId}`);
-  await page.getByRole("button", { name: "Delete note" }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Delete this note?" });
-  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeInViewport({ ratio: 1 });
-  await expect(dialog.getByRole("button", { name: "Delete" })).toBeInViewport({ ratio: 1 });
+  const actions = page.getByRole("button", { name: "Note actions" });
+  await expect(actions).toBeInViewport({ ratio: 1 });
+  await actions.click();
+  await expect(page.getByRole("menuitem", { name: "Delete note" })).toBeInViewport({ ratio: 1 });
+  await page.getByRole("menuitem", { name: "Delete note" }).click();
 
-  await dialog.getByRole("button", { name: "Delete" }).click();
-  await expect(page).toHaveURL("/notecards");
+  await expect(page).toHaveURL("/notecards", { timeout: 15_000 });
   const { count } = await adminClient().from("notes").select("*", { count: "exact", head: true }).eq("id", noteId);
   expect(count).toBe(0);
 });

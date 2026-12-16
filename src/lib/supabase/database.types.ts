@@ -658,6 +658,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      delete_note: { Args: { note: string }; Returns: Json };
       import_vault_links: {
         Args: { p_links: Json; p_workspace_id: string };
         Returns: number;
@@ -670,6 +671,7 @@ export type Database = {
         Args: { idea_ids: string[]; piece: string };
         Returns: undefined;
       };
+      restore_note: { Args: { snapshot: Json }; Returns: undefined };
       save_paragraph: {
         // Generated as string; the function takes null for a paragraph under an idea, or under a note.
         Args: { idea: string | null; note: string | null; paragraph: string; piece: string; seen: number; sentences: Json };

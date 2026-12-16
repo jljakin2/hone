@@ -88,9 +88,9 @@ test("stepping stones show around what has been gathered", async ({ page, signed
 
   await page.goto(`/pieces/${pieceId}/gather`);
   const map = stones(page);
-  // The piece in the middle, what is gathered around it, and their links one step out.
+  // The piece, what is gathered under it, and their links one step out under those.
   await expect(map.getByText("Think on paper first")).toBeVisible();
-  await expect(map.getByRole("list", { name: "Gathered for this piece" }).getByRole("link")).toHaveText([
+  await expect(map.getByRole("list", { name: "Gathered for this piece" }).locator(":scope > li > a")).toHaveText([
     "Writing is thinking",
   ]);
   await expect(map.getByRole("list", { name: "One step further" }).getByRole("link")).toHaveAccessibleName(
@@ -100,7 +100,7 @@ test("stepping stones show around what has been gathered", async ({ page, signed
   // Adding a note puts it on the map, with its own links further out.
   await tick(page, "craft").check();
   await underTags(page).getByRole("button", { name: "Add Paper beats screens" }).click();
-  await expect(map.getByRole("list", { name: "Gathered for this piece" }).getByRole("link")).toHaveText([
+  await expect(map.getByRole("list", { name: "Gathered for this piece" }).locator(":scope > li > a")).toHaveText([
     "Paper beats screens",
     "Writing is thinking",
   ]);

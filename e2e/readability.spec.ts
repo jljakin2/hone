@@ -145,8 +145,8 @@ for (const theme of themes) {
     failures.push(
       ...(await readingFailures({ screen: "note", name: "body", element: page.getByLabel("Body"), measured: true })),
     );
-    await page.getByRole("button", { name: "Delete note" }).click();
-    await check("delete note dialog", page.getByRole("alertdialog"));
+    await page.getByRole("button", { name: "Note actions" }).click();
+    await check("note actions menu", page.getByRole("menu"));
     await page.keyboard.press("Escape");
 
     await page.goto(`/pieces/${pieceId}`);

@@ -12,9 +12,10 @@ const stoneVariants = cva(
     variants: {
       ring: {
         centre:
-          "flex w-max items-center gap-1 rounded-full border-2 border-foreground bg-background px-2.5 py-0.5 text-xs leading-4 font-medium hover:bg-accent aria-pressed:border-2 aria-pressed:border-foreground aria-pressed:font-medium",
-        near: "flex min-w-0 items-center gap-1 rounded-full border bg-background px-2.5 py-1 text-xs leading-4 hover:bg-accent aria-pressed:border-2 aria-pressed:border-foreground aria-pressed:font-medium",
-        far: "group/stone flex size-6 items-center justify-center rounded-full",
+          "flex w-fit max-w-full items-center gap-1 rounded-2xl border-2 border-foreground bg-background px-2.5 py-0.5 text-xs leading-4 font-medium hover:bg-accent aria-pressed:border-2 aria-pressed:border-foreground aria-pressed:font-medium",
+        near: "flex w-fit max-w-full items-center gap-1 rounded-2xl border bg-background px-2.5 py-1 text-xs leading-4 hover:bg-accent aria-pressed:border-2 aria-pressed:border-foreground aria-pressed:font-medium",
+        // The dot and its label; the label is the quieter text.
+        far: "group/stone flex w-fit max-w-full items-center gap-1.5 rounded-md py-0.5 text-xs leading-4 text-muted-foreground hover:text-foreground",
       },
     },
   }

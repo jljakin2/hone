@@ -8,7 +8,7 @@ function tieItBack(page: Page) {
 }
 
 function field(page: Page) {
-  return page.getByRole("combobox", { name: "What does this remind you of?" });
+  return page.getByRole("combobox", { name: "Link a note" });
 }
 
 function linkedNotes(page: Page) {
@@ -95,7 +95,7 @@ test("Tie it back searches only the writer's notes and lists the linked notes", 
 
     await page.goto(`/notes/${writing}`);
     await expect(tieItBack(page).getByRole("heading", { name: "Tie it back" })).toBeVisible();
-    await expect(tieItBack(page).getByText("Nothing linked yet.")).toBeVisible();
+    await expect(linkedNotes(page)).toHaveCount(0);
 
     await field(page).fill("paper");
     await expect(page.getByRole("option", { name: "Paper beats screens" })).toBeVisible();
@@ -134,14 +134,15 @@ test("stepping stones show linked notes and their links one step further", async
   await expect(region.getByText("Writing is thinking", { exact: true })).toBeVisible();
 
   const near = region.getByRole("list", { name: "Linked to this note" });
-  await expect(near.getByRole("link")).toHaveText(["Drafts stall without a claim", "Paper beats screens"], {
+  await expect(near.locator(":scope > li > a")).toHaveText(["Drafts stall without a claim", "Paper beats screens"], {
     useInnerText: true,
   });
-  const far = region.getByRole("list", { name: "One step further" });
+  // It hangs under the near stone that reaches it.
+  const far = near.getByRole("list", { name: "One step further from Drafts stall without a claim" });
   await expect(far.getByRole("link")).toHaveCount(1);
   await expect(far.getByRole("link", { name: "A claim is a bet" })).toBeVisible();
-  // Only the nearer stones carry their titles on the page.
-  await expect(far.getByText("A claim is a bet")).toHaveCount(0);
+  // The far stones carry their titles too.
+  await expect(far.getByText("A claim is a bet")).toBeVisible();
 });
 
 test("clicking a stone opens that note", async ({ page, signedIn }) => {
@@ -239,7 +240,7 @@ test("at most 6 near and 12 far stones show, the rest are counted, and none over
     await page.setViewportSize(viewport);
     await page.goto(`/notes/${centre}`);
     const region = stones(page);
-    const nearStones = region.getByRole("list", { name: "Linked to this note" }).getByRole("link");
+    const nearStones = region.getByRole("list", { name: "Linked to this note" }).locator(":scope > li > a");
     const farStones = region.getByRole("list", { name: "One step further" }).getByRole("link");
     await expect(nearStones).toHaveCount(6);
     await expect(farStones).toHaveCount(12);

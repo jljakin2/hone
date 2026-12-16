@@ -124,7 +124,8 @@ describe("GatherStep", () => {
     // A piece with no claim yet still sits in the middle of its stones.
     expect(screen.getByText("No claim yet")).toBeTruthy();
     const near = screen.getByRole("list", { name: "Gathered for this piece" });
-    expect([...near.querySelectorAll("a")].map((link) => link.textContent)).toEqual([
+    // The near stones; the ones a step further hang under them.
+    expect([...near.querySelectorAll(":scope > li > a")].map((link) => link.textContent)).toEqual([
       "Paper beats screens",
       "Writing is thinking",
     ]);

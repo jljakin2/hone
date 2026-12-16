@@ -4,17 +4,15 @@ import { notFound } from "next/navigation";
 
 import { MarkPlace } from "@/components/app-frame/place";
 import { InboxCard } from "@/components/inbox/screens";
-import { DeleteNote } from "@/components/notes/delete-note";
 import { NoteEditor } from "@/components/notes/note-editor";
+import { NoteShell } from "@/components/notes/note-shell";
 import { NoteFilters } from "@/components/notes/note-filters";
 import { NoteList } from "@/components/notes/note-list";
 import { SteppingStones } from "@/components/notes/stepping-stones";
 import { TagPicker } from "@/components/notes/tag-picker";
 import { TieItBack } from "@/components/notes/tie-it-back";
 import { gatherHref } from "@/components/pieces/gathered-notes";
-import { Skeleton } from "@/components/ui/skeleton";
-import { deleteNote, updateNote } from "@/lib/notes/actions";
-import { isKind } from "@/lib/notes/kinds";
+import { isKind, kinds } from "@/lib/notes/kinds";
 import { noteLabel } from "@/lib/notes/label";
 import { isUuid, param } from "@/lib/notes/note-input";
 import {
@@ -66,13 +64,6 @@ export async function Notecards({
     </div>
   );
 }
-
-const dateFormat = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC",
-});
 
 // A note opened from a piece leads back to it. Kept apart from the note itself,
 // which must not depend on the query string.
@@ -136,81 +127,58 @@ export async function NoteScreen({
     farLinks,
   );
 
-  // Beside the note on a wide screen; under it on a narrow one.
-  return (
-    <div
-      className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]"
-    >
-      <div className="flex min-w-0 flex-col gap-6">
-        {/* The sidebar marks the place the note is filed under. */}
-        <MarkPlace place={note.inInbox ? "inbox" : "notecards"} />
-        <h1 className="sr-only">{noteLabel(note)}</h1>
-        {/* A capture keeps the inbox's way of writing until it is filed. */}
-        {note.inInbox ? (
-          <InboxCard id={note.id} />
-        ) : (
-          <NoteEditor
-            // Another note's id means another note: start the form afresh.
-            key={note.id}
-            note={note}
-            action={updateNote.bind(null, note.id)}
-            properties={
-              <>
-                <dt className="text-muted-foreground">Added</dt>
-                <dd>
-                  <time dateTime={note.createdAt}>
-                    {dateFormat.format(new Date(note.createdAt))}
-                  </time>
-                </dd>
-                <dt
-                  id="note-tags-label"
-                  className="self-start pt-1.5 text-muted-foreground"
-                >
-                  Tags
-                </dt>
-                <dd>
-                  <TagPicker
-                    noteId={note.id}
-                    noteTags={note.tags}
-                    allTags={tags}
-                    labelledBy="note-tags-label"
-                  />
-                </dd>
-              </>
-            }
-            footer={
-              <DeleteNote
-                title={note.title}
-                action={deleteNote.bind(
-                  null,
-                  note.id,
-                  note.inInbox ? "/inbox" : "/notecards",
-                )}
-              />
-            }
-          />
-        )}
-        <TieItBack key={note.id} noteId={note.id} linked={linked} />
-      </div>
-      <div className="lg:sticky lg:top-6 lg:self-start">
-        <SteppingStones stones={stones} />
-      </div>
-    </div>
-  );
-}
+  const tie = <TieItBack key={note.id} noteId={note.id} linked={linked} />;
+  const marked = <MarkPlace place={note.inInbox ? "inbox" : "notecards"} />;
 
-export function NoteSkeleton() {
-  return (
-    <div
-      className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]"
-      aria-hidden="true"
-    >
-      <div className="flex flex-col gap-6">
-        <Skeleton className="h-8 w-2/3" />
-        <Skeleton className="h-20 w-full" />
-        <Skeleton className="h-64 w-full" />
+  // A capture keeps the inbox's way of writing until it is filed.
+  if (note.inInbox) {
+    return (
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="flex min-w-0 flex-col gap-6">
+          {marked}
+          <h1 className="sr-only">{noteLabel(note)}</h1>
+          <InboxCard id={note.id} />
+          {tie}
+        </div>
+        <div className="lg:sticky lg:top-6 lg:self-start">
+          <SteppingStones stones={stones} />
+        </div>
       </div>
-      <Skeleton className="mx-auto aspect-square w-full max-w-sm" />
-    </div>
+    );
+  }
+
+  // The words first, at reading width; what is nearby beside them on a wide
+  // screen, and after them on a narrow one.
+  return (
+    <NoteShell key={note.id} noteId={note.id}>
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="flex min-w-0 max-w-measure flex-col gap-10 text-reading">
+          {marked}
+          <h1 className="sr-only">{noteLabel(note)}</h1>
+          <NoteEditor
+            key={note.id}
+            note={{
+              id: note.id,
+              title: note.title,
+              // A filed note always has a kind; the database checks it.
+              kind: note.kind ?? kinds[0],
+              source: note.source ?? "",
+              body: note.body,
+              createdAt: note.createdAt,
+            }}
+          />
+          {tie}
+        </div>
+        <aside aria-label="Nearby" className="flex flex-col gap-8 lg:sticky lg:top-6 lg:self-start">
+          <SteppingStones stones={stones} />
+          <section aria-labelledby="note-tags-label" className="flex flex-col gap-2">
+            <h2 id="note-tags-label" className="text-sm font-medium">
+              Tags
+            </h2>
+            <TagPicker noteId={note.id} noteTags={note.tags} allTags={tags} labelledBy="note-tags-label" />
+          </section>
+        </aside>
+      </div>
+    </NoteShell>
   );
 }

@@ -9,10 +9,10 @@ import { startPieceFromNotes } from "@/lib/pieces/actions";
 import { pickCount, type Picking, StoneMap } from "./stone-map";
 
 /**
- * The note in the middle, the notes linked to it around it, and their links
- * one step further. Nearer stones carry their titles; the far ones are small
- * hollow stones named on hover or focus. Each stone but the middle opens its
- * note. Size, outline and a dashed line tell the rings apart, not colour.
+ * The note, the notes linked to it under it, and their links one step further
+ * under those. Every stone carries its whole title; the far ones are small
+ * hollow stones with a quieter label. Each stone but this note opens its
+ * note. Size, outline and a dashed line tell them apart, not colour.
  *
  * The writer can also pick two stones, this note among them, and start a
  * piece from them. While picking, the stones are toggles instead of links.

@@ -1,150 +1,227 @@
 "use client";
 
-import { useActionState, useId, useState } from "react";
+import { EllipsisIcon, Trash2Icon } from "lucide-react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import type { SaveState } from "@/lib/notes/actions";
-import { isKind, kindLabels, kinds, type Kind } from "@/lib/notes/kinds";
-import type { Note } from "@/lib/notes/queries";
+import { isKind, kindLabels, kinds } from "@/lib/notes/kinds";
 import { sourceMax, titleMax } from "@/lib/notes/note-input";
+import { goneRefusal, type NoteFields } from "@/lib/notes/note-save";
+import { cn } from "@/lib/utils";
 
-type Action = (state: SaveState, formData: FormData) => Promise<SaveState>;
+import { useDeleteNote } from "./note-shell";
+import { noteStore, openNote } from "./note-store";
 
 const kindItems = kinds.map((kind) => ({ value: kind, label: kindLabels[kind] }));
 
+/** Typing is sent this long after the last key, as in the inbox. */
+const saveAfter = 300;
+
+const dateFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+const retrying = "Not saved yet. Retrying.";
+
+/** Said only when a save is failing: why it was refused for good, or that it is being tried again. */
+function saveStatus(id: string): string | null {
+  return noteStore.refusalOf(id) ?? (noteStore.isRetrying(id) ? retrying : null);
+}
+
 /**
- * Title, kind, source and body of one note. The body is a plain textarea: what
- * the writer types is stored as their Markdown, unchanged.
- *
- * `properties` are extra rows (the date, the tags) shown with kind and source,
- * and `footer` sits beside the buttons. Both are outside the form, so their
- * own controls never submit it.
+ * A filed note: its title, one quiet line of kind, source and date, then the
+ * writer's words as plain text at reading width. There is no save step
+ * (decision 0016). Every change is kept in this browser at once and sent
+ * behind it; leaving, reloading or losing the connection loses nothing.
+ * Nothing is said about saving unless a save is failing. Deleting is in the
+ * "…" menu, with an undo.
  */
 export function NoteEditor({
   note,
-  action,
-  properties,
-  footer,
 }: {
-  note?: Pick<Note, "title" | "kind" | "source" | "body">;
-  action: Action;
-  properties?: React.ReactNode;
-  footer?: React.ReactNode;
+  note: NoteFields & { id: string; createdAt: string };
 }) {
-  const [state, formAction, pending] = useActionState(action, {});
-  // Controlled, because React resets a form's uncontrolled fields after its
-  // action runs, and a failed save must not throw away what was typed.
-  const [title, setTitle] = useState(note?.title ?? "");
-  const [kind, setKind] = useState<Kind | null>(note?.kind ?? null);
-  const [source, setSource] = useState(note?.source ?? "");
-  const [body, setBody] = useState(note?.body ?? "");
-  const formId = useId();
+  const { id } = note;
+  const [fields, setFields] = useState<NoteFields>({
+    title: note.title,
+    kind: note.kind,
+    source: note.source,
+    body: note.body,
+  });
+  // An empty title is asked for once the writer has moved on from it.
+  const [leftTitle, setLeftTitle] = useState(false);
+  const latest = useRef(fields);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const bodyField = useRef<HTMLTextAreaElement>(null);
+  const remove = useDeleteNote();
+  const status = useSyncExternalStore(
+    noteStore.onRetrying,
+    () => saveStatus(id),
+    () => null,
+  );
+  const titleHintId = useId();
+
+  function send() {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    void noteStore.save(id, latest.current);
+  }
+
+  function change(next: Partial<NoteFields>, now = false) {
+    const value = { ...latest.current, ...next };
+    latest.current = value;
+    setFields(value);
+    noteStore.keep(id, value);
+    clearTimeout(timer.current);
+    if (now) send();
+    else timer.current = setTimeout(send, saveAfter);
+  }
+
+  useEffect(() => {
+    const close = openNote(id);
+    // Words this browser kept that may not have reached the server: shown, and
+    // sent unless the server refused them for good. Those wait for an edit.
+    const kept = noteStore.kept().find((entry) => entry.id === id);
+    const restore = (value: NoteFields) => {
+      latest.current = value;
+      setFields(value);
+      if (!noteStore.refusalOf(id)) void noteStore.save(id, value);
+    };
+    if (kept) restore(kept.value);
+
+    // A change still waiting goes now if the page is left, hidden or closed.
+    // Words for a note that has gone stay on its page to be copied out, and
+    // are let go when the writer leaves it.
+    const flush = () => {
+      if (timer.current) send();
+    };
+    const leave = () => {
+      flush();
+      if (noteStore.refusalOf(id) === goneRefusal) noteStore.stop(id);
+    };
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      document.removeEventListener("visibilitychange", onHidden);
+      leave();
+      close();
+    };
+    // `send` reads only refs and the id.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  const needsTitle = leftTitle && !fields.title.trim();
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1 text-xl font-semibold tracking-tight">
-        <label htmlFor={`${formId}-title`} className="sr-only">
-          Title
-        </label>
-        <Input
-          id={`${formId}-title`}
-          form={formId}
-          name="title"
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
+    <div className="flex flex-col gap-3">
+      <div className="flex items-start gap-2">
+        {/* A title wraps like a heading; it is still one line, so Enter goes on to the words. */}
+        <Textarea
+          aria-label="Title"
+          rows={1}
+          value={fields.title}
+          onChange={(event) => {
+            const title = event.target.value.replace(/\r?\n/g, " ");
+            if (title.trim()) setLeftTitle(false);
+            change({ title });
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            bodyField.current?.focus();
+          }}
+          onBlur={() => setLeftTitle(!latest.current.title.trim())}
           placeholder="Untitled"
           maxLength={titleMax}
-          required
-          variant="bare"
+          aria-invalid={needsTitle || undefined}
+          aria-describedby={needsTitle ? titleHintId : undefined}
+          variant="heading"
         />
-      </div>
-
-      <dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-4 gap-y-2 text-sm">
-        <dt>
-          <span id={`${formId}-kind-label`} className="text-muted-foreground">
-            Kind
-          </span>
-        </dt>
-        <dd>
-          <Select
-            form={formId}
-            name="kind"
-            items={kindItems}
-            value={kind}
-            onValueChange={(value) => setKind(isKind(value) ? value : null)}
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<Button variant="ghost" size="icon-sm" aria-label="Note actions" className="mt-1 shrink-0" />}
           >
-            <SelectTrigger aria-labelledby={`${formId}-kind-label`} size="sm" className="min-w-32">
-              <SelectValue placeholder="Pick a kind" />
-            </SelectTrigger>
-            <SelectContent>
-              {kindItems.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </dd>
-
-        <dt>
-          <Label htmlFor={`${formId}-source`}>
-            <span className="text-sm font-normal text-muted-foreground">Source</span>
-          </Label>
-        </dt>
-        <dd>
-          <Input
-            id={`${formId}-source`}
-            form={formId}
-            name="source"
-            value={source}
-            onChange={(event) => setSource(event.target.value)}
-            placeholder="Where it came from"
-            maxLength={sourceMax}
-            className="h-7"
-          />
-        </dd>
-        {properties}
-      </dl>
-
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${formId}-body`}>
-          <span className="text-sm font-normal text-muted-foreground">Body</span>
-        </Label>
-        <div className="max-w-measure text-reading">
-          <Textarea
-            id={`${formId}-body`}
-            form={formId}
-            name="body"
-            value={body}
-            onChange={(event) => setBody(event.target.value)}
-            placeholder="Write in Markdown"
-            spellCheck
-            variant="page"
-            className="min-h-64"
-          />
-        </div>
+            <EllipsisIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem
+              onClick={() => {
+                if (timer.current) send();
+                remove();
+              }}
+            >
+              <Trash2Icon />
+              Delete note
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
+      {needsTitle && (
+        <p id={titleHintId} className="-mt-2 text-sm text-destructive">
+          Needs a title
+        </p>
+      )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        {footer}
-        <form id={formId} action={formAction} className="flex flex-1 flex-wrap items-center justify-end gap-2">
-          <p role="status" className="me-auto text-sm text-muted-foreground">
-            {state.saved && !pending ? "Saved" : null}
+      <div role="group" aria-label="About this note" className="-ms-1.5 flex flex-wrap items-center gap-x-0.5 gap-y-1 text-sm text-muted-foreground">
+        <Select
+          items={kindItems}
+          value={fields.kind}
+          onValueChange={(value) => {
+            if (isKind(value)) change({ kind: value }, true);
+          }}
+        >
+          <SelectTrigger aria-label="Kind" size="sm" variant="quiet">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {kindItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <span aria-hidden="true">·</span>
+        <Input
+          aria-label="Source"
+          value={fields.source}
+          onChange={(event) => change({ source: event.target.value })}
+          placeholder="Add a source"
+          maxLength={sourceMax}
+          variant="inline"
+        />
+        <span aria-hidden="true">·</span>
+        <time dateTime={note.createdAt} className="px-1.5">
+          {dateFormat.format(new Date(note.createdAt))}
+        </time>
+        {status && (
+          <p role="status" className={cn("ms-1.5 text-pretty", status !== retrying && "text-destructive")}>
+            {status}
           </p>
-          {state.error && (
-            <p role="alert" className="me-auto text-sm text-destructive">
-              {state.error}
-            </p>
-          )}
-          <Button type="submit" disabled={pending}>
-            Save
-          </Button>
-        </form>
+        )}
       </div>
+
+      <Textarea
+        ref={bodyField}
+        aria-label="Body"
+        value={fields.body}
+        onChange={(event) => change({ body: event.target.value })}
+        placeholder="Write in Markdown"
+        spellCheck
+        variant="bare"
+        className="mt-3 min-h-40"
+      />
     </div>
   );
 }
