@@ -17,7 +17,7 @@ const frames = [
 
 export default function ShellComparison() {
   return (
-    <main className="mx-auto flex w-full max-w-[96rem] flex-col gap-12 px-4 py-10 md:px-8">
+    <main className="mx-auto flex w-full max-w-384 flex-col gap-12 px-4 py-10 md:px-8">
       <header className="flex max-w-prose flex-col gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">App shell options</h1>
         <p className="text-muted-foreground text-pretty">

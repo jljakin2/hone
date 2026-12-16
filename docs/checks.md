@@ -57,7 +57,35 @@ A comment that switches secretlint off is refused too. To fix a false positive, 
 
 ## Lint
 
-ESLint with the Next.js rules. Warnings fail. It skips build output, test output and `.claude/`.
+ESLint with the Next.js rules and Outtrue's recommended rules. Warnings fail. It skips build output, test output and `.claude/`.
+
+### Outtrue
+
+Outtrue checks the `.ts` and `.tsx` code for accessibility, layout and the design system. Among other things, it refuses:
+
+- A hardcoded length or colour in a class, such as `mt-[16px]`, where the scale or a theme token belongs.
+- A `className` that restyles a component from `src/components/ui` instead of placing it. Add a variant to the component, or style an element of your own.
+- A raw `<button>`, `<input>`, `<label>`, `<kbd>` or `<hr>` where `src/components/ui` has one.
+- An icon-only button with no label, a control with its focus outline removed and nothing in its place, and text whose contrast is too low in either theme.
+- A physical side, such as `ml-4`, where a logical one, `ms-4`, works.
+- A heading without `text-balance` and a short paragraph without `text-pretty`.
+- A component importing from `src/app`, or importing Base UI directly instead of through `src/components/ui`.
+
+The rules and what each one reports are in `node_modules/outtrue/README.md`; their options are in `OPTIONS.md` beside it. `scripts/outtrue-lint.test.ts` shows a bad component refused and the fixed one passing.
+
+To turn a rule on or off, set it by ID in `eslint.config.mjs`, in the Outtrue block, as `"outtrue/<rule>": "error"` or `"off"`. A rule turned off gets a line below saying why. The presets are `recommended`, which is on, `strict`, `opinionated` and `all`; to change preset, change `outtrue.configs.recommended.rules` there.
+
+Rules turned off:
+
+| Rule | Where | Why |
+|---|---|---|
+| `index-in-sync` | Everywhere | It wants a component index file in `src/components/ui`. Hone keeps none. |
+| `layout-only-classname` | `src/components/ui` | A component there styling another, such as the sidebar's sheet, is the design system itself. |
+| `no-important` | `src/components/ui` | shadcn's sidebar and tooltip use `!` to win over Base UI's own positioning. Removing it means rewriting them. |
+| `no-reach-in-selectors` | `src/components/ui` | shadcn's field and sidebar style the parts of the components they compose. That is the design system itself. |
+| `no-raw-values` | `src/components/ui` | shadcn's components use lengths with no step on the scale, such as `text-[0.8rem]` and `rounded-[4px]`. The rule has no way to allow only those, so the ones with a step were fixed and the rule is off for this folder. |
+
+A comment that switches a rule off is not used to get the lint green, and there is no baseline file.
 
 ## Unit tests and the coverage floor
 

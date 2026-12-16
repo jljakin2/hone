@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { AuthState } from "@/app/auth/actions";
+import type { AuthState } from "@/lib/auth/actions";
 
 import { AuthForm, FormAlert } from "./auth-form";
 

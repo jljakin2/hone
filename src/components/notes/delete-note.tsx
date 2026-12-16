@@ -17,8 +17,8 @@ import { Button } from "@/components/ui/button";
 export function DeleteNote({ title, action }: { title: string; action: () => Promise<void> }) {
   return (
     <AlertDialog>
-      <AlertDialogTrigger render={<Button type="button" variant="ghost" className="text-destructive" />}>
-        Delete note
+      <AlertDialogTrigger render={<Button type="button" variant="ghost" />}>
+        <span className="text-destructive">Delete note</span>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>

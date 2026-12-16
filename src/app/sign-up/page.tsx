@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { signUp } from "@/app/auth/actions";
+import { signUp } from "@/lib/auth/actions";
 import { AuthForm } from "@/components/auth/auth-form";
 
 export const metadata: Metadata = { title: "Create an account · Hone" };

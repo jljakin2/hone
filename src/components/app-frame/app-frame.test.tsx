@@ -21,7 +21,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`redirect ${path}`);
   },
 }));
-vi.mock("@/app/auth/actions", () => ({ signOut: vi.fn() }));
+vi.mock("@/lib/auth/actions", () => ({ signOut: vi.fn() }));
 
 const { AppFrame, FrameContent } = await import("./app-frame");
 const { SidebarProvider } = await import("@/components/ui/sidebar");

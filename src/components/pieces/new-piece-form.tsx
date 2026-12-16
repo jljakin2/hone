@@ -3,6 +3,7 @@
 import { useActionState, useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { startPiece } from "@/lib/pieces/actions";
 import { claimMax } from "@/lib/pieces/piece-input";
@@ -20,9 +21,9 @@ export function NewPieceForm() {
   return (
     <form action={action} className="flex flex-col gap-4">
       <div className="flex flex-col gap-0.5">
-        <label htmlFor={id} className="text-xs font-medium text-muted-foreground">
-          Claim
-        </label>
+        <Label htmlFor={id}>
+          <span className="text-xs text-muted-foreground">Claim</span>
+        </Label>
         <Textarea
           id={id}
           name="claim"
@@ -42,7 +43,7 @@ export function NewPieceForm() {
           }}
           className={claimFieldClass}
         />
-        <p className="text-sm text-muted-foreground">You can change it at any time, or leave it for now.</p>
+        <p className="text-sm text-muted-foreground text-pretty">You can change it at any time, or leave it for now.</p>
       </div>
       {state.error && (
         <p id={errorId} role="alert" className="text-sm text-destructive">

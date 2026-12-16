@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { signIn } from "@/app/auth/actions";
+import { signIn } from "@/lib/auth/actions";
 import { AuthForm, FormAlert } from "@/components/auth/auth-form";
 
 export const metadata: Metadata = { title: "Sign in · Hone" };

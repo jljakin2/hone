@@ -14,7 +14,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 /** The writer's pieces: each claim, or a note that it has none yet, over a muted line of counts. */
 export function PieceList({ pieces }: { pieces: PieceSummary[] }) {
   if (!pieces.length) {
-    return <p className="px-3 py-8 text-sm text-muted-foreground">No pieces yet. Start one with a first guess at what it says.</p>;
+    return <p className="px-3 py-8 text-sm text-muted-foreground text-pretty">No pieces yet. Start one with a first guess at what it says.</p>;
   }
 
   return (

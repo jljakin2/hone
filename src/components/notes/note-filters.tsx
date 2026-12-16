@@ -3,7 +3,7 @@
 import { SearchIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 
-import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { isKind, kindLabels, kinds, type Kind } from "@/lib/notes/kinds";
 import type { Tag } from "@/lib/notes/queries";
@@ -36,26 +36,26 @@ export function NoteFilters({ tags, current }: { tags: Tag[]; current: CurrentFi
     <div className="flex flex-wrap items-center gap-2">
       <form
         role="search"
-        className="relative min-w-40 flex-1"
+        className="min-w-40 flex-1"
         onSubmit={(event) => {
           event.preventDefault();
           const search = new FormData(event.currentTarget).get("q");
           go({ ...current, search: typeof search === "string" ? search.trim() : undefined });
         }}
       >
-        <SearchIcon
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-        />
-        <Input
-          key={current.search ?? ""}
-          type="search"
-          name="q"
-          aria-label="Search notes"
-          placeholder="Search notes"
-          defaultValue={current.search}
-          className="pl-8"
-        />
+        <InputGroup>
+          <InputGroupAddon>
+            <SearchIcon aria-hidden="true" />
+          </InputGroupAddon>
+          <InputGroupInput
+            key={current.search ?? ""}
+            type="search"
+            name="q"
+            aria-label="Search notes"
+            placeholder="Search notes"
+            defaultValue={current.search}
+          />
+        </InputGroup>
       </form>
 
       <Select

@@ -133,7 +133,7 @@ function TagTicks({
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted-foreground">No tags yet. Tag a note and it shows here.</p>
+        <p className="text-sm text-muted-foreground text-pretty">No tags yet. Tag a note and it shows here.</p>
       )}
     </section>
   );
@@ -192,11 +192,11 @@ function NotesUnderTags({
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} aria-busy={busy} className="flex flex-col gap-2">
-      <h2 id={headingId} className="text-sm font-medium">
+      <h2 id={headingId} className="text-sm font-medium text-balance">
         Notes under the ticked tags
       </h2>
       {!ticked.length ? (
-        <p className="text-sm text-muted-foreground">Tick a tag to see the notes under it.</p>
+        <p className="text-sm text-muted-foreground text-pretty">Tick a tag to see the notes under it.</p>
       ) : notes.length ? (
         <ul aria-label="Under the ticked tags" className="flex flex-col gap-px data-busy:opacity-60" data-busy={busy || undefined}>
           {notes.map((note) => (
@@ -224,7 +224,7 @@ function NotesUnderTags({
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted-foreground">{busy ? "Looking…" : "No notes under these tags."}</p>
+        <p className="text-sm text-muted-foreground text-pretty">{busy ? "Looking…" : "No notes under these tags."}</p>
       )}
     </section>
   );
@@ -261,11 +261,11 @@ function GatheredList({
             <li key={note.id} className="flex min-h-9 items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-accent/50">
               <NoteTitle pieceId={pieceId} ticked={ticked} note={note} />
               <Button
-                variant="ghost"
+                variant="muted"
                 size="xs"
                 aria-label={`Remove ${note.title}`}
                 onClick={() => onRemove(note)}
-                className="shrink-0 text-muted-foreground hover:text-foreground"
+                className="shrink-0"
               >
                 Remove
               </Button>
@@ -289,7 +289,7 @@ function GatherStones({ pieceId, ticked, stones }: { pieceId: string; ticked: st
         Stepping stones
       </h2>
       {near.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Add a note and the stones appear around the piece.</p>
+        <p className="text-sm text-muted-foreground text-pretty">Add a note and the stones appear around the piece.</p>
       ) : (
         <>
           <StoneMap
@@ -300,7 +300,7 @@ function GatherStones({ pieceId, ticked, stones }: { pieceId: string; ticked: st
             hrefFor={(id) => noteFromPiece(id, pieceId, ticked)}
           />
           {(moreNear > 0 || moreFar > 0) && (
-            <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+            <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground text-pretty">
               {moreNear > 0 && <span>+{moreNear} more gathered</span>}
               {moreFar > 0 && <span>+{moreFar} more one step further</span>}
             </p>

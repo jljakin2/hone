@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { Button } from "@/components/ui/button";
 import type { SaveState } from "@/lib/notes/actions";
 import { pick } from "@/test/pick";
 
@@ -68,7 +69,7 @@ describe("NoteEditor", () => {
   it("starts empty for a new note and shows what went wrong", async () => {
     const action = vi.fn<(state: SaveState, formData: FormData) => Promise<SaveState>>();
     action.mockResolvedValue({ error: "Pick a kind." });
-    render(<NoteEditor action={action} footer={<button type="button">Extra</button>} />);
+    render(<NoteEditor action={action} footer={<Button type="button">Extra</Button>} />);
 
     expect(screen.getByRole("combobox", { name: "Kind" }).textContent).toContain("Pick a kind");
     expect(screen.getByRole("button", { name: "Extra" })).toBeTruthy();

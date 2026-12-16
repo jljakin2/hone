@@ -12,7 +12,7 @@ export default function InboxPage() {
     <>
       <div className="flex flex-col gap-1">
         <h1 className="text-xl font-semibold tracking-tight">Inbox</h1>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground text-pretty">
           For what you catch on the way. Give a note a kind when you file it.
         </p>
       </div>

@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { signOut } from "@/app/auth/actions";
+import { signOut } from "@/lib/auth/actions";
 import { AppSidebar } from "@/components/app-frame/app-sidebar";
 import {
   frameColumnClass,

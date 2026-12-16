@@ -65,7 +65,7 @@ export function VaultExport() {
 
   if (step.name === "reading") {
     return (
-      <p role="status" className="text-sm text-muted-foreground">
+      <p role="status" className="text-sm text-muted-foreground text-pretty">
         Reading your notes…{step.read > 0 && ` ${number(step.read)} so far`}
       </p>
     );
@@ -94,14 +94,14 @@ export function VaultExport() {
 
   const { exported } = step;
   const { counts } = exported;
-  if (counts.notes === 0) return <p className="text-sm text-muted-foreground">There are no notes to export yet.</p>;
+  if (counts.notes === 0) return <p className="text-sm text-muted-foreground text-pretty">There are no notes to export yet.</p>;
 
   const madeInHone = counts.madeInHone ? `, ${number(counts.madeInHone)} made in Hone` : "";
   const tagsLeftOut = counts.tagsLeftOut ? `, ${number(counts.tagsLeftOut)} on no note left out` : "";
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <h2 id={headingId} className="text-sm font-medium">
+        <h2 id={headingId} className="text-sm font-medium text-balance">
           What will go out
         </h2>
         <SummaryList
@@ -131,7 +131,7 @@ export function VaultExport() {
             </p>
           )}
         </div>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground text-pretty">
           A .zip file: unzipped, it is a folder you can open as an Obsidian vault. Line breaks are written as LF.
           Only notes go out; images and other files stay where they were.
         </p>

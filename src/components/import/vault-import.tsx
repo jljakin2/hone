@@ -161,7 +161,7 @@ function FolderPicker({
           </p>
         ) : (
           <>
-            <p className="text-sm">Drop a folder here, or</p>
+            <p className="text-sm text-pretty">Drop a folder here, or</p>
             {/* The label is the button, so the browser's own folder picker opens. */}
             <label
               htmlFor={inputId}
@@ -212,7 +212,7 @@ function Preview({
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <h2 id={headingId} className="text-sm font-medium">
+        <h2 id={headingId} className="text-sm font-medium text-balance">
           What will come in
         </h2>
         <SummaryList rows={summaryRows(countsOf(plan), false)} />
@@ -238,7 +238,7 @@ function Preview({
         </p>
       ) : nothingNew ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground text-pretty">
             {noNotes ? "There are no Markdown notes in this folder." : "Everything in this folder is already here."}
           </p>
           <Button variant="outline" onClick={onCancel}>

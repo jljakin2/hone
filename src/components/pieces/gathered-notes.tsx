@@ -46,7 +46,7 @@ export function GatheredNotes({ pieceId, notes }: { pieceId: string; notes: Gath
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted-foreground">No notes gathered yet.</p>
+        <p className="text-sm text-muted-foreground text-pretty">No notes gathered yet.</p>
       )}
     </section>
   );
