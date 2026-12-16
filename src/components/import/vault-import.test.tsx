@@ -108,13 +108,49 @@ describe("VaultImport", () => {
     expect(screen.getByLabelText("Choose a folder")).toBeTruthy();
   });
 
-  it("says when a folder has no Markdown notes, rather than that they are already here", async () => {
+  it("says what was picked when a folder has no Markdown notes, before reading anything", async () => {
     render(<VaultImport />);
     choose([file("Vault/pic.png", "")]);
 
-    await screen.findByText("There are no Markdown notes in this folder.");
-    expect(screen.queryByText("Everything in this folder is already here.")).toBeNull();
+    await screen.findByText(
+      "You picked “Vault”: 1 file, and it is not a Markdown note. Choose your vault: the folder with your vault’s name.",
+    );
+    expect(getImportState).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /^Import/ })).toBeNull();
+    expect(screen.getByLabelText("Choose a folder")).toBeTruthy();
+  });
+
+  it("reads right for a single file that is not a note", async () => {
+    render(<VaultImport />);
+    choose([file("pic.png", "")]);
+
+    await screen.findByText(
+      "You picked 1 file, and it is not a Markdown note. Choose your vault: the folder with your vault’s name.",
+    );
+  });
+
+  it("brings in the one vault inside a folder picked above it, without picking again", async () => {
+    render(<VaultImport />);
+    choose([file("Docs/Notes/.obsidian/app.json", "{}"), file("Docs/Notes/A.md", "A"), file("Docs/other.md", "x")]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Bring in “Notes” only" }));
+    await screen.findByRole("button", { name: "Import 1 note" });
+  });
+
+  it("names two vaults that share a folder name by their paths", async () => {
+    render(<VaultImport />);
+    choose([file("All/A/Notes/.obsidian/app.json", "{}"), file("All/B/Notes/.obsidian/app.json", "{}")]);
+
+    await screen.findByText("You picked “All”. It holds 2 vaults: A/Notes and B/Notes. Choose one of them.");
+    expect(screen.getByRole("button", { name: "Bring in “B/Notes” only" })).toBeTruthy();
+  });
+
+  it("names vaults past five without a button each", async () => {
+    render(<VaultImport />);
+    choose(["A", "B", "C", "D", "E", "F"].map((name) => file(`All/${name}/.obsidian/app.json`, "{}")));
+
+    await screen.findByText("You picked “All”. It holds 6 vaults: A, B, C, D, E and F. Choose one of them.");
+    expect(screen.queryByRole("button", { name: /^Bring in/ })).toBeNull();
   });
 
   it("wraps a long reason inside its list", async () => {
@@ -146,9 +182,36 @@ describe("VaultImport", () => {
     const zone = screen.getByText("Drop a folder here, or").parentElement!;
     fireEvent.dragOver(zone);
     fireEvent.dragLeave(zone);
-    fireEvent.drop(zone, { dataTransfer: { items: [{ webkitGetAsEntry: () => entry }] } });
+    fireEvent.drop(zone, { dataTransfer: { types: ["Files"], items: [{ webkitGetAsEntry: () => entry }] } });
 
     await screen.findByRole("button", { name: "Import 1 note" });
+  });
+
+  it("reads a folder dropped anywhere on the page, not only on the box", async () => {
+    render(<VaultImport />);
+    const entry = {
+      isFile: true,
+      isDirectory: false,
+      fullPath: "/Vault/A.md",
+      file: (resolve: (made: File) => void) => resolve(file("A.md", "A")),
+    };
+    fireEvent.drop(screen.getByRole("heading", { name: "Import notes" }), {
+      dataTransfer: { types: ["Files"], items: [{ webkitGetAsEntry: () => entry }] },
+    });
+
+    await screen.findByRole("button", { name: "Import 1 note" });
+  });
+
+  it("leaves a drag of text alone, keeping what the page says", async () => {
+    render(<VaultImport />);
+    choose([file("Vault/pic.png", "")]);
+    const message = await screen.findByText(/You picked “Vault”/);
+
+    fireEvent.drop(screen.getByRole("heading", { name: "Import notes" }), {
+      dataTransfer: { types: ["text/plain"], items: [] },
+    });
+    expect(message.isConnected).toBe(true);
+    expect(screen.queryByText("That folder is empty.")).toBeNull();
   });
 
   it("says when a dropped folder cannot be read", async () => {
@@ -160,7 +223,7 @@ describe("VaultImport", () => {
       file: (_resolve: unknown, reject: (error: Error) => void) => reject(new Error("denied")),
     };
     const zone = screen.getByText("Drop a folder here, or").parentElement!;
-    fireEvent.drop(zone, { dataTransfer: { items: [{ webkitGetAsEntry: () => entry }] } });
+    fireEvent.drop(zone, { dataTransfer: { types: ["Files"], items: [{ webkitGetAsEntry: () => entry }] } });
 
     await screen.findByText("That folder could not be read. Try again.");
   });
