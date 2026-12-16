@@ -3,6 +3,7 @@ import type { createClient } from "@/lib/supabase/server";
 
 import type { BoardArrow } from "./board-order";
 import type { Paragraph, Sentence } from "./sentences";
+import { type Step, stepOf } from "./step";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
@@ -12,6 +13,8 @@ export type PieceSummary = {
   updatedAt: string;
   ideaCount: number;
   noteCount: number;
+  /** Where the writer left off. */
+  step: Step;
 };
 
 export type Idea = { id: string; body: string };
@@ -33,24 +36,32 @@ export type Piece = {
 
 // Row-level security limits every query here to the signed-in person's workspace.
 
-/** The writer's pieces, the one last changed first. */
-export async function listPieces(supabase: Client): Promise<PieceSummary[]> {
-  const { data, error } = await supabase
+type Count = { count: number }[];
+const countOf = (rows: Count) => rows[0]?.count ?? 0;
+
+/** The writer's pieces, the one last changed first, each with the step it is on. */
+export async function listPieces(supabase: Client, { limit }: { limit?: number } = {}): Promise<PieceSummary[]> {
+  let query = supabase
     .from("pieces")
-    .select("id, claim, updated_at, ideas:piece_ideas(count), notes:piece_notes(count)")
-    .order("updated_at", { ascending: false })
-    .overrideTypes<
-      { id: string; claim: string; updated_at: string; ideas: { count: number }[]; notes: { count: number }[] }[],
-      { merge: false }
-    >();
+    .select(
+      "id, claim, updated_at, ideas:piece_ideas(count), notes:piece_notes(count), cards:board_cards!board_cards_piece_id_workspace_id_fkey(count), paragraphs:piece_paragraphs!piece_paragraphs_piece_id_workspace_id_fkey(count)",
+    )
+    .order("updated_at", { ascending: false });
+  if (limit) query = query.limit(limit);
+
+  const { data, error } = await query.overrideTypes<
+    { id: string; claim: string; updated_at: string; ideas: Count; notes: Count; cards: Count; paragraphs: Count }[],
+    { merge: false }
+  >();
   if (error) throw error;
 
   return data.map((row) => ({
     id: row.id,
     claim: row.claim,
     updatedAt: row.updated_at,
-    ideaCount: row.ideas[0]?.count ?? 0,
-    noteCount: row.notes[0]?.count ?? 0,
+    ideaCount: countOf(row.ideas),
+    noteCount: countOf(row.notes),
+    step: stepOf({ noteCount: countOf(row.notes), cardCount: countOf(row.cards), paragraphCount: countOf(row.paragraphs) }),
   }));
 }
 

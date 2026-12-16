@@ -5,7 +5,7 @@ import type { createClient } from "@/lib/supabase/server";
 
 export type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
-type Result = { data?: unknown; error?: unknown };
+type Result = { data?: unknown; error?: unknown; count?: number | null };
 export type Call = { table: string; method: string; args: unknown[] };
 
 export function fakeSupabase(

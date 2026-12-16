@@ -14,21 +14,36 @@ import {
 } from "./queries";
 
 describe("listPieces", () => {
-  it("lists the pieces with their counts, the last changed first", async () => {
+  it("lists the pieces with their counts and the step each is on, the last changed first", async () => {
     const fake = fakeSupabase({
       pieces: {
         data: [
-          { id: "p1", claim: "Writing is thinking", updated_at: "2026-12-15T00:00:00Z", ideas: [{ count: 3 }], notes: [{ count: 2 }] },
-          { id: "p2", claim: "", updated_at: "2026-12-14T00:00:00Z", ideas: [], notes: [] },
+          {
+            id: "p1",
+            claim: "Writing is thinking",
+            updated_at: "2026-12-15T00:00:00Z",
+            ideas: [{ count: 3 }],
+            notes: [{ count: 2 }],
+            cards: [{ count: 4 }],
+            paragraphs: [{ count: 0 }],
+          },
+          { id: "p2", claim: "", updated_at: "2026-12-14T00:00:00Z", ideas: [], notes: [], cards: [], paragraphs: [] },
         ],
       },
     });
 
     expect(await listPieces(fake.client)).toEqual([
-      { id: "p1", claim: "Writing is thinking", updatedAt: "2026-12-15T00:00:00Z", ideaCount: 3, noteCount: 2 },
-      { id: "p2", claim: "", updatedAt: "2026-12-14T00:00:00Z", ideaCount: 0, noteCount: 0 },
+      { id: "p1", claim: "Writing is thinking", updatedAt: "2026-12-15T00:00:00Z", ideaCount: 3, noteCount: 2, step: "Arrange" },
+      { id: "p2", claim: "", updatedAt: "2026-12-14T00:00:00Z", ideaCount: 0, noteCount: 0, step: "Ideas" },
     ]);
     expect(fake.callsTo("pieces", "order")[0].args).toEqual(["updated_at", { ascending: false }]);
+    expect(fake.callsTo("pieces", "limit")).toEqual([]);
+  });
+
+  it("takes only the most recent when given a limit", async () => {
+    const fake = fakeSupabase({ pieces: { data: [] } });
+    await listPieces(fake.client, { limit: 5 });
+    expect(fake.callsTo("pieces", "limit")[0].args).toEqual([5]);
   });
 
   it("passes on an error", async () => {

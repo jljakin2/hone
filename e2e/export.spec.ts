@@ -62,7 +62,8 @@ test("importing the sample vault and exporting it gives back the same notes, tag
   await importFolder(page, 4);
 
   await page.goto("/notecards");
-  await page.getByRole("link", { name: "Export notes" }).click();
+  await page.getByRole("button", { name: /workspace menu/ }).click();
+  await page.getByRole("menuitem", { name: "Export notes" }).click();
   await expect(page).toHaveURL("/export");
   await expect(page.getByRole("heading", { name: "Export notes", level: 1 })).toBeVisible();
 

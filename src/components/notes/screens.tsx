@@ -2,6 +2,7 @@ import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { MarkPlace } from "@/components/app-frame/place";
 import { DeleteNote } from "@/components/notes/delete-note";
 import { NoteEditor } from "@/components/notes/note-editor";
 import { NoteFilters } from "@/components/notes/note-filters";
@@ -57,7 +58,7 @@ export async function Notecards({
 
   return (
     <div className="flex flex-col gap-3">
-      <NoteFilters tags={tags} current={current} />
+      <NoteFilters tags={tags} current={current} focusSearch={"search" in params} />
       <NoteList
         notes={notes}
         empty={
@@ -142,10 +143,11 @@ export async function NoteScreen({
   // Beside the note on a wide screen; under it on a narrow one.
   return (
     <div
-      data-page="wide"
       className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]"
     >
       <div className="flex min-w-0 flex-col gap-6">
+        {/* The sidebar marks the place the note is filed under. */}
+        <MarkPlace place={note.inInbox ? "inbox" : "notecards"} />
         <h1 className="sr-only">{note.title}</h1>
         <NoteEditor
           // Another note's id means another note: start the form afresh.
@@ -199,7 +201,6 @@ export async function NoteScreen({
 export function NoteSkeleton() {
   return (
     <div
-      data-page="wide"
       className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]"
       aria-hidden="true"
     >

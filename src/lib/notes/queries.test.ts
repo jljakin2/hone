@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { fakeSupabase } from "@/test/fake-supabase";
 
-import { getLinkedNotes, getLinksFrom, getNote, listNotes, listTags } from "./queries";
+import { countInbox, getLinkedNotes, getLinksFrom, getNote, getNoteTitle, listNotes, listRecentNotes, listTags } from "./queries";
 
 const row = {
   id: "n1",
@@ -53,9 +53,63 @@ describe("listNotes", () => {
     ]);
   });
 
+  it("takes only the newest when given a limit", async () => {
+    const { client, callsTo } = fakeSupabase({ notes: { data: [] } });
+    await listNotes(client, { section: "inbox", limit: 3 });
+    expect(callsTo("notes", "limit")[0].args).toEqual([3]);
+  });
+
   it("passes on a database error", async () => {
     const { client } = fakeSupabase({ notes: { error: new Error("down") } });
     await expect(listNotes(client, { section: "inbox" })).rejects.toThrow("down");
+  });
+});
+
+describe("countInbox", () => {
+  it("counts the notes waiting in the inbox without reading them", async () => {
+    const fake = fakeSupabase({ notes: { data: null, count: 4 } });
+
+    expect(await countInbox(fake.client)).toBe(4);
+    expect(fake.callsTo("notes", "select")[0].args).toEqual(["id", { count: "exact", head: true }]);
+    expect(fake.callsTo("notes", "eq")[0].args).toEqual(["in_inbox", true]);
+  });
+
+  it("is nought with nothing counted, and passes on an error", async () => {
+    expect(await countInbox(fakeSupabase({ notes: { data: null } }).client)).toBe(0);
+    await expect(countInbox(fakeSupabase({ notes: { error: new Error("down") } }).client)).rejects.toThrow("down");
+  });
+});
+
+describe("listRecentNotes", () => {
+  it("lists the filed notes the writer touched last", async () => {
+    const fake = fakeSupabase({
+      notes: { data: [{ id: "n1", title: "Paper", kind: "idea", updated_at: "2026-12-16T00:00:00Z" }, { id: "n2", title: "Odd", kind: "rant", updated_at: "2026-12-15T00:00:00Z" }] },
+    });
+
+    expect(await listRecentNotes(fake.client, 5)).toEqual([
+      { id: "n1", title: "Paper", kind: "idea", updatedAt: "2026-12-16T00:00:00Z" },
+      { id: "n2", title: "Odd", kind: null, updatedAt: "2026-12-15T00:00:00Z" },
+    ]);
+    expect(fake.callsTo("notes", "eq")[0].args).toEqual(["in_inbox", false]);
+    expect(fake.callsTo("notes", "order")[0].args).toEqual(["updated_at", { ascending: false }]);
+    expect(fake.callsTo("notes", "limit")[0].args).toEqual([5]);
+  });
+
+  it("passes on an error", async () => {
+    await expect(listRecentNotes(fakeSupabase({ notes: { error: new Error("down") } }).client, 5)).rejects.toThrow("down");
+  });
+});
+
+describe("getNoteTitle", () => {
+  it("reads only a note's title, and is null for a note the writer cannot see", async () => {
+    const fake = fakeSupabase({ notes: [{ data: { title: "Paper beats screens" } }, { data: null }] });
+    expect(await getNoteTitle(fake.client, "n1")).toBe("Paper beats screens");
+    expect(fake.callsTo("notes", "select")[0].args).toEqual(["title"]);
+    expect(await getNoteTitle(fake.client, "n2")).toBeNull();
+  });
+
+  it("passes on an error", async () => {
+    await expect(getNoteTitle(fakeSupabase({ notes: { error: new Error("down") } }).client, "n1")).rejects.toThrow("down");
   });
 });
 

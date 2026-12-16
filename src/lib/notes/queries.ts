@@ -26,7 +26,10 @@ export type NoteFilters = {
   kind?: Kind;
   tagId?: string;
   search?: string;
+  limit?: number;
 };
+
+export type RecentNote = { id: string; title: string; kind: Kind | null; updatedAt: string };
 
 type TagRows = { tags: Tag | null }[];
 
@@ -55,6 +58,7 @@ export async function listNotes(supabase: Client, filters: NoteFilters): Promise
   if (filters.search) {
     query = query.textSearch("search", filters.search, { type: "websearch", config: "english" });
   }
+  if (filters.limit) query = query.limit(filters.limit);
 
   const { data, error } = await query.overrideTypes<
     { id: string; title: string; kind: string | null; created_at: string; tags: TagRows }[],
@@ -69,6 +73,35 @@ export async function listNotes(supabase: Client, filters: NoteFilters): Promise
     createdAt: row.created_at,
     tags: tagsOf(row.tags),
   }));
+}
+
+/** How many notes wait in the inbox, counted without reading them. */
+export async function countInbox(supabase: Client): Promise<number> {
+  const { count, error } = await supabase
+    .from("notes")
+    .select("id", { count: "exact", head: true })
+    .eq("in_inbox", true);
+  if (error) throw error;
+  return count ?? 0;
+}
+
+/** The filed notes the writer changed last. */
+export async function listRecentNotes(supabase: Client, limit: number): Promise<RecentNote[]> {
+  const { data, error } = await supabase
+    .from("notes")
+    .select("id, title, kind, updated_at")
+    .eq("in_inbox", false)
+    .order("updated_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return data.map((row) => ({ id: row.id, title: row.title, kind: isKind(row.kind) ? row.kind : null, updatedAt: row.updated_at }));
+}
+
+/** Just a note's title, for the tab. */
+export async function getNoteTitle(supabase: Client, id: string): Promise<string | null> {
+  const { data, error } = await supabase.from("notes").select("title").eq("id", id).maybeSingle();
+  if (error) throw error;
+  return data?.title ?? null;
 }
 
 export async function getNote(supabase: Client, id: string): Promise<Note | null> {

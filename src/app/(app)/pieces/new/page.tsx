@@ -6,7 +6,8 @@ export const metadata: Metadata = { title: "Start a piece · Hone" };
 
 export default function NewPiecePage() {
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+    // Where the claim will stay once the piece has begun.
+    <div className="flex w-full max-w-2xl flex-col gap-6">
       <h1 className="text-xl font-semibold tracking-tight">Start a piece</h1>
       <NewPieceForm />
     </div>

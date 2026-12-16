@@ -58,8 +58,22 @@ function storeTheme(page: Page, theme: Theme) {
   return page.addInitScript((stored) => localStorage.setItem("theme", stored), theme);
 }
 
+/**
+ * Waits for every animation and transition on screen to finish, so a dialog
+ * opening or a button fading in is measured as it settles, not halfway.
+ * Endless ones, such as a loading pulse, never finish and are left out.
+ */
+async function settled(page: Page) {
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every((animation) => animation.playState !== "running" || animation.effect?.getComputedTiming().endTime === Infinity),
+  );
+}
+
 /** Every element axe finds under the AA contrast floor, named with its screen. */
 async function contrastFailures(page: Page, screen: string): Promise<string[]> {
+  await settled(page);
   const { violations } = await new AxeBuilder({ page }).withRules(["color-contrast"]).analyze();
   return violations.flatMap((violation) =>
     violation.nodes.map((node) => `${screen}: ${node.target.join(" ")}: ${node.failureSummary?.replace(/\s+/g, " ")}`),
@@ -73,6 +87,7 @@ async function readingFailures({ screen, name, element, size = readingSize, meas
   // A streamed page swaps its server-drawn parts for live ones; read the live one.
   await element.page().waitForLoadState("networkidle");
   await expect(element).toHaveCount(1);
+  await settled(element.page());
   const style = await readingStyle(element);
   const where = `${screen}: ${name}`;
   const ratio = textContrast(style.text, style.backgrounds);
@@ -103,15 +118,22 @@ for (const theme of themes) {
       failures.push(...(await contrastFailures(page, screen)));
     };
 
-    await page.goto("/inbox");
+    await page.goto("/");
     await expect(page.locator("html")).toHaveClass(theme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+    await check("home", page.getByRole("region", { name: "Continue" }));
+    await page.getByRole("button", { name: /workspace menu/ }).click();
+    await page.getByRole("menuitem", { name: "Members" }).click();
+    await check("workspace menu", page.getByRole("menu").filter({ hasText: "Owner" }));
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.goto("/inbox");
     await check("inbox", page.getByRole("link", { name: /Heard on the train/ }));
     await page.goto("/notecards");
     await check("notecards", page.getByRole("link", { name: /Slow is smooth/ }));
     await page.goto("/notes/new");
     await check("new note", page.getByLabel("Body"));
     await page.goto("/essays");
-    await check("essays", page.getByRole("link", { name: /Think on paper first/ }));
+    await check("essays", page.getByRole("main").getByRole("link", { name: /Think on paper first/ }));
 
     await page.goto(`/notes/${paper}`);
     await check("note", page.getByRole("region", { name: "Stepping stones" }).getByRole("link").first());
@@ -132,6 +154,8 @@ for (const theme of themes) {
     await page.goto(`/pieces/${pieceId}/write`);
     const pageText = page.getByRole("region", { name: "The page" }).getByRole("textbox");
     await pageText.first().fill("Naming the claim turns a feeling into a sentence I can test. Until then I am circling.");
+    // "Another try" turns on once the sentence registers; measure it on.
+    await expect(page.getByRole("button", { name: /Another try/ })).toBeEnabled();
     await check("write", pageText.first());
     failures.push(
       ...(await readingFailures({ screen: "write", name: "the page", element: pageText.first(), measured: true })),
@@ -184,6 +208,11 @@ for (const theme of themes) {
       ]);
       if (scroll > width) failures.push(`${screen}: scrolls sideways, ${scroll}px wide on a ${width}px screen`);
     };
+
+    await page.goto("/");
+    await expect(page.getByRole("region", { name: "Continue" })).toBeVisible();
+    failures.push(...(await contrastFailures(page, "home on a phone")));
+    await noSideways("home on a phone");
 
     await page.goto(`/notes/${paper}`);
     await expect(page.getByLabel("Body")).toBeVisible();
