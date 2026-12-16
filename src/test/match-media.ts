@@ -13,6 +13,9 @@ export function stubMatchMedia(initial: boolean) {
     media: query,
     addEventListener: (_type: "change", listener: () => void) => listeners.add(listener),
     removeEventListener: (_type: "change", listener: () => void) => listeners.delete(listener),
+    // The older names, which next-themes still calls.
+    addListener: (listener: () => void) => listeners.add(listener),
+    removeListener: (listener: () => void) => listeners.delete(listener),
   }));
 
   return {

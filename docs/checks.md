@@ -116,6 +116,15 @@ If a change pushes the count over, reuse a session rather than raising the budge
 
 After a failure, `pnpm exec playwright show-report` opens the report.
 
+### Contrast and reading floors
+
+`e2e/readability.spec.ts` visits every screen in the light and the dark theme, with the delete-note dialog and the tries box open, and fails on any text under these floors. Its message names the screen and the element.
+
+- All text: WCAG AA, 4.5:1, or 3:1 for large text, checked by axe (`@axe-core/playwright`, rule `color-contrast`).
+- Text read or written at length (a note's body, the write page, the tries box, a note's body beside the page): 7:1 (WCAG AAA), at least 16px (14px beside the page), line height at least 1.5, and 55 to 75 characters a line where it has a column of its own on a 1440px screen. On a 390px phone the same text is at least 16px and no screen scrolls sideways.
+
+`e2e/support/contrast.ts` works the ratio out from the colours the browser paints; `contrast.test.ts` tests it against WCAG's own figures. A colour that fails is fixed in the tokens in `src/app/globals.css`, never by lowering a floor.
+
 ## What the hooks cannot see
 
 - Type-check, lint and unit tests read the working copy. If a file is half staged, the hook checks the whole file. CI checks exactly what was pushed.

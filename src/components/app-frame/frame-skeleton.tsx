@@ -76,6 +76,7 @@ export function FrameSkeleton() {
           <SidebarMenu>
             <Row label="w-32" />
             <Row label="w-16" />
+            <Row label="w-14" />
           </SidebarMenu>
         </SidebarFooter>
       </Sidebar>

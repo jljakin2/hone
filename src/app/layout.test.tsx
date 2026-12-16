@@ -21,6 +21,16 @@ describe("root layout", () => {
     expect(html).toContain("<p>child</p>");
   });
 
+  it("sets the theme from the head, before anything is painted", () => {
+    const html = renderToStaticMarkup(
+      <RootLayout params={Promise.resolve({})}>
+        <p>child</p>
+      </RootLayout>,
+    );
+    const head = html.slice(html.indexOf("<head>"), html.indexOf("</head>"));
+    expect(head).toContain('localStorage.getItem("theme")');
+  });
+
   it("names the app Hone in the browser tab", () => {
     expect(metadata.title).toBe("Hone");
   });
