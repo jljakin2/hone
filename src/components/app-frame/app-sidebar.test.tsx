@@ -8,14 +8,18 @@ import { stubMatchMedia } from "@/test/match-media";
 import { MarkPlace } from "./place";
 
 let pathname = "/inbox";
+const leave = vi.fn(async () => {});
+vi.mock("@/lib/auth/leave", () => ({ leave: () => leave() }));
 vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () => ({ push: vi.fn() }) }));
 
 const { AppSidebar } = await import("./app-sidebar");
+const { showInboxCount } = await import("@/components/inbox/inbox-count");
 const { NoteFilters } = await import("@/components/notes/note-filters");
 
 let media: ReturnType<typeof stubMatchMedia>;
 beforeEach(() => {
   pathname = "/inbox";
+  leave.mockClear();
   media = stubMatchMedia(false);
   localStorage.clear();
   document.documentElement.className = "";
@@ -32,14 +36,12 @@ const pieces = [
 ];
 
 function renderSidebar({ defaultOpen = true, page = null as React.ReactNode, inboxCount = 3 } = {}) {
-  const signOut = vi.fn(async () => {});
   render(
     <ThemeProvider attribute="class">
       <SidebarProvider defaultOpen={defaultOpen}>
         <AppSidebar
           workspaceName="My workspace"
           memberEmail="you@example.com"
-          signOut={signOut}
           inboxCount={inboxCount}
           pieces={pieces}
         />
@@ -48,7 +50,6 @@ function renderSidebar({ defaultOpen = true, page = null as React.ReactNode, inb
       </SidebarProvider>
     </ThemeProvider>,
   );
-  return { signOut };
 }
 
 function sidebarState() {
@@ -70,7 +71,7 @@ describe("AppSidebar", () => {
       (row) => row.getAttribute("aria-label") ?? row.textContent,
     );
     expect(rows).toEqual(["My workspace, workspace menu", "New note", "Search notes", "Home", "Inbox", "Notecards", "Essays"]);
-    expect(screen.getByRole("link", { name: "New note" }).getAttribute("href")).toBe("/notes/new");
+    expect(screen.getByRole("link", { name: "New note" }).getAttribute("href")).toBe("/inbox");
     expect(screen.getByRole("link", { name: "Search notes" }).getAttribute("href")).toBe("/notecards?search");
     expect(sections().getByRole("link", { name: "Home" }).getAttribute("href")).toBe("/");
     expect(document.querySelector('[data-slot="sidebar-footer"]')).toBeNull();
@@ -102,6 +103,17 @@ describe("AppSidebar", () => {
 
     renderSidebar({ inboxCount: 0 });
     expect(document.querySelector('[data-slot="sidebar-menu-badge"]')).toBeNull();
+  });
+
+  it("follows the inbox's own count while the inbox is open, and the server's otherwise", () => {
+    renderSidebar();
+    const badge = () => document.querySelector('[data-slot="sidebar-menu-badge"]')?.textContent;
+    act(() => showInboxCount(5));
+    expect(badge()).toBe("5 waiting");
+    act(() => showInboxCount(0));
+    expect(badge()).toBeUndefined();
+    act(() => showInboxCount(null));
+    expect(badge()).toBe("3 waiting");
   });
 
   it("lists the essays in progress under Essays, an essay with no claim marked as such", () => {
@@ -153,7 +165,7 @@ describe("AppSidebar", () => {
   });
 
   it("holds members, import, export, theme and sign out in the workspace menu", async () => {
-    const { signOut } = renderSidebar();
+    renderSidebar();
     const menu = await openWorkspaceMenu();
 
     expect(menu.textContent).toContain("you@example.com");
@@ -168,7 +180,7 @@ describe("AppSidebar", () => {
     expect(within(menu).getByRole("menuitem", { name: "Export notes" }).getAttribute("href")).toBe("/export");
 
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Sign out" }));
-    expect(signOut).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(leave).toHaveBeenCalledOnce());
   });
 
   it("lists the members, each with their role", async () => {

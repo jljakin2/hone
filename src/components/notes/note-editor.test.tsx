@@ -14,7 +14,6 @@ const note = {
   kind: "quote" as const,
   source: "A talk",
   body: "# Heading\n\n- point",
-  inInbox: false,
 };
 
 function lastForm(action: ReturnType<typeof vi.fn>) {
@@ -49,21 +48,7 @@ describe("NoteEditor", () => {
       kind: "idea",
       source: "A talk",
       body: "**bold**",
-      in_inbox: "false",
     });
-  });
-
-  it("offers to move an inbox note to Notecards", async () => {
-    const action = vi.fn<(state: SaveState, formData: FormData) => Promise<SaveState>>();
-    action.mockResolvedValue({ saved: "filed" });
-    render(<NoteEditor note={{ ...note, kind: null, inInbox: true }} action={action} />);
-
-    expect(screen.getByRole("combobox", { name: "Kind" }).textContent).toContain("Not filed yet");
-    fireEvent.click(screen.getByRole("button", { name: "Move to Notecards" }));
-
-    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Moved to Notecards"));
-    expect(lastForm(action).get("intent")).toBe("file");
-    expect(lastForm(action).get("in_inbox")).toBe("true");
   });
 
   it("starts empty for a new note and shows what went wrong", async () => {

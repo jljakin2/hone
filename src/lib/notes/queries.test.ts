@@ -100,12 +100,26 @@ describe("listRecentNotes", () => {
   });
 });
 
+describe("listNotes in the inbox", () => {
+  it("names an untitled capture by its first line", async () => {
+    const { client, callsTo } = fakeSupabase({ notes: { data: [{ ...row, title: "", body: "Heard it\non the train" }] } });
+    const [note] = await listNotes(client, { section: "inbox" });
+    expect(note.title).toBe("Heard it");
+    expect(String(callsTo("notes", "select")[0].args[0])).toContain("body");
+  });
+});
+
 describe("getNoteTitle", () => {
-  it("reads only a note's title, and is null for a note the writer cannot see", async () => {
-    const fake = fakeSupabase({ notes: [{ data: { title: "Paper beats screens" } }, { data: null }] });
+  it("reads a note's title, and is null for a note the writer cannot see", async () => {
+    const fake = fakeSupabase({ notes: [{ data: { title: "Paper beats screens", body: "" } }, { data: null }] });
     expect(await getNoteTitle(fake.client, "n1")).toBe("Paper beats screens");
-    expect(fake.callsTo("notes", "select")[0].args).toEqual(["title"]);
+    expect(fake.callsTo("notes", "select")[0].args).toEqual(["title, body"]);
     expect(await getNoteTitle(fake.client, "n2")).toBeNull();
+  });
+
+  it("names an untitled capture by its first line", async () => {
+    const fake = fakeSupabase({ notes: { data: { title: "", body: "The bridge hums\nat night" } } });
+    expect(await getNoteTitle(fake.client, "n1")).toBe("The bridge hums");
   });
 
   it("passes on an error", async () => {
@@ -164,6 +178,15 @@ describe("getLinkedNotes", () => {
 
     expect(await getLinkedNotes(client, "a")).toEqual([c, b, { id: "0", title: "Zebra" }]);
     expect(callsTo("note_links", "or")[0].args).toEqual(["note_a.eq.a,note_b.eq.a"]);
+  });
+
+  it("names a linked capture with no title by its first line", async () => {
+    const capture = { id: "k", title: "", body: "Seen by the river\nmore" };
+    const { client } = fakeSupabase({
+      note_links: { data: [{ note_a: "a", note_b: "k", created_at: "2026-12-01T00:00:00Z", a, b: capture }] },
+    });
+    expect(await getLinkedNotes(client, "a")).toEqual([{ id: "k", title: "Seen by the river" }]);
+    expect(await getLinksFrom(client, ["a"])).toEqual([{ from: "a", to: { id: "k", title: "Seen by the river" } }]);
   });
 
   it("passes on an error", async () => {

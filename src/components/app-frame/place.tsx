@@ -36,7 +36,7 @@ export function placeOf(pathname: string, named: Place | null): Place | null {
   if (named) return named;
   if (pathname === "/") return "home";
   if (pathname === "/inbox") return "inbox";
-  if (pathname === "/notecards" || pathname === "/notes/new") return "notecards";
+  if (pathname === "/notecards") return "notecards";
   if (pathname === "/essays" || pathname.startsWith("/pieces/")) return "essays";
   if (pathname === "/import" || pathname === "/export") return "workspace";
   return null;

@@ -16,8 +16,6 @@ type Action = (state: SaveState, formData: FormData) => Promise<SaveState>;
 
 const kindItems = kinds.map((kind) => ({ value: kind, label: kindLabels[kind] }));
 
-const savedText = { saved: "Saved", filed: "Moved to Notecards" } as const;
-
 /**
  * Title, kind, source and body of one note. The body is a plain textarea: what
  * the writer types is stored as their Markdown, unchanged.
@@ -32,7 +30,7 @@ export function NoteEditor({
   properties,
   footer,
 }: {
-  note?: Pick<Note, "title" | "kind" | "source" | "body" | "inInbox">;
+  note?: Pick<Note, "title" | "kind" | "source" | "body">;
   action: Action;
   properties?: React.ReactNode;
   footer?: React.ReactNode;
@@ -45,7 +43,6 @@ export function NoteEditor({
   const [source, setSource] = useState(note?.source ?? "");
   const [body, setBody] = useState(note?.body ?? "");
   const formId = useId();
-  const inInbox = note?.inInbox ?? false;
 
   return (
     <div className="flex flex-col gap-6">
@@ -81,7 +78,7 @@ export function NoteEditor({
             onValueChange={(value) => setKind(isKind(value) ? value : null)}
           >
             <SelectTrigger aria-labelledby={`${formId}-kind-label`} size="sm" className="min-w-32">
-              <SelectValue placeholder={inInbox ? "Not filed yet" : "Pick a kind"} />
+              <SelectValue placeholder="Pick a kind" />
             </SelectTrigger>
             <SelectContent>
               {kindItems.map((item) => (
@@ -135,19 +132,13 @@ export function NoteEditor({
       <div className="flex flex-wrap items-center gap-2">
         {footer}
         <form id={formId} action={formAction} className="flex flex-1 flex-wrap items-center justify-end gap-2">
-          <input type="hidden" name="in_inbox" value={String(inInbox)} />
           <p role="status" className="me-auto text-sm text-muted-foreground">
-            {state.saved && !pending ? savedText[state.saved] : null}
+            {state.saved && !pending ? "Saved" : null}
           </p>
           {state.error && (
             <p role="alert" className="me-auto text-sm text-destructive">
               {state.error}
             </p>
-          )}
-          {inInbox && (
-            <Button type="submit" name="intent" value="file" variant="outline" disabled={pending}>
-              Move to Notecards
-            </Button>
           )}
           <Button type="submit" disabled={pending}>
             Save

@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const auth = {
   signInWithPassword: vi.fn(),
   signUp: vi.fn(),
-  signOut: vi.fn(),
 };
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth }) }));
 
@@ -18,7 +17,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const { signIn, signOut, signUp } = await import("./actions");
+const { signIn, signUp } = await import("./actions");
 
 function form(email: string | null = "you@example.com", password: string | null = "a password") {
   const data = new FormData();
@@ -130,14 +129,5 @@ describe("signUp", () => {
     auth.signUp.mockResolvedValue({ data: {}, error: { code, message: supabaseMessage } });
 
     expect(await signUp({}, form())).toEqual({ error: message, email: "you@example.com" });
-  });
-});
-
-describe("signOut", () => {
-  it("ends the session and goes to sign-in", async () => {
-    auth.signOut.mockResolvedValue({ error: null });
-
-    await expect(signOut()).rejects.toThrow("redirect /sign-in");
-    expect(auth.signOut).toHaveBeenCalled();
   });
 });

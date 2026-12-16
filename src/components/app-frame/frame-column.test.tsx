@@ -10,11 +10,11 @@ const { frameColumnClass, wideColumnClass } = await import("./frame-skeleton");
 afterEach(cleanup);
 
 describe("isWidePath", () => {
-  it("is wide for an open note and every page of a piece, and reading width elsewhere", () => {
-    for (const path of ["/notes/n1", "/pieces/new", "/pieces/p1", "/pieces/p1/gather", "/pieces/p1/write"]) {
+  it("is wide for the inbox's pile, an open note and every page of a piece, and reading width elsewhere", () => {
+    for (const path of ["/inbox", "/notes/n1", "/pieces/new", "/pieces/p1", "/pieces/p1/gather", "/pieces/p1/write"]) {
       expect(isWidePath(path), path).toBe(true);
     }
-    for (const path of ["/", "/inbox", "/notecards", "/essays", "/notes/new", "/import", "/export"]) {
+    for (const path of ["/", "/notecards", "/essays", "/import", "/export"]) {
       expect(isWidePath(path), path).toBe(false);
     }
   });

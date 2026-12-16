@@ -24,7 +24,15 @@ export type ExportNote = {
   sourcePath: string | null;
   frontmatter: string | null;
   tags: string[];
+  /** Its images, in the order they were added. */
+  images: ExportImage[];
 };
+
+/** An image's file name in the attachments folder, and where its bytes are read from. */
+export type ExportImage = { name: string; url: string };
+
+/** Where an export puts images, beside the notes. */
+export const attachmentsFolder = "attachments";
 
 export type ExportData = {
   notes: ExportNote[];
@@ -35,10 +43,12 @@ export type ExportData = {
 };
 
 export type ExportFile = { id: string; path: string; text: string };
+export type ExportAttachment = { path: string; url: string };
 export type Difference = { path: string; title: string; changes: string[] };
 
 export type Export = {
   files: ExportFile[];
+  attachments: ExportAttachment[];
   /** What differs for the whole workspace rather than one note. */
   notices: string[];
   differences: Difference[];
@@ -48,6 +58,7 @@ export type Export = {
     tags: number;
     tagsLeftOut: number;
     links: number;
+    images: number;
     differences: number;
   };
 };
@@ -268,6 +279,15 @@ function writeFiles(notes: ExportNote[], paths: Map<string, Placed>, links: [str
       changes.push(`${plural(targets.length, "link", "links")} made in Hone added under “## Links”.`);
     }
 
+    // Obsidian finds an embed by file name; each image's name is its own id.
+    if (note.images.length) {
+      const embeds = note.images.map((image) => `![[${image.name}]]\n`).join("");
+      body += `${body === "" ? "" : body.endsWith("\n") ? "\n" : "\n\n"}${embeds}`;
+      changes.push(
+        `${plural(note.images.length, "image", "images")} saved in ${attachmentsFolder}/ and embedded at the end. An import does not bring images back yet.`,
+      );
+    }
+
     let front = yaml;
     if (front === null && splitFrontmatter(body).frontmatter !== null) {
       front = "";
@@ -369,6 +389,9 @@ export async function buildExport(data: ExportData): Promise<Export> {
   differences.sort((a, b) => byPath(a.path, b.path));
   return {
     files: written.map(({ note, path, text }) => ({ id: note.id, path, text })).sort((a, b) => byPath(a.path, b.path)),
+    attachments: notes.flatMap((note) =>
+      note.images.map((image) => ({ path: `${attachmentsFolder}/${image.name}`, url: image.url })),
+    ),
     notices,
     differences,
     counts: {
@@ -377,6 +400,7 @@ export async function buildExport(data: ExportData): Promise<Export> {
       tags: onNotes.size,
       tagsLeftOut: leftOut.length,
       links: links.length,
+      images: notes.reduce((sum, note) => sum + note.images.length, 0),
       differences: differences.length + notices.length,
     },
   };

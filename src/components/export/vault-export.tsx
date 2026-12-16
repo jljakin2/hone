@@ -15,10 +15,13 @@ const zipName = "hone-notes.zip";
 type Step =
   | { name: "reading"; read: number }
   | { name: "failed" }
-  | { name: "ready"; exported: Export; downloaded: boolean };
+  | { name: "ready"; exported: Export; images: Images; downloaded: boolean };
 
-/** Reads every note, a page at a time, and works out the files in the browser. */
-async function readWorkspace(onPage: (read: number) => void): Promise<Export> {
+/** Each image's bytes, by its path in the folder. */
+type Images = Record<string, Uint8Array>;
+
+/** Reads every note, a page at a time, and works out the files in the browser, images included. */
+async function readWorkspace(onPage: (read: number) => void): Promise<{ exported: Export; images: Images }> {
   const notes: ExportNote[] = [];
   let after: string | null = null;
   do {
@@ -28,12 +31,19 @@ async function readWorkspace(onPage: (read: number) => void): Promise<Export> {
     after = page.last;
   } while (after);
   const [links, tags] = await Promise.all([exportLinks(), exportTags()]);
-  return buildExport({ notes, links, tags });
+  const exported = await buildExport({ notes, links, tags });
+  const images: Images = {};
+  for (const { path, url } of exported.attachments) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Image ${path} could not be read.`);
+    images[path] = new Uint8Array(await response.arrayBuffer());
+  }
+  return { exported, images };
 }
 
-/** One .zip of Markdown files: unzipped, it is the folder. */
-function download(exported: Export) {
-  const zip = zipSync(Object.fromEntries(exported.files.map((file) => [file.path, strToU8(file.text)])));
+/** One .zip of Markdown files and their images: unzipped, it is the folder. */
+function download(exported: Export, images: Images) {
+  const zip = zipSync({ ...Object.fromEntries(exported.files.map((file) => [file.path, strToU8(file.text)])), ...images });
   const url = URL.createObjectURL(new Blob([zip], { type: "application/zip" }));
   const link = document.createElement("a");
   link.href = url;
@@ -55,7 +65,7 @@ export function VaultExport() {
   useEffect(() => {
     let current = true;
     readWorkspace((count) => current && setStep({ name: "reading", read: count })).then(
-      (exported) => current && setStep({ name: "ready", exported, downloaded: false }),
+      ({ exported, images }) => current && setStep({ name: "ready", exported, images, downloaded: false }),
       () => current && setStep({ name: "failed" }),
     );
     return () => {
@@ -109,6 +119,7 @@ export function VaultExport() {
             { label: "Notes", value: `${number(counts.notes)}${madeInHone}` },
             { label: "Tags", value: `${number(counts.tags)}${tagsLeftOut}` },
             { label: "Links", value: number(counts.links) },
+            ...(counts.images ? [{ label: "Images", value: number(counts.images) }] : []),
             { label: "Different from the vault", value: number(counts.differences) },
           ]}
         />
@@ -118,7 +129,7 @@ export function VaultExport() {
         <div className="flex flex-wrap items-center gap-3">
           <Button
             onClick={() => {
-              download(exported);
+              download(exported, step.images);
               setStep({ ...step, downloaded: true });
             }}
           >
@@ -133,7 +144,7 @@ export function VaultExport() {
         </div>
         <p className="text-sm text-muted-foreground text-pretty">
           A .zip file: unzipped, it is a folder you can open as an Obsidian vault. Line breaks are written as LF.
-          Only notes go out; images and other files stay where they were.
+          Images in your notes go in an attachments folder. Other files from a vault you imported stay where they were.
         </p>
       </div>
 

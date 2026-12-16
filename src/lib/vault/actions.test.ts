@@ -110,6 +110,7 @@ describe("exportNotes", () => {
     frontmatter: "kind: quote",
     created_at: "2026-12-15T00:00:00Z",
     note_tags: [{ tags: { name: "writing" } }, { tags: null }, { tags: { name: "Habits" } }],
+    note_images: [],
   };
   const after = "00000000-0000-4000-8000-000000000000";
 
@@ -129,6 +130,7 @@ describe("exportNotes", () => {
           frontmatter: "kind: quote",
           createdAt: "2026-12-15T00:00:00Z",
           tags: ["Habits", "writing"],
+          images: [],
         },
         expect.objectContaining({ id: "n2", kind: null }),
       ],
@@ -149,9 +151,47 @@ describe("exportNotes", () => {
     expect(await exportNotes("1 or 1=1")).toEqual({ notes: [], last: null });
   });
 
+  it("names a capture with no title by its first line, and signs its images in the order they were added", async () => {
+    const capture = {
+      ...stored,
+      title: "",
+      body: "Seen by the river\nand more",
+      in_inbox: true,
+      note_images: [
+        { storage_path: "w1/n1/b2.webp", created_at: "2026-12-15T00:00:02Z" },
+        { storage_path: "w1/n1/a1.png", created_at: "2026-12-15T00:00:01Z" },
+        { storage_path: "w1/n1/gone.png", created_at: "2026-12-15T00:00:03Z" },
+      ],
+    };
+    fake = fakeSupabase({
+      workspaces: workspace,
+      notes: { data: [capture] },
+      "storage:note-images": {
+        data: [
+          { path: "w1/n1/a1.png", signedUrl: "https://files.test/a1" },
+          { path: "w1/n1/b2.webp", signedUrl: "https://files.test/b2" },
+          { path: "w1/n1/gone.png", signedUrl: null },
+        ],
+      },
+    });
+
+    const [read] = (await exportNotes(null)).notes;
+    expect(read.title).toBe("Seen by the river");
+    expect(read.images).toEqual([
+      { name: "a1.png", url: "https://files.test/a1" },
+      { name: "b2.webp", url: "https://files.test/b2" },
+    ]);
+  });
+
   it("passes on a failed read", async () => {
     fake = fakeSupabase({ workspaces: workspace, notes: { error: new Error("down") } });
     await expect(exportNotes(null)).rejects.toThrow("down");
+    fake = fakeSupabase({
+      workspaces: workspace,
+      notes: { data: [{ ...stored, note_images: [{ storage_path: "w1/n1/a.png", created_at: "x" }] }] },
+      "storage:note-images": { error: new Error("no files") },
+    });
+    await expect(exportNotes(null)).rejects.toThrow("no files");
   });
 });
 

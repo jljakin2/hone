@@ -65,7 +65,7 @@ describe("FirstSteps", () => {
     render(<FirstSteps />);
 
     expect(screen.getByRole("heading", { name: "Start with a thought" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "New note" }).getAttribute("href")).toBe("/notes/new");
+    expect(screen.getByRole("link", { name: "New note" }).getAttribute("href")).toBe("/inbox");
     expect(screen.getByRole("link", { name: "Start a piece" }).getAttribute("href")).toBe("/pieces/new");
     expect(screen.getByRole("link", { name: /Import/ }).getAttribute("href")).toBe("/import");
   });

@@ -26,6 +26,7 @@ function note(id: string, fields: Partial<ExportNote>): ExportNote {
     sourcePath: null,
     frontmatter: null,
     tags: [],
+    images: [],
     createdAt: "2026-12-15T00:00:00Z",
     ...fields,
   };
@@ -73,6 +74,7 @@ describe("VaultExport", () => {
     expect(row("Notes")).toBe("3, 1 made in Hone");
     expect(row("Tags")).toBe("1, 1 on no note left out");
     expect(row("Links")).toBe("2");
+    expect(screen.queryByText("Images", { selector: "dt" })).toBeNull();
     expect(row("Different from the vault")).toBe("4");
 
     const differences = within(screen.getByRole("list", { name: "Differences" }));
@@ -96,6 +98,37 @@ describe("VaultExport", () => {
     const files = unzipSync(new Uint8Array(await downloaded!.blob.arrayBuffer()));
     expect(Object.keys(files)).toEqual(["A.md", "ideas/B.md", "Why- Because.md"]);
     expect(strFromU8(files["A.md"])).toBe("---\ntags:\n  - one\n---\nSee [[B]]");
+  });
+
+  it("puts each note's images in the .zip beside the notes, and says how many", async () => {
+    const bytes = new Uint8Array([137, 80, 78, 71]);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(bytes));
+    exportNotes.mockResolvedValue({
+      notes: [note("c", { title: "River", body: "River", images: [{ name: "a1.png", url: "https://files.test/a1" }] })],
+      last: null,
+    });
+    exportLinks.mockResolvedValue([]);
+    render(<VaultExport />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Download 1 note" }));
+    expect(row("Images")).toBe("1");
+    expect(globalThis.fetch).toHaveBeenCalledWith("https://files.test/a1");
+    const files = unzipSync(new Uint8Array(await downloaded!.blob.arrayBuffer()));
+    expect(Object.keys(files)).toEqual(["River.md", "attachments/a1.png"]);
+    expect(strFromU8(files["River.md"])).toBe("River\n\n![[a1.png]]\n");
+    expect(files["attachments/a1.png"]).toEqual(bytes);
+  });
+
+  it("says the notes cannot be read when an image cannot be", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 404 }));
+    exportNotes.mockResolvedValue({
+      notes: [note("c", { title: "River", images: [{ name: "a1.png", url: "https://files.test/a1" }] })],
+      last: null,
+    });
+    exportLinks.mockResolvedValue([]);
+    render(<VaultExport />);
+
+    await screen.findByText("Your notes could not be read. Try again.");
   });
 
   it("reads the notes a page at a time", async () => {

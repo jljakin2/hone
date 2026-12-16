@@ -49,6 +49,8 @@ export function fakeSupabase(
       calls.push({ table: fn, method: "rpc", args: [args] });
       return query(fn);
     },
+    // A bucket's results are queued under "storage:<bucket>".
+    storage: { from: (bucket: string) => query(`storage:${bucket}`) },
   };
 
   return {

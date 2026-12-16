@@ -73,13 +73,6 @@ export async function signUp(_state: AuthState, formData: FormData): Promise<Aut
   redirect("/");
 }
 
-export async function signOut() {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
-  revalidatePath("/", "layout");
-  redirect("/sign-in");
-}
-
 // The confirmation link must come back to the deploy the person signed up on,
 // so it is built from the request, never from a fixed address.
 async function requestOrigin() {

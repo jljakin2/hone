@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 
 import { type Place, useCurrentPlace } from "@/components/app-frame/place";
 import { WorkspaceMenu } from "@/components/app-frame/workspace-menu";
+import { focusCapture } from "@/components/inbox/editable";
+import { useInboxCount } from "@/components/inbox/inbox-count";
 import { focusNoteSearch } from "@/components/notes/note-filters";
 import {
   Sidebar,
@@ -43,19 +45,18 @@ const places = [
 export function AppSidebar({
   workspaceName,
   memberEmail,
-  signOut,
   inboxCount,
   pieces,
 }: {
   workspaceName: string;
   memberEmail: string;
-  signOut: () => Promise<void>;
   inboxCount: number;
   /** The essays in progress, the last changed first. */
   pieces: SidebarPiece[];
 }) {
   const pathname = usePathname();
   const current = useCurrentPlace(pathname);
+  const waitingInInbox = useInboxCount(inboxCount);
   const { isMobile, setOpenMobile } = useSidebar();
   const isOpen = (piece: SidebarPiece) =>
     pathname === `/pieces/${piece.id}` || pathname.startsWith(`/pieces/${piece.id}/`);
@@ -74,13 +75,21 @@ export function AppSidebar({
             <WorkspaceMenu
               workspaceName={workspaceName}
               memberEmail={memberEmail}
-              signOut={signOut}
               isActive={current === "workspace"}
             />
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
-              render={<Link href="/notes/new" onClick={closeSheet} />}
+              render={
+                <Link
+                  href="/inbox"
+                  onClick={(event) => {
+                    closeSheet();
+                    // Already in the inbox: the cursor goes to the empty space.
+                    if (pathname === "/inbox" && focusCapture()) event.preventDefault();
+                  }}
+                />
+              }
               tooltip="New note"
               variant="muted"
             >
@@ -116,7 +125,7 @@ export function AppSidebar({
             <SidebarMenu>
               {places.map(({ place, href, label, icon: Icon }) => {
                 const here = current === place && (place !== "essays" || !listedPiece);
-                const waiting = place === "inbox" ? inboxCount : 0;
+                const waiting = place === "inbox" ? waitingInInbox : 0;
                 return (
                   <SidebarMenuItem key={place}>
                     <SidebarMenuButton

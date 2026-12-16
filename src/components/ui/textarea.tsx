@@ -10,6 +10,11 @@ const textareaVariants = cva(
         default: "text-base md:text-sm",
         // Writing on the page: no fill, and the type of the text around it.
         page: "dark:bg-transparent",
+        // A capture in the inbox: words on the card, with no box of their own.
+        // The card around it shows focus. Quiet, it gives way to the card's link.
+        card: "min-h-0 resize-none rounded-none border-0 px-0 py-0 dark:bg-transparent focus-visible:ring-0 data-[quiet=true]:sr-only",
+        // The empty space at the top of the inbox: a blank sheet.
+        sheet: "min-h-24 max-h-64 resize-none overflow-y-auto rounded-none border-0 px-0 py-1 dark:bg-transparent focus-visible:ring-0 md:min-h-32 md:max-h-none md:overflow-visible",
       },
     },
     defaultVariants: {

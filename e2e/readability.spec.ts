@@ -29,6 +29,7 @@ async function seedWorkspace(accountId: string) {
     { title: "Slow is smooth", kind: "quote", body: "Slow is smooth, and smooth is fast.", tags: ["craft"] },
     { title: "Why do drafts go stale?", kind: "question" },
     { title: "Heard on the train", body: "People re-read, they don't re-think.", inInbox: true },
+    { title: "", body: "Read this slowly https://example.com/hone-e2e/slow", inInbox: true },
   ]);
   await seedLinks(accountId, [
     [paper, slow],
@@ -127,11 +128,15 @@ for (const theme of themes) {
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await page.goto("/inbox");
-    await check("inbox", page.getByRole("link", { name: /Heard on the train/ }));
+    const captures = page.getByRole("list", { name: "Captures" });
+    await check("inbox", captures.getByRole("link", { name: /example\.com/ }));
+    failures.push(
+      ...(await readingFailures({ screen: "inbox", name: "capture", element: page.getByRole("textbox", { name: "New capture" }) })),
+    );
+    await captures.getByText("Heard on the train").click();
+    await check("inbox, a card picked up", captures.getByRole("group", { name: "File as" }));
     await page.goto("/notecards");
     await check("notecards", page.getByRole("link", { name: /Slow is smooth/ }));
-    await page.goto("/notes/new");
-    await check("new note", page.getByLabel("Body"));
     await page.goto("/essays");
     await check("essays", page.getByRole("main").getByRole("link", { name: /Think on paper first/ }));
 
@@ -213,6 +218,13 @@ for (const theme of themes) {
     await expect(page.getByRole("region", { name: "Continue" })).toBeVisible();
     failures.push(...(await contrastFailures(page, "home on a phone")));
     await noSideways("home on a phone");
+
+    await page.goto("/inbox");
+    const capture = page.getByRole("textbox", { name: "New capture" });
+    await expect(capture).toBeFocused();
+    failures.push(...(await contrastFailures(page, "inbox on a phone")));
+    failures.push(...(await readingFailures({ screen: "inbox on a phone", name: "capture", element: capture })));
+    await noSideways("inbox on a phone");
 
     await page.goto(`/notes/${paper}`);
     await expect(page.getByLabel("Body")).toBeVisible();
