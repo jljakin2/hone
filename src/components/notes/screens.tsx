@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { MarkPlace } from "@/components/app-frame/place";
+import { InboxCard } from "@/components/inbox/screens";
 import { DeleteNote } from "@/components/notes/delete-note";
 import { NoteEditor } from "@/components/notes/note-editor";
 import { NoteFilters } from "@/components/notes/note-filters";
@@ -14,6 +15,7 @@ import { gatherHref } from "@/components/pieces/gathered-notes";
 import { Skeleton } from "@/components/ui/skeleton";
 import { deleteNote, updateNote } from "@/lib/notes/actions";
 import { isKind } from "@/lib/notes/kinds";
+import { noteLabel } from "@/lib/notes/label";
 import { isUuid, param } from "@/lib/notes/note-input";
 import {
   getLinkedNotes,
@@ -27,12 +29,6 @@ import { getPieceClaim } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
 
 // The data-reading parts of the note screens. Each page wraps one in Suspense.
-
-export async function InboxNotes() {
-  const supabase = await createClient();
-  const notes = await listNotes(supabase, { section: "inbox" });
-  return <NoteList notes={notes} empty="Nothing waiting. Jot a note above." />;
-}
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -64,7 +60,7 @@ export async function Notecards({
         empty={
           filtered
             ? "No notes match."
-            : "No notecards yet. File a note from the inbox, or make a new one."
+            : "No notes yet. File a capture from the inbox."
         }
       />
     </div>
@@ -135,7 +131,7 @@ export async function NoteScreen({
     linked.slice(0, nearMax).map((other) => other.id),
   );
   const stones = layoutStones(
-    { id: note.id, title: note.title },
+    { id: note.id, title: noteLabel(note) },
     linked,
     farLinks,
   );
@@ -148,47 +144,52 @@ export async function NoteScreen({
       <div className="flex min-w-0 flex-col gap-6">
         {/* The sidebar marks the place the note is filed under. */}
         <MarkPlace place={note.inInbox ? "inbox" : "notecards"} />
-        <h1 className="sr-only">{note.title}</h1>
-        <NoteEditor
-          // Another note's id means another note: start the form afresh.
-          key={note.id}
-          note={note}
-          action={updateNote.bind(null, note.id)}
-          properties={
-            <>
-              <dt className="text-muted-foreground">Added</dt>
-              <dd>
-                <time dateTime={note.createdAt}>
-                  {dateFormat.format(new Date(note.createdAt))}
-                </time>
-              </dd>
-              <dt
-                id="note-tags-label"
-                className="self-start pt-1.5 text-muted-foreground"
-              >
-                Tags
-              </dt>
-              <dd>
-                <TagPicker
-                  noteId={note.id}
-                  noteTags={note.tags}
-                  allTags={tags}
-                  labelledBy="note-tags-label"
-                />
-              </dd>
-            </>
-          }
-          footer={
-            <DeleteNote
-              title={note.title}
-              action={deleteNote.bind(
-                null,
-                note.id,
-                note.inInbox ? "/inbox" : "/notecards",
-              )}
-            />
-          }
-        />
+        <h1 className="sr-only">{noteLabel(note)}</h1>
+        {/* A capture keeps the inbox's way of writing until it is filed. */}
+        {note.inInbox ? (
+          <InboxCard id={note.id} />
+        ) : (
+          <NoteEditor
+            // Another note's id means another note: start the form afresh.
+            key={note.id}
+            note={note}
+            action={updateNote.bind(null, note.id)}
+            properties={
+              <>
+                <dt className="text-muted-foreground">Added</dt>
+                <dd>
+                  <time dateTime={note.createdAt}>
+                    {dateFormat.format(new Date(note.createdAt))}
+                  </time>
+                </dd>
+                <dt
+                  id="note-tags-label"
+                  className="self-start pt-1.5 text-muted-foreground"
+                >
+                  Tags
+                </dt>
+                <dd>
+                  <TagPicker
+                    noteId={note.id}
+                    noteTags={note.tags}
+                    allTags={tags}
+                    labelledBy="note-tags-label"
+                  />
+                </dd>
+              </>
+            }
+            footer={
+              <DeleteNote
+                title={note.title}
+                action={deleteNote.bind(
+                  null,
+                  note.id,
+                  note.inInbox ? "/inbox" : "/notecards",
+                )}
+              />
+            }
+          />
+        )}
         <TieItBack key={note.id} noteId={note.id} linked={linked} />
       </div>
       <div className="lg:sticky lg:top-6 lg:self-start">

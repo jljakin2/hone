@@ -16,8 +16,6 @@ vi.mock("next/navigation", () => ({
 
 const {
   addTag,
-  captureNote,
-  createNote,
   createTag,
   deleteNote,
   findNotesToLink,
@@ -29,7 +27,6 @@ const {
 
 const noteId = "4f0c1d1e-8a33-4a4b-9c4d-0c7a1d2b3e4f";
 const tagId = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
-const workspace = { data: { id: "w1" } };
 
 function form(fields: Record<string, string>) {
   const data = new FormData();
@@ -44,102 +41,29 @@ beforeEach(() => {
 describe("every action", () => {
   it("sends a signed-out visitor to sign in", async () => {
     fake = fakeSupabase({}, null);
-    await expect(captureNote({}, form({ title: "A thought" }))).rejects.toThrow("redirect /sign-in");
+    await expect(updateNote(noteId, {}, form({ title: "A thought", kind: "idea" }))).rejects.toThrow("redirect /sign-in");
     await expect(removeTag(noteId, tagId)).rejects.toThrow("redirect /sign-in");
   });
 });
 
-describe("captureNote", () => {
-  it("puts a one-line note in the inbox", async () => {
-    fake = fakeSupabase({ workspaces: workspace, notes: {} });
-
-    expect(await captureNote({}, form({ title: "  Ask Ana about the notebook " }))).toEqual({});
-    expect(fake.callsTo("notes", "insert")[0].args[0]).toEqual({
-      workspace_id: "w1",
-      title: "Ask Ana about the notebook",
-      in_inbox: true,
-    });
-    expect(revalidatePath).toHaveBeenCalledWith("/", "layout");
-  });
-
-  it("asks for something to write, and says when saving fails", async () => {
-    expect(await captureNote({}, form({ title: " " }))).toEqual({ error: "Write something first." });
-
-    fake = fakeSupabase({ workspaces: workspace, notes: { error: { code: "500" } } });
-    expect(await captureNote({}, form({ title: "x" }))).toEqual({ error: "That didn't save. Try again." });
-  });
-
-  it("keeps the title under 300 characters", async () => {
-    fake = fakeSupabase({ workspaces: workspace, notes: {} });
-    expect(await captureNote({}, form({ title: "a".repeat(301) }))).toEqual({
-      error: "Keep the title under 300 characters.",
-    });
-    expect(fake.callsTo("notes", "insert")).toEqual([]);
-  });
-
-  it("passes on a missing workspace", async () => {
-    fake = fakeSupabase({ workspaces: { error: new Error("no workspace") } });
-    await expect(captureNote({}, form({ title: "x" }))).rejects.toThrow("no workspace");
-  });
-});
-
-describe("createNote", () => {
-  it("files a new note under Notecards and opens it", async () => {
-    fake = fakeSupabase({ workspaces: workspace, notes: { data: { id: noteId } } });
-
-    await expect(
-      createNote({}, form({ title: "A quote", kind: "quote", source: "A talk", body: "Kept." })),
-    ).rejects.toThrow(`redirect /notes/${noteId}`);
-    expect(fake.callsTo("notes", "insert")[0].args[0]).toEqual({
-      title: "A quote",
-      kind: "quote",
-      source: "A talk",
-      body: "Kept.",
-      workspace_id: "w1",
-      in_inbox: false,
-    });
-  });
-
-  it("needs a title and a kind", async () => {
-    expect(await createNote({}, form({ title: "" }))).toEqual({ error: "Give the note a title." });
-    expect(await createNote({}, form({ title: "A" }))).toEqual({ error: "Pick a kind." });
-  });
-
-  it("says when saving fails", async () => {
-    fake = fakeSupabase({ workspaces: workspace, notes: { error: { code: "500" } } });
-    expect(await createNote({}, form({ title: "A", kind: "idea" }))).toEqual({
-      error: "That didn't save. Try again.",
-    });
-  });
-});
-
 describe("updateNote", () => {
-  it("saves the note", async () => {
+  it("saves a filed note, and never moves it", async () => {
     fake = fakeSupabase({ notes: { data: [{ id: noteId }] } });
 
-    expect(await updateNote(noteId, {}, form({ title: "New", kind: "idea", in_inbox: "false" }))).toEqual({
-      saved: "saved",
-    });
-    expect(fake.callsTo("notes", "update")[0].args[0]).toMatchObject({
-      title: "New",
-      kind: "idea",
-      in_inbox: false,
-    });
-    expect(fake.callsTo("notes", "eq")[0].args).toEqual(["id", noteId]);
+    expect(await updateNote(noteId, {}, form({ title: "New", kind: "idea" }))).toEqual({ saved: "saved" });
+    const [update] = fake.callsTo("notes", "update");
+    expect(update.args[0]).toMatchObject({ title: "New", kind: "idea" });
+    expect(update.args[0]).not.toHaveProperty("in_inbox");
+    expect(fake.callsTo("notes", "eq").map((call) => call.args)).toEqual([
+      ["id", noteId],
+      ["in_inbox", false],
+    ]);
   });
 
-  it("keeps an inbox note in the inbox without a kind, and files it when asked", async () => {
+  it("keeps a filed note's kind", async () => {
     fake = fakeSupabase({ notes: { data: [{ id: noteId }] } });
-    expect(await updateNote(noteId, {}, form({ title: "Later", in_inbox: "true" }))).toEqual({ saved: "saved" });
-    expect(fake.callsTo("notes", "update")[0].args[0]).toMatchObject({ in_inbox: true, kind: null });
-
-    expect(await updateNote(noteId, {}, form({ title: "Later", in_inbox: "true", intent: "file" }))).toEqual({
-      error: "Pick a kind.",
-    });
-    expect(
-      await updateNote(noteId, {}, form({ title: "Later", kind: "story", in_inbox: "true", intent: "file" })),
-    ).toEqual({ saved: "filed" });
-    expect(fake.callsTo("notes", "update")[1].args[0]).toMatchObject({ in_inbox: false, kind: "story" });
+    expect(await updateNote(noteId, {}, form({ title: "Later" }))).toEqual({ error: "Pick a kind." });
+    expect(fake.callsTo("notes", "update")).toEqual([]);
   });
 
   it("refuses a bad id or form, and says when nothing was saved", async () => {
@@ -155,20 +79,36 @@ describe("updateNote", () => {
 
 describe("deleteNote", () => {
   it("deletes the note and goes back to its section", async () => {
-    fake = fakeSupabase({ notes: {} });
+    fake = fakeSupabase({ notes: {}, note_images: { data: [] } });
     await expect(deleteNote(noteId, "/inbox")).rejects.toThrow("redirect /inbox");
     expect(fake.callsTo("notes", "delete")).toHaveLength(1);
+    expect(fake.callsTo("storage:note-images")).toEqual([]);
+  });
+
+  it("deletes the note's image files first", async () => {
+    fake = fakeSupabase({ notes: {}, note_images: { data: [{ storage_path: "w/n/a.png" }] }, "storage:note-images": {} });
+    await expect(deleteNote(noteId, "/notecards")).rejects.toThrow("redirect /notecards");
+    expect(fake.callsTo("storage:note-images", "remove")[0].args[0]).toEqual(["w/n/a.png"]);
+  });
+
+  it("keeps the note when its files cannot be deleted", async () => {
+    fake = fakeSupabase({
+      note_images: { data: [{ storage_path: "w/n/a.png" }] },
+      "storage:note-images": { error: new Error("storage down") },
+    });
+    await expect(deleteNote(noteId, "/notecards")).rejects.toThrow("storage down");
+    expect(fake.callsTo("notes", "delete")).toEqual([]);
   });
 
   it("only goes back to a section", async () => {
-    fake = fakeSupabase({ notes: {} });
+    fake = fakeSupabase({ notes: {}, note_images: { data: [] } });
     const elsewhere = "https://elsewhere.example" as "/inbox";
     await expect(deleteNote(noteId, elsewhere)).rejects.toThrow("redirect /notecards");
   });
 
   it("refuses a bad id and passes on errors", async () => {
     await expect(deleteNote("nope", "/notecards")).rejects.toThrow("Not a note id.");
-    fake = fakeSupabase({ notes: { error: new Error("down") } });
+    fake = fakeSupabase({ notes: { error: new Error("down") }, note_images: { data: [] } });
     await expect(deleteNote(noteId, "/notecards")).rejects.toThrow("down");
   });
 });

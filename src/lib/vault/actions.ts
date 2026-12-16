@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 
+import { imageBucket, imageLimits } from "@/lib/notes/images";
 import { isKind } from "@/lib/notes/kinds";
+import { noteLabel } from "@/lib/notes/label";
 import { signedInClient, workspaceId } from "@/lib/supabase/signed-in";
 
 import { parseLinkPairs, parseNoteRows } from "./batches";
@@ -89,6 +91,8 @@ const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 /**
  * One page of the writer's notes, with what an export writes. Pages follow on
  * from the last note's id, so a note deleted meanwhile cannot make one skipped.
+ * A capture with no title goes out under its first line; its images go with
+ * signed addresses the browser reads them from.
  */
 export async function exportNotes(after: string | null): Promise<{ notes: ExportNote[]; last: string | null }> {
   const supabase = await signedInClient();
@@ -96,16 +100,26 @@ export async function exportNotes(after: string | null): Promise<{ notes: Export
 
   let query = supabase
     .from("notes")
-    .select("id, title, body, kind, in_inbox, source, source_path, frontmatter, created_at, note_tags(tags(name))")
+    .select(
+      "id, title, body, kind, in_inbox, source, source_path, frontmatter, created_at, note_tags(tags(name)), note_images(storage_path, created_at)",
+    )
     .eq("workspace_id", await workspaceId(supabase));
   if (after) query = query.gt("id", after);
   const { data, error } = await query.order("id").limit(exportPageSize);
   if (error) throw error;
 
+  const paths = data.flatMap((note) => note.note_images.map((image) => image.storage_path));
+  const signed = new Map<string, string>();
+  if (paths.length) {
+    const result = await supabase.storage.from(imageBucket).createSignedUrls(paths, imageLimits.signedSeconds);
+    if (result.error) throw result.error;
+    for (const item of result.data) if (item.path && item.signedUrl) signed.set(item.path, item.signedUrl);
+  }
+
   return {
     notes: data.map((note) => ({
       id: note.id,
-      title: note.title,
+      title: noteLabel(note),
       body: note.body,
       kind: isKind(note.kind) ? note.kind : null,
       inInbox: note.in_inbox,
@@ -116,6 +130,12 @@ export async function exportNotes(after: string | null): Promise<{ notes: Export
       tags: note.note_tags
         .flatMap((row) => (row.tags ? [row.tags.name] : []))
         .sort((a, b) => a.localeCompare(b)),
+      images: [...note.note_images]
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))
+        .flatMap((image) => {
+          const url = signed.get(image.storage_path);
+          return url ? [{ name: image.storage_path.split("/").pop()!, url }] : [];
+        }),
     })),
     last: data.length === exportPageSize ? data[data.length - 1].id : null,
   };

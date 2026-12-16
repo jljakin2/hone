@@ -26,7 +26,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const { BackToPiece, InboxNotes, Notecards, NoteScreen, NoteSkeleton } =
+const { BackToPiece, Notecards, NoteScreen, NoteSkeleton } =
   await import("./screens");
 
 afterEach(cleanup);
@@ -41,20 +41,6 @@ const row = {
   tags: [],
 };
 
-describe("InboxNotes", () => {
-  it("lists what is waiting in the inbox", async () => {
-    fake = fakeSupabase({ notes: { data: [{ ...row, kind: null }] } });
-    render(await InboxNotes());
-
-    expect(
-      within(screen.getByRole("list", { name: "Notes" })).getByText(
-        "Why drafts stall",
-      ),
-    ).toBeTruthy();
-    expect(fake.callsTo("notes", "eq")[0].args).toEqual(["in_inbox", true]);
-  });
-});
-
 describe("Notecards", () => {
   it("reads the filters from the URL, ignoring ones that make no sense", async () => {
     fake = fakeSupabase({ notes: { data: [] }, tags: { data: [] } });
@@ -67,7 +53,7 @@ describe("Notecards", () => {
     expect(fake.callsTo("notes", "eq").map((call) => call.args)).toEqual([
       ["in_inbox", false],
     ]);
-    expect(screen.getByText(/No notecards yet/)).toBeTruthy();
+    expect(screen.getByText(/No notes yet\. File a capture from the inbox\./)).toBeTruthy();
   });
 
   it("treats a tag that is not one of the writer's as no filter", async () => {

@@ -32,6 +32,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenuButton, useSidebar } from "@/components/ui/sidebar";
+import { leave } from "@/lib/auth/leave";
 
 const themes = [
   { value: "light", label: "Light", icon: SunIcon },
@@ -48,12 +49,10 @@ const themes = [
 export function WorkspaceMenu({
   workspaceName,
   memberEmail,
-  signOut,
   isActive,
 }: {
   workspaceName: string;
   memberEmail: string;
-  signOut: () => Promise<void>;
   /** On a page reached from this menu, such as import. */
   isActive: boolean;
 }) {
@@ -139,7 +138,10 @@ export function WorkspaceMenu({
           </DropdownMenuSub>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled={signingOut} onClick={() => startSignOut(signOut)}>
+        <DropdownMenuItem
+          disabled={signingOut}
+          onClick={() => startSignOut(leave)}
+        >
           <LogOutIcon aria-hidden="true" strokeWidth={1.5} />
           Sign out
         </DropdownMenuItem>

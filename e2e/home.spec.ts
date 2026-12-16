@@ -65,7 +65,8 @@ signedInTest("a new writer sees a first step instead of an empty home, and it le
   await expect(main.getByRole("link", { name: /import/i })).toHaveAttribute("href", "/import");
 
   await main.getByRole("link", { name: "New note" }).click();
-  await expect(page).toHaveURL("/notes/new");
+  await expect(page).toHaveURL("/inbox");
+  await expect(page.getByRole("textbox", { name: "New capture" })).toBeFocused();
 });
 
 signedInTest("no screen links to the old shell comparison, and it is gone", async ({ page }) => {

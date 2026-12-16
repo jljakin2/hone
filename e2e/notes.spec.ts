@@ -14,20 +14,32 @@ function noteList(page: Page) {
   return page.getByRole("list", { name: "Notes" });
 }
 
-test("a writer creates, edits and deletes a note with a title, body, source and kind", async ({
+/** Catches words in the inbox and files them as a kind, the one way a note is made. */
+async function captureAndFile(page: Page, words: string, title: string, kind: string) {
+  await page.goto("/essays");
+  await page.getByRole("link", { name: "New note" }).click();
+  const capture = page.getByRole("textbox", { name: "New capture" });
+  await expect(capture).toBeFocused();
+  await capture.fill(words);
+  await page.keyboard.press("Escape");
+
+  const card = page.getByRole("list", { name: "Captures" }).locator(":scope > li").first();
+  await card.getByRole("textbox", { name: "Capture", exact: true }).click();
+  await card.getByRole("textbox", { name: "Title" }).fill(title);
+  await card.getByRole("group", { name: "File as" }).getByRole("button", { name: kind }).click();
+  await page.getByRole("status").getByRole("link", { name: "Open it" }).click();
+  await expect(page).toHaveURL(noteUrl);
+}
+
+test("a writer files a capture, then edits and deletes the note with a title, body, source and kind", async ({
   page,
   signedIn,
 }) => {
   void signedIn;
-  await page.goto("/notecards");
-  await page.getByRole("main").getByRole("link", { name: "New note" }).click();
-
-  await page.getByLabel("Title").fill("A note is a letter to a later self");
-  await pick(page, "Kind", "Quote");
+  await captureAndFile(page, "Written so it still makes sense later.", "A note is a letter to a later self", "Quote");
   await page.getByLabel("Source").fill("A talk on keeping notes");
-  await page.getByLabel("Body").fill("Written so it still makes sense later.");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page).toHaveURL(noteUrl);
+  await expect(page.getByRole("status")).toHaveText("Saved");
 
   await page.reload();
   await expect(page.getByLabel("Title")).toHaveValue("A note is a letter to a later self");
@@ -82,12 +94,7 @@ test("the body is stored as plain Markdown text", async ({ page, signedIn }) => 
     "> A quote, kept as typed.",
   ].join("\n");
 
-  await page.goto("/notes/new");
-  await page.getByLabel("Title").fill("Why drafts stall");
-  await pick(page, "Kind", "Question");
-  await page.getByLabel("Body").fill(markdown);
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page).toHaveURL(noteUrl);
+  await captureAndFile(page, markdown, "Why drafts stall", "Question");
   const id = page.url().split("/").pop()!;
 
   const { data, error } = await adminClient()
@@ -100,31 +107,6 @@ test("the body is stored as plain Markdown text", async ({ page, signedIn }) => 
 
   await page.reload();
   await expect(page.getByLabel("Body")).toHaveValue(markdown);
-});
-
-test("a note jotted in the inbox lands in the inbox", async ({ page, signedIn }) => {
-  void signedIn;
-  await page.goto("/inbox");
-  await page.getByLabel("Jot a note").fill("Ask Ana about the train notebook");
-  await page.getByLabel("Jot a note").press("Enter");
-
-  await expect(noteList(page).getByRole("link", { name: /Ask Ana about the train notebook/ })).toBeVisible();
-  await expect(page.getByLabel("Jot a note")).toHaveValue("");
-
-  await page.goto("/notecards");
-  await expect(page.getByRole("link", { name: /Ask Ana about the train notebook/ })).toHaveCount(0);
-
-  // Filing it: the writer gives it a kind and moves it out of the inbox.
-  await page.goto("/inbox");
-  await noteList(page).getByRole("link", { name: /Ask Ana about the train notebook/ }).click();
-  await pick(page, "Kind", "Story");
-  await page.getByRole("button", { name: "Move to Notecards" }).click();
-  await expect(page.getByRole("status")).toHaveText("Moved to Notecards");
-
-  await page.goto("/notecards");
-  await expect(noteList(page).getByRole("link", { name: /Ask Ana about the train notebook/ })).toBeVisible();
-  await page.goto("/inbox");
-  await expect(page.getByRole("link", { name: /Ask Ana about the train notebook/ })).toHaveCount(0);
 });
 
 test("a writer adds an existing tag, creates a new tag and removes one", async ({

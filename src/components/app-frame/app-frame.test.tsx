@@ -17,15 +17,16 @@ vi.mock("next/headers", () => ({
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/notecards",
+  useRouter: () => ({ push: vi.fn() }),
   redirect: (path: string) => {
     throw new Error(`redirect ${path}`);
   },
 }));
-vi.mock("@/lib/auth/actions", () => ({ signOut: vi.fn() }));
 
 const { AppFrame, FrameContent } = await import("./app-frame");
 const { SidebarProvider } = await import("@/components/ui/sidebar");
 const { FrameSkeleton } = await import("./frame-skeleton");
+const { keep, keptCaptures } = await import("@/components/inbox/capture-store");
 
 async function renderContent(defaultOpen = true) {
   const content = await FrameContent({ children: <h1>Notecards</h1> });
@@ -48,7 +49,7 @@ function sidebarState() {
 describe("AppFrame", () => {
   it("puts the page beside an open sidebar with the workspace, the inbox count and the essays in progress", async () => {
     fake = fakeSupabase({
-      workspaces: { data: { name: "My workspace" } },
+      workspaces: { data: { id: "w1", name: "My workspace" } },
       notes: { data: null, count: 2 },
       pieces: { data: [{ id: "p1", claim: "Think on paper first", updated_at: "2026-12-16T00:00:00Z", ideas: [], notes: [], cards: [], paragraphs: [] }] },
     });
@@ -61,6 +62,18 @@ describe("AppFrame", () => {
     expect(screen.getByRole("link", { name: "Think on paper first" }).getAttribute("href")).toBe("/pieces/p1");
     expect(fake.callsTo("pieces", "limit")[0].args).toEqual([5]);
     expect(screen.getByRole("button", { name: "Toggle sidebar" })).toBeTruthy();
+  });
+
+  it("keeps unsaved words in this browser as the signed-in writer's, in their workspace", async () => {
+    localStorage.clear();
+    fake = fakeSupabase({ workspaces: { data: { id: "w1", name: "My workspace" } }, notes: { data: null, count: 0 }, pieces: { data: [] } });
+    await renderContent();
+    keep("c1", "Half a thought", "2026-12-16T00:00:00Z");
+    expect(Object.keys(localStorage)).toEqual(["hone:capture:user-1:w1:c1"]);
+    expect(keptCaptures()).toHaveLength(1);
+    cleanup();
+    expect(keptCaptures()).toEqual([]);
+    localStorage.clear();
   });
 
   it("opens the sidebar as the writer left it, and holds its shape while the rest loads", async () => {

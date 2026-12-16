@@ -14,6 +14,7 @@ function note(id: string, fields: Partial<ExportNote>): ExportNote {
     sourcePath: null,
     frontmatter: null,
     tags: [],
+    images: [],
     createdAt: "2026-12-15T00:00:00Z",
     ...fields,
   };
@@ -146,7 +147,7 @@ describe("buildExport", () => {
     ]);
     // The file name is lower case, so the title goes in the frontmatter to come back as written.
     expect(changesOf(exported, "habits.md")).toEqual(["Frontmatter added for title."]);
-    expect(exported.counts).toEqual({ notes: 4, madeInHone: 3, tags: 1, tagsLeftOut: 0, links: 0, differences: 4 });
+    expect(exported.counts).toEqual({ notes: 4, madeInHone: 3, tags: 1, tagsLeftOut: 0, links: 0, images: 0, differences: 4 });
   });
 
   it("never writes a note outside the folder, whatever path it came in with", async () => {
@@ -227,6 +228,38 @@ describe("buildExport", () => {
       "Made in Hone.",
       "In the inbox: it comes back filed.",
       "Its source is written as source: in the frontmatter, which an import does not read back yet.",
+    ]);
+  });
+
+  it("puts a note's images in the attachments folder and embeds them at the end of its text", async () => {
+    const exported = await exportOf({
+      notes: [
+        note("c", {
+          title: "Seen by the river",
+          body: "Seen by the river",
+          kind: null,
+          inInbox: true,
+          images: [
+            { name: "a1.png", url: "https://files.test/a1" },
+            { name: "b2.webp", url: "https://files.test/b2" },
+          ],
+        }),
+        note("e", { title: "Empty", images: [{ name: "c3.jpg", url: "https://files.test/c3" }] }),
+      ],
+      links: [],
+    });
+    expect(fileText(exported, "Seen by the river.md")).toBe("Seen by the river\n\n![[a1.png]]\n![[b2.webp]]\n");
+    expect(fileText(exported, "Empty.md")).toBe("![[c3.jpg]]\n");
+    expect(exported.attachments).toEqual([
+      { path: "attachments/a1.png", url: "https://files.test/a1" },
+      { path: "attachments/b2.webp", url: "https://files.test/b2" },
+      { path: "attachments/c3.jpg", url: "https://files.test/c3" },
+    ]);
+    expect(exported.counts.images).toBe(3);
+    expect(changesOf(exported, "Seen by the river.md")).toEqual([
+      "Made in Hone.",
+      "In the inbox: it comes back filed as an idea.",
+      "2 images saved in attachments/ and embedded at the end. An import does not bring images back yet.",
     ]);
   });
 

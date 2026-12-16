@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Page, type Request } from "@playwright/test";
 import { createServerClient } from "@supabase/ssr";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 
+import { removeImageFiles } from "./images";
 import { recordSignIn } from "./sign-in-budget";
 import { savedForWorker } from "./worker-sessions";
 
@@ -136,11 +137,16 @@ async function workspaceOf(accountId: string): Promise<Workspace> {
 }
 
 // Deleting the workspace removes every row that belongs to it, whatever the
-// table. It is then made again exactly as the sign-up trigger made it.
+// table, and then its image files. In that order: once its notes are gone no
+// file can land in it, so one an earlier test's upload brought in late is
+// taken too. It is then made again exactly as the sign-up trigger made it.
 async function emptyWorkspace(accountId: string, made: Workspace) {
   const admin = adminClient();
+  const old = await admin.from("workspaces").select("id").eq("created_by", accountId);
+  if (old.error) throw old.error;
   const removed = await admin.from("workspaces").delete().eq("created_by", accountId);
   if (removed.error) throw removed.error;
+  await removeImageFiles(old.data.map((row) => row.id));
   const { data, error } = await admin.from("workspaces").insert(made.row).select("id").single();
   if (error) throw error;
   const members = await admin
@@ -148,6 +154,31 @@ async function emptyWorkspace(accountId: string, made: Workspace) {
     .insert(made.members.map((member) => ({ ...member, workspace_id: data.id })));
   if (members.error) throw members.error;
   expect(await workspaceOf(accountId), "the emptied workspace matches the trigger's").toEqual(made);
+}
+
+/**
+ * Cookies that sign a fresh account in on a page, from a sign-in link made
+ * with the secret key, so it does not count against the sign-in budget (see
+ * docs/checks.md). For tests that need a second writer on one browser.
+ */
+export async function linkCookiesOf(account: Account, baseURL: string) {
+  const jar = new Map<string, string>();
+  const client = createServerClient(supabaseUrl(), publishableKey(), {
+    cookies: {
+      getAll: () => [...jar].map(([name, value]) => ({ name, value })),
+      setAll: (cookies) => {
+        for (const { name, value } of cookies) {
+          if (value) jar.set(name, value);
+          else jar.delete(name);
+        }
+      },
+    },
+  });
+  const link = await adminClient().auth.admin.generateLink({ type: "magiclink", email: account.email });
+  if (link.error) throw link.error;
+  const { error } = await client.auth.verifyOtp({ type: "magiclink", token_hash: link.data.properties.hashed_token });
+  if (error) throw error;
+  return [...jar].map(([name, value]) => ({ name, value, url: baseURL }));
 }
 
 export async function signInThroughPage(page: Page, account: Pick<Account, "email" | "password">) {
@@ -182,7 +213,11 @@ export const test = base.extend<
   account: async ({}, provide) => {
     const account = await createAccount();
     await provide(account);
+    // Its workspace goes with it, and then any image files under it.
+    const workspaces = await adminClient().from("workspaces").select("id").eq("created_by", account.id);
+    if (workspaces.error) throw workspaces.error;
     await deleteAccount(account.id);
+    await removeImageFiles(workspaces.data.map((row) => row.id));
   },
   // One account per worker index, signed in once a run and saved, so a worker
   // that restarts after a failed test reuses it. The run deletes it at the end.
@@ -206,9 +241,21 @@ export const test = base.extend<
     const { account, workspace, cookies } = workerAccount;
     await emptyWorkspace(account.id, workspace);
     await page.context().addCookies(cookies.map((cookie) => ({ ...cookie, url: baseURL })));
+    // Uploads this test's page started are let finish before the next test
+    // empties the workspace, so none lands after it.
+    const uploads = new Set<Request>();
+    const isUpload = (request: Request) =>
+      request.method() !== "GET" && request.url().includes("/storage/v1/object/");
+    page.on("request", (request) => {
+      if (isUpload(request)) uploads.add(request);
+    });
+    const done = (request: Request) => uploads.delete(request);
+    page.on("requestfinished", done);
+    page.on("requestfailed", done);
     await page.goto("/");
     await expect(page).toHaveURL("/");
     await provide(account);
+    await expect.poll(() => uploads.size, { timeout: 15_000 }).toBe(0);
   },
 });
 

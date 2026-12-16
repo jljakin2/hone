@@ -1,6 +1,7 @@
 import type { createClient } from "@/lib/supabase/server";
 
 import { isKind, type Kind } from "./kinds";
+import { noteLabel } from "./label";
 import type { FarLink, StoneNote } from "./stones";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
@@ -42,15 +43,18 @@ function tagsOf(rows: TagRows): Tag[] {
 // Row-level security limits every query here to the signed-in person's workspace.
 
 export async function listNotes(supabase: Client, filters: NoteFilters): Promise<NoteSummary[]> {
-  // `tagged` is a second, filtering join, so `tags` still lists every tag on the note.
+  // `tagged` is a second, filtering join, so `tags` still lists every tag on the
+  // note. Bodies are read only in the inbox, where a capture's first line
+  // stands in for the title it does not have.
+  const inbox = filters.section === "inbox";
   let query = supabase
     .from("notes")
     .select(
-      filters.tagId
-        ? "id, title, kind, created_at, tags:note_tags(tags(id, name)), tagged:note_tags!inner(tag_id)"
-        : "id, title, kind, created_at, tags:note_tags(tags(id, name))",
+      `id, title, ${inbox ? "body, " : ""}kind, created_at, tags:note_tags(tags(id, name))${
+        filters.tagId ? ", tagged:note_tags!inner(tag_id)" : ""
+      }`,
     )
-    .eq("in_inbox", filters.section === "inbox")
+    .eq("in_inbox", inbox)
     .order("created_at", { ascending: false });
 
   if (filters.kind) query = query.eq("kind", filters.kind);
@@ -61,14 +65,14 @@ export async function listNotes(supabase: Client, filters: NoteFilters): Promise
   if (filters.limit) query = query.limit(filters.limit);
 
   const { data, error } = await query.overrideTypes<
-    { id: string; title: string; kind: string | null; created_at: string; tags: TagRows }[],
+    { id: string; title: string; body?: string; kind: string | null; created_at: string; tags: TagRows }[],
     { merge: false }
   >();
   if (error) throw error;
 
   return data.map((row) => ({
     id: row.id,
-    title: row.title,
+    title: noteLabel({ title: row.title, body: row.body ?? "" }),
     kind: isKind(row.kind) ? row.kind : null,
     createdAt: row.created_at,
     tags: tagsOf(row.tags),
@@ -97,11 +101,11 @@ export async function listRecentNotes(supabase: Client, limit: number): Promise<
   return data.map((row) => ({ id: row.id, title: row.title, kind: isKind(row.kind) ? row.kind : null, updatedAt: row.updated_at }));
 }
 
-/** Just a note's title, for the tab. */
+/** Just what a note is called, for the tab: its title, or an untitled capture's first line. */
 export async function getNoteTitle(supabase: Client, id: string): Promise<string | null> {
-  const { data, error } = await supabase.from("notes").select("title").eq("id", id).maybeSingle();
+  const { data, error } = await supabase.from("notes").select("title, body").eq("id", id).maybeSingle();
   if (error) throw error;
-  return data?.title ?? null;
+  return data ? noteLabel(data) : null;
 }
 
 export async function getNote(supabase: Client, id: string): Promise<Note | null> {
@@ -131,16 +135,21 @@ export async function listTags(supabase: Client): Promise<Tag[]> {
   return data;
 }
 
+type LinkedNote = { id: string; title: string; body: string };
+
 type LinkRow = {
   note_a: string;
   note_b: string;
   created_at: string;
-  a: StoneNote | null;
-  b: StoneNote | null;
+  a: LinkedNote | null;
+  b: LinkedNote | null;
 };
 
 const linkColumns =
-  "note_a, note_b, created_at, a:notes!note_links_note_a_workspace_id_fkey(id, title), b:notes!note_links_note_b_workspace_id_fkey(id, title)";
+  "note_a, note_b, created_at, a:notes!note_links_note_a_workspace_id_fkey(id, title, body), b:notes!note_links_note_b_workspace_id_fkey(id, title, body)";
+
+/** A linked note as a stone: a capture with no title is named by its first line. */
+const stone = (note: LinkedNote): StoneNote => ({ id: note.id, title: noteLabel(note) });
 
 /** The notes linked to a note, most recently linked first. */
 export async function getLinkedNotes(supabase: Client, noteId: string): Promise<StoneNote[]> {
@@ -154,7 +163,7 @@ export async function getLinkedNotes(supabase: Client, noteId: string): Promise<
   return data
     .flatMap((row) => {
       const note = row.note_a === noteId ? row.b : row.a;
-      return note ? [{ note, linkedAt: row.created_at }] : [];
+      return note ? [{ note: stone(note), linkedAt: row.created_at }] : [];
     })
     // Links made in one go share a time, so the title breaks the tie.
     .sort((x, y) => y.linkedAt.localeCompare(x.linkedAt) || x.note.title.localeCompare(y.note.title))
@@ -175,8 +184,8 @@ export async function getLinksFrom(supabase: Client, noteIds: string[]): Promise
   const from = new Set(noteIds);
   return data.flatMap((row) => {
     const links: FarLink[] = [];
-    if (from.has(row.note_a) && row.b) links.push({ from: row.note_a, to: row.b });
-    if (from.has(row.note_b) && row.a) links.push({ from: row.note_b, to: row.a });
+    if (from.has(row.note_a) && row.b) links.push({ from: row.note_a, to: stone(row.b) });
+    if (from.has(row.note_b) && row.a) links.push({ from: row.note_b, to: stone(row.a) });
     return links;
   });
 }

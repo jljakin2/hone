@@ -1,15 +1,6 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { NoteEditor } from "@/components/notes/note-editor";
-import { createNote } from "@/lib/notes/actions";
-
-export const metadata: Metadata = { title: "New note · Hone" };
-
+// A new note starts in the inbox, the one door for capture (decision 0015).
 export default function NewNotePage() {
-  return (
-    <>
-      <h1 className="sr-only">New note</h1>
-      <NoteEditor action={createNote} />
-    </>
-  );
+  redirect("/inbox");
 }

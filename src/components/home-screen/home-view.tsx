@@ -189,7 +189,7 @@ export function FirstSteps() {
       </EmptyHeader>
       <EmptyContent>
         <div className="flex flex-wrap justify-center gap-2">
-          <Link href="/notes/new" className={buttonVariants()}>
+          <Link href="/inbox" className={buttonVariants()}>
             New note
           </Link>
           <Link href="/pieces/new" className={buttonVariants({ variant: "outline" })}>

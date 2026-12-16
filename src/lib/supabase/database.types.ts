@@ -115,6 +115,87 @@ export type Database = {
           },
         ];
       };
+      link_previews: {
+        Row: {
+          fetched_at: string;
+          site_name: string | null;
+          title: string | null;
+          url: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          fetched_at?: string;
+          site_name?: string | null;
+          title?: string | null;
+          url: string;
+          workspace_id: string;
+        };
+        Update: {
+          fetched_at?: string;
+          site_name?: string | null;
+          title?: string | null;
+          url?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "link_previews_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      note_images: {
+        Row: {
+          byte_size: number;
+          content_type: string;
+          created_at: string;
+          created_by: string;
+          height: number;
+          id: string;
+          note_id: string;
+          storage_path: string;
+          width: number;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          byte_size: number;
+          content_type: string;
+          created_at?: string;
+          created_by?: string;
+          height: number;
+          id?: string;
+          note_id: string;
+          storage_path: string;
+          width: number;
+          workspace_id: string;
+        };
+        Update: {
+          byte_size?: number;
+          content_type?: string;
+          created_at?: string;
+          created_by?: string;
+          height?: number;
+          id?: string;
+          note_id?: string;
+          storage_path?: string;
+          width?: number;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "note_images_note_id_workspace_id_fkey";
+            columns: ["note_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "notes";
+            referencedColumns: ["id", "workspace_id"];
+          },
+        ];
+      };
       note_links: {
         Row: {
           created_at: string;
@@ -217,7 +298,7 @@ export type Database = {
           search?: never;
           source?: string | null;
           source_path?: string | null;
-          title: string;
+          title?: string;
           updated_at?: string;
           workspace_id: string;
         };

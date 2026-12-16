@@ -3,13 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { signedInClient, workspaceId, type Client } from "@/lib/supabase/signed-in";
+import { signedInClient, type Client } from "@/lib/supabase/signed-in";
 
+import { imageBucket } from "./images";
 import { isUuid, parseNoteForm, parseTagName, titleMax, titlePattern } from "./note-input";
 import { getLinkedNotes } from "./queries";
 import type { StoneNote } from "./stones";
 
-export type SaveState = { error?: string; saved?: "saved" | "filed" };
+export type SaveState = { error?: string; saved?: "saved" };
 
 const unexpected = "That didn't save. Try again.";
 
@@ -17,40 +18,7 @@ function refreshNotes() {
   revalidatePath("/", "layout");
 }
 
-/** The inbox: a title and nothing else, for a note made in a hurry. */
-export async function captureNote(_state: SaveState, formData: FormData): Promise<SaveState> {
-  const title = formData.get("title");
-  if (typeof title !== "string" || !title.trim()) return { error: "Write something first." };
-  if (title.trim().length > titleMax) return { error: `Keep the title under ${titleMax} characters.` };
-
-  const supabase = await signedInClient();
-  const { error } = await supabase
-    .from("notes")
-    .insert({ workspace_id: await workspaceId(supabase), title: title.trim(), in_inbox: true });
-  if (error) return { error: unexpected };
-
-  refreshNotes();
-  return {};
-}
-
-export async function createNote(_state: SaveState, formData: FormData): Promise<SaveState> {
-  const parsed = parseNoteForm(formData);
-  if (!parsed.ok) return { error: parsed.error };
-  if (!parsed.note.kind) return { error: "Pick a kind." };
-
-  const supabase = await signedInClient();
-  const { data, error } = await supabase
-    .from("notes")
-    .insert({ ...parsed.note, workspace_id: await workspaceId(supabase), in_inbox: false })
-    .select("id")
-    .single();
-  if (error) return { error: unexpected };
-
-  refreshNotes();
-  redirect(`/notes/${data.id}`);
-}
-
-/** Saves the note. With `intent=file`, also moves it from the inbox to Notecards. */
+/** Saves a filed note. Captures in the inbox save as they are typed (capture-actions.ts). */
 export async function updateNote(
   id: string,
   _state: SaveState,
@@ -59,26 +27,31 @@ export async function updateNote(
   if (!isUuid(id)) return { error: unexpected };
   const parsed = parseNoteForm(formData);
   if (!parsed.ok) return { error: parsed.error };
-
-  const file = formData.get("intent") === "file";
-  const inInbox = formData.get("in_inbox") === "true" && !file;
-  if (!inInbox && !parsed.note.kind) return { error: "Pick a kind." };
+  if (!parsed.note.kind) return { error: "Pick a kind." };
 
   const supabase = await signedInClient();
   const { data, error } = await supabase
     .from("notes")
-    .update({ ...parsed.note, in_inbox: inInbox, updated_at: new Date().toISOString() })
+    .update({ ...parsed.note, updated_at: new Date().toISOString() })
     .eq("id", id)
+    .eq("in_inbox", false)
     .select("id");
   if (error || !data.length) return { error: unexpected };
 
   refreshNotes();
-  return { saved: file ? "filed" : "saved" };
+  return { saved: "saved" };
 }
 
 export async function deleteNote(id: string, returnTo: "/inbox" | "/notecards") {
   if (!isUuid(id)) throw new Error("Not a note id.");
   const supabase = await signedInClient();
+  // Storage is not in the database, so the note's image files go first.
+  const images = await supabase.from("note_images").select("storage_path").eq("note_id", id);
+  if (images.error) throw images.error;
+  if (images.data.length) {
+    const removed = await supabase.storage.from(imageBucket).remove(images.data.map((image) => image.storage_path));
+    if (removed.error) throw removed.error;
+  }
   const { error } = await supabase.from("notes").delete().eq("id", id);
   if (error) throw error;
 

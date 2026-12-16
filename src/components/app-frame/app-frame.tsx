@@ -2,9 +2,10 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { signOut } from "@/lib/auth/actions";
 import { AppSidebar } from "@/components/app-frame/app-sidebar";
 import { FrameColumn } from "@/components/app-frame/frame-column";
+import { CaptureKey } from "@/components/inbox/capture-key";
+import { CaptureScope } from "@/components/inbox/capture-scope";
 import {
   frameHeaderClass,
   FrameSkeleton,
@@ -44,17 +45,18 @@ export async function FrameContent({ children }: { children: React.ReactNode }) 
   // The count and the essays are extras: if either fails to load, the sidebar
   // goes without it rather than taking every page, and the way to sign out, down.
   const [{ data: workspace }, inboxCount, pieces] = await Promise.all([
-    supabase.from("workspaces").select("name").limit(1).maybeSingle(),
+    supabase.from("workspaces").select("id, name").limit(1).maybeSingle(),
     countInbox(supabase).catch(() => 0),
     listPieces(supabase, { limit: sidebarPieces }).catch(() => []),
   ]);
 
   return (
     <>
+      <CaptureKey />
+      {workspace && <CaptureScope user={auth.claims.sub} workspace={workspace.id} />}
       <AppSidebar
         workspaceName={workspace?.name ?? "Workspace"}
         memberEmail={auth.claims.email ?? "You"}
-        signOut={signOut}
         inboxCount={inboxCount}
         pieces={pieces.map(({ id, claim }) => ({ id, claim }))}
       />
