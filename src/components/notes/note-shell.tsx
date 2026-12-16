@@ -1,0 +1,143 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { createContext, use, useCallback, useEffect, useRef, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { deleteNote, dropNoteImages, restoreNote, type DeletedNote } from "@/lib/notes/actions";
+import type { NoteFields } from "@/lib/notes/note-save";
+
+import { noteStore } from "./note-store";
+
+/** How long an undo stays offered, as in the inbox. */
+export const undoFor = 6000;
+
+const DeleteContext = createContext<(() => void) | null>(null);
+
+/** Deletes the note on this page, with an undo. For the note's own controls. */
+export function useDeleteNote(): () => void {
+  const remove = use(DeleteContext);
+  if (!remove) throw new Error("useDeleteNote is for a note inside NoteShell.");
+  return remove;
+}
+
+// What went, and any words of it this browser had not managed to save.
+type Gone = DeletedNote & { unsaved?: NoteFields };
+type Pending = Promise<Gone | null>;
+
+/**
+ * The note's page. Deleting hides it at once and offers an undo for six
+ * seconds, with no question asked; the server follows behind. An undo shows
+ * the note again at once, as it was, and puts it back behind. Left alone, the
+ * delete stands and the page goes to Notecards. The note stays on the page,
+ * hidden, so an undo brings back exactly what was on screen.
+ */
+export function NoteShell({ noteId, children }: { noteId: string; children: React.ReactNode }) {
+  const router = useRouter();
+  const [deleted, setDeleted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pending = useRef<Pending | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const undoButton = useRef<HTMLButtonElement>(null);
+
+  // The undo has run out: the image files go too.
+  const finish = useCallback(() => {
+    const done = pending.current;
+    pending.current = null;
+    void done
+      ?.then((gone) => {
+        if (gone?.images.length) void dropNoteImages(noteId, gone.images);
+      })
+      // The delete failed; remove() has said so.
+      .catch(() => undefined);
+  }, [noteId]);
+
+  // Leaving the page while the undo is offered lets the delete stand.
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      finish();
+    },
+    [finish],
+  );
+
+  function offerUndo(gone: Pending) {
+    pending.current = gone;
+    setDeleted(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      finish();
+      router.replace("/notecards");
+    }, undoFor);
+  }
+
+  function remove() {
+    setError(null);
+    // Words still on their way land first, so an undo brings back the latest.
+    const gone: Pending = noteStore
+      .whenSaved(noteId)
+      .then(() => deleteNote(noteId))
+      .then((result) => {
+        if (!result.deleted) throw new Error(result.error);
+        // A save still failing has words the server never got; an undo sends them again.
+        const unsaved = noteStore.kept().find((kept) => kept.id === noteId)?.value;
+        noteStore.stop(noteId);
+        return { ...result.deleted, unsaved };
+      });
+    gone.catch(() => {
+      if (pending.current !== gone) return;
+      clearTimeout(timer.current);
+      pending.current = null;
+      setDeleted(false);
+      setError("That didn't delete. Try again.");
+    });
+    offerUndo(gone);
+  }
+
+  function undo() {
+    clearTimeout(timer.current);
+    const gone = pending.current;
+    pending.current = null;
+    setError(null);
+    setDeleted(false);
+    void gone
+      ?.then(async (deletedNote) => {
+        if (!deletedNote) return;
+        const result = await restoreNote(deletedNote.snapshot);
+        if (!result.error) {
+          if (deletedNote.unsaved) {
+            noteStore.keep(noteId, deletedNote.unsaved);
+            void noteStore.save(noteId, deletedNote.unsaved);
+          }
+          return;
+        }
+        setError(result.error);
+        offerUndo(Promise.resolve(deletedNote));
+      })
+      // The delete itself failed: the note never went, and remove() has said so.
+      .catch(() => undefined);
+  }
+
+  useEffect(() => {
+    if (deleted) undoButton.current?.focus();
+  }, [deleted]);
+
+  return (
+    <DeleteContext value={remove}>
+      {deleted && (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          Note deleted.
+          <Button ref={undoButton} type="button" variant="link" size="xs" onClick={undo}>
+            Undo
+          </Button>
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="mb-4 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <div hidden={deleted}>{children}</div>
+    </DeleteContext>
+  );
+}

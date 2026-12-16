@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 const getNoteTitle = vi.fn();
 vi.mock("@/lib/notes/queries", () => ({ getNoteTitle }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({}) }));
+vi.mock("@/components/notes/note-frame", () => ({ NoteFrame: () => null }));
 vi.mock("@/components/notes/screens", () => ({
   BackToPiece: () => null,
   NoteScreen: () => null,
-  NoteSkeleton: () => null,
 }));
 
 const { generateMetadata } = await import("./page");

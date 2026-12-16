@@ -8,8 +8,9 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => fake.client,
 }));
 vi.mock("@/lib/notes/actions", () => ({
-  updateNote: vi.fn(),
   deleteNote: vi.fn(),
+  restoreNote: vi.fn(),
+  dropNoteImages: vi.fn(),
   addTag: vi.fn(),
   createTag: vi.fn(),
   removeTag: vi.fn(),
@@ -19,14 +20,14 @@ vi.mock("@/lib/notes/actions", () => ({
 }));
 vi.mock("@/lib/pieces/actions", () => ({ startPieceFromNotes: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   usePathname: () => "/notecards",
   notFound: () => {
     throw new Error("not found");
   },
 }));
 
-const { BackToPiece, Notecards, NoteScreen, NoteSkeleton } =
+const { BackToPiece, Notecards, NoteScreen } =
   await import("./screens");
 
 afterEach(cleanup);
@@ -124,7 +125,9 @@ describe("NoteScreen", () => {
     ).toBeTruthy();
     expect(screen.getByText("10 December 2026")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Remove paper" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Delete note" })).toBeTruthy();
+    // Deleting is in the note's menu, not beside the writing.
+    expect(screen.getByRole("button", { name: "Note actions" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Delete note" })).toBeNull();
   });
 
   it("ties the note back and shows its stepping stones", async () => {
@@ -169,12 +172,15 @@ describe("NoteScreen", () => {
     ).toBe("/notes/c1");
     const stones = screen.getByRole("region", { name: "Stepping stones" });
     expect(
-      within(stones).getByRole("list", { name: "Linked to this note" })
-        .textContent,
-    ).toBe("A claim is a bet");
+      [
+        ...within(stones)
+          .getByRole("list", { name: "Linked to this note" })
+          .querySelectorAll(":scope > li > a"),
+      ].map((link) => link.textContent),
+    ).toEqual(["A claim is a bet"]);
     expect(
       within(
-        within(stones).getByRole("list", { name: "One step further" }),
+        within(stones).getByRole("list", { name: /^One step further/ }),
       ).getByRole("link", {
         name: "Paper beats screens",
       }),
@@ -274,12 +280,5 @@ describe("NoteScreen", () => {
     await expect(
       NoteScreen({ params: Promise.resolve({ id: noteId }) }),
     ).rejects.toThrow("not found");
-  });
-
-  it("has a quiet placeholder while loading", () => {
-    const { container } = render(<NoteSkeleton />);
-    expect(container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(
-      4,
-    );
   });
 });

@@ -10,6 +10,10 @@ const textareaVariants = cva(
         default: "text-base md:text-sm",
         // Writing on the page: no fill, and the type of the text around it.
         page: "dark:bg-transparent",
+        // A note's words on its page: plain text at reading size, growing with what is typed.
+        bare: "min-h-0 resize-none rounded-none border-0 px-0 py-0 dark:bg-transparent focus-visible:ring-0",
+        // A page's own title, edited in place: a heading that wraps, with no box.
+        heading: "min-h-0 resize-none rounded-none border-0 px-0 py-0 text-2xl leading-tight font-semibold tracking-tight text-balance dark:bg-transparent focus-visible:ring-0",
         // A capture in the inbox: words on the card, with no box of their own.
         // The card around it shows focus. Quiet, it gives way to the card's link.
         card: "min-h-0 resize-none rounded-none border-0 px-0 py-0 dark:bg-transparent focus-visible:ring-0 data-[quiet=true]:sr-only",

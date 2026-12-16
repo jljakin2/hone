@@ -11,6 +11,8 @@ const inputVariants = cva(
         default: "text-base md:text-sm",
         // Text edited in place, such as a title: no box, and the type of the text around it.
         bare: "h-auto border-transparent px-0 shadow-none focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent",
+        // A value set in a line of text, such as a note's source: as wide as its words, a box only when pointed at.
+        inline: "h-7 w-auto min-w-0 field-sizing-content rounded-md border-transparent px-1.5 text-sm shadow-none hover:bg-accent focus-visible:border-ring dark:bg-transparent dark:hover:bg-accent",
       },
     },
     defaultVariants: {

@@ -25,8 +25,8 @@ describe("SteppingStones", () => {
     expect(screen.queryAllByRole("link")).toHaveLength(0);
   });
 
-  it("shows this note, titled near stones and named far stones, each far one opening its note", () => {
-    render(
+  it("draws this note in the middle and every stone around it with its title, joined by solid and dashed lines", () => {
+    const { container } = render(
       <SteppingStones
         stones={layoutStones(centre, [note("a", "Drafts stall")], [{ from: "a", to: note("x", "A claim is a bet") }])}
       />,
@@ -35,14 +35,20 @@ describe("SteppingStones", () => {
     expect(screen.getByText("Writing is thinking")).toBeTruthy();
     const near = screen.getByRole("list", { name: "Linked to this note" });
     expect(within(near).getByRole("link", { name: "Drafts stall" }).getAttribute("href")).toBe("/notes/a");
-    const far = screen.getByRole("list", { name: "One step further" });
+    // The outer ring is labelled, and its stones carry their titles too.
+    const far = screen.getByRole("list", { name: "One step further out" });
     const stone = within(far).getByRole("link", { name: "A claim is a bet" });
     expect(stone.getAttribute("href")).toBe("/notes/x");
-    // The far stone's title is its name, not text on the page.
-    expect(stone.textContent).toBe("");
-    // One line to the near stone, one dashed line on to the far one.
-    expect(document.querySelectorAll("line")).toHaveLength(2);
-    expect(document.querySelectorAll("line[stroke-dasharray]")).toHaveLength(1);
+    expect(stone.textContent).toBe("A claim is a bet");
+    // A solid line to the near stone, a dashed one on to the far stone.
+    const lines = [...container.querySelectorAll("svg path")];
+    expect(lines.map((line) => [line.getAttribute("data-to"), line.hasAttribute("stroke-dasharray")])).toEqual([
+      ["a", false],
+      ["x", true],
+    ]);
+    // A key says what the two lines mean.
+    expect(screen.getByText("Linked")).toBeTruthy();
+    expect(screen.getByText("One step further")).toBeTruthy();
   });
 
   it("counts the stones left off", () => {
