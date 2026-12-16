@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, test } from "./support/accounts";
+import { expect, signedInTest, test } from "./support/accounts";
 import { seedLinks, seedNotes } from "./support/notes";
 import { pieceOf, piecesOf, seedPiece } from "./support/pieces";
 
@@ -122,6 +122,42 @@ test("a piece can be started without a claim yet", async ({
   await expect(
     page.getByRole("list", { name: "Pieces" }).getByRole("link"),
   ).toHaveText([/No claim yet/]);
+});
+
+test("starting a piece while offline keeps the claim and the steps on screen, says it is retrying, and opens it once the network is back", async ({
+  page,
+  context,
+  signedIn,
+}) => {
+  await page.goto("/pieces/new");
+  await claim(page).fill("Notes are how a writer thinks");
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Not saved yet. Retrying." })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Steps" })).toBeVisible();
+  await expect(claim(page)).toHaveValue("Notes are how a writer thinks");
+  await expect(page.getByText(/couldn.t load/i)).toHaveCount(0);
+
+  await context.setOffline(false);
+  await expect(page).toHaveURL(/\/pieces\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+  await expect(claim(page)).toHaveValue("Notes are how a writer thinks");
+  const pieces = await piecesOf(signedIn.id);
+  expect(pieces).toHaveLength(1);
+  expect(page.url()).toContain(pieces[0]);
+});
+
+signedInTest("a piece that is not there shows only that it is not found, with no step's heading", async ({ page }) => {
+  const missing = "00000000-0000-4000-8000-000000000000";
+  for (const [path, step] of [
+    ["", "Ideas"],
+    ["/gather", "Gather"],
+    ["/arrange", "Arrange"],
+    ["/write", "Write"],
+  ]) {
+    await page.goto(`/pieces/${missing}${path}`);
+    await expect(page.getByText("This page could not be found.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: step, exact: true }), step).toHaveCount(0);
+  }
 });
 
 test("the claim stays pinned on the piece and can be changed at any time", async ({

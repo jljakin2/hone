@@ -141,6 +141,8 @@ test("lists every difference, and the export imported again gives back the same 
   await page.getByRole("option", { name: "Welcome", exact: true }).click();
   const tieItBack = page.getByRole("region", { name: "Tie it back" });
   await expect(tieItBack.getByRole("list", { name: "Linked notes" }).getByRole("link", { name: "Welcome" })).toBeVisible();
+  // The link shows before it is saved, so the workspace is read once it has landed.
+  await expect.poll(async () => (await workspaceAsWritten(signedIn.id)).links).toContain("Welcome ↔ What? Why");
   const before = await workspaceAsWritten(signedIn.id);
 
   await page.goto("/export");

@@ -109,17 +109,17 @@ describe("Arrange", () => {
   });
 
   it("places a tray item on the board", async () => {
-    actions.placeCard.mockResolvedValue({ cardId: "c3" });
+    actions.placeCard.mockResolvedValue({});
     renderBoard();
 
     fireEvent.click(tray().getByRole("button", { name: "Place Paper beats screens on the board" }));
     expect(await screen.findByRole("group", { name: "Note, story: Paper beats screens" })).toBeTruthy();
-    expect(actions.placeCard).toHaveBeenCalledWith(pieceId, { kind: "note", id: "n1" }, expect.any(Number), expect.any(Number));
+    expect(actions.placeCard).toHaveBeenCalledWith(pieceId, expect.stringMatching(/^[0-9a-f-]{36}$/), { kind: "note", id: "n1" }, expect.any(Number), expect.any(Number));
     expect(tray().getByText("Everything is on the board.")).toBeTruthy();
   });
 
   it("places a tray item where it is dropped, under the pointer", async () => {
-    actions.placeCard.mockResolvedValue({ cardId: "c3" });
+    actions.placeCard.mockResolvedValue({});
     renderBoard();
 
     const boardRegion = screen.getByRole("region", { name: "Board" });
@@ -132,7 +132,7 @@ describe("Arrange", () => {
     fireEvent(boardRegion, drop);
 
     expect(await screen.findByRole("group", { name: "Note, story: Paper beats screens" })).toBeTruthy();
-    expect(actions.placeCard).toHaveBeenCalledWith(pieceId, { kind: "note", id: "n1" }, 288, 272);
+    expect(actions.placeCard).toHaveBeenCalledWith(pieceId, expect.any(String), { kind: "note", id: "n1" }, 288, 272);
   });
 
   it("ignores a drop of something that is not in the tray", () => {
@@ -148,7 +148,9 @@ describe("Arrange", () => {
     renderBoard();
     fireEvent.click(tray().getByRole("button", { name: "Place Paper beats screens on the board" }));
     expect((await screen.findByRole("alert")).textContent).toBe("That didn't save. Try again.");
+    // It goes back to the tray.
     expect(tray().getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.queryByRole("group", { name: "Note, story: Paper beats screens" })).toBeNull();
   });
 
   it("saves a card's spot once it stops moving, not while it is dragged", async () => {
@@ -196,7 +198,7 @@ describe("Arrange", () => {
 
   it("places each new card at a free spot, so ten placed in a row do not overlap", async () => {
     const ideas: ArrangeItem[] = Array.from({ length: 10 }, (_, i) => ({ kind: "idea", id: `i${i}`, text: `Idea ${i}` }));
-    actions.placeCard.mockImplementation(async (_piece: string, item: { id: string }) => ({ cardId: `card-${item.id}` }));
+    actions.placeCard.mockResolvedValue({});
     render(<Arrange pieceId={pieceId} items={ideas} cards={[]} arrows={[]} />);
 
     for (const idea of ideas) {
@@ -214,7 +216,7 @@ describe("Arrange", () => {
     }
   });
 
-  it("keeps an arrow in the list, its remove button held, until its removal is saved", async () => {
+  it("takes an arrow off the board at once, and keeps its row in the list until its removal is saved", async () => {
     let finish: (value: object) => void = () => {};
     actions.removeArrow.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
     renderBoard([
@@ -223,14 +225,35 @@ describe("Arrange", () => {
     ]);
     const button = () => order().getByRole("button", { name: "Remove arrow from Open with the stall to Name the claim" });
     fireEvent.click(button());
-    expect(button().hasAttribute("disabled")).toBe(true);
+    expect(props().edges?.map((edge) => edge.id)).toEqual(["a2"]);
+    expect(button().hasAttribute("disabled")).toBe(false);
+    // A second click while it goes does nothing more.
     fireEvent.click(button());
-    expect(actions.removeArrow).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(actions.removeArrow).toHaveBeenCalledTimes(1));
     expect(order().getAllByRole("button", { name: /^Remove arrow/ })).toHaveLength(2);
 
     await act(async () => finish({}));
     await waitFor(() => expect(order().getAllByRole("button", { name: /^Remove arrow/ })).toHaveLength(1));
     expect(order().getByRole("button", { name: "Remove arrow from Name the claim to Open with the stall" })).toBeTruthy();
+  });
+
+  it("draws an arrow again while its removal is on its way, sends it once the removal has landed, and keeps the new one", async () => {
+    let finish: (value: object) => void = () => {};
+    actions.removeArrow.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    actions.drawArrow.mockResolvedValue({ arrowId: "a3" });
+    renderBoard([{ id: "a1", from: "c1", to: "c2" }]);
+    fireEvent.click(order().getByRole("button", { name: "Remove arrow from Open with the stall to Name the claim" }));
+    const again = { source: "c1", target: "c2", sourceHandle: null, targetHandle: null };
+    expect(props().isValidConnection?.(again)).toBe(true);
+    act(() => {
+      props().onConnect?.(again);
+    });
+    await waitFor(() => expect(actions.removeArrow).toHaveBeenCalledWith(pieceId, "a1"));
+    expect(actions.drawArrow).not.toHaveBeenCalled();
+
+    await act(async () => finish({}));
+    await waitFor(() => expect(actions.drawArrow).toHaveBeenCalledWith(pieceId, "c1", "c2"));
+    await waitFor(() => expect(props().edges?.map((edge) => edge.id)).toEqual(["a3"]));
   });
 
   it("shows an error apart from the order, where it stays in view, until it is dismissed", async () => {
@@ -292,6 +315,18 @@ describe("Arrange", () => {
     expect(actions.removeArrow).toHaveBeenLastCalledWith(pieceId, "a1");
   });
 
+  it("keeps one arrow when it is drawn again after its removal was refused", async () => {
+    actions.removeArrow.mockResolvedValueOnce({ error: "That didn't save. Try again." });
+    actions.drawArrow.mockResolvedValue({ arrowId: "a1" });
+    renderBoard([{ id: "a1", from: "c1", to: "c2" }]);
+    fireEvent.click(order().getByRole("button", { name: "Remove arrow from Open with the stall to Name the claim" }));
+    act(() => {
+      props().onConnect?.({ source: "c1", target: "c2", sourceHandle: null, targetHandle: null });
+    });
+    await waitFor(() => expect(actions.drawArrow).toHaveBeenCalled());
+    await waitFor(() => expect(props().edges?.map((edge) => edge.id)).toEqual(["a1"]));
+  });
+
   it("removes an arrow deleted on the board, even one still being saved", async () => {
     let finish: (value: { arrowId: string }) => void = () => {};
     actions.drawArrow.mockReturnValue(new Promise((resolve) => (finish = resolve)));
@@ -305,9 +340,9 @@ describe("Arrange", () => {
       props().onEdgesChange?.(new EdgeChangeset(edges.map((edge): EdgeChange => ({ id: edge.id, type: "remove" }))));
       props().onEdgesDelete?.(edges);
     });
-    await waitFor(() => expect(actions.removeArrow).toHaveBeenCalledWith(pieceId, "a0"));
-
+    // In the order made: the new arrow lands, then both go.
     await act(async () => finish({ arrowId: "a1" }));
+    await waitFor(() => expect(actions.removeArrow).toHaveBeenCalledWith(pieceId, "a0"));
     await waitFor(() => expect(actions.removeArrow).toHaveBeenCalledWith(pieceId, "a1"));
     expect(props().edges).toEqual([]);
   });
@@ -363,8 +398,9 @@ describe("Arrange", () => {
       }),
     );
     await act(async () => finish({ arrowId: "a1" }));
-    await waitFor(() => expect(actions.removeArrow).toHaveBeenCalledWith(pieceId, "a1"));
+    await waitFor(() => expect(actions.returnToTray).toHaveBeenCalled());
     await act(async () => refuse({ error: "That didn't save. Try again." }));
+    await waitFor(() => expect(actions.removeArrow).toHaveBeenCalledWith(pieceId, "a1"));
     expect(screen.getByRole("group", { name: "Idea: Name the claim" })).toBeTruthy();
     expect(props().edges).toEqual([]);
   });
@@ -387,17 +423,55 @@ describe("Arrange", () => {
     await waitFor(() => expect(props().edges?.map((edge) => edge.id)).toEqual(["a1"]));
   });
 
-  it("does not place a card dropped while another is being placed", async () => {
-    let finish: (value: { cardId: string }) => void = () => {};
+  it("puts a card on the board at once, and keeps it out of the tray while it is saved", async () => {
+    let finish: (value: object) => void = () => {};
     actions.placeCard.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
     renderBoard();
     fireEvent.click(tray().getByRole("button", { name: "Place Paper beats screens on the board" }));
+    expect(screen.getByRole("group", { name: "Note, story: Paper beats screens" })).toBeTruthy();
+    expect(tray().getByText("Everything is on the board.")).toBeTruthy();
 
+    // The same item dropped again is no longer in the tray to place.
     const boardRegion = screen.getByRole("region", { name: "Board" });
     fireEvent.drop(boardRegion, { dataTransfer: { types: ["application/x-hone-tray-item"], getData: () => "note:n1" } });
-    await act(async () => finish({ cardId: "c3" }));
+    await act(async () => finish({}));
     expect(actions.placeCard).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps a card placed or moved while offline where the writer put it, says it is retrying, and saves it once the network is back", async () => {
+    vi.useFakeTimers();
+    const offline = () => Promise.reject(new TypeError("Failed to fetch"));
+    actions.placeCard.mockImplementationOnce(offline).mockResolvedValueOnce({});
+    actions.moveCard.mockImplementationOnce(offline).mockResolvedValueOnce({});
+    renderBoard();
+    const status = () => screen.getByRole("status").textContent;
+
+    fireEvent.click(tray().getByRole("button", { name: "Place Paper beats screens on the board" }));
+    act(() => {
+      props().onNodesChange?.(new NodeChangeset<CardNode>([{ id: "c2", type: "position", position: { x: 300, y: 120 } }]));
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(status()).toBe("Not saved yet. Retrying.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("group", { name: "Note, story: Paper beats screens" })).toBeTruthy();
+    expect(tray().getByText("Everything is on the board.")).toBeTruthy();
+    expect(props().nodes?.find((node) => node.id === "c2")?.position).toEqual({ x: 300, y: 120 });
+
+    // The card is placed before the move is sent: one at a time, in the order made.
+    expect(actions.moveCard).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(actions.placeCard).toHaveBeenCalledTimes(2);
+    expect(actions.placeCard.mock.calls[1]).toEqual(actions.placeCard.mock.calls[0]);
+    expect(actions.moveCard).toHaveBeenCalledTimes(1);
+    expect(status()).toBe("Not saved yet. Retrying.");
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(actions.moveCard).toHaveBeenCalledTimes(2);
+    expect(actions.moveCard).toHaveBeenLastCalledWith(pieceId, "c2", 300, 120);
+    expect(status()).toBe("");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("group", { name: "Note, story: Paper beats screens" })).toBeTruthy();
+    expect(props().nodes?.find((node) => node.id === "c2")?.position).toEqual({ x: 300, y: 120 });
   });
 
   it("asks before leaving while a moved card is not saved yet", async () => {

@@ -104,7 +104,12 @@ describe("GatherStep", () => {
         },
       },
       tags: { data: [{ id: craft, name: "craft", notes: [{ count: 1 }] }] },
-      notes: { data: [{ id: "n3", title: "Sleep on a draft", kind: "experiment" }] },
+      notes: {
+        data: [
+          { id: "n3", title: "Sleep on a draft", kind: "experiment", tagged: [{ tag_id: craft }] },
+          { id: "n4", title: "Under another tag", kind: "idea", tagged: [{ tag_id: gone }] },
+        ],
+      },
       note_links: { data: [{ note_a: "n1", note_b: "n9", a: { id: "n1", title: "Writing is thinking" }, b: { id: "n9", title: "A claim is a bet" } }] },
     });
     render(
@@ -114,9 +119,9 @@ describe("GatherStep", () => {
       }),
     );
 
-    // What is not an id is dropped, and each tag is asked for once.
-    expect(fake.callsTo("notes", "in")[0].args).toEqual(["tagged.tag_id", [craft, gone]]);
+    // What is not an id, or not one of the writer's tags, is not ticked.
     expect(screen.getByRole("checkbox", { name: "craft 1 note" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByRole("link", { name: /Under another tag/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Add Sleep on a draft" })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Sleep on a draft/ }).getAttribute("href")).toBe(
       `/notes/n3?piece=${pieceId}&step=gather&tag=${craft}`,
@@ -131,13 +136,13 @@ describe("GatherStep", () => {
     expect(screen.getByRole("link", { name: "A claim is a bet" })).toBeTruthy();
   });
 
-  it("asks for nothing under tags when none is ticked", async () => {
+  it("lists no notes under tags when none is ticked", async () => {
     fake = fakeSupabase({
       pieces: { data: { id: pieceId, claim: "A claim", ideas: [], notes: [] } },
       tags: { data: [] },
+      notes: { data: [] },
     });
     render(await GatherStep({ params, searchParams: Promise.resolve({ tag: "nope" }) }));
-    expect(fake.callsTo("notes")).toEqual([]);
     expect(screen.getByText("Tick a tag to see the notes under it.")).toBeTruthy();
   });
 });

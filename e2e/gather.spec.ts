@@ -232,7 +232,7 @@ test("a note found by title can be added even when many notes with that title ar
   await expect(gathered(page).getByRole("heading")).toHaveText("Gathered 9");
 });
 
-test("while a tag is being unticked, its notes cannot be added on the way out", async ({ page, signedIn }) => {
+test("unticking a tag takes its notes off the list at once, so none can be added on the way out", async ({ page, signedIn }) => {
   await seedNotes(signedIn.id, [
     { title: "Writing is thinking", kind: "idea", tags: ["craft"] },
     { title: "Sleep on a draft", kind: "experiment", tags: ["habits"] },
@@ -245,16 +245,35 @@ test("while a tag is being unticked, its notes cannot be added on the way out", 
   const sleep = underTags(page).getByRole("button", { name: "Add Sleep on a draft" });
   await expect(sleep).toBeEnabled();
 
-  // Hold the new list back so the note leaving it can be seen.
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route(/\/gather\?/, async (route) => {
-    if (route.request().headers()["rsc"]) await held;
-    await route.continue();
-  });
+  // Nothing reaches the server: the list follows the ticks on its own.
+  await page.route("**/*", (route) => (route.request().method() === "GET" && !route.request().headers()["rsc"] ? route.continue() : route.abort()));
   await tick(page, "habits").uncheck();
-  await expect(sleep).toBeDisabled();
-  release();
-  await expect(sleep).toBeHidden();
+  await expect(sleep).toBeHidden({ timeout: 100 });
+  await expect(underTags(page).getByRole("button", { name: "Add Writing is thinking" })).toBeEnabled();
+  await expect(page).toHaveURL(new RegExp(`/pieces/${pieceId}/gather\\?`));
+  await page.unrouteAll({ behavior: "ignoreErrors" });
   expect((await pieceOf(pieceId)).notes).toEqual([]);
+});
+
+test("a note added while offline stays added, says it is retrying, and is gathered once the network is back", async ({
+  page,
+  context,
+  signedIn,
+}) => {
+  const [writing] = await seedNotes(signedIn.id, [{ title: "Writing is thinking", kind: "idea", tags: ["craft"] }]);
+  const pieceId = await seedPiece(signedIn.id, { claim: "Think on paper first" });
+  await page.goto(`/pieces/${pieceId}/gather`);
+  await tick(page, "craft").check();
+
+  await context.setOffline(true);
+  await underTags(page).getByRole("button", { name: "Add Writing is thinking" }).click();
+  await expect(gathered(page).getByRole("status")).toHaveText("Not saved yet. Retrying.");
+  await expect(underTags(page).getByRole("listitem").filter({ hasText: "Writing is thinking" })).toContainText("Added");
+  await expect(gathered(page).getByRole("link")).toHaveText([/^Writing is thinking/]);
+  await expect(page.getByRole("alert").filter({ hasText: /Try again/ })).toHaveCount(0);
+
+  await context.setOffline(false);
+  await expect.poll(async () => (await pieceOf(pieceId)).notes, { timeout: 15_000 }).toEqual([writing]);
+  await expect(page.getByText("Not saved yet. Retrying.")).toHaveCount(0);
+  await expect(gathered(page).getByRole("link")).toHaveText([/^Writing is thinking/]);
 });

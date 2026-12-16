@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -131,19 +131,7 @@ export function ParagraphEditor({ pieceId, place, revision, initial, labelledBy,
             )}
           >
             {paragraph.placed.map((one, i) => (
-              <span key={one.id}>
-                <span
-                  data-sentence={i === index && focused ? "current" : undefined}
-                  className={cn(
-                    "rounded-sm",
-                    i === index && focused && "bg-accent",
-                    one.tries.length > 1 && "underline decoration-muted-foreground decoration-dotted underline-offset-4",
-                  )}
-                >
-                  {textOf(one)}
-                </span>
-                {one.gap}
-              </span>
+              <SentenceMark key={one.id} sentence={one} current={i === index && focused} />
             ))}
           </div>
           <Textarea
@@ -243,8 +231,9 @@ export function ParagraphEditor({ pieceId, place, revision, initial, labelledBy,
           <span />
         )}
         <div className="flex items-center gap-2">
-          <p aria-live="polite" className="text-xs text-muted-foreground">
+          <p aria-live="polite" className="text-xs text-muted-foreground text-pretty">
             {status === "saving" && "Saving…"}
+            {status === "retrying" && "Not saved yet. Retrying."}
             {status === "saved" && "Saved"}
             {(status === "failed" || status === "stale") && <span className="text-destructive">{error}</span>}
           </p>
@@ -263,6 +252,29 @@ export function ParagraphEditor({ pieceId, place, revision, initial, labelledBy,
     </div>
   );
 }
+
+/**
+ * One sentence's mark behind the page. A keystroke changes one or two
+ * sentences; the rest keep their objects and are not drawn again, so typing
+ * keeps up in a long piece.
+ */
+const SentenceMark = memo(function SentenceMark({ sentence, current }: { sentence: Sentence; current: boolean }) {
+  return (
+    <span>
+      <span
+        data-sentence={current ? "current" : undefined}
+        className={cn(
+          "rounded-sm",
+          current && "bg-accent",
+          sentence.tries.length > 1 && "underline decoration-muted-foreground decoration-dotted underline-offset-4",
+        )}
+      >
+        {textOf(sentence)}
+      </span>
+      {sentence.gap}
+    </span>
+  );
+});
 
 function replace(paragraph: Paragraph, sentence: Sentence): Paragraph {
   return { ...paragraph, placed: paragraph.placed.map((one) => (one.id === sentence.id ? sentence : one)) };

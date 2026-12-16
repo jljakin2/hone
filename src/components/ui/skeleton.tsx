@@ -1,17 +1,11 @@
 import { cn } from "cn"
 
-function Skeleton({
-  className,
-  still = false,
-  ...props
-}: React.ComponentProps<"div"> & {
-  /** Holds the space without pulsing, where nothing should seem to be waited on. */
-  still?: boolean
-}) {
+/** Holds the space of what is loading, without pulsing: nothing should seem to be waited on (decision 0017). */
+function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="skeleton"
-      className={cn("bg-muted rounded-md", !still && "animate-pulse", className)}
+      className={cn("bg-muted rounded-md", className)}
       {...props}
     />
   )

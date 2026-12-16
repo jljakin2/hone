@@ -11,7 +11,7 @@ Every check runs in three places: by hand, in a git hook, and in CI on every pul
 | Lint | Any ESLint error or warning | `pnpm lint` |
 | Unit tests | A failing unit test | `pnpm test` |
 | Coverage floor | Unit tests covering less than 85% of `src/` | `pnpm test:coverage` |
-| Browser tests | A failing test against the production build, or a run with more sign-ins than the budget | `pnpm test:e2e` |
+| Browser tests | A failing test against the production build, or a run with more sign-ins than the budget | `pnpm test:e2e` (the speed budgets run only in CI; see below) |
 
 `pnpm check` runs all six in order.
 
@@ -124,6 +124,20 @@ After a failure, `pnpm exec playwright show-report` opens the report.
 - Text read or written at length (a note's body, the write page, the tries box, a note's body beside the page): 7:1 (WCAG AAA), at least 16px (14px beside the page), line height at least 1.5, and 55 to 75 characters a line where it has a column of its own on a 1440px screen. On a 390px phone the same text is at least 16px and no screen scrolls sideways.
 
 `e2e/support/contrast.ts` works the ratio out from the colours the browser paints; `contrast.test.ts` tests it against WCAG's own figures. A colour that fails is fixed in the tokens in `src/app/globals.css`, never by lowering a floor.
+
+### Speed budgets
+
+`e2e/speed.spec.ts` fails when anything the writer waits for gets slower than its budget. It runs in a Playwright project of its own, `speed`, after every other test and one test at a time, because timings taken while other tests load the server mean nothing. It runs only in CI (where `CI` is set), so every run is timed on the same kind of machine: on your own machine `pnpm test:e2e` and `pnpm check` skip it. Name it to run it there: `pnpm exec playwright test --project=speed --no-deps` runs it alone. Its tests get two minutes before they set their own time, because their setup (emptying the workspace, seeding it through Supabase and loading the first page) took over 30 s with other test runs loading the machine and Supabase. Every budget is in one place, `e2e/support/speed-budgets.ts`, per page and per action, with the number it was set from beside it. Each was set from what the production build measured, with headroom for a slower machine. Lower a budget when the app gets faster; never raise one to get green. If a budget is wrong, say so and stop.
+
+What is timed, all in the page, from the click or key to the frame that shows the result (a `requestAnimationFrame` loop, as `e2e/inbox.spec.ts` does):
+
+- **Navigation.** A click on each link in the sidebar, the step bar and the workspace menu, until the new page's address is current and its `<h1>` is on screen. Each link is timed five times and the median counts, so one slow frame from the machine does not fail the run. The tries go round every page in turn, so a few busy seconds on the machine land on one try of each page, not on every try of one. On a desktop (1440 wide) and on a phone (390 wide, the CPU slowed four times through the DevTools protocol). The note page's budget is commented out until the note page puts its frame on screen before its data.
+- **First load.** What is guarded is that the frame comes with the first bytes, before anything the writer's session decides. That is checked in the HTML, where the machine's load cannot move it: the first piece the server sends for each page (read uncompressed, so a piece is one write of the server's) must carry the sidebar toggle and, inside `<main>`, the page's placeholder (`aria-busy="true"`) or its `<h1>`, and none of the writer's words. The time on screen is also taken, from the response's first byte (`responseStart`) to the frame, five loads of each page, the median counted, desktop and phone. It swings with the machine's load (a desktop's 15 to 42 ms read 61 to 72 with other test runs on the same four cores), so it is held only under a generous ceiling that catches the frame waiting on something new, such as a script, a font or a request. A placeholder (`data-slot="skeleton"`) that pulses fails the run. The time to the `<h1>` is noted in the report with no budget: it waits for the writer's session (decision 0017).
+- **Navigation while a save is sent again.** On Gather and on Arrange, with every request other than a GET failing on its way, one change is made and left retrying past its first retry, then a click on Notecards in the sidebar and on a step in the step bar is timed as above, against the same desktop budgets. A save that is being sent again must never hold a click.
+- **Actions.** Adding an idea, ticking a tag and adding a note in Gather, placing a card from Arrange's tray, and starting a piece, with every request other than a GET held back a second. The result has to be on screen, and no button in the page may be disabled while it waits on the server.
+- **Keystrokes.** The 90th percentile of 60 keystrokes, each the longest event of one key press (keydown, input and keyup share an `interactionId`), from the browser's Event Timing (`PerformanceObserver`, type `event`), typed into the Write page with 2,100 words under one point, a new idea, and the notecards search, with the CPU slowed four times. Event Timing reports only events of 16 ms or more, so a key it does not report counts as 0. It rounds to 8 ms, so one frame at 60 Hz reads as 16 to 24. A percentile, not the single worst key, so one slow frame from the machine does not fail the run and a field that lags on most keys does.
+
+Each run notes what it measured in the report, as annotations on each test (`pnpm exec playwright show-report`). Two more tests in the file have no budget: a signed-out request for any app page is sent to sign in with none of the writer's words in the page, and no page logs a hydration error or any console error at 390 or 1440 wide.
 
 ## What the hooks cannot see
 

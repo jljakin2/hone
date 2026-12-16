@@ -236,3 +236,39 @@ test("arrows that go round in a circle are named, not numbered", async ({ page, 
   await expect(orderList(page)).toHaveCount(0);
   await expect(order(page).getByText("These arrows go round in a circle: First → Second → First.")).toBeVisible();
 });
+
+test("a card placed or moved while offline stays where the writer put it, says it is retrying, and is saved once the network is back", async ({
+  page,
+  context,
+  signedIn,
+}) => {
+  const pieceId = await seedPiece(signedIn.id, { claim: "Think on paper first", ideas: ["Open with the stall", "Name the claim"] });
+  await seedBoard(pieceId, [{ idea: "Open with the stall", x: 0, y: 0 }]);
+  await page.goto(`/pieces/${pieceId}/arrange`);
+  const stall = card(page, "Idea: Open with the stall");
+  await expect(stall).toBeVisible();
+
+  await context.setOffline(true);
+  await tray(page).getByRole("button", { name: "Place Name the claim on the board" }).click();
+  await stall.focus();
+  await page.keyboard.press("Enter");
+  for (let step = 0; step < 4; step++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Escape");
+  const moved = await stall.boundingBox();
+  await expect(page.getByRole("status").filter({ hasText: "Not saved yet. Retrying." })).toBeVisible();
+  await expect(card(page, "Idea: Name the claim")).toBeVisible();
+  await expect(tray(page).getByRole("listitem")).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: /Try again/ })).toHaveCount(0);
+
+  await context.setOffline(false);
+  await expect
+    .poll(async () => (await boardOf(pieceId)).cards, { timeout: 15_000 })
+    .toEqual({
+      "Open with the stall": { x: 0, y: expect.any(Number) },
+      "Name the claim": expect.anything(),
+    });
+  expect((await boardOf(pieceId)).cards["Open with the stall"].y).toBeGreaterThan(10);
+  await expect(page.getByRole("status").filter({ hasText: "Not saved yet. Retrying." })).toHaveCount(0);
+  expect(await stall.boundingBox()).toEqual(moved);
+  await expect(card(page, "Idea: Name the claim")).toBeVisible();
+});

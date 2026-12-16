@@ -4,12 +4,12 @@ import { useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { saveClaim } from "@/lib/pieces/actions";
+import { type PieceResult, saveClaim } from "@/lib/pieces/actions";
 import { claimMax } from "@/lib/pieces/piece-input";
 
-import { attempt } from "./attempt";
+import { persist } from "./attempt";
 
-type Status = { saving?: boolean; saved?: boolean; error?: string };
+type Status = { saving?: boolean; retrying?: boolean; saved?: boolean; error?: string };
 
 export const claimPlaceholder = "What does this piece say? A first guess is enough.";
 
@@ -25,7 +25,8 @@ export const oneLine = (value: string) => value.replace(/[\r\n]+/g, " ");
 
 /**
  * The working claim, editable in place on every step. It saves when the writer
- * presses Enter or leaves the field, and says so.
+ * presses Enter or leaves the field, and says so. A save that does not reach
+ * the server is sent again on its own, until the writer's next save takes its place.
  */
 export function ClaimField({ pieceId, claim, autoFocus }: { pieceId: string; claim: string; autoFocus?: boolean }) {
   const [value, setValue] = useState(claim);
@@ -34,6 +35,7 @@ export function ClaimField({ pieceId, claim, autoFocus }: { pieceId: string; cla
   // only the writer's edits, and the last claim the server took, count.
   const edited = useRef(false);
   const confirmed = useRef<string>(undefined);
+  const latest = useRef(0);
   const id = useId();
   const statusId = useId();
   // Until the page is interactive an edit could not be saved, and the page
@@ -44,8 +46,15 @@ export function ClaimField({ pieceId, claim, autoFocus }: { pieceId: string; cla
     const next = value.trim();
     if (!edited.current || next === confirmed.current) return;
     edited.current = false;
+    const save = ++latest.current;
+    const newest = () => save === latest.current;
     setStatus({ saving: true });
-    const result = await attempt(() => saveClaim(pieceId, next));
+    // A newer save takes over: this one stops trying and says nothing more.
+    const result = await persist(
+      (): Promise<PieceResult> => (newest() ? saveClaim(pieceId, next) : Promise.resolve({})),
+      (retrying) => newest() && setStatus(retrying ? { retrying } : { saving: true }),
+    );
+    if (!newest()) return;
     if (result.error) {
       edited.current = true;
       setStatus({ error: result.error });
@@ -61,8 +70,9 @@ export function ClaimField({ pieceId, claim, autoFocus }: { pieceId: string; cla
         <Label htmlFor={id}>
           <span className="text-xs text-muted-foreground">Claim</span>
         </Label>
-        <p id={statusId} aria-live="polite" className="text-xs text-muted-foreground">
+        <p id={statusId} aria-live="polite" className="text-xs text-muted-foreground text-pretty">
           {status.saving && "Saving…"}
+          {status.retrying && "Not saved yet. Retrying."}
           {status.saved && "Saved"}
           {status.error && <span className="text-destructive">{status.error}</span>}
         </p>

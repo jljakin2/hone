@@ -20,6 +20,8 @@ export type PieceSummary = {
 export type Idea = { id: string; body: string };
 
 export type GatheredNote = { id: string; title: string; kind: Kind | null };
+/** A note with the ids of its tags. */
+export type TaggedNote = GatheredNote & { tagIds: string[] };
 
 export type TagCount = { id: string; name: string; noteCount: number };
 
@@ -117,17 +119,32 @@ export async function listTagCounts(supabase: Client): Promise<TagCount[]> {
   return data.map((tag) => ({ id: tag.id, name: tag.name, noteCount: tag.notes[0]?.count ?? 0 }));
 }
 
-/** Every note under any of these tags, by title. */
-export async function listNotesUnderTags(supabase: Client, tagIds: string[]): Promise<GatheredNote[]> {
-  if (!tagIds.length) return [];
-  const { data, error } = await supabase
-    .from("notes")
-    .select("id, title, kind, tagged:note_tags!inner(tag_id)")
-    .in("tagged.tag_id", tagIds)
-    .order("title")
-    .overrideTypes<{ id: string; title: string; kind: string | null }[], { merge: false }>();
-  if (error) throw error;
-  return data.map((note) => ({ id: note.id, title: note.title, kind: isKind(note.kind) ? note.kind : null }));
+// The API returns at most 1,000 rows per request.
+const pageSize = 1000;
+
+type TaggedRow = { id: string; title: string; kind: string | null; tagged: { tag_id: string }[] };
+
+/** Every note with at least one tag, by title, with its tags: Gather lists those under the ticked tags itself. */
+export async function listTaggedNotes(supabase: Client): Promise<TaggedNote[]> {
+  const rows: TaggedRow[] = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from("notes")
+      .select("id, title, kind, tagged:note_tags!inner(tag_id)")
+      .order("title")
+      .order("id")
+      .range(from, from + pageSize - 1)
+      .overrideTypes<TaggedRow[], { merge: false }>();
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < pageSize) break;
+  }
+  return rows.map((note) => ({
+    id: note.id,
+    title: note.title,
+    kind: isKind(note.kind) ? note.kind : null,
+    tagIds: note.tagged.map((tag) => tag.tag_id),
+  }));
 }
 
 /** The piece's whiteboard: the cards on it, where they sit, and the arrows between them. */

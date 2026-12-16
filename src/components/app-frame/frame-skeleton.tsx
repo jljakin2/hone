@@ -6,7 +6,6 @@ import {
   SidebarContent,
   SidebarGroup,
   SidebarHeader,
-  SidebarInset,
   SidebarMenu,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
@@ -15,15 +14,28 @@ import { Skeleton } from "@/components/ui/skeleton";
 // shadcn's sidebar writes this cookie each time the writer opens or collapses it.
 export const sidebarCookie = "sidebar_state";
 
-// Until the server has read the cookie, the skeleton is drawn open. This runs as
-// the page is parsed, before it is painted, and folds the skeleton to the icon
-// rail if that is how the writer left it, so the sidebar never jumps.
+const collapsedCookie = `(?:^|; )${sidebarCookie}=false(?:;|$)`;
+
+/** Whether the writer left the sidebar collapsed, from the page's cookies. */
+export function leftCollapsed(cookie: string): boolean {
+  return new RegExp(collapsedCookie).test(cookie);
+}
+
+// The frame is drawn open on the server, which does not read the cookie, so the
+// frame can be sent before anything is looked up. This runs as the page is
+// parsed, before it is painted, and folds the sidebar just before it to the
+// icon rail if that is how the writer left it, so the sidebar never jumps.
 const foldIfCollapsed = `(function (sidebar) {
-  if (sidebar && sidebar.dataset.slot === "sidebar" && /(?:^|; )${sidebarCookie}=false(?:;|$)/.test(document.cookie)) {
+  if (sidebar && sidebar.dataset.slot === "sidebar" && /${collapsedCookie}/.test(document.cookie)) {
     sidebar.dataset.state = "collapsed";
     sidebar.dataset.collapsible = "icon";
   }
 })(document.currentScript.previousElementSibling);`;
+
+/** Folds the sidebar drawn just before it, as the page is parsed. See foldIfCollapsed. */
+export function FoldIfCollapsed() {
+  return <script data-sidebar-cookie="" dangerouslySetInnerHTML={{ __html: foldIfCollapsed }} />;
+}
 
 // Shared with the real frame, so the skeleton lines up with it exactly.
 export const frameHeaderClass = "flex h-12 shrink-0 items-center gap-2 border-b px-2";
@@ -46,46 +58,40 @@ function Row({ label }: { label: string }) {
   );
 }
 
-/**
- * The frame while it loads: the same sidebar, open or as a rail, and the same
- * header and page column, drawn in skeletons so nothing moves when it arrives.
- * Must sit inside a SidebarProvider.
- */
-export function FrameSkeleton() {
+/** The sidebar while its data loads, open or as a rail as the provider says. Must sit inside a SidebarProvider. */
+export function SidebarSkeleton() {
   return (
-    <>
-      <Sidebar collapsible="icon">
-        <SidebarHeader aria-hidden="true">
+    <Sidebar collapsible="icon">
+      <SidebarHeader aria-hidden="true">
+        <SidebarMenu>
+          <Row label="w-28" />
+          <Row label="w-20" />
+          <Row label="w-24" />
+        </SidebarMenu>
+      </SidebarHeader>
+      <SidebarContent aria-hidden="true">
+        <SidebarGroup>
           <SidebarMenu>
-            <Row label="w-28" />
+            <Row label="w-12" />
+            <Row label="w-14" />
             <Row label="w-20" />
-            <Row label="w-24" />
+            <Row label="w-16" />
           </SidebarMenu>
-        </SidebarHeader>
-        <SidebarContent aria-hidden="true">
-          <SidebarGroup>
-            <SidebarMenu>
-              <Row label="w-12" />
-              <Row label="w-14" />
-              <Row label="w-20" />
-              <Row label="w-16" />
-            </SidebarMenu>
-          </SidebarGroup>
-        </SidebarContent>
-      </Sidebar>
-      <script data-sidebar-cookie="" dangerouslySetInnerHTML={{ __html: foldIfCollapsed }} />
-      <SidebarInset aria-busy="true">
-        <header className={frameHeaderClass} aria-hidden="true">
-          <Skeleton className="size-7" />
-        </header>
-        <div className={frameColumnClass} aria-hidden="true">
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-7 w-40" />
-            <Skeleton className="h-4 w-72 max-w-full" />
-          </div>
-          <ListSkeleton />
-        </div>
-      </SidebarInset>
-    </>
+        </SidebarGroup>
+      </SidebarContent>
+    </Sidebar>
+  );
+}
+
+/** The page's column while the writer's session is read, drawn in placeholders that do not pulse. */
+export function PageSkeleton() {
+  return (
+    <div className={frameColumnClass} aria-busy="true">
+      <div aria-hidden="true" className="flex flex-col gap-2">
+        <Skeleton className="h-7 w-40" />
+        <Skeleton className="h-4 w-72 max-w-full" />
+      </div>
+      <ListSkeleton />
+    </div>
   );
 }

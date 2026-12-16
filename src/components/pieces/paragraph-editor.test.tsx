@@ -99,17 +99,38 @@ describe("ParagraphEditor", () => {
     expect(screen.getByText("Saved")).toBeTruthy();
   });
 
-  it("keeps the words when a save fails, and tries again", async () => {
-    saveParagraph.mockResolvedValueOnce({ error: "That didn't save. Try again." });
-    const { field } = setup({ placed: [], taken: [] });
-    fireEvent.change(field, { target: { value: "Kept." } });
-    fireEvent.blur(field);
-    expect(await screen.findByText("That didn't save. Try again.")).toBeTruthy();
-    expect(field.value).toBe("Kept.");
+  it("keeps the words when a save fails, and tries again on its own", async () => {
+    vi.useFakeTimers();
+    try {
+      saveParagraph.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      const { field } = setup({ placed: [], taken: [] });
+      fireEvent.change(field, { target: { value: "Kept." } });
+      fireEvent.blur(field);
+      await act(async () => {});
+      expect(screen.getByText("Not saved yet. Retrying.")).toBeTruthy();
+      expect(field.value).toBe("Kept.");
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await act(async () => vi.advanceTimersByTimeAsync(2000));
+      expect(screen.getByText("Saved")).toBeTruthy();
+      expect(saveParagraph).toHaveBeenCalledTimes(2);
+      expect(lastSaved().placed.map((one) => one.tries[0].body)).toEqual(["Kept."]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says why when the server refuses the words, and saves the next change", async () => {
+    saveParagraph.mockResolvedValueOnce({ error: "Keep each sentence shorter." });
+    const { field } = setup({ placed: [], taken: [] });
+    fireEvent.change(field, { target: { value: "Long." } });
+    fireEvent.blur(field);
+    expect(await screen.findByText("Keep each sentence shorter.")).toBeTruthy();
+    expect(saveParagraph).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(field, { target: { value: "Short." } });
+    fireEvent.blur(field);
     expect(await screen.findByText("Saved")).toBeTruthy();
-    expect(lastSaved().placed.map((one) => one.tries[0].body)).toEqual(["Kept."]);
   });
 
   it("names the revision it was loaded with, then the one each save returns", async () => {
