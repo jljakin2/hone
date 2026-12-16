@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 
 import { type Place, useCurrentPlace } from "@/components/app-frame/place";
 import { WorkspaceMenu } from "@/components/app-frame/workspace-menu";
-import { focusCapture } from "@/components/inbox/editable";
+import { openCapture } from "@/components/inbox/editable";
 import { useInboxCount } from "@/components/inbox/inbox-count";
 import { focusNoteSearch } from "@/components/notes/note-filters";
 import {
@@ -82,11 +82,12 @@ export function AppSidebar({
             <SidebarMenuButton
               render={
                 <Link
-                  href="/inbox"
+                  href="/inbox?new"
                   onClick={(event) => {
                     closeSheet();
-                    // Already in the inbox: the cursor goes to the empty space.
-                    if (pathname === "/inbox" && focusCapture()) event.preventDefault();
+                    // The capture opens in place, on any page.
+                    event.preventDefault();
+                    openCapture();
                   }}
                 />
               }

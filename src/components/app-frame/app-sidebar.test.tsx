@@ -71,7 +71,7 @@ describe("AppSidebar", () => {
       (row) => row.getAttribute("aria-label") ?? row.textContent,
     );
     expect(rows).toEqual(["My workspace, workspace menu", "New note", "Search notes", "Home", "Inbox", "Notecards", "Essays"]);
-    expect(screen.getByRole("link", { name: "New note" }).getAttribute("href")).toBe("/inbox");
+    expect(screen.getByRole("link", { name: "New note" }).getAttribute("href")).toBe("/inbox?new");
     expect(screen.getByRole("link", { name: "Search notes" }).getAttribute("href")).toBe("/notecards?search");
     expect(sections().getByRole("link", { name: "Home" }).getAttribute("href")).toBe("/");
     expect(document.querySelector('[data-slot="sidebar-footer"]')).toBeNull();

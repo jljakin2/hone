@@ -305,8 +305,8 @@ test("the page column keeps its width coming back from a piece's steps to Home a
   const continueCard = page.getByRole("region", { name: "Continue" });
 
   await page.goto("/inbox");
-  const capture = page.getByRole("textbox", { name: "New capture" });
-  const inbox = await columnBox(capture);
+  const table = page.getByRole("table", { name: "Inbox" });
+  const inbox = await columnBox(table);
   await page.goto("/");
   const home = await columnBox(continueCard);
 
@@ -325,7 +325,7 @@ test("the page column keeps its width coming back from a piece's steps to Home a
   await expect(steps.getByRole("link", { name: "Write" })).toHaveAttribute("aria-current", "step");
   await sections.getByRole("link", { name: "Inbox" }).click();
   await expect(page).toHaveURL("/inbox");
-  expect(await columnBox(capture)).toEqual(inbox);
+  expect(await columnBox(table)).toEqual(inbox);
 });
 
 test("the step bar and the claim stay in the same place on every step of a piece", async ({ page, signedIn }) => {

@@ -6,6 +6,7 @@ import { AppSidebar } from "@/components/app-frame/app-sidebar";
 import { FrameColumn } from "@/components/app-frame/frame-column";
 import { CaptureKey } from "@/components/inbox/capture-key";
 import { CaptureScope } from "@/components/inbox/capture-scope";
+import { InboxCapture } from "@/components/inbox/pile";
 import {
   frameHeaderClass,
   FrameSkeleton,
@@ -65,7 +66,10 @@ export async function FrameContent({ children }: { children: React.ReactNode }) 
         <header className={frameHeaderClass}>
           <SidebarTrigger aria-label="Toggle sidebar" title="Toggle sidebar (Ctrl+B or ⌘B)" />
         </header>
-        <FrameColumn>{children}</FrameColumn>
+        {/* The capture opens on any page, and what it catches lands in the inbox. */}
+        <InboxCapture workspaceId={workspace?.id} inboxCount={inboxCount}>
+          <FrameColumn>{children}</FrameColumn>
+        </InboxCapture>
       </SidebarInset>
     </>
   );
