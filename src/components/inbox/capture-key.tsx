@@ -4,10 +4,10 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 import { takeEarlyKey } from "./early-key";
-import { focusCapture, isEditable } from "./editable";
+import { isEditable, openCapture } from "./editable";
 
 /**
- * N, from any page, opens the inbox with the cursor in the empty space. Only
+ * N, from any page, opens the inbox's capture with the cursor in it. Only
  * when the writer is not typing, holds no other key and has no menu or
  * dialog open.
  */
@@ -16,7 +16,7 @@ export function CaptureKey() {
   useEffect(() => {
     const open = () => {
       if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return false;
-      if (!focusCapture()) router.push("/inbox");
+      if (!openCapture()) router.push("/inbox");
       return true;
     };
     const press = (event: KeyboardEvent) => {

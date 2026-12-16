@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { focusCapture, imageFiles, isEditable } from "./editable";
+import { imageFiles, isEditable, onOpenCapture, openCapture } from "./editable";
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -28,11 +28,34 @@ describe("imageFiles", () => {
   });
 });
 
-describe("focusCapture", () => {
-  it("puts the cursor in the empty space when the inbox is open", () => {
-    expect(focusCapture()).toBe(false);
-    document.body.innerHTML = '<textarea id="capture"></textarea>';
-    expect(focusCapture()).toBe(true);
-    expect(document.activeElement?.id).toBe("capture");
+describe("openCapture", () => {
+  it("opens the inbox's capture while the inbox has one, and from another page once the inbox has come", () => {
+    const open = vi.fn();
+    const stop = onOpenCapture(open);
+    expect(openCapture()).toBe(true);
+    expect(open).toHaveBeenCalledTimes(1);
+    stop();
+
+    window.history.replaceState(null, "", "/notecards");
+    expect(openCapture()).toBe(false);
+    const arrived = vi.fn();
+    const leave = onOpenCapture(arrived);
+    expect(arrived).toHaveBeenCalledTimes(1);
+    leave();
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not open the capture on an inbox visited long after N was pressed elsewhere", () => {
+    vi.useFakeTimers();
+    try {
+      window.history.replaceState(null, "", "/notecards");
+      expect(openCapture()).toBe(false);
+      vi.advanceTimersByTime(60_000);
+      const later = vi.fn();
+      onOpenCapture(later)();
+      expect(later).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -128,13 +128,17 @@ for (const theme of themes) {
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await page.goto("/inbox");
-    const captures = page.getByRole("list", { name: "Captures" });
-    await check("inbox", captures.getByRole("link", { name: /example\.com/ }));
+    const inbox = page.getByRole("table", { name: "Inbox" });
+    await check("inbox", inbox.getByRole("link", { name: /example\.com/ }));
+    await page.getByRole("main").getByRole("button", { name: "Add", exact: true }).click();
+    await check("inbox, the capture open", page.getByRole("textbox", { name: "New capture" }));
     failures.push(
       ...(await readingFailures({ screen: "inbox", name: "capture", element: page.getByRole("textbox", { name: "New capture" }) })),
     );
-    await captures.getByText("Heard on the train").click();
-    await check("inbox, a card picked up", captures.getByRole("group", { name: "File as" }));
+    await page.keyboard.press("Escape");
+    await inbox.getByRole("link", { name: "Heard on the train" }).click();
+    await page.getByRole("textbox", { name: "Capture", exact: true }).click();
+    await check("an inbox item opened", page.getByRole("group", { name: "File as" }));
     await page.goto("/notecards");
     await check("notecards", page.getByRole("link", { name: /Slow is smooth/ }));
     await page.goto("/essays");
@@ -219,7 +223,7 @@ for (const theme of themes) {
     failures.push(...(await contrastFailures(page, "home on a phone")));
     await noSideways("home on a phone");
 
-    await page.goto("/inbox");
+    await page.goto("/inbox?new");
     const capture = page.getByRole("textbox", { name: "New capture" });
     await expect(capture).toBeFocused();
     failures.push(...(await contrastFailures(page, "inbox on a phone")));

@@ -23,12 +23,13 @@ async function captureAndFile(page: Page, words: string, title: string, kind: st
   await capture.fill(words);
   await page.keyboard.press("Escape");
 
-  const card = page.getByRole("list", { name: "Captures" }).locator(":scope > li").first();
-  await card.getByRole("textbox", { name: "Capture", exact: true }).click();
-  await card.getByRole("textbox", { name: "Title" }).fill(title);
-  await card.getByRole("group", { name: "File as" }).getByRole("button", { name: kind }).click();
-  await page.getByRole("status").getByRole("link", { name: "Open it" }).click();
+  // The new row at the top of the inbox opens the capture, to be filed there.
+  await page.getByRole("table", { name: "Inbox" }).locator("tbody > tr[data-row]").first().getByRole("link").click();
   await expect(page).toHaveURL(noteUrl);
+  await page.getByRole("textbox", { name: "Capture", exact: true }).click();
+  await page.getByRole("textbox", { name: "Title" }).fill(title);
+  await page.getByRole("group", { name: "File as" }).getByRole("button", { name: kind }).click();
+  await expect(page.getByLabel("Body")).toBeVisible();
 }
 
 test("a writer files a capture, then edits and deletes the note with a title, body, source and kind", async ({

@@ -2,13 +2,13 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 const { CaptureKey } = await import("./capture-key");
 const { earlyKeyScript } = await import("./early-key");
+const { onOpenCapture } = await import("./editable");
 
 /** Runs the script the page's head runs before anything else has loaded. */
 function loadEarly() {
@@ -17,6 +17,9 @@ function loadEarly() {
 
 beforeEach(() => {
   push.mockReset();
+  // An inbox that came and went takes any opening an earlier test left waiting.
+  onOpenCapture(() => undefined)();
+  window.history.replaceState(null, "", "/");
 });
 afterEach(() => {
   cleanup();
@@ -26,22 +29,31 @@ afterEach(() => {
 });
 
 describe("CaptureKey", () => {
-  it("opens the inbox on N from any other page", () => {
+  it("opens the inbox with its capture open on N from any other page", () => {
     render(<CaptureKey />);
     fireEvent.keyDown(window, { key: "n" });
     expect(push).toHaveBeenCalledWith("/inbox");
   });
 
-  it("puts the cursor in the empty space when the inbox is open", () => {
-    render(
-      <>
-        <CaptureKey />
-        <Textarea id="capture" />
-      </>,
-    );
+  it("opens the capture in place when the inbox is open", () => {
+    const open = vi.fn();
+    const stop = onOpenCapture(open);
+    render(<CaptureKey />);
     fireEvent.keyDown(window, { key: "N" });
-    expect(document.activeElement?.id).toBe("capture");
+    expect(open).toHaveBeenCalledTimes(1);
     expect(push).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it("on the inbox before it has loaded, opens the capture once it has", () => {
+    window.history.replaceState(null, "", "/inbox");
+    render(<CaptureKey />);
+    fireEvent.keyDown(window, { key: "n" });
+    expect(push).not.toHaveBeenCalled();
+    const open = vi.fn();
+    const stop = onOpenCapture(open);
+    expect(open).toHaveBeenCalledTimes(1);
+    stop();
   });
 
   it("leaves N alone while typing, with another key held, or with a menu or dialog open", () => {
