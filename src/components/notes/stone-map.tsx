@@ -44,7 +44,7 @@ type StoneMapProps = {
 /** A stone's title: up to three lines, the rest named on hover and focus. */
 function Label({ title }: { title: string }) {
   return (
-    <span data-stone-label className="line-clamp-3 min-w-0">
+    <span data-stone-label className="line-clamp-3 min-w-0 wrap-anywhere">
       {title}
     </span>
   );

@@ -37,6 +37,8 @@ const longTitles = [
   "Rewriting the opening last saves the whole piece",
   "The claim should fit on one line before the draft starts",
   "Tags help only when they name a question, not a topic",
+  // A title with no spaces, which the browser cannot break at a word.
+  "https://example.com/essays/writing-is-thinking-twice",
 ];
 
 /** Every stone label in the map that is cut: wrapped past three lines, or clipped. */
@@ -141,13 +143,13 @@ test("A8 a writer links notes, finds captures by their first line and titles lit
   const pieceId = page.url().split("/").pop()!;
   expect((await pieceOf(pieceId)).notes).toEqual([writing, percent].sort());
 
-  // Five near stones and eight far ones, every title 45 to 60 characters: each title whole, none overlapping.
+  // Five near stones and nine far ones, every title 45 to 60 characters and one with no spaces: each whole, none overlapping.
   const [centre, ...rest] = await seedNotes(signedIn.id, [
     { title: "Think on paper, then on the screen, then on paper again", kind: "idea" },
     ...longTitles.map((title) => ({ title, kind: "idea" })),
   ]);
   const nearIds = rest.slice(0, 5);
-  const farIds = rest.slice(5, 13);
+  const farIds = rest.slice(5, 14);
   await seedLinks(signedIn.id, [
     ...nearIds.map((id): [string, string] => [centre, id]),
     ...farIds.map((id, i): [string, string] => [nearIds[i % 5], id]),
@@ -162,7 +164,7 @@ test("A8 a writer links notes, finds captures by their first line and titles lit
     // The map settles once its stones are measured.
     await page.waitForLoadState("networkidle");
     await expect(near).toHaveCount(5);
-    await expect(far).toHaveCount(8);
+    await expect(far).toHaveCount(9);
     for (const [i, id] of [...nearIds, ...farIds].entries()) {
       await expect(map.locator(`a[href="/notes/${id}"]`), `${viewport.width}px`).toHaveText(longTitles[i]);
     }

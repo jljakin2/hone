@@ -60,6 +60,21 @@ describe("SteppingStones", () => {
     expect(label.className).toContain("line-clamp-3");
   });
 
+  it("breaks an unbroken title anywhere, on the stone and in its tooltip, so no letter is lost", async () => {
+    const unbroken = "https://example.com/essays/writing-is-thinking-twice";
+    render(<SteppingStones stones={layoutStones(centre, [note("a", unbroken)], [])} />);
+    const stone = screen.getByRole("link", { name: unbroken });
+    expect(stone.querySelector("[data-stone-label]")!.className).toContain("wrap-anywhere");
+    fireEvent.focus(stone);
+    const tip = await waitFor(() => {
+      const shown = document.querySelector('[data-slot="tooltip-content"]');
+      if (!shown) throw new Error("no tooltip yet");
+      return shown;
+    });
+    expect(tip.textContent).toBe(unbroken);
+    expect(tip.className).toContain("wrap-anywhere");
+  });
+
   it("counts the stones left off", () => {
     const linked = Array.from({ length: 7 }, (_, i) => note(`n${i}`));
     const farLinks = Array.from({ length: 13 }, (_, i) => ({ from: `n${i % 6}`, to: note(`f${i}`) }));
