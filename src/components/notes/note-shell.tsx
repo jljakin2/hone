@@ -37,6 +37,7 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
   const [deleted, setDeleted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pending = useRef<Pending | null>(null);
+  const undone = useRef<Pending | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const undoButton = useRef<HTMLButtonElement>(null);
 
@@ -61,14 +62,21 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
     [finish],
   );
 
+  // The undo runs out only once the delete has gone through, so a delete that fails is always said.
   function offerUndo(gone: Pending) {
     pending.current = gone;
     setDeleted(true);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      finish();
-      router.replace("/notecards");
-    }, undoFor);
+    void gone.then(
+      () => {
+        if (pending.current !== gone) return;
+        timer.current = setTimeout(() => {
+          finish();
+          router.replace("/notecards");
+        }, undoFor);
+      },
+      () => undefined,
+    );
   }
 
   function remove() {
@@ -81,7 +89,8 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
         if (!result.deleted) throw new Error(result.error);
         // A save still failing has words the server never got; an undo sends them again.
         const unsaved = noteStore.kept().find((kept) => kept.id === noteId)?.value;
-        noteStore.stop(noteId);
+        // Already undone: the writer may be typing again, and those words wait for the note to come back.
+        if (undone.current !== gone) noteStore.stop(noteId);
         return { ...result.deleted, unsaved };
       });
     gone.catch(() => {
@@ -97,6 +106,7 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
   function undo() {
     clearTimeout(timer.current);
     const gone = pending.current;
+    undone.current = gone;
     pending.current = null;
     setError(null);
     setDeleted(false);
@@ -105,9 +115,11 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
         if (!deletedNote) return;
         const result = await restoreNote(deletedNote.snapshot);
         if (!result.error) {
-          if (deletedNote.unsaved) {
-            noteStore.keep(noteId, deletedNote.unsaved);
-            void noteStore.save(noteId, deletedNote.unsaved);
+          // The latest words: typed since the undo, or those a failing save never got there.
+          const words = noteStore.kept().find((kept) => kept.id === noteId)?.value ?? deletedNote.unsaved;
+          if (words) {
+            noteStore.keep(noteId, words);
+            void noteStore.save(noteId, words);
           }
           return;
         }

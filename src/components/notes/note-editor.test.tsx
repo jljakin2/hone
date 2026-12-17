@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openScope } from "@/lib/kept-store";
 import { pick } from "@/test/pick";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh }) }));
 vi.mock("@/lib/notes/actions", () => ({ deleteNote: vi.fn(), restoreNote: vi.fn(), dropNoteImages: vi.fn() }));
 
 const { NoteEditor } = await import("./note-editor");
@@ -36,6 +37,7 @@ beforeEach(() => {
   openScope("u1:w1");
   fetchMock.mockReset();
   fetchMock.mockResolvedValue(Response.json({}));
+  refresh.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   vi.useFakeTimers();
 });
@@ -67,6 +69,17 @@ describe("NoteEditor", () => {
 
     await act(() => vi.advanceTimersByTimeAsync(300));
     expect(sent()).toEqual([{ title: note.title, kind: "quote", source: "A talk", body: "New words" }]);
+  });
+
+  it("refreshes the pages kept for Back once the writer leaves and the saves have landed", async () => {
+    const { unmount } = renderEditor();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "A newer title" } });
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(refresh).not.toHaveBeenCalled();
+
+    unmount();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it("sends a kind change at once", async () => {

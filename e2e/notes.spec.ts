@@ -169,9 +169,17 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   await expect(page).toHaveURL(/q=drafts/);
   await expect(list.getByRole("listitem")).toHaveCount(1);
 
+  await list.getByRole("link", { name: /Why my drafts stall/ }).click();
+  // Renamed, then Back: the list kept for Back shows the new title.
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Title").fill("Why my drafts still stall");
+  await expect.poll(async () => (await noteRow(id))?.title).toBe("Why my drafts still stall");
+  await page.goBack();
+  await expect(list.getByRole("link", { name: /Why my drafts still stall/ })).toBeVisible();
+
   // Delete is in the "…" menu and goes straight through; Undo brings the note back with its tag and link.
   await seedLinks(signedIn.id, [[id, otherId]]);
-  await list.getByRole("link", { name: /Why my drafts stall/ }).click();
+  await list.getByRole("link", { name: /Why my drafts still stall/ }).click();
   await expect(page.getByRole("button", { name: /Delete/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Note actions" }).click();
   await page.getByRole("menuitem", { name: "Delete note" }).click();
@@ -180,8 +188,8 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   await expect(deleted).toBeVisible();
   await expect.poll(() => noteRow(id)).toBeNull();
   await deleted.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByLabel("Title")).toHaveValue("Why my drafts stall");
-  await expect.poll(() => noteRow(id)).toMatchObject({ title: "Why my drafts stall", body });
+  await expect(page.getByLabel("Title")).toHaveValue("Why my drafts still stall");
+  await expect.poll(() => noteRow(id)).toMatchObject({ title: "Why my drafts still stall", body });
   expect(await tagsOfNote(id)).toEqual(["Thinking"]);
   expect(await linksOf(id)).toEqual([otherId]);
 
@@ -189,7 +197,7 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   await page.getByRole("button", { name: "Note actions" }).click();
   await page.getByRole("menuitem", { name: "Delete note" }).click();
   await expect(page).toHaveURL("/notecards", { timeout: 15_000 });
-  await expect(page.getByRole("link", { name: /Why my drafts stall/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Why my drafts still stall/ })).toHaveCount(0);
   const { count } = await adminClient().from("notes").select("*", { count: "exact", head: true }).eq("id", id);
   expect(count).toBe(0);
 });

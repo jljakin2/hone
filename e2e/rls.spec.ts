@@ -916,6 +916,13 @@ test.describe("row-level security and the database's rules", () => {
       .from("board_arrows")
       .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, from_card: firstCards[0], to_card: card.data.id });
     expect(tied.error).toBeNull();
+    const underNote = draft(() => ({ piece: pieceId, idea: ideaId }));
+    const paragraph = await asFirst.rpc("save_paragraph", {
+      ...underNote.save(underNote.sentences(), 0),
+      idea: null,
+      note: keptId,
+    });
+    expect(paragraph.error).toBeNull();
 
     const deleted = await asFirst.rpc("delete_note", { note: keptId });
     expect(deleted.error).toBeNull();
@@ -942,6 +949,11 @@ test.describe("row-level security and the database's rules", () => {
     expect(backLinks.data).toEqual([pair(keptId, stays)]);
     const backArrows = await asFirst.from("board_arrows").select("from_card").eq("to_card", card.data.id);
     expect(backArrows.data).toEqual([{ from_card: firstCards[0] }]);
+    const backParagraph = await asFirst.from("piece_paragraphs").select("note_id").eq("id", underNote.id).single();
+    expect(backParagraph.data).toEqual({ note_id: keptId });
+    // Only restore_note puts a paragraph back under its note; the writer cannot move one off it directly.
+    const untied = await asFirst.from("piece_paragraphs").update({ note_id: null }).eq("id", underNote.id);
+    expect(untied.error?.code).toBe("42501");
     // Restoring again leaves the note as it is.
     expect((await asFirst.rpc("restore_note", { snapshot: deleted.data })).error).toBeNull();
     await admin.from("notes").delete().eq("id", keptId);

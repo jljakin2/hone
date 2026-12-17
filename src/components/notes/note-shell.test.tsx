@@ -13,6 +13,7 @@ vi.mock("@/lib/notes/actions", () => ({ deleteNote, restoreNote, dropNoteImages 
 
 const { NoteShell, undoFor, useDeleteNote } = await import("./note-shell");
 const { noteStore } = await import("./note-store");
+const { goneRefusal } = await import("@/lib/notes/note-save");
 
 const id = "6b2c3d4e-5f60-4718-9a2b-3c4d5e6f7a8b";
 const unsaved = { title: "Kept", kind: "idea" as const, source: "", body: "Words the server never got" };
@@ -90,6 +91,57 @@ describe("deleting a note", () => {
     fireEvent.click(screen.getByText("Delete"));
     await act(() => vi.advanceTimersByTimeAsync(0));
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByText("The note").closest("[hidden]")).toBeNull();
+  });
+
+  it("keeps words typed after an undo that the server refused while the note was gone, and sends them once it is back", async () => {
+    let answer: (value: unknown) => void = () => {};
+    deleteNote.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    let restored: (value: unknown) => void = () => {};
+    restoreNote.mockReturnValue(new Promise((resolve) => (restored = resolve)));
+    renderShell();
+    fireEvent.click(screen.getByText("Delete"));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    answer({ deleted: { snapshot: { note: { id } }, images: [] } });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    // Typed while the note is on its way back: it is still gone when the save lands.
+    const typed = { ...unsaved, body: "Typed right after Undo" };
+    fetchMock.mockResolvedValueOnce(Response.json({ error: goneRefusal, refused: true }));
+    noteStore.keep(id, typed);
+    await act(async () => void (await noteStore.save(id, typed)));
+    expect(noteStore.refusalOf(id)).toBe(goneRefusal);
+
+    restored({});
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(JSON.parse(fetchMock.mock.calls.at(-1)![1].body).fields).toEqual(typed);
+    expect(noteStore.refusalOf(id)).toBeUndefined();
+    expect(noteStore.kept()).toEqual([]);
+  });
+
+  it("lets go of a failing save's words when the writer leaves before the delete answers", async () => {
+    let answer: (value: unknown) => void = () => {};
+    deleteNote.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    noteStore.keep(id, unsaved);
+    renderShell();
+    fireEvent.click(screen.getByText("Delete"));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    cleanup();
+    answer({ deleted: { snapshot: { note: { id } }, images: [] } });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(noteStore.kept()).toEqual([]);
+  });
+
+  it("says so when a delete fails after the undo would have run out, and stays on the note", async () => {
+    deleteNote.mockReturnValue(
+      new Promise((resolve) => setTimeout(() => resolve({ error: "nope" }), undoFor + 2000)),
+    );
+    renderShell();
+    fireEvent.click(screen.getByText("Delete"));
+    await act(() => vi.advanceTimersByTimeAsync(undoFor + 2000));
+    expect(replace).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("That didn't delete. Try again.");
     expect(screen.getByText("The note").closest("[hidden]")).toBeNull();
   });
 

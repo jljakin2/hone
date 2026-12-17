@@ -8,7 +8,7 @@ Date: 2026-12-16. The note page still had a Save button, a boxed "Body" field, a
 
 Until a save lands, the whole note is kept in localStorage under `hone:note:<user>:<workspace>:<id>`. The page puts that copy back when it opens. Any copy left over is sent when the app frame opens, so an edit made just before the tab closed still lands. Saves run one after another per note, and a save that a newer one has overtaken is skipped. A failed save retries from 2 s, doubling to 30 s. Signing out forgets every kept note. Only the signed-in writer's copies are put back.
 
-Leaving the page, hiding the tab and unmounting all send what is waiting.
+Leaving the page, hiding the tab and unmounting all send what is waiting. When the writer leaves a note, the page asks the router to refresh once its saves have landed, so the pages kept for Back show the new title too.
 
 **A route, not a server action.** Saves go to `POST /note-save` with `fetch` and `keepalive`. Next.js runs server actions one at a time, and a navigation waits behind them, so a held save would hold the writer on the page. A route also lets a save go out as the page closes. The route:
 
@@ -24,7 +24,7 @@ An empty title is never sent: the note keeps the title it had. The writer sees "
 
 **Reads like a note.** The title, as a heading, and the words, as plain text with no box and no "Body" label, sit at reading width. Kind, source and date sit on one quiet line under the title. The kind is a quiet select. The source is an inline field as wide as its words, with a box only when pointed at. Where the page has room, the stepping stones and the tags under them sit in a right column. Elsewhere they come after the words, which start on the first screen of a phone.
 
-**Delete is in a "…" menu, with undo and no question.** Delete hides the note in the same frame and offers "Note deleted. Undo" for six seconds. After that, the page goes to Notecards.
+**Delete is in a "…" menu, with undo and no question.** Delete hides the note in the same frame and offers "Note deleted. Undo". The six seconds start once the delete has gone through, so a delete that fails is always said. After that, the page goes to Notecards. Words typed after an undo, while the note is still on its way back, are sent again once it is back.
 
 `delete_note(note)` deletes the note and hands back a snapshot of everything that goes with it:
 
@@ -33,7 +33,7 @@ An empty title is never sent: the note keeps the title it had. The writer sees "
 - links;
 - image rows;
 - the piece notes, board cards and arrows;
-- the paragraphs that named it.
+- the paragraphs that named it. Putting those back goes through `note_restore.retie_paragraphs`, a definer function alone in a schema the API does not expose, so members hold no update on a paragraph's note.
 
 The snapshot also keeps an imported note's vault path and frontmatter. If a save was still failing when the note was deleted, an undo sends those words again.
 

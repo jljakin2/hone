@@ -20,7 +20,7 @@ vi.mock("@/lib/notes/actions", () => ({
 }));
 vi.mock("@/lib/pieces/actions", () => ({ startPieceFromNotes: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => "/notecards",
   notFound: () => {
     throw new Error("not found");

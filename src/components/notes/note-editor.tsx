@@ -1,6 +1,7 @@
 "use client";
 
 import { EllipsisIcon, Trash2Icon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -61,6 +62,7 @@ export function NoteEditor({
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const bodyField = useRef<HTMLTextAreaElement>(null);
   const remove = useDeleteNote();
+  const router = useRouter();
   const status = useSyncExternalStore(
     noteStore.onRetrying,
     () => saveStatus(id),
@@ -105,6 +107,8 @@ export function NoteEditor({
     const leave = () => {
       flush();
       if (noteStore.refusalOf(id) === goneRefusal) noteStore.stop(id);
+      // Pages kept for Back show what the server had when they were drawn; once these saves land, redraw them.
+      void noteStore.whenSaved(id).then(() => router.refresh());
     };
     const onHidden = () => {
       if (document.visibilityState === "hidden") flush();

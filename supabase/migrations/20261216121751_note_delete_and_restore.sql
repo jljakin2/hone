@@ -71,6 +71,36 @@ begin
 end;
 $$;
 
+-- Puts paragraphs back under a restored note. Members hold no update on a
+-- paragraph's note, so this runs as its owner, reaching only the caller's own
+-- workspaces. It sits alone in a schema the API does not expose, so only
+-- restore_note calls it.
+create schema note_restore;
+revoke all on schema note_restore from public, anon;
+grant usage on schema note_restore to authenticated;
+
+create function note_restore.retie_paragraphs(note uuid, paragraphs uuid[])
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.piece_paragraphs pp
+  set note_id = note
+  where pp.id = any (paragraphs)
+    and pp.note_id is null
+    and pp.idea_id is null
+    and pp.workspace_id in (
+      select m.workspace_id from public.workspace_members m where m.user_id = (select auth.uid())
+    )
+    and exists (select 1 from public.piece_notes p where p.piece_id = pp.piece_id and p.note_id = note);
+end;
+$$;
+
+revoke execute on function note_restore.retie_paragraphs(uuid, uuid[]) from public, anon;
+grant execute on function note_restore.retie_paragraphs(uuid, uuid[]) to authenticated;
+
 -- Puts back a note delete_note took. Anything it was tied to that has gone
 -- since (a tag, a linked note, a piece) is left out rather than failing the
 -- rest. A note already back is left as it is.
@@ -144,17 +174,12 @@ begin
 
   -- A paragraph written under the note kept its words when the note went;
   -- it goes back under the note, unless it has been put under another since.
-  update public.piece_paragraphs pp
-  set note_id = note
-  where pp.id in (select (value #>> '{}')::uuid from jsonb_array_elements(snapshot -> 'paragraphs'))
-    and pp.note_id is null
-    and pp.idea_id is null
-    and exists (select 1 from public.piece_notes p where p.piece_id = pp.piece_id and p.note_id = note);
+  perform note_restore.retie_paragraphs(
+    note,
+    array(select (value #>> '{}')::uuid from jsonb_array_elements(snapshot -> 'paragraphs'))
+  );
 end;
 $$;
-
--- restore_note puts a paragraph back under its note; nothing else changes that column.
-grant update (note_id) on public.piece_paragraphs to authenticated;
 
 revoke execute on function public.delete_note(uuid) from public, anon;
 revoke execute on function public.restore_note(jsonb) from public, anon;
