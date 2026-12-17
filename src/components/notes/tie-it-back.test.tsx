@@ -24,7 +24,7 @@ afterEach(cleanup);
 
 function renderTie(linked = [claim]) {
   render(<TieItBack noteId="n1" linked={linked} />);
-  return screen.getByRole("combobox", { name: "What does this remind you of?" });
+  return screen.getByRole("combobox", { name: "Link a note" });
 }
 
 function type(input: HTMLElement, value: string) {
@@ -39,14 +39,14 @@ function linkedTitles() {
 }
 
 describe("TieItBack", () => {
-  it("lists the linked notes, each opening its note, or says there are none", () => {
+  it("lists the linked notes, each opening its note, and no list when there are none", () => {
     renderTie();
     expect(screen.getByRole("heading", { name: "Tie it back" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "A claim is a bet" }).getAttribute("href")).toBe("/notes/c1");
     cleanup();
 
     renderTie([]);
-    expect(screen.getByText("Nothing linked yet.")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Linked notes" })).toBeNull();
   });
 
   it("searches the writer's notes as they type and links the one picked", async () => {
@@ -61,6 +61,14 @@ describe("TieItBack", () => {
     expect((input as HTMLInputElement).value).toBe("");
   });
 
+  it("shows a picked note as linked before the server answers", async () => {
+    linkNotes.mockReturnValue(new Promise(() => {}));
+    const input = renderTie();
+    type(input, "paper");
+    fireEvent.click(await screen.findByRole("option", { name: "Paper beats screens" }));
+    expect(linkedTitles()).toContain("Paper beats screens");
+  });
+
   it("says when nothing matches, and asks for words before searching", async () => {
     findNotesToLink.mockResolvedValue({ notes: [] });
     const input = renderTie();
@@ -68,7 +76,7 @@ describe("TieItBack", () => {
     expect(await screen.findByText("No other notes match.")).toBeTruthy();
 
     type(input, "  ");
-    expect(await screen.findByText("Type a few words of a note's title.")).toBeTruthy();
+    expect(await screen.findByText("Type a few words of a note.")).toBeTruthy();
   });
 
   it("says when the search fails, rather than that nothing matches", async () => {

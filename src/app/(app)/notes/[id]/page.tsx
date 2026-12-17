@@ -1,11 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import {
-  BackToPiece,
-  NoteScreen,
-  NoteSkeleton,
-} from "@/components/notes/screens";
+import { NoteFrame } from "@/components/notes/note-frame";
+import { BackToPiece, NoteScreen } from "@/components/notes/screens";
 import { isUuid } from "@/lib/notes/note-input";
 import { getNoteTitle } from "@/lib/notes/queries";
 import { createClient } from "@/lib/supabase/server";
@@ -29,7 +26,8 @@ export default function NotePage({
       <Suspense>
         <BackToPiece searchParams={searchParams} />
       </Suspense>
-      <Suspense fallback={<NoteSkeleton />}>
+      {/* The frame is in the page's prerendered shell, so it shows the moment the page is opened. */}
+      <Suspense fallback={<NoteFrame />}>
         <NoteScreen params={params} />
       </Suspense>
     </>

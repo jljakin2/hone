@@ -206,7 +206,9 @@ describe("Gather", () => {
     fireEvent.change(input, { target: { value: "paper" } });
     fireEvent.click(await screen.findByRole("option", { name: "Paper beats screens" }));
     const near = map.getByRole("list", { name: "Gathered for this piece" });
-    await waitFor(() => expect(within(near).getAllByRole("link").map((link) => link.textContent)).toEqual([
+    // The near stones; the one a step further hangs under its own.
+    const nearStones = () => [...near.querySelectorAll(":scope > li > a")].map((link) => link.textContent);
+    await waitFor(() => expect(nearStones()).toEqual([
       "Paper beats screens",
       "Writing is thinking",
     ]));

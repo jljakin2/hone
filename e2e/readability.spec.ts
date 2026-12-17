@@ -127,6 +127,41 @@ async function readingFailures({ screen, name, element, size = readingSize, meas
   return failures;
 }
 
+/** What is wrong with how the note page is laid out: title, then one quiet line, then the words as plain page text. */
+async function noteLayoutFailures(page: Page, screen: string): Promise<string[]> {
+  const title = page.getByRole("textbox", { name: "Title" });
+  const words = page.getByRole("textbox", { name: "Body" });
+  const meta = page.getByRole("group", { name: "About this note" });
+  const failures: string[] = [];
+  if (await page.getByText("Body", { exact: true }).count()) failures.push(`${screen}: the words carry a "Body" label`);
+  const [titleBox, wordsBox, metaBox] = await Promise.all([title, words, meta].map((part) => part.boundingBox()));
+  if (!titleBox || !wordsBox || !metaBox) return [...failures, `${screen}: title, kind line or words not on the page`];
+  if (Math.abs(wordsBox.x - titleBox.x) > 1) failures.push(`${screen}: the words do not start under the title`);
+  if (metaBox.y <= titleBox.y || metaBox.y + metaBox.height > wordsBox.y) {
+    failures.push(`${screen}: kind, source and date are not between the title and the words`);
+  }
+  const middles = await Promise.all(
+    [meta.getByRole("combobox", { name: "Kind" }), meta.getByRole("textbox", { name: "Source" }), meta.locator("time")].map(
+      async (part) => {
+        const box = await part.boundingBox();
+        return box ? box.y + box.height / 2 : Infinity;
+      },
+    ),
+  );
+  if (Math.max(...middles) - Math.min(...middles) >= 8) failures.push(`${screen}: kind, source and date are not on one line`);
+  const look = await words.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      border: style.borderTopWidth,
+      background: style.backgroundColor,
+      scrolls: element.scrollHeight > element.clientHeight + 1,
+    };
+  });
+  if (look.border !== "0px" || look.background !== "rgba(0, 0, 0, 0)") failures.push(`${screen}: the words sit in a box`);
+  if (look.scrolls) failures.push(`${screen}: the words scroll inside their field`);
+  return failures;
+}
+
 signedInTest("A18 every screen keeps its text readable, paints in the stored theme from the first frame and logs no hydration or console error, in light and dark, on a laptop and a phone", async ({
   page,
   signedIn,
@@ -152,7 +187,6 @@ signedInTest("A18 every screen keeps its text readable, paints in the stored the
   for (const theme of themes) {
     await page.emulateMedia({ colorScheme: theme === "dark" ? "light" : "dark" });
     await storeTheme(page, theme);
-    // A laptop screen, with the sidebar open and the write page's three columns.
     // A laptop screen, with the sidebar open and the write page's three columns.
     await page.setViewportSize({ width: 1440, height: 900 });
     const check = async (screen: string, ready: Locator) => {
@@ -191,8 +225,9 @@ signedInTest("A18 every screen keeps its text readable, paints in the stored the
     failures.push(
       ...(await readingFailures({ screen: "note", name: "body", element: page.getByLabel("Body"), measured: true })),
     );
-    await page.getByRole("button", { name: "Delete note" }).click();
-    await check("delete note dialog", page.getByRole("alertdialog"));
+    failures.push(...(await noteLayoutFailures(page, "note")));
+    await page.getByRole("button", { name: "Note actions" }).click();
+    await check("note actions menu", page.getByRole("menu"));
     await page.keyboard.press("Escape");
 
     await page.goto(`/pieces/${pieceId}`);
@@ -273,6 +308,10 @@ signedInTest("A18 every screen keeps its text readable, paints in the stored the
     await page.goto(`/notes/${paper}`);
     // readingFailures waits for the streamed page to settle on its live parts.
     failures.push(...(await readingFailures({ screen: "note on a phone", name: "body", element: page.getByLabel("Body") })));
+    failures.push(...(await noteLayoutFailures(page, "note on a phone")));
+    // The words start on the first screen.
+    const phoneWords = await page.getByLabel("Body").boundingBox();
+    if (!phoneWords || phoneWords.y >= 844 - 48) failures.push("note on a phone: the words start below the first screen");
     await noSideways("note on a phone");
 
     await page.goto(`/pieces/${pieceId}/write`);

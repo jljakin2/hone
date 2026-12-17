@@ -7,6 +7,7 @@ import { FrameProvider } from "@/components/app-frame/frame-provider";
 import { FoldIfCollapsed, frameHeaderClass, PageSkeleton, SidebarSkeleton } from "@/components/app-frame/frame-skeleton";
 import { CaptureKey } from "@/components/inbox/capture-key";
 import { CaptureScope } from "@/components/inbox/capture-scope";
+import { SendKeptNotes } from "@/components/notes/send-kept-notes";
 import { SidebarInset, SidebarTrigger } from "@/components/ui/sidebar";
 import { countInbox } from "@/lib/notes/queries";
 import { listPieces } from "@/lib/pieces/queries";
@@ -69,7 +70,12 @@ export async function FrameCapture() {
   return (
     <>
       <CaptureKey />
-      {workspace && <CaptureScope user={claims.sub} workspace={workspace.id} />}
+      {workspace && (
+        <>
+          <CaptureScope user={claims.sub} workspace={workspace.id} />
+          <SendKeptNotes scope={`${claims.sub}:${workspace.id}`} />
+        </>
+      )}
     </>
   );
 }

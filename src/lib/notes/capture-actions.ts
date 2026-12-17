@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
+import { someoneElseSignedIn } from "@/lib/kept-store";
 import { previewLimits, readPreview } from "@/lib/links/preview";
 import { urlsIn } from "@/lib/links/preview-text";
 import { signedInAs, signedInClient, workspaceId } from "@/lib/supabase/signed-in";
@@ -17,7 +18,7 @@ import { bodyMax, isUuid, titleMax } from "./note-input";
 const unexpected = "That didn't save. Try again.";
 
 /** Each action that keeps something names the writer it is for; it is refused, for good, for anyone else. */
-const someoneElse = { error: "Someone else is signed in now, so this was not kept.", refused: true } as const;
+const someoneElse = { error: someoneElseSignedIn, refused: true } as const;
 
 function refreshCount() {
   revalidatePath("/", "layout");
