@@ -5,9 +5,40 @@ import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
+import { Drawer, DrawerContent, usePhoneWhileOpen } from "@/components/ui/drawer"
 
-function AlertDialog({ ...props }: AlertDialogPrimitive.Root.Props) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+const PhoneContext = React.createContext(false)
+
+// On a phone a confirmation opens as a drawer from the bottom. A swipe down
+// or a tap outside closes it as the other drawers do, which is its cancel.
+function AlertDialog({ open: openProp, defaultOpen = false, onOpenChange, handle, children, ...props }: AlertDialogPrimitive.Root.Props) {
+  const [own, setOwn] = React.useState(defaultOpen)
+  const open = openProp ?? own
+  const phone = usePhoneWhileOpen(open)
+  const change = (next: boolean, details: AlertDialogPrimitive.Root.ChangeEventDetails) => {
+    onOpenChange?.(next, details)
+    if (!details.isCanceled) setOwn(next)
+  }
+  return (
+    <PhoneContext.Provider value={phone}>
+      {phone ? (
+        <Drawer
+          data-slot="alert-dialog"
+          showSwipeHandle
+          {...props}
+          open={open}
+          // A drawer also closes on a swipe, a reason a dialog's type does not list.
+          onOpenChange={(next, details) => change(next, details as AlertDialogPrimitive.Root.ChangeEventDetails)}
+        >
+          {children as React.ReactNode}
+        </Drawer>
+      ) : (
+        <AlertDialogPrimitive.Root data-slot="alert-dialog" handle={handle} {...props} open={open} onOpenChange={change}>
+          {children}
+        </AlertDialogPrimitive.Root>
+      )}
+    </PhoneContext.Provider>
+  )
 }
 
 function AlertDialogTrigger({ ...props }: AlertDialogPrimitive.Trigger.Props) {
@@ -38,13 +69,31 @@ function AlertDialogOverlay({
   )
 }
 
+// className and style take plain values only: a function would be written
+// against a dialog's state, and on a phone this is a drawer.
 function AlertDialogContent({
   className,
   size = "default",
   ...props
-}: AlertDialogPrimitive.Popup.Props & {
+}: Omit<AlertDialogPrimitive.Popup.Props, "className" | "style" | "render"> & {
+  className?: string
+  style?: React.CSSProperties
   size?: "default" | "sm"
 }) {
+  const phone = React.useContext(PhoneContext)
+  if (phone) {
+    return (
+      <DrawerContent
+        role="alertdialog"
+        data-size={size}
+        className={cn(
+          "group/alert-dialog-content px-4 pt-4 pb-[max(--spacing(4),env(safe-area-inset-bottom))] [&>[data-slot=drawer-content]]:gap-4",
+          className
+        )}
+        {...props}
+      />
+    )
+  }
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay />

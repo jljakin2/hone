@@ -130,7 +130,7 @@ export function TagPicker({
             className="h-5"
           />
         </ComboboxChips>
-        <ComboboxContent anchor={anchor}>
+        <ComboboxContent anchor={anchor} searchPlaceholder="Add a tag">
           <ComboboxEmpty>No tags yet. Type a name to make one.</ComboboxEmpty>
           <ComboboxList>
             {(option: Option) => (

@@ -118,7 +118,6 @@ export function InboxCapture({ workspaceId, children }: { workspaceId?: string; 
   useEffect(warmImages, []);
   const { actions, open, openComposer, closeComposer, composer, composerKey, endWith, active, removedImages, error } =
     inbox;
-  const inset = useKeyboardInset();
   return (
     <InboxContext.Provider value={inbox}>
       <PileContext.Provider value={actions}>
@@ -129,7 +128,6 @@ export function InboxCapture({ workspaceId, children }: { workspaceId?: string; 
               data-capture-dialog
               initialFocus={() => document.getElementById("capture")}
               variant="quick"
-              style={inset ? { bottom: inset } : undefined}
               onKeyDown={(event) => {
                 if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.nativeEvent.isComposing) return;
                 event.preventDefault();
@@ -137,7 +135,7 @@ export function InboxCapture({ workspaceId, children }: { workspaceId?: string; 
               }}
             >
               <DialogTitle className="sr-only">New capture</DialogTitle>
-              <div className="min-w-0 pe-8">
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <CaptureCard
                   key={composerKey}
                   card={composer}
@@ -882,21 +880,4 @@ function CloseHint() {
       <Kbd>Esc</Kbd> to close · <Kbd>{mac ? "⌘↵" : "Ctrl+Enter"}</Kbd>
     </p>
   );
-}
-
-/** How far a phone's keyboard covers the bottom of the page, where the browser does not move it. */
-function useKeyboardInset(): number {
-  const [inset, setInset] = useState(0);
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!viewport) return;
-    const measure = () => setInset(Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop)));
-    viewport.addEventListener("resize", measure);
-    viewport.addEventListener("scroll", measure);
-    return () => {
-      viewport.removeEventListener("resize", measure);
-      viewport.removeEventListener("scroll", measure);
-    };
-  }, []);
-  return inset;
 }
