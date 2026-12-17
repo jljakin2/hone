@@ -1,6 +1,6 @@
 # Checks
 
-Every check runs in three places: by hand, in a git hook, and in CI on every pull request and on `main`. All three run the same commands. A failing check refuses the commit, the push or the merge.
+Every check runs by hand and in CI on every pull request and on `main`. Four of them also run in a git hook on every commit. Nothing runs on push. A failing check refuses the commit or the merge.
 
 ## The checks
 
@@ -20,12 +20,14 @@ Every check runs in three places: by hand, in a git hook, and in CI on every pul
 | Where | Checks |
 |---|---|
 | On commit (`.githooks/pre-commit`) | Secret scan of what is staged, type-check, lint, unit tests |
-| On push (`.githooks/pre-push`) | Coverage floor, browser tests |
+| On push | None |
 | In CI (`.github/workflows/checks.yml`) | All six, on every pull request and every push to `main` |
+
+The coverage floor and the browser tests run only in CI, or by hand. Browser tests make and delete Supabase accounts on the shared development project, so running them on every push as well as in CI spent that project's disk budget twice. Run `pnpm test:e2e` by hand when a change touches what a browser test covers and you want to know before CI does.
 
 ## Set up
 
-`pnpm install` turns the hooks on by pointing git at `.githooks/`. To confirm, run `git config core.hooksPath`. It prints `.githooks`.
+`pnpm install` turns the commit hook on by pointing git at `.githooks/`. To confirm, run `git config core.hooksPath`. It prints `.githooks`.
 
 Browser tests need Chromium once per machine: `pnpm exec playwright install chromium`.
 
