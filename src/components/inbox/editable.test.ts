@@ -115,6 +115,22 @@ describe("holdKeys", () => {
     }
   });
 
+  it("still types the held keys into a capture that never took the cursor, and gives it the cursor", async () => {
+    vi.useFakeTimers();
+    try {
+      holdKeys();
+      for (const key of ["h", "i"]) fireEvent.keyDown(document.body, { key });
+      const field = document.createElement("textarea");
+      field.id = "capture";
+      document.body.append(field);
+      vi.advanceTimersByTime(10_000);
+      expect(field.value).toBe("hi");
+      expect(document.activeElement).toBe(field);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("types nothing, and holds nothing, when the capture already has the cursor", () => {
     const field = arrive("Already");
     holdKeys();

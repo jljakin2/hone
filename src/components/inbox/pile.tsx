@@ -143,7 +143,7 @@ export function InboxCapture({
               }}
             >
               <DialogTitle className="sr-only">New capture</DialogTitle>
-              <div className="pe-8">
+              <div className="min-w-0 pe-8">
                 <CaptureCard
                   key={composerKey}
                   card={composer}
@@ -710,6 +710,9 @@ function useInboxState({
     if (!openRef.current) return;
     openRef.current = false;
     ending.current?.();
+    // Keys pressed while it closes, an N among them, are for the page, not the closing capture.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && focused.closest("[data-capture-dialog]")) focused.blur();
     setOpen(false);
   }, []);
 

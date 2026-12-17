@@ -110,11 +110,14 @@ export function holdKeys(early: HeldKey[] = []) {
   };
   addEventListener("keydown", press, true);
   document.addEventListener("focusin", arrived);
-  // Should the capture never come, the words go to the field the writer is in, if any.
+  // Should the capture never take the cursor, it gets it with the words; should
+  // it never come, the words go to the field the writer is in, if any.
   const timer = setTimeout(() => {
     stop();
-    if (field()) void replay(held);
-    else giveBack(held);
+    const target = field();
+    if (!target) return giveBack(held);
+    target.focus();
+    void replay(held);
   }, waitFor);
   if (document.activeElement === field()) {
     stop();

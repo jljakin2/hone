@@ -127,6 +127,26 @@ async function readingFailures({ screen, name, element, size = readingSize, meas
   return failures;
 }
 
+/**
+ * Whether a long unbroken line wraps inside the open capture, keeping its
+ * field and photo button in the dialog. The field is emptied after, so nothing is kept.
+ */
+async function captureFitFailures(page: Page, screen: string): Promise<string[]> {
+  const dialog = page.getByRole("dialog");
+  const field = dialog.getByRole("textbox", { name: "New capture" });
+  await field.fill(`https://example.com/hone-e2e/${"averylongunbrokenpathsegment".repeat(12)}end`);
+  const [dialogBox, fieldBox, photoBox] = await Promise.all(
+    [dialog, field, dialog.getByRole("button", { name: "Add a photo" })].map((part) => part.boundingBox()),
+  );
+  await field.fill("");
+  if (!dialogBox || !fieldBox || !photoBox) return [`${screen}: the capture, its field or its photo button is not on the page`];
+  const inside = (box: { x: number; width: number }) => box.x >= dialogBox.x && box.x + box.width <= dialogBox.x + dialogBox.width;
+  const failures: string[] = [];
+  if (!inside(fieldBox)) failures.push(`${screen}: a long line runs out of the capture instead of wrapping`);
+  if (!inside(photoBox)) failures.push(`${screen}: a long line pushes the photo button out of the capture`);
+  return failures;
+}
+
 /** What is wrong with how the note page is laid out: title, then one quiet line, then the words as plain page text. */
 async function noteLayoutFailures(page: Page, screen: string): Promise<string[]> {
   const title = page.getByRole("textbox", { name: "Title" });
@@ -203,6 +223,7 @@ signedInTest("A18 every screen keeps its text readable and paints in the stored 
     failures.push(
       ...(await readingFailures({ screen: "inbox", name: "capture", element: page.getByRole("textbox", { name: "New capture" }) })),
     );
+    failures.push(...(await captureFitFailures(page, "inbox, the capture open")));
     await page.keyboard.press("Escape");
     await inbox.getByRole("link", { name: "Heard on the train" }).click();
     await page.getByRole("textbox", { name: "Capture", exact: true }).click();
@@ -294,6 +315,7 @@ signedInTest("A18 every screen keeps its text readable and paints in the stored 
     await expect(capture).toBeVisible();
     failures.push(...(await contrastFailures(page, "inbox on a phone")));
     failures.push(...(await readingFailures({ screen: "inbox on a phone", name: "capture", element: capture })));
+    failures.push(...(await captureFitFailures(page, "inbox on a phone")));
     await noSideways("inbox on a phone");
 
     await page.goto(`/notes/${paper}`);

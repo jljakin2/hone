@@ -91,9 +91,11 @@ export function InboxTable({
           <TableRow variant="still">
             <TableCell colSpan={3} textAlign="center" size="message">
               <p className="text-sm text-muted-foreground text-pretty">Nothing in the inbox.</p>
-              <p className="mt-1 text-sm text-muted-foreground text-pretty">
+              {/* A phone has no N key; there, Add is the way in. */}
+              <p className="mt-1 text-sm text-muted-foreground text-pretty max-md:hidden">
                 Press <Kbd>N</Kbd> to catch a thought.
               </p>
+              <p className="mt-1 text-sm text-muted-foreground text-pretty md:hidden">Tap Add to catch a thought.</p>
             </TableCell>
           </TableRow>
         )}

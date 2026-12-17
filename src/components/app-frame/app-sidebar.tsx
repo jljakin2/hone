@@ -84,6 +84,8 @@ export function AppSidebar({
                 <Link
                   href="/inbox?new"
                   onClick={(event) => {
+                    // A new tab or window follows the link as it is.
+                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                     closeSheet();
                     // The capture opens in place, on any page.
                     event.preventDefault();

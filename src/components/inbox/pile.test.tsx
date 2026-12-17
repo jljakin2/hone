@@ -252,6 +252,9 @@ describe("Pile, the inbox's table and capture", () => {
     render(inbox());
     const empty = screen.getByText("Nothing in the inbox.").closest("tr")!;
     expect(empty.querySelector("kbd")!.textContent).toBe("N");
+    // A phone has no N key: its line names Add, and the N line is for a keyboard.
+    expect(empty.querySelector("kbd")!.closest(".max-md\\:hidden")).toBeTruthy();
+    expect(within(empty).getByText("Tap Add to catch a thought.").closest(".md\\:hidden")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
   });
 
@@ -564,23 +567,72 @@ describe("InboxCapture, the capture on every page", () => {
     await waitFor(() => expect(labels()).toEqual(["You", "Hi"]));
   });
 
-  it("puts the cursor in a capture opened again while the last one is still closing", async () => {
-    // The dialog's closing animation is still running when N comes.
+  it.each([
+    ["Esc", () => fireEvent.keyDown(composer(), { key: "Escape" })],
+    ["Cmd and Enter", () => fireEvent.keyDown(composer(), { key: "Enter", metaKey: true })],
+    [
+      "the close button",
+      () => {
+        // A click leaves the cursor on the button it pressed.
+        const button = screen.getByRole("button", { name: "Close" });
+        button.focus();
+        fireEvent.click(button);
+      },
+    ],
+    [
+      "Esc, leaving the cursor on the dialog itself",
+      () => {
+        fireEvent.keyDown(composer(), { key: "Escape" });
+        document.querySelector<HTMLElement>("[data-capture-dialog]")!.focus();
+      },
+    ],
+  ])(
+    "takes N and the words after it into a new capture the moment the last one is closed with %s, while it is still closing",
+    async (_way, closeIt) => {
+      // The dialog's closing animation is still running when N comes.
+      const animation = { finished: new Promise(() => {}), effect: { getTiming: () => ({ duration: 150, iterations: 1 }) } };
+      vi.stubGlobal("BASE_UI_ANIMATIONS_DISABLED", false);
+      Element.prototype.getAnimations = () => [animation as unknown as Animation];
+      try {
+        render(
+          <>
+            <CaptureKey />
+            {inbox()}
+          </>,
+        );
+        await add();
+        fireEvent.change(composer(), { target: { value: "First" } });
+        act(closeIt);
+        // Keys go where the cursor is, as a keyboard sends them.
+        for (const key of ["n", "N", "e", "x", "t"]) fireEvent.keyDown(document.activeElement ?? document.body, { key });
+        await waitFor(() => expect(document.activeElement).toBe(composer()));
+        await waitFor(() => expect(composer().value).toBe("Next"));
+        expect(labels()).toEqual(["First"]);
+      } finally {
+        delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
+      }
+    },
+  );
+
+  it("takes N the moment an empty capture closes", async () => {
     const animation = { finished: new Promise(() => {}), effect: { getTiming: () => ({ duration: 150, iterations: 1 }) } };
     vi.stubGlobal("BASE_UI_ANIMATIONS_DISABLED", false);
     Element.prototype.getAnimations = () => [animation as unknown as Animation];
-    render(inbox());
-    await add();
-    fireEvent.change(composer(), { target: { value: "First" } });
-    fireEvent.keyDown(composer(), { key: "Escape" });
-    await act(() => new Promise(requestAnimationFrame));
-    // As a browser leaves it: the cursor on the closing dialog itself.
-    act(() => document.querySelector<HTMLElement>("[data-capture-dialog]")!.focus());
-    act(() => openCapture());
-    await waitFor(() => expect(composer().value).toBe(""));
-    await waitFor(() => expect(document.activeElement).toBe(composer()));
-    expect(labels()).toEqual(["First"]);
-    delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
+    try {
+      render(
+        <>
+          <CaptureKey />
+          {inbox()}
+        </>,
+      );
+      await add();
+      fireEvent.keyDown(composer(), { key: "Escape" });
+      for (const key of ["n", "H", "i"]) fireEvent.keyDown(document.activeElement ?? document.body, { key });
+      await waitFor(() => expect(composer().value).toBe("Hi"));
+      expect(document.activeElement).toBe(composer());
+    } finally {
+      delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
+    }
   });
 
   it("does not open a row's page, or its capture, once the writer has left the inbox before its save landed", async () => {

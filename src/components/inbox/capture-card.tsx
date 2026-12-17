@@ -60,12 +60,14 @@ export function CaptureCard({
   const boxRef = useRef<HTMLDivElement>(null);
   const idRef = useRef(card.id);
   const getId = useCallback(() => idRef.current || (idRef.current = pile.claim()), [pile]);
-  // Opened again while the last one was still closing, the dialog keeps the
-  // focus on itself and does not hand it on, so the capture takes the cursor.
+  // The cursor goes to a capture as it opens, even while the dialog is still
+  // closing from the last one and keeps no focus of its own to hand on.
   useEffect(() => {
-    if (composer && document.activeElement?.matches("[data-capture-dialog]")) {
-      textRef.current?.focus();
-    }
+    if (!composer) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement !== textRef.current) textRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
   }, [composer]);
   const retrying = useSyncExternalStore(
     onRetrying,
