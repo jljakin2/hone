@@ -20,6 +20,8 @@ export type PieceSummary = {
 export type Idea = { id: string; body: string };
 
 export type GatheredNote = { id: string; title: string; kind: Kind | null };
+/** A note with the ids of its tags. */
+export type TaggedNote = GatheredNote & { tagIds: string[] };
 
 export type TagCount = { id: string; name: string; noteCount: number };
 
@@ -117,17 +119,32 @@ export async function listTagCounts(supabase: Client): Promise<TagCount[]> {
   return data.map((tag) => ({ id: tag.id, name: tag.name, noteCount: tag.notes[0]?.count ?? 0 }));
 }
 
-/** Every note under any of these tags, by title. */
-export async function listNotesUnderTags(supabase: Client, tagIds: string[]): Promise<GatheredNote[]> {
-  if (!tagIds.length) return [];
-  const { data, error } = await supabase
-    .from("notes")
-    .select("id, title, kind, tagged:note_tags!inner(tag_id)")
-    .in("tagged.tag_id", tagIds)
-    .order("title")
-    .overrideTypes<{ id: string; title: string; kind: string | null }[], { merge: false }>();
-  if (error) throw error;
-  return data.map((note) => ({ id: note.id, title: note.title, kind: isKind(note.kind) ? note.kind : null }));
+// The API returns at most 1,000 rows per request.
+const pageSize = 1000;
+
+type TaggedRow = { id: string; title: string; kind: string | null; tagged: { tag_id: string }[] };
+
+/** Every note with at least one tag, by title, with its tags: Gather lists those under the ticked tags itself. */
+export async function listTaggedNotes(supabase: Client): Promise<TaggedNote[]> {
+  const rows: TaggedRow[] = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from("notes")
+      .select("id, title, kind, tagged:note_tags!inner(tag_id)")
+      .order("title")
+      .order("id")
+      .range(from, from + pageSize - 1)
+      .overrideTypes<TaggedRow[], { merge: false }>();
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < pageSize) break;
+  }
+  return rows.map((note) => ({
+    id: note.id,
+    title: note.title,
+    kind: isKind(note.kind) ? note.kind : null,
+    tagIds: note.tagged.map((tag) => tag.tag_id),
+  }));
 }
 
 /** The piece's whiteboard: the cards on it, where they sit, and the arrows between them. */
@@ -164,32 +181,45 @@ function sentenceFrom(row: SentenceRow): Sentence {
   };
 }
 
+const paragraphColumns =
+  "id, idea_id, note_id, revision, sentences:paragraph_sentences(id, position, gap, chosen_try, tries:sentence_tries!sentence_tries_sentence_id_workspace_id_fkey(id, body, position))";
+
+type ParagraphRow = { id: string; idea_id: string | null; note_id: string | null; revision: number; sentences: SentenceRow[] };
+
+function paragraphFrom(row: ParagraphRow): StoredParagraph {
+  const placed = row.sentences.filter((one) => one.position !== null);
+  return {
+    id: row.id,
+    ideaId: row.idea_id,
+    noteId: row.note_id,
+    revision: row.revision,
+    placed: placed.sort((a, b) => (a.position as number) - (b.position as number)).map(sentenceFrom),
+    taken: row.sentences.filter((one) => one.position === null).map(sentenceFrom),
+  };
+}
+
 /** What the writer wrote under the piece's points: each paragraph's sentences and every try at them. */
 export async function getParagraphs(supabase: Client, pieceId: string): Promise<StoredParagraph[]> {
   const { data, error } = await supabase
     .from("piece_paragraphs")
-    .select(
-      "id, idea_id, note_id, revision, sentences:paragraph_sentences(id, position, gap, chosen_try, tries:sentence_tries!sentence_tries_sentence_id_workspace_id_fkey(id, body, position))",
-    )
+    .select(paragraphColumns)
     .eq("piece_id", pieceId)
     .order("created_at")
-    .overrideTypes<
-      { id: string; idea_id: string | null; note_id: string | null; revision: number; sentences: SentenceRow[] }[],
-      { merge: false }
-    >();
+    .overrideTypes<ParagraphRow[], { merge: false }>();
   if (error) throw error;
+  return data.map(paragraphFrom);
+}
 
-  return data.map((row) => {
-    const placed = row.sentences.filter((one) => one.position !== null);
-    return {
-      id: row.id,
-      ideaId: row.idea_id,
-      noteId: row.note_id,
-      revision: row.revision,
-      placed: placed.sort((a, b) => (a.position as number) - (b.position as number)).map(sentenceFrom),
-      taken: row.sentences.filter((one) => one.position === null).map(sentenceFrom),
-    };
-  });
+/** One paragraph as stored, or null if it is not there or not the writer's. */
+export async function getParagraph(supabase: Client, paragraphId: string): Promise<StoredParagraph | null> {
+  const { data, error } = await supabase
+    .from("piece_paragraphs")
+    .select(paragraphColumns)
+    .eq("id", paragraphId)
+    .maybeSingle()
+    .overrideTypes<ParagraphRow, { merge: false }>();
+  if (error) throw error;
+  return data && paragraphFrom(data);
 }
 
 /** The bodies of these notes, by id, to read beside the page. */

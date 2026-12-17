@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const saveClaim = vi.fn();
@@ -54,16 +54,50 @@ describe("ClaimField", () => {
     expect(saveClaim).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps what was typed and says when saving fails", async () => {
-    saveClaim.mockResolvedValue({ error: "That didn't save. Try again." });
+  it("keeps what was typed and says why when the server refuses it", async () => {
+    saveClaim.mockResolvedValue({ error: "Keep the claim under 300 characters." });
     render(<ClaimField pieceId="p1" claim="" />);
     fireEvent.change(field(), { target: { value: "A guess" } });
     fireEvent.blur(field());
 
-    expect(await screen.findByText("That didn't save. Try again.")).toBeTruthy();
+    expect(await screen.findByText("Keep the claim under 300 characters.")).toBeTruthy();
     expect(field().value).toBe("A guess");
     // Typing again clears the message.
     fireEvent.change(field(), { target: { value: "A guess!" } });
-    expect(screen.queryByText("That didn't save. Try again.")).toBeNull();
+    expect(screen.queryByText("Keep the claim under 300 characters.")).toBeNull();
+  });
+
+  it("sends a save that did not reach the server again on its own, until a newer save takes its place", async () => {
+    vi.useFakeTimers();
+    try {
+      saveClaim.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      render(<ClaimField pieceId="p1" claim="" />);
+      fireEvent.change(field(), { target: { value: "A guess" } });
+      fireEvent.blur(field());
+      await act(async () => {});
+      expect(screen.getByText("Not saved yet. Retrying.")).toBeTruthy();
+
+      await act(async () => vi.advanceTimersByTimeAsync(2000));
+      expect(screen.getByText("Saved")).toBeTruthy();
+      expect(saveClaim.mock.calls).toEqual([
+        ["p1", "A guess"],
+        ["p1", "A guess"],
+      ]);
+
+      saveClaim.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      fireEvent.change(field(), { target: { value: "Second" } });
+      fireEvent.blur(field());
+      await act(async () => {});
+      fireEvent.change(field(), { target: { value: "Third" } });
+      fireEvent.blur(field());
+      await act(async () => vi.advanceTimersByTimeAsync(4000));
+      expect(saveClaim.mock.calls.slice(2)).toEqual([
+        ["p1", "Second"],
+        ["p1", "Third"],
+      ]);
+      expect(screen.getByText("Saved")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

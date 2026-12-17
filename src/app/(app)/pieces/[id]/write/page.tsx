@@ -8,8 +8,16 @@ export const generateMetadata = pieceTitle("Write");
 export default function WritePage({ params }: PageProps<"/pieces/[id]/write">) {
   return (
     <>
-      <h1 className="sr-only">Write</h1>
-      <Suspense fallback={<WriteSkeleton />}>
+      {/* The heading is in the placeholder too, so it shows at once, and not on the page that says the piece is not found. */}
+      <Suspense
+        fallback={
+          <>
+            <h1 className="sr-only">Write</h1>
+            <WriteSkeleton />
+          </>
+        }
+      >
+        <h1 className="sr-only">Write</h1>
         <WriteStep params={params} />
       </Suspense>
     </>

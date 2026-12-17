@@ -16,7 +16,7 @@ function tray() {
 describe("ArrangeTray", () => {
   it("lists each idea and note with what it is, and places one with its button", () => {
     const onPlace = vi.fn();
-    render(<ArrangeTray items={[idea, note]} placed={0} busy={false} onPlace={onPlace} />);
+    render(<ArrangeTray items={[idea, note]} placed={0} onPlace={onPlace} />);
 
     expect(tray().getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "IdeaWriting is thinking",
@@ -27,7 +27,7 @@ describe("ArrangeTray", () => {
   });
 
   it("carries the item when dragged onto the board", () => {
-    render(<ArrangeTray items={[idea]} placed={0} busy={false} onPlace={vi.fn()} />);
+    render(<ArrangeTray items={[idea]} placed={0} onPlace={vi.fn()} />);
     const setData = vi.fn();
     const dataTransfer = { setData, effectAllowed: "" };
     fireEvent.dragStart(tray().getByRole("listitem"), { dataTransfer });
@@ -35,16 +35,16 @@ describe("ArrangeTray", () => {
     expect(dataTransfer.effectAllowed).toBe("move");
   });
 
-  it("cannot place while a card is being placed", () => {
-    render(<ArrangeTray items={[idea]} placed={0} busy onPlace={vi.fn()} />);
-    expect(tray().getByRole("button", { name: "Place Writing is thinking on the board" }).hasAttribute("disabled")).toBe(true);
+  it("never holds a place button back while another card is being saved", () => {
+    render(<ArrangeTray items={[idea]} placed={0} onPlace={vi.fn()} />);
+    expect(tray().getByRole("button", { name: "Place Writing is thinking on the board" }).hasAttribute("disabled")).toBe(false);
   });
 
   it("says why it is empty", () => {
-    render(<ArrangeTray items={[]} placed={0} busy={false} onPlace={vi.fn()} />);
+    render(<ArrangeTray items={[]} placed={0} onPlace={vi.fn()} />);
     expect(tray().getByText("Ideas and gathered notes wait here until they go on the board.")).toBeTruthy();
     cleanup();
-    render(<ArrangeTray items={[]} placed={3} busy={false} onPlace={vi.fn()} />);
+    render(<ArrangeTray items={[]} placed={3} onPlace={vi.fn()} />);
     expect(tray().getByText("Everything is on the board.")).toBeTruthy();
   });
 });

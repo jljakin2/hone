@@ -177,7 +177,7 @@ export function InboxTableSkeleton() {
   return [0, 1, 2].map((row) => (
     <TableRow key={row} aria-hidden="true" variant="still">
       <TableCell colSpan={3}>
-        <Skeleton className="h-5 w-2/3" still />
+        <Skeleton className="h-5 w-2/3" />
       </TableCell>
     </TableRow>
   ));

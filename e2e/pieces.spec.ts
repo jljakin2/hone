@@ -98,6 +98,20 @@ test("A9 a writer starts a piece with a first guess at its claim and loose ideas
   await expect(
     page.getByRole("list", { name: "Pieces" }).getByRole("link"),
   ).toHaveText([/Writing well starts with knowing what you think/]);
+
+  // Each step draws its heading in its placeholder, so it shows at once, but
+  // a piece that is not there shows only that it is not found.
+  const missing = "00000000-0000-4000-8000-000000000000";
+  for (const [path, step] of [
+    ["", "Ideas"],
+    ["/gather", "Gather"],
+    ["/arrange", "Arrange"],
+    ["/write", "Write"],
+  ]) {
+    await page.goto(`/pieces/${missing}${path}`);
+    await expect(page.getByText("This page could not be found.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: step, exact: true }), step).toHaveCount(0);
+  }
 });
 
 test("A10 ideas typed in quick succession are all kept when the writer moves on at once, and leaving mid-save asks first", async ({

@@ -20,9 +20,7 @@ const ideas = [
 ];
 
 beforeEach(() => {
-  addIdeas.mockReset().mockImplementation(async (_piece: string, bodies: string[]) => ({
-    ideas: bodies.map((body, n) => ({ id: `saved-${body}-${n}`, body })),
-  }));
+  addIdeas.mockReset().mockResolvedValue({});
   updateIdea.mockReset().mockResolvedValue({});
   removeIdea.mockReset().mockResolvedValue({});
   reorderIdeas.mockReset().mockResolvedValue({});
@@ -34,71 +32,113 @@ const newIdea = () => screen.getByRole("textbox", { name: "New idea" }) as HTMLI
 const values = () => screen.queryAllByRole("textbox", { name: /^Idea \d+$/ }).map((input) => (input as HTMLInputElement).value);
 
 describe("IdeasList", () => {
-  it("adds an idea on Enter and keeps the cursor in the blank row", async () => {
+  it("adds an idea on Enter as a real row at once, with its own id, and keeps the cursor in the blank row", async () => {
     render(<IdeasList pieceId="p1" ideas={ideas} />);
     fireEvent.change(newIdea(), { target: { value: " Paper first " } });
     fireEvent.keyDown(newIdea(), { key: "Enter" });
 
     expect(newIdea().value).toBe("");
     expect(values()).toEqual(["Drafts stall", "A claim is a bet", "Paper first"]);
-    // Until it is saved, the new idea cannot be changed.
-    expect(idea(3).readOnly).toBe(true);
-    await waitFor(() => expect(idea(3).readOnly).toBe(false));
-    expect(addIdeas).toHaveBeenCalledWith("p1", ["Paper first"]);
+    // Nothing waits on the server: the idea can be changed, moved and removed at once.
+    expect(idea(3).readOnly).toBe(false);
+    expect((screen.getByRole("button", { name: "Remove idea 3" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Move idea 3 up" }) as HTMLButtonElement).disabled).toBe(false);
+    await waitFor(() => expect(addIdeas).toHaveBeenCalledTimes(1));
+    const [piece, [sent]] = addIdeas.mock.calls[0];
+    expect(piece).toBe("p1");
+    expect(sent).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), body: "Paper first" });
+
+    // An edit made before the idea landed goes after it, under the same id.
+    fireEvent.change(idea(3), { target: { value: "Paper first, then screen" } });
+    fireEvent.blur(idea(3));
+    await waitFor(() => expect(updateIdea).toHaveBeenCalledWith("p1", sent.id, "Paper first, then screen"));
   });
 
-  it("keeps ideas that did not save in the list, and tries them again on Enter", async () => {
-    addIdeas.mockResolvedValueOnce({ error: "That didn't save. Try again." });
+  it("does nothing on Enter in an empty blank row", () => {
     render(<IdeasList pieceId="p1" ideas={[]} />);
     expect(newIdea().placeholder).toBe("A loose idea, one line");
     fireEvent.keyDown(newIdea(), { key: "Enter" });
     expect(addIdeas).not.toHaveBeenCalled();
-
-    fireEvent.change(newIdea(), { target: { value: "Paper first" } });
-    fireEvent.keyDown(newIdea(), { key: "Enter" });
-    expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(values()).toEqual(["Paper first"]);
-    expect(idea(1).readOnly).toBe(true);
-    // Leaving the page asks first while an idea is not saved.
-    const leaving = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(leaving);
-    expect(leaving.defaultPrevented).toBe(true);
-
-    fireEvent.keyDown(newIdea(), { key: "Enter" });
-    await waitFor(() => expect(idea(1).readOnly).toBe(false));
-    expect(addIdeas).toHaveBeenLastCalledWith("p1", ["Paper first"]);
-    expect(screen.queryByRole("alert")).toBeNull();
-    const after = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(after);
-    expect(after.defaultPrevented).toBe(false);
+    expect(values()).toEqual([]);
   });
 
-  it("sends the ideas added while others are saving together, in order", async () => {
+  it("asks before leaving while an idea is refused, and sends it again unchanged on Enter", async () => {
+    addIdeas.mockResolvedValueOnce({ error: "That didn't save. Try again." });
+    render(<IdeasList pieceId="p1" ideas={[]} />);
+    fireEvent.change(newIdea(), { target: { value: "Paper first" } });
+    fireEvent.keyDown(newIdea(), { key: "Enter" });
+    await waitFor(() => expect(idea(1).getAttribute("aria-invalid")).toBe("true"));
+    await waitFor(() => {
+      const leaving = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(leaving);
+      expect(leaving.defaultPrevented).toBe(true);
+    });
+
+    idea(1).focus();
+    fireEvent.keyDown(idea(1), { key: "Enter" });
+    await waitFor(() => expect(addIdeas).toHaveBeenCalledTimes(2));
+    expect(addIdeas.mock.calls[1][1]).toEqual(addIdeas.mock.calls[0][1]);
+    await waitFor(() => expect(idea(1).getAttribute("aria-invalid")).toBeNull());
+    await waitFor(() => {
+      const after = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(after);
+      expect(after.defaultPrevented).toBe(false);
+    });
+  });
+
+  it("tries an idea that did not save again on its own, says so meanwhile, and asks before the page is left", async () => {
+    vi.useFakeTimers();
+    try {
+      addIdeas.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce({});
+      render(<IdeasList pieceId="p1" ideas={[]} />);
+      fireEvent.change(newIdea(), { target: { value: "Paper first" } });
+      fireEvent.keyDown(newIdea(), { key: "Enter" });
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      expect(screen.getByRole("status").textContent).toBe("Not saved yet. Retrying.");
+      expect(values()).toEqual(["Paper first"]);
+      const leaving = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(leaving);
+      expect(leaving.defaultPrevented).toBe(true);
+
+      await act(async () => vi.advanceTimersByTimeAsync(2000));
+      expect(addIdeas).toHaveBeenCalledTimes(2);
+      expect(addIdeas.mock.calls[1][1]).toEqual(addIdeas.mock.calls[0][1]);
+      expect(screen.getByRole("status").textContent).toBe("");
+      const after = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(after);
+      expect(after.defaultPrevented).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps an idea the server refuses, and says why under it", async () => {
+    addIdeas.mockResolvedValueOnce({ error: "Keep an idea under 500 characters." });
+    render(<IdeasList pieceId="p1" ideas={[]} />);
+    fireEvent.change(newIdea(), { target: { value: "Paper first" } });
+    fireEvent.keyDown(newIdea(), { key: "Enter" });
+    await waitFor(() => expect(idea(1).getAttribute("aria-invalid")).toBe("true"));
+    expect(values()).toEqual(["Paper first"]);
+    const why = document.getElementById(idea(1).getAttribute("aria-describedby")!);
+    expect(why?.textContent).toBe("Keep an idea under 500 characters.");
+  });
+
+  it("sends the ideas added while another change is on its way together, in order", async () => {
     let finish = () => {};
-    addIdeas.mockImplementationOnce(
-      (_piece: string, bodies: string[]) =>
-        new Promise(
-          (done) =>
-            (finish = () =>
-              done({
-                ideas: bodies.map((body) => ({ id: `first-${body}`, body })),
-              })),
-        ),
-    );
+    addIdeas.mockImplementationOnce(() => new Promise((done) => (finish = () => done({}))));
     render(<IdeasList pieceId="p1" ideas={[]} />);
     for (const body of ["One", "Two", "Three"]) {
       fireEvent.change(newIdea(), { target: { value: body } });
       fireEvent.keyDown(newIdea(), { key: "Enter" });
+      await act(async () => {});
     }
     expect(addIdeas).toHaveBeenCalledTimes(1);
-    expect(addIdeas).toHaveBeenLastCalledWith("p1", ["One"]);
+    expect(addIdeas.mock.calls[0][1].map((one: { body: string }) => one.body)).toEqual(["One"]);
     expect(values()).toEqual(["One", "Two", "Three"]);
 
     await act(async () => finish());
     await waitFor(() => expect(addIdeas).toHaveBeenCalledTimes(2));
-    expect(addIdeas).toHaveBeenLastCalledWith("p1", ["Two", "Three"]);
-    await waitFor(() => expect(idea(3).readOnly).toBe(false));
-    expect(values()).toEqual(["One", "Two", "Three"]);
+    expect(addIdeas.mock.calls[1][1].map((one: { body: string }) => one.body)).toEqual(["Two", "Three"]);
   });
 
   it("saves an edited idea when the writer moves on, and removes one left empty", async () => {
@@ -107,18 +147,18 @@ describe("IdeasList", () => {
     fireEvent.keyDown(idea(1), { key: "Enter" });
     expect(document.activeElement).toBe(idea(2));
     fireEvent.blur(idea(1));
-    expect(updateIdea).toHaveBeenCalledWith("p1", "i1", "Drafts stall early");
+    await waitFor(() => expect(updateIdea).toHaveBeenCalledWith("p1", "i1", "Drafts stall early"));
 
     // Unchanged, nothing is saved.
     fireEvent.blur(idea(2));
-    expect(updateIdea).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(updateIdea).toHaveBeenCalledTimes(1));
 
     fireEvent.keyDown(idea(2), { key: "Enter" });
     expect(document.activeElement).toBe(newIdea());
 
     fireEvent.change(idea(2), { target: { value: " " } });
     fireEvent.blur(idea(2));
-    expect(removeIdea).toHaveBeenCalledWith("p1", "i2");
+    await waitFor(() => expect(removeIdea).toHaveBeenCalledWith("p1", "i2"));
     expect(values()).toEqual(["Drafts stall early"]);
   });
 
@@ -141,41 +181,140 @@ describe("IdeasList", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Move idea 3 up" }));
     expect(values()).toEqual(["Drafts stall", "Paper first", "A claim is a bet"]);
-    expect(reorderIdeas).toHaveBeenLastCalledWith("p1", ["i1", "i3", "i2"]);
+    await waitFor(() => expect(reorderIdeas).toHaveBeenLastCalledWith("p1", ["i1", "i3", "i2"]));
 
     fireEvent.keyDown(idea(1), { key: "ArrowDown", altKey: true });
     expect(values()).toEqual(["Paper first", "Drafts stall", "A claim is a bet"]);
     fireEvent.keyDown(idea(1), { key: "ArrowUp", altKey: true });
-    expect(reorderIdeas).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(reorderIdeas).toHaveBeenCalledTimes(2));
 
     fireEvent.click(screen.getByRole("button", { name: "Move idea 2 down" }));
     expect(values()).toEqual(["Paper first", "A claim is a bet", "Drafts stall"]);
 
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove idea 1" })));
-    expect(removeIdea).toHaveBeenCalledWith("p1", "i3");
+    await waitFor(() => expect(removeIdea).toHaveBeenCalledWith("p1", "i3"));
     expect(values()).toEqual(["A claim is a bet", "Drafts stall"]);
     expect(document.activeElement).toBe(newIdea());
   });
 
-  it("says when a change does not save", async () => {
-    updateIdea.mockResolvedValue({ error: "That didn't save. Try again." });
+  it("says why under an edit the server refuses", async () => {
+    updateIdea.mockResolvedValue({ error: "Keep an idea under 500 characters." });
     render(<IdeasList pieceId="p1" ideas={ideas} />);
     fireEvent.change(idea(1), { target: { value: "Changed" } });
     fireEvent.blur(idea(1));
-    expect((await screen.findByRole("alert")).textContent).toBe("That didn't save. Try again.");
+    await waitFor(() => expect(idea(1).getAttribute("aria-invalid")).toBe("true"));
+    expect(document.getElementById(idea(1).getAttribute("aria-describedby")!)?.textContent).toBe(
+      "Keep an idea under 500 characters.",
+    );
   });
 
-  it("puts an idea back when removing or moving it fails, even when the request breaks", async () => {
-    removeIdea.mockRejectedValue(new Error("offline"));
-    reorderIdeas.mockResolvedValue({ error: "That didn't save. Try again." });
+  it("puts an idea back when the server refuses to remove or move it", async () => {
+    removeIdea.mockResolvedValue({ error: "That idea is gone." });
+    reorderIdeas.mockResolvedValue({ error: "Those ideas changed." });
     render(<IdeasList pieceId="p1" ideas={ideas} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Remove idea 1" }));
     expect(values()).toEqual(["A claim is a bet"]);
     await waitFor(() => expect(values()).toEqual(["Drafts stall", "A claim is a bet"]));
-    expect(screen.getByRole("alert").textContent).toBe("That didn't save. Try again.");
+    expect(screen.getByRole("alert").textContent).toBe("That idea is gone.");
 
     fireEvent.click(screen.getByRole("button", { name: "Move idea 2 up" }));
     await waitFor(() => expect(values()).toEqual(["Drafts stall", "A claim is a bet"]));
+  });
+
+  it("sends the order the server can take, with ideas added meanwhile and none it refused", async () => {
+    let finish = () => {};
+    addIdeas.mockImplementationOnce(() => new Promise((done) => (finish = () => done({}))));
+    render(<IdeasList pieceId="p1" ideas={ideas} />);
+    const enter = async (body: string) => {
+      fireEvent.change(newIdea(), { target: { value: body } });
+      fireEvent.keyDown(newIdea(), { key: "Enter" });
+      await act(async () => {});
+    };
+    await enter("Slow one");
+    await enter("A");
+    fireEvent.click(screen.getByRole("button", { name: "Move idea 4 up" }));
+    await enter("B");
+    await act(async () => finish());
+    await waitFor(() => expect(reorderIdeas).toHaveBeenCalledTimes(1));
+    const [slow, a, b] = addIdeas.mock.calls.flatMap((call) => call[1]).map((one: { id: string }) => one.id);
+    // A and B went together, before the reorder, so the reorder names them both.
+    expect(reorderIdeas.mock.calls[0][1]).toEqual(["i1", "i2", a, slow, b]);
+  });
+
+  it("tries ideas refused together one by one, and adds a refused idea again once it is changed", async () => {
+    addIdeas.mockImplementation(async (_piece: string, batch: { body: string }[]) =>
+      batch.some((one) => one.body.length > 10) ? { error: "Keep an idea under 10 characters." } : {},
+    );
+    let finish = () => {};
+    updateIdea.mockImplementationOnce(() => new Promise((done) => (finish = () => done({}))));
+    render(<IdeasList pieceId="p1" ideas={ideas} />);
+    // Something on its way, so the next two go together.
+    fireEvent.change(idea(1), { target: { value: "Changed" } });
+    fireEvent.blur(idea(1));
+    for (const body of ["Short", "Far too long an idea"]) {
+      fireEvent.change(newIdea(), { target: { value: body } });
+      fireEvent.keyDown(newIdea(), { key: "Enter" });
+    }
+    await act(async () => {});
+    await act(async () => finish());
+    await waitFor(() => expect(idea(4).getAttribute("aria-invalid")).toBe("true"));
+    expect(idea(3).getAttribute("aria-invalid")).toBeNull();
+    expect(addIdeas.mock.calls.map((call) => call[1].map((one: { body: string }) => one.body))).toEqual([
+      ["Short", "Far too long an idea"],
+      ["Short"],
+      ["Far too long an idea"],
+    ]);
+
+    fireEvent.change(idea(4), { target: { value: "Shorter" } });
+    fireEvent.blur(idea(4));
+    await waitFor(() => expect(reorderIdeas).toHaveBeenCalledTimes(1));
+    expect(addIdeas.mock.calls.at(-1)![1].map((one: { body: string }) => one.body)).toEqual(["Shorter"]);
+    expect(updateIdea).toHaveBeenCalledTimes(1);
+    expect(idea(4).getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("undoes only the refused change, keeps what the writer did since, and clears the alert once a change lands", async () => {
+    let refuse = () => {};
+    removeIdea.mockImplementationOnce(() => new Promise((done) => (refuse = () => done({ error: "That idea is gone." }))));
+    let land = () => {};
+    addIdeas.mockImplementationOnce(() => new Promise((done) => (land = () => done({}))));
+    render(<IdeasList pieceId="p1" ideas={ideas} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove idea 1" }));
+    fireEvent.change(newIdea(), { target: { value: "Added meanwhile" } });
+    fireEvent.keyDown(newIdea(), { key: "Enter" });
+    expect(values()).toEqual(["A claim is a bet", "Added meanwhile"]);
+
+    await act(async () => {});
+    await act(async () => refuse());
+    await waitFor(() => expect(values()).toEqual(["Drafts stall", "A claim is a bet", "Added meanwhile"]));
+    expect(screen.getByRole("alert").textContent).toBe("That idea is gone.");
+    await waitFor(() => expect(addIdeas).toHaveBeenCalledTimes(1));
+    await act(async () => land());
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("keeps sending changes after one that the server answered with a redirect", async () => {
+    const redirected = Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;push;/sign-in;307;" });
+    addIdeas.mockRejectedValueOnce(redirected).mockResolvedValueOnce({});
+    render(<IdeasList pieceId="p1" ideas={[]} />);
+    fireEvent.change(newIdea(), { target: { value: "Paper first" } });
+    fireEvent.keyDown(newIdea(), { key: "Enter" });
+    await waitFor(() => expect(addIdeas).toHaveBeenCalledTimes(1));
+    fireEvent.change(newIdea(), { target: { value: "Rewrite less" } });
+    fireEvent.keyDown(newIdea(), { key: "Enter" });
+    await waitFor(() => expect(addIdeas).toHaveBeenCalledTimes(2));
+  });
+
+  it("sends nothing to remove an idea the server never had", async () => {
+    addIdeas.mockResolvedValue({ error: "Keep an idea under 500 characters." });
+    render(<IdeasList pieceId="p1" ideas={[]} />);
+    fireEvent.change(newIdea(), { target: { value: "Refused" } });
+    fireEvent.keyDown(newIdea(), { key: "Enter" });
+    await waitFor(() => expect(idea(1).getAttribute("aria-invalid")).toBe("true"));
+    fireEvent.click(screen.getByRole("button", { name: "Remove idea 1" }));
+    await act(async () => {});
+    expect(values()).toEqual([]);
+    expect(removeIdea).not.toHaveBeenCalled();
   });
 });

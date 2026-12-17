@@ -8,11 +8,10 @@ import { isKind } from "@/lib/notes/kinds";
 import { signedInClient, workspaceId } from "@/lib/supabase/signed-in";
 
 import { claimMax, ideaMax, parseClaim, parseIdea } from "./piece-input";
-import type { GatheredNote, Idea } from "./queries";
+import type { GatheredNote } from "./queries";
 
 export type StartState = { error?: string };
 export type PieceResult = { error?: string };
-export type IdeasResult = { error?: string; ideas?: Idea[] };
 
 const unexpected = "That didn't save. Try again.";
 
@@ -20,23 +19,34 @@ function refreshPieces() {
   revalidatePath("/", "layout");
 }
 
-/** Starts a piece with the writer's first guess at its claim, which may be empty. */
+// Postgres's code for a row whose key is already taken.
+const keyTaken = "23505";
+
+/**
+ * Starts a piece with the writer's first guess at its claim, which may be
+ * empty, as the piece the page made. Sent again by a retry after it had
+ * landed, it opens the piece made the first time.
+ */
 export async function startPiece(_state: StartState, formData: FormData): Promise<StartState> {
+  const rawId = formData.get("id");
   const raw = formData.get("claim") ?? "";
-  if (typeof raw !== "string") return { error: unexpected };
+  if (!isUuid(rawId) || typeof raw !== "string") return { error: unexpected };
+  const id = rawId.toLowerCase();
   const claim = parseClaim(raw);
   if (claim === null) return { error: `Keep the claim under ${claimMax} characters.` };
 
   const supabase = await signedInClient();
-  const { data, error } = await supabase
-    .from("pieces")
-    .insert({ workspace_id: await workspaceId(supabase), claim })
-    .select("id")
-    .single();
-  if (error) return { error: unexpected };
+  const { error } = await supabase.from("pieces").insert({ id, workspace_id: await workspaceId(supabase), claim });
+  if (error?.code === keyTaken) {
+    // Row-level security shows the piece only if it is the writer's.
+    const mine = await supabase.from("pieces").select("id").eq("id", id);
+    if (mine.error || !mine.data.length) return { error: unexpected };
+  } else if (error) {
+    return { error: unexpected };
+  }
 
   refreshPieces();
-  redirect(`/pieces/${data.id}`);
+  redirect(`/pieces/${id}`);
 }
 
 /** Starts a piece with no claim yet and the two picked notes gathered for it. */
@@ -79,13 +89,18 @@ function ideaError(rawBody: string) {
 // Ideas typed in quick succession are sent together, at most this many at once.
 const ideasMax = 100;
 
-/** Adds ideas at the end of the piece's list, in the order given. */
-export async function addIdeas(pieceId: string, rawBodies: string[]): Promise<IdeasResult> {
-  if (!Array.isArray(rawBodies) || rawBodies.length === 0 || rawBodies.length > ideasMax) return { error: unexpected };
-  const bodies = rawBodies.map((raw) => (typeof raw === "string" ? parseIdea(raw) : null));
+/**
+ * Adds ideas at the end of the piece's list, in the order given. The page makes
+ * each idea's id, so it can be edited at once; sending the same ideas again,
+ * as a retry does after they landed, keeps them once. An id that is already
+ * any other idea's is refused.
+ */
+export async function addIdeas(pieceId: string, rawIdeas: { id: string; body: string }[]): Promise<PieceResult> {
+  if (!Array.isArray(rawIdeas) || rawIdeas.length === 0 || rawIdeas.length > ideasMax) return { error: unexpected };
+  if (!isUuid(pieceId) || !rawIdeas.every((idea) => isUuid(idea?.id))) return { error: unexpected };
+  const bodies = rawIdeas.map(({ body }) => parseIdea(body));
   const refused = bodies.findIndex((body) => !body);
-  if (refused >= 0) return { error: ideaError(String(rawBodies[refused])) };
-  if (!isUuid(pieceId)) return { error: unexpected };
+  if (refused >= 0) return { error: ideaError(String(rawIdeas[refused].body)) };
 
   const supabase = await signedInClient();
   const piece = await supabase.from("pieces").select("workspace_id").eq("id", pieceId).single();
@@ -99,23 +114,34 @@ export async function addIdeas(pieceId: string, rawBodies: string[]): Promise<Id
   if (last.error) return { error: unexpected };
 
   const start = (last.data[0]?.position ?? -1) + 1;
-  const { data, error } = await supabase
-    .from("piece_ideas")
-    .insert(
-      bodies.map((body, n) => ({
-        piece_id: pieceId,
-        workspace_id: piece.data.workspace_id,
-        body: body as string,
-        position: start + n,
-      })),
-    )
-    .select("id, body, position");
-  if (error) return { error: unexpected };
+  const rows = rawIdeas.map(({ id }, n) => ({
+    id: id.toLowerCase(),
+    piece_id: pieceId,
+    workspace_id: piece.data.workspace_id,
+    body: bodies[n] as string,
+    position: start + n,
+  }));
+  const { error } = await supabase.from("piece_ideas").insert(rows);
+  if (error?.code === keyTaken) {
+    // The insert is all or nothing, so these ideas landed before only if every
+    // one is in this piece. One the writer has changed since takes its new words.
+    const found = await supabase
+      .from("piece_ideas")
+      .select("id, piece_id, body")
+      .in("id", rows.map((row) => row.id));
+    if (found.error) return { error: unexpected };
+    const stored = new Map(found.data.map((one) => [one.id, one]));
+    if (!rows.every((row) => stored.get(row.id)?.piece_id === pieceId.toLowerCase())) return { error: unexpected };
+    for (const row of rows.filter((one) => stored.get(one.id)?.body !== one.body)) {
+      const changed = await supabase.from("piece_ideas").update({ body: row.body }).eq("id", row.id).eq("piece_id", pieceId);
+      if (changed.error) return { error: unexpected };
+    }
+  } else if (error) {
+    return { error: unexpected };
+  }
 
   refreshPieces();
-  return {
-    ideas: [...data].sort((a, b) => a.position - b.position).map(({ id, body }) => ({ id, body })),
-  };
+  return {};
 }
 
 export async function updateIdea(pieceId: string, ideaId: string, rawBody: string): Promise<PieceResult> {

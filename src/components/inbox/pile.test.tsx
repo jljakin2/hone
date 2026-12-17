@@ -45,7 +45,7 @@ vi.mock("./image-store", () => ({
 }));
 
 const { InboxCapture, Pile, PileFromServer } = await import("./pile");
-const { inboxCount } = await import("./inbox-count");
+const { inboxCount, serveInboxCount } = await import("./inbox-count");
 const { clearKept, openScope } = await import("./capture-store");
 const { openCapture } = await import("./editable");
 const { CaptureKey } = await import("./capture-key");
@@ -507,8 +507,9 @@ describe("Pile, the inbox's table and capture", () => {
 describe("InboxCapture, the capture on every page", () => {
   it("opens the capture in place on another page, and counts what it catches in the sidebar at once", async () => {
     saveCapture.mockResolvedValue({});
+    act(() => serveInboxCount(3));
     render(
-      <InboxCapture workspaceId="w1" inboxCount={3}>
+      <InboxCapture workspaceId="w1">
         <p>Notecards</p>
       </InboxCapture>,
     );
@@ -527,7 +528,7 @@ describe("InboxCapture, the capture on every page", () => {
     let landed: (result: unknown) => void = () => {};
     saveCapture.mockReturnValue(new Promise((resolve) => (landed = resolve)));
     const page = (cards: PileCard[]) => (
-      <InboxCapture workspaceId="w1" inboxCount={1}>
+      <InboxCapture workspaceId="w1">
         <Pile>
           <PileFromServer initial={cards} workspaceId="w1" />
         </Pile>

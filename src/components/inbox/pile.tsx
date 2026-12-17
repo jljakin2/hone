@@ -31,7 +31,7 @@ import {
 } from "./capture-store";
 import { imageFiles, isEditable, onOpenCapture, typeIntoCapture } from "./editable";
 import { heldImages, holdImage, releaseImage, type HeldImage } from "./image-store";
-import { showInboxCount } from "./inbox-count";
+import { showInboxCount, useServedInboxCount } from "./inbox-count";
 import { InboxTable } from "./inbox-table";
 import { PileContext, type Card, type CardImage, type PileActions } from "./pile-context";
 import { doneSending, prepareImage, startSending, uploadImage } from "./upload";
@@ -109,18 +109,11 @@ export function Pile({
 /**
  * The inbox's captures and its capture, on every page of the app, so N opens
  * the capture where the writer is and what they catch lands in the inbox.
- * `inboxCount` is the server's count, which the sidebar shows away from the
- * inbox, plus what was caught here since.
+ * Away from the inbox, the sidebar shows the server's count plus what was
+ * caught here since.
  */
-export function InboxCapture({
-  workspaceId,
-  inboxCount,
-  children,
-}: {
-  workspaceId?: string;
-  inboxCount?: number;
-  children: React.ReactNode;
-}) {
+export function InboxCapture({ workspaceId, children }: { workspaceId?: string; children: React.ReactNode }) {
+  const inboxCount = useServedInboxCount();
   const inbox = useInboxState({ workspaceId, inboxCount });
   const { actions, open, openComposer, closeComposer, composer, composerKey, endWith, active, removedImages, error } =
     inbox;

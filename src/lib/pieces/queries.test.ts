@@ -8,7 +8,7 @@ import {
   getParagraphs,
   getPiece,
   getPieceClaim,
-  listNotesUnderTags,
+  listTaggedNotes,
   listPieces,
   listTagCounts,
 } from "./queries";
@@ -126,14 +126,8 @@ describe("listTagCounts", () => {
   });
 });
 
-describe("listNotesUnderTags", () => {
-  it("lists nothing until a tag is ticked", async () => {
-    const fake = fakeSupabase();
-    expect(await listNotesUnderTags(fake.client, [])).toEqual([]);
-    expect(fake.calls).toEqual([]);
-  });
-
-  it("lists every note under any of the tags, by title", async () => {
+describe("listTaggedNotes", () => {
+  it("lists every note with a tag, by title, with its tags", async () => {
     const fake = fakeSupabase({
       notes: {
         data: [
@@ -142,17 +136,29 @@ describe("listNotesUnderTags", () => {
         ],
       },
     });
-    expect(await listNotesUnderTags(fake.client, ["t1", "t2"])).toEqual([
-      { id: "n1", title: "Paper", kind: "story" },
-      { id: "n2", title: "Writing", kind: null },
+    expect(await listTaggedNotes(fake.client)).toEqual([
+      { id: "n1", title: "Paper", kind: "story", tagIds: ["t1"] },
+      { id: "n2", title: "Writing", kind: null, tagIds: ["t1", "t2"] },
     ]);
-    expect(fake.callsTo("notes", "in")[0].args).toEqual(["tagged.tag_id", ["t1", "t2"]]);
+    expect(fake.callsTo("notes", "select")[0].args).toEqual(["id, title, kind, tagged:note_tags!inner(tag_id)"]);
     expect(fake.callsTo("notes", "order")[0].args).toEqual(["title"]);
   });
 
   it("passes on an error", async () => {
     const fake = fakeSupabase({ notes: { error: new Error("down") } });
-    await expect(listNotesUnderTags(fake.client, ["t1"])).rejects.toThrow("down");
+    await expect(listTaggedNotes(fake.client)).rejects.toThrow("down");
+  });
+
+  it("reads every page, however many notes have tags", async () => {
+    const page = (start: number, count: number) =>
+      Array.from({ length: count }, (_, i) => ({ id: `n${start + i}`, title: `Note ${start + i}`, kind: null, tagged: [{ tag_id: "t1" }] }));
+    const fake = fakeSupabase({ notes: [{ data: page(0, 1000) }, { data: page(1000, 1) }] });
+    const notes = await listTaggedNotes(fake.client);
+    expect(notes).toHaveLength(1001);
+    expect(fake.callsTo("notes", "range").map((call) => call.args)).toEqual([
+      [0, 999],
+      [1000, 1999],
+    ]);
   });
 });
 

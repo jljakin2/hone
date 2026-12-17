@@ -87,6 +87,52 @@ describe("saveParagraph", () => {
     });
   });
 
+  // Stored as the database has the paragraph above, the taken-out sentence first.
+  const stored = (revision: number, firstBody = "First.") => ({
+    id: paragraphId,
+    idea_id: ideaId,
+    note_id: null,
+    revision,
+    sentences: [
+      { id: s2, position: null, gap: "", chosen_try: t3, tries: [{ id: t3, body: "Out.", position: 0 }] },
+      {
+        id: s1,
+        position: 0,
+        gap: " ",
+        chosen_try: t2,
+        tries: [
+          { id: t2, body: "First, again.", position: 1 },
+          { id: t1, body: firstBody, position: 0 },
+        ],
+      },
+    ],
+  });
+
+  it("takes a save sent again after its answer was lost as saved, when it had landed", async () => {
+    fake = fakeSupabase({
+      save_paragraph: { error: { code: "40001", message: "The paragraph changed somewhere else." } },
+      piece_paragraphs: { data: stored(4) },
+    });
+    // As the page builds a sentence, its fields in another order.
+    const asTyped = { ...paragraph, placed: paragraph.placed.map(({ id, tries, chosen, gap }) => ({ id, tries, chosen, gap })) };
+    expect(await saveParagraph(pieceId, place, asTyped, 3)).toEqual({ revision: 4 });
+    expect(fake.callsTo("piece_paragraphs", "eq")[0].args).toEqual(["id", paragraphId]);
+  });
+
+  it("still says the paragraph changed elsewhere when what is stored is not what was sent", async () => {
+    const stale = { error: "This paragraph changed in another tab or window. Reload the page to see it.", stale: true };
+    fake = fakeSupabase({
+      save_paragraph: { error: { code: "40001", message: "The paragraph changed somewhere else." } },
+      piece_paragraphs: { data: stored(4, "Typed in another tab.") },
+    });
+    expect(await saveParagraph(pieceId, place, paragraph, 3)).toEqual(stale);
+    fake = fakeSupabase({
+      save_paragraph: { error: { code: "40001", message: "The paragraph changed somewhere else." } },
+      piece_paragraphs: { data: stored(5) },
+    });
+    expect(await saveParagraph(pieceId, place, paragraph, 3)).toEqual(stale);
+  });
+
   it("asks for fewer blank lines when there are too many between two sentences", async () => {
     const spaced = { ...paragraph, placed: [{ ...paragraph.placed[0], gap: "\n".repeat(201) }] };
     expect(await saveParagraph(pieceId, place, spaced, 0)).toEqual({

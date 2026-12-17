@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { isUuid } from "@/lib/notes/note-input";
 import { getLinksFrom } from "@/lib/notes/queries";
 import { nearMax } from "@/lib/notes/stones";
-import { getPiece, listNotesUnderTags, listPieces, listTagCounts } from "@/lib/pieces/queries";
+import { getPiece, listTaggedNotes, listPieces, listTagCounts } from "@/lib/pieces/queries";
 import type { Step } from "@/lib/pieces/step";
 import { createClient } from "@/lib/supabase/server";
 import { tabTitle } from "@/lib/tab-title";
@@ -128,9 +128,9 @@ export async function GatherStep({
   const supabase = await createClient();
   // The stones start from what was gathered last.
   const latestFirst = [...piece.notes].reverse();
-  const [tags, underTags, farLinks] = await Promise.all([
+  const [tags, tagged, farLinks] = await Promise.all([
     listTagCounts(supabase),
-    listNotesUnderTags(supabase, ticked),
+    listTaggedNotes(supabase),
     getLinksFrom(
       supabase,
       latestFirst.slice(0, nearMax).map((note) => note.id),
@@ -143,7 +143,7 @@ export async function GatherStep({
       tags={tags}
       // A tag that is gone, or not the writer's, is simply not ticked.
       ticked={ticked.filter((id) => tags.some((tag) => tag.id === id))}
-      underTags={underTags}
+      tagged={tagged}
       gathered={piece.notes}
       centre={{ id: piece.id, title: piece.claim || "No claim yet" }}
       farLinks={farLinks}
