@@ -10,6 +10,13 @@ vi.mock("@/lib/vault/actions", () => ({
   importLinks: (batch: unknown) => importLinks(batch),
 }));
 
+// The real device unless a test stands in a phone.
+const phone = vi.hoisted(() => ({ device: null as import("./device").Device | null }));
+vi.mock("./device", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./device")>();
+  return { ...actual, useDevice: () => phone.device ?? actual.useDevice() };
+});
+
 const { VaultImport } = await import("./vault-import");
 
 function file(path: string, text: string) {
@@ -39,6 +46,7 @@ beforeEach(() => {
   importLinks.mockResolvedValue({ links: 1 });
 });
 afterEach(() => {
+  phone.device = null;
   cleanup();
   vi.clearAllMocks();
 });
@@ -118,6 +126,71 @@ describe("VaultImport", () => {
     expect(getImportState).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /^Import/ })).toBeNull();
     expect(screen.getByLabelText("Choose a folder")).toBeTruthy();
+  });
+
+  it("counts the files in a folder with no notes", async () => {
+    render(<VaultImport />);
+    choose([file("Downloads/budget.csv", "a,b"), file("Downloads/receipt.txt", "paid")]);
+
+    await screen.findByText(
+      "You picked “Downloads”: 2 files, and none is a Markdown note. Choose your vault: the folder with your vault’s name.",
+    );
+    expect(getImportState).not.toHaveBeenCalled();
+  });
+
+  it("warns that a folder whose links point outside it may be part of a vault, and still offers the import", async () => {
+    render(<VaultImport />);
+    choose([file("ideas/A.md", "[[B]] [[C]] [[D]]"), file("ideas/B.md", "[[E]] [[F]]")]);
+
+    await screen.findByText(
+      "You picked “ideas”. It has no .obsidian folder, and 4 of its 5 links point to notes outside it, so it may be a folder inside your vault. To bring in the whole vault, choose the folder that holds “ideas”.",
+    );
+    expect(screen.getByRole("button", { name: "Import 2 notes" })).toBeTruthy();
+  });
+
+  it("shows no warning for a vault picked at its top", async () => {
+    render(<VaultImport />);
+    choose([file("Vault/.obsidian/app.json", "{}"), file("Vault/A.md", "[[B]] [[C]] [[D]]")]);
+
+    await screen.findByRole("button", { name: "Import 1 note" });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("wraps long, unbroken folder names rather than widening the page", async () => {
+    const long = "ZettelkastenResearchAndReadingNotesFromTwentyTwentyFourOnwardsKeptInOneVaul";
+    render(<VaultImport />);
+    choose([file(`${long}/Inner/.obsidian/app.json`, "{}"), file(`${long}/Inner/A.md`, "A"), file(`${long}/x.md`, "x")]);
+
+    const message = await screen.findByText(new RegExp(`You picked “${long}”`));
+    expect(message.className).toContain("wrap-anywhere");
+    const take = screen.getByRole("button", { name: "Bring in “Inner” only" });
+    expect(take.className).toContain("max-w-full");
+    expect(take.parentElement?.className).toContain("flex-wrap");
+
+    cleanup();
+    render(<VaultImport />);
+    choose([file(`${long}/A.md`, "[[B]] [[C]] [[D]]"), file(`${long}/B.md`, "[[E]] [[F]]")]);
+    expect((await screen.findByText(/may be a folder inside your vault/)).className).toContain("wrap-anywhere");
+  });
+
+  it("says a vault needs a computer, with no picker, on a phone that cannot pick a folder", () => {
+    phone.device = { os: "other", phone: true, canPickFolder: false };
+    render(<VaultImport />);
+
+    expect(screen.getByText("Bringing in a vault needs a computer.")).toBeTruthy();
+    expect(screen.queryByLabelText("Choose a folder")).toBeNull();
+    expect(screen.queryByText("Drop a folder here, or")).toBeNull();
+  });
+
+  it("offers the picker without the drop box or the guide on a phone that can pick a folder", () => {
+    phone.device = { os: "ios", phone: true, canPickFolder: true };
+    render(<VaultImport />);
+
+    expect(screen.getByText("A computer is the surest way to bring in a vault.")).toBeTruthy();
+    expect(screen.getByLabelText("Choose a folder")).toBeTruthy();
+    expect(screen.queryByText("Drop a folder here, or")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Where is my vault?" })).toBeNull();
   });
 
   it("reads right for a single file that is not a note", async () => {
