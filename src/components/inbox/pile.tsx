@@ -30,7 +30,7 @@ import {
   writerOf,
 } from "./capture-store";
 import { imageFiles, isEditable, onOpenCapture, typeIntoCapture } from "./editable";
-import { heldImages, holdImage, releaseImage, type HeldImage } from "./image-store";
+import { heldImages, holdImage, releaseImage, warmImages, type HeldImage } from "./image-store";
 import { showInboxCount, useServedInboxCount } from "./inbox-count";
 import { InboxTable } from "./inbox-table";
 import { PileContext, type Card, type CardImage, type PileActions } from "./pile-context";
@@ -115,6 +115,7 @@ export function Pile({
 export function InboxCapture({ workspaceId, children }: { workspaceId?: string; children: React.ReactNode }) {
   const inboxCount = useServedInboxCount();
   const inbox = useInboxState({ workspaceId, inboxCount });
+  useEffect(warmImages, []);
   const { actions, open, openComposer, closeComposer, composer, composerKey, endWith, active, removedImages, error } =
     inbox;
   const inset = useKeyboardInset();

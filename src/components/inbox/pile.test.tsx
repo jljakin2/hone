@@ -37,7 +37,9 @@ vi.mock("./upload", () => ({
 const holdImage = vi.fn();
 const releaseImage = vi.fn();
 const heldImages = vi.fn();
+const warmImages = vi.fn();
 vi.mock("./image-store", () => ({
+  warmImages: () => warmImages(),
   holdImage: (...args: unknown[]) => holdImage(...args),
   releaseImage: (...args: unknown[]) => releaseImage(...args),
   heldImages: (...args: unknown[]) => heldImages(...args),
@@ -682,6 +684,16 @@ describe("InboxCapture, the capture on every page", () => {
     expect(rows()).toHaveLength(0);
     await close();
     expect(labels()).toEqual(["Half typed"]);
+  });
+
+  it("opens this browser's image store before any image is picked, so one picked just before a reload is already kept", () => {
+    warmImages.mockClear();
+    render(
+      <InboxCapture workspaceId="w1">
+        <p>Notecards</p>
+      </InboxCapture>,
+    );
+    expect(warmImages).toHaveBeenCalledTimes(1);
   });
 
   it("waits on no save: with every one held back, N opens, a closed capture is the top row, and a row shows it is opening", async () => {
