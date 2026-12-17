@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { stubMatchMedia } from "@/test/match-media";
 
-import { FrameSkeleton } from "./frame-skeleton";
+import { FoldIfCollapsed, leftCollapsed, PageSkeleton, SidebarSkeleton } from "./frame-skeleton";
 
 beforeEach(() => stubMatchMedia(false));
 afterEach(() => {
@@ -16,33 +16,37 @@ function sidebarState() {
   return document.querySelector('[data-slot="sidebar"]')?.getAttribute("data-state");
 }
 
-describe("FrameSkeleton", () => {
-  it("holds the frame's shape, with the sidebar open, while the frame loads", () => {
+describe("SidebarSkeleton", () => {
+  it("holds the sidebar's shape, open or as the icon rail, with nothing to click", () => {
     render(
       <SidebarProvider>
-        <FrameSkeleton />
+        <SidebarSkeleton />
       </SidebarProvider>,
     );
-
     expect(sidebarState()).toBe("expanded");
-    expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("true");
     expect(document.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(5);
-    expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
-  });
+    cleanup();
 
-  it("shows the icon rail when the writer left the sidebar collapsed", () => {
     render(
       <SidebarProvider defaultOpen={false}>
-        <FrameSkeleton />
+        <SidebarSkeleton />
       </SidebarProvider>,
     );
-
     expect(sidebarState()).toBe("collapsed");
   });
 });
 
-describe("FrameSkeleton before the cookie is read", () => {
+describe("PageSkeleton", () => {
+  it("holds the page's space without a spinner", () => {
+    render(<PageSkeleton />);
+    expect(document.querySelector('[aria-busy="true"]')).toBeTruthy();
+    expect(document.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(2);
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+});
+
+describe("FoldIfCollapsed", () => {
   afterEach(() => {
     document.cookie = "sidebar_state=; max-age=0; path=/";
   });
@@ -54,12 +58,17 @@ describe("FrameSkeleton before the cookie is read", () => {
     new Function("currentScript", script!.textContent!.replace("document.currentScript", "currentScript"))(script);
   }
 
-  it("folds to the icon rail before it is painted when the writer left it collapsed", () => {
+  function renderOpen() {
     render(
       <SidebarProvider>
-        <FrameSkeleton />
+        <SidebarSkeleton />
+        <FoldIfCollapsed />
       </SidebarProvider>,
     );
+  }
+
+  it("folds the sidebar to the icon rail before it is painted when the writer left it collapsed", () => {
+    renderOpen();
     document.cookie = "sidebar_state=false; path=/";
     runScript();
 
@@ -68,15 +77,19 @@ describe("FrameSkeleton before the cookie is read", () => {
     expect(sidebar.getAttribute("data-collapsible")).toBe("icon");
   });
 
-  it("stays open otherwise", () => {
-    render(
-      <SidebarProvider>
-        <FrameSkeleton />
-      </SidebarProvider>,
-    );
+  it("leaves it open otherwise", () => {
+    renderOpen();
     document.cookie = "sidebar_state=true; path=/";
     runScript();
 
     expect(sidebarState()).toBe("expanded");
+  });
+
+  it("reads the cookie the same way in the script and in the app", () => {
+    expect(leftCollapsed("a=1; sidebar_state=false")).toBe(true);
+    expect(leftCollapsed("sidebar_state=false; a=1")).toBe(true);
+    expect(leftCollapsed("sidebar_state=true")).toBe(false);
+    expect(leftCollapsed("my_sidebar_state=false")).toBe(false);
+    expect(leftCollapsed("")).toBe(false);
   });
 });

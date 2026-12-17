@@ -94,7 +94,11 @@ export function ArrangeOrder({ order, arrows, names: texts, removing, onDraw, on
           <ul aria-label="Arrows" className="flex flex-col gap-px">
             {arrows.map((arrow) => (
               <li key={arrow.id} className="flex items-center gap-2 text-sm">
-                <span className="min-w-0 flex-1 truncate" title={`${name(arrow.from)} → ${name(arrow.to)}`}>
+                <span
+                  className="min-w-0 flex-1 truncate data-removing:text-muted-foreground data-removing:line-through"
+                  data-removing={removing.has(arrow.id) || undefined}
+                  title={`${name(arrow.from)} → ${name(arrow.to)}`}
+                >
                   {name(arrow.from)} → {name(arrow.to)}
                 </span>
                 <Button
@@ -102,7 +106,6 @@ export function ArrangeOrder({ order, arrows, names: texts, removing, onDraw, on
                   size="icon-xs"
                   aria-label={`Remove arrow from ${name(arrow.from)} to ${name(arrow.to)}`}
                   title="Remove arrow"
-                  disabled={removing.has(arrow.id)}
                   onClick={() => onRemove(arrow)}
                 >
                   <XIcon />

@@ -162,7 +162,7 @@ async function noteLayoutFailures(page: Page, screen: string): Promise<string[]>
   return failures;
 }
 
-signedInTest("A18 every screen keeps its text readable and paints in the stored theme from the first frame, in light and dark, on a laptop and a phone", async ({
+signedInTest("A18 every screen keeps its text readable, paints in the stored theme from the first frame and logs no hydration or console error, in light and dark, on a laptop and a phone", async ({
   page,
   signedIn,
 }) => {
@@ -172,6 +172,18 @@ signedInTest("A18 every screen keeps its text readable and paints in the stored 
   // The device prefers the other theme, so a page that ignored the stored one would show it.
   await watchFirstPaint(page);
   const failures: string[] = [];
+  // A hydration mismatch, or any other error, is logged to the console (issue #69).
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`${page.url()}: ${message.text()}`);
+  });
+  page.on("pageerror", (error) => errors.push(`${page.url()}: ${error.message}`));
+  // Every page loaded once, its heading on screen and nothing left loading.
+  const visit = async (path: string) => {
+    await page.goto(path);
+    await expect(page.locator("main h1").first(), path).toBeAttached();
+    await page.waitForLoadState("networkidle");
+  };
   for (const theme of themes) {
     await page.emulateMedia({ colorScheme: theme === "dark" ? "light" : "dark" });
     await storeTheme(page, theme);
@@ -268,6 +280,7 @@ signedInTest("A18 every screen keeps its text readable and paints in the stored 
     await check("import", page.getByRole("heading").first());
     await page.goto("/export");
     await check("export", page.getByRole("heading").first());
+    await visit("/pieces/new");
 
   
     // A phone.
@@ -307,8 +320,14 @@ signedInTest("A18 every screen keeps its text readable and paints in the stored 
     failures.push(...(await readingFailures({ screen: "write on a phone", name: "the page", element: phoneText })));
     await noSideways("write on a phone");
 
+    // The pages above are checked closely; every other one is loaded on a phone too.
+    for (const path of ["/notecards", "/essays", `/pieces/${pieceId}`, `/pieces/${pieceId}/gather`, `/pieces/${pieceId}/arrange`, "/import", "/export", "/pieces/new"]) {
+      await visit(path);
+    }
+
     }
   expect(failures, failures.join("\n")).toEqual([]);
+  expect(errors, errors.join("\n")).toEqual([]);
 });
 
 test("A19 the sign-in and sign-up pages keep their text readable in both themes, and paint in the stored one from the first frame", async ({

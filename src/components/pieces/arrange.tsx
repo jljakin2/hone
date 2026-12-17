@@ -25,7 +25,7 @@ import { type BoardArrow, readOrder } from "@/lib/pieces/board-order";
 
 import { ArrangeOrder } from "./arrange-order";
 import { ArrangeTray, trayDragType } from "./arrange-tray";
-import { attempt, holdLeaving } from "./attempt";
+import { holdLeaving, saveInOrder } from "./attempt";
 import { type ArrangeItem, BoardCard, BoardContext, type CardNode, cardName, itemKey } from "./board-card";
 
 export type PlacedCard = { id: string; item: ArrangeItem; x: number; y: number };
@@ -109,7 +109,6 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
     const text = new Map(cards.map((card) => [card.id, card.item.text]));
     return arrows.map((arrow) => toEdge(arrow, (id) => text.get(id) ?? ""));
   });
-  const [placing, setPlacing] = useState(false);
   const [removing, setRemoving] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string>();
   const boardRef = useRef<HTMLElement>(null);
@@ -138,26 +137,38 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
   );
   const name = (id: string) => names.get(id) ?? "";
   const boardArrows = edges.map((edge) => ({ id: edge.id, from: edge.source, to: edge.target }));
+  // An arrow being removed is gone from the board and the order at once; its
+  // row in the list stays until the removal lands, so no row moves under the pointer.
+  const shownEdges = removing.size ? edges.filter((edge) => !removing.has(edge.id)) : edges;
   const order = readOrder(
     nodes.map((node) => ({ id: node.id, ...node.position })),
-    boardArrows,
+    boardArrows.filter((arrow) => !removing.has(arrow.id)),
   );
+
+  // Saves go one at a time, in the order made, so a card is on the server
+  // before it is moved or sent back, and an arrow is gone before it is drawn
+  // again. One that does not reach the server stays on the board and is sent
+  // again on its own, holding the ones after it.
+  const [retrying, setRetrying] = useState(false);
+  const [send] = useState(() => saveInOrder(setRetrying));
 
   function failed(result: { error?: string }) {
     if (result.error) setError(result.error);
     return Boolean(result.error);
   }
 
+  // The card is on the board at once, with an id made here; if it cannot be
+  // saved it goes back to the tray, with any arrow drawn to it, and says so.
   async function place(item: ArrangeItem, at?: { x: number; y: number }) {
     setError(undefined);
     const spot = at ?? nextSpot();
-    setPlacing(true);
-    const result = await attempt(() => placeCard(pieceId, { kind: item.kind, id: item.id }, spot.x, spot.y));
-    setPlacing(false);
-    if (failed(result) || !("cardId" in result) || !result.cardId) return;
-    const cardId = result.cardId;
+    const cardId = crypto.randomUUID();
     stored.current.set(cardId, spot);
     setNodes((current) => [...current, toNode({ id: cardId, item, ...spot })]);
+    if (failed(await send(() => placeCard(pieceId, cardId, { kind: item.kind, id: item.id }, spot.x, spot.y)))) {
+      setNodes((current) => current.filter((node) => node.id !== cardId));
+      setEdges((current) => current.filter((edge) => edge.source !== cardId && edge.target !== cardId));
+    }
   }
 
   // A placed card lands at the free spot nearest the top middle of what the writer can see.
@@ -207,7 +218,7 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
       const node = nodesRef.current.find((card) => card.id === cardId);
       if (node) {
         const spot = { ...node.position };
-        if (!failed(await attempt(() => moveCard(pieceId, cardId, spot.x, spot.y)))) {
+        if (!failed(await send(() => moveCard(pieceId, cardId, spot.x, spot.y)))) {
           stored.current.set(cardId, spot);
         } else if (!pendingMoves.current.has(cardId)) {
           const back = stored.current.get(cardId);
@@ -231,24 +242,26 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
 
   async function draw(from: string, to: string) {
     const pair = `${from}>${to}`;
-    if (from === to || drawing.current.has(pair) || edges.some((edge) => edge.source === from && edge.target === to)) {
+    // An arrow on its way off the board can be drawn again: its removal reaches the server first.
+    if (from === to || drawing.current.has(pair) || shownEdges.some((edge) => edge.source === from && edge.target === to)) {
       return;
     }
     drawing.current.add(pair);
     setError(undefined);
     const draft = `new:${++drafts.current}`;
     setEdges((current) => [...current, toEdge({ id: draft, from, to }, name)]);
-    const result = await attempt(() => drawArrow(pieceId, from, to));
+    const result = await send(() => drawArrow(pieceId, from, to));
     drawing.current.delete(pair);
     const arrowId = "arrowId" in result ? result.arrowId : undefined;
     if (droppedDrafts.current.delete(draft)) {
-      if (arrowId && failed(await attempt(() => removeArrow(pieceId, arrowId)))) {
+      if (arrowId && failed(await send(() => removeArrow(pieceId, arrowId)))) {
         setEdges((current) => [...current, toEdge({ id: arrowId, from, to }, name)]);
       }
       return;
     }
+    // An arrow the board still has (its removal was refused) is the same arrow: the draft goes.
     setEdges((current) =>
-      arrowId
+      arrowId && !current.some((edge) => edge.id === arrowId)
         ? current.map((edge) => (edge.id === draft ? { ...edge, id: arrowId } : edge))
         : current.filter((edge) => edge.id !== draft),
     );
@@ -257,12 +270,12 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
 
   async function unsaveArrows(gone: Edge[]) {
     setError(undefined);
+    // An arrow still being saved is marked now, so it is removed once its save is back.
+    const drafts = gone.filter((edge) => edge.id.startsWith("new:"));
+    for (const edge of drafts) droppedDrafts.current.add(edge.id);
     for (const edge of gone) {
-      if (edge.id.startsWith("new:")) {
-        droppedDrafts.current.add(edge.id);
-        continue;
-      }
-      if (failed(await attempt(() => removeArrow(pieceId, edge.id)))) {
+      if (drafts.includes(edge)) continue;
+      if (failed(await send(() => removeArrow(pieceId, edge.id)))) {
         setEdges((current) => (current.some((kept) => kept.id === edge.id) ? current : [...current, edge]));
       }
     }
@@ -278,7 +291,7 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
     }
     setError(undefined);
     setRemoving((current) => new Set(current).add(arrow.id));
-    if (!failed(await attempt(() => removeArrow(pieceId, arrow.id)))) {
+    if (!failed(await send(() => removeArrow(pieceId, arrow.id)))) {
       setEdges((current) => current.filter((edge) => edge.id !== arrow.id));
     }
     setRemoving((current) => {
@@ -298,7 +311,7 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
     for (const edge of joined) if (!saved.includes(edge)) droppedDrafts.current.add(edge.id);
     setNodes((current) => current.filter((node) => node.id !== cardId));
     setEdges((current) => current.filter((edge) => !joined.includes(edge)));
-    if (failed(await attempt(() => returnToTray(pieceId, cardId)))) {
+    if (failed(await send(() => returnToTray(pieceId, cardId)))) {
       setNodes((current) => [...current, card]);
       setEdges((current) => [...current, ...saved.filter((edge) => !current.some((kept) => kept.id === edge.id))]);
     }
@@ -312,7 +325,7 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
   function drop(event: React.DragEvent) {
     const key = event.dataTransfer.getData(trayDragType);
     const item = tray.find((candidate) => itemKey(candidate) === key);
-    if (!item || placing) return;
+    if (!item) return;
     event.preventDefault();
     const at = screenToFlowPosition({ x: event.clientX, y: event.clientY });
     void place(item, { x: Math.round(at.x - cardOffset.x), y: Math.round(at.y - cardOffset.y) });
@@ -320,7 +333,7 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[13rem_minmax(0,1fr)_17rem]">
-      <ArrangeTray items={tray} placed={nodes.length} busy={placing} onPlace={(item) => void place(item)} />
+      <ArrangeTray items={tray} placed={nodes.length} onPlace={(item) => void place(item)} />
       <section
         ref={boardRef}
         aria-label="Board"
@@ -336,7 +349,7 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
           <ReactFlow<CardNode>
             className={themed}
             nodes={nodes}
-            edges={edges}
+            edges={shownEdges}
             nodeTypes={nodeTypes}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
@@ -344,7 +357,7 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
             onEdgesDelete={(gone) => void unsaveArrows(gone)}
             isValidConnection={(connection) =>
               connection.source !== connection.target &&
-              !edges.some((edge) => edge.source === connection.source && edge.target === connection.target)
+              !shownEdges.some((edge) => edge.source === connection.source && edge.target === connection.target)
             }
             deleteKeyCode={["Backspace", "Delete"]}
             defaultMarkerColor={null}
@@ -376,6 +389,12 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
         />
       </div>
       {/* Held at the foot of the window, so it is seen wherever the writer has scrolled. */}
+      <p
+        role="status"
+        className="fixed inset-x-4 bottom-4 z-50 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-lg border bg-background px-3 py-1.5 text-sm text-muted-foreground shadow-md text-pretty empty:hidden"
+      >
+        {retrying && !error ? "Not saved yet. Retrying." : ""}
+      </p>
       {error && (
         <div
           role="alert"

@@ -1,3 +1,5 @@
+import { unstable_rethrow } from "next/navigation";
+
 const failed = "That didn't save. Try again.";
 
 // How many things are not saved yet. While any is, leaving the page asks first.
@@ -31,4 +33,75 @@ export async function attempt<T extends { error?: string }>(action: () => Promis
   } finally {
     release();
   }
+}
+
+// How long a save waits before it is tried again, doubling each time up to the most.
+export const retryAfter = { first: 2000, most: 30_000 };
+
+/**
+ * Runs a server action until it reaches the server, as the inbox does: a
+ * request that fails on the way (offline, a dropped connection: the browser's
+ * fetch throws a TypeError) is sent again on its own after 2 s, doubling to
+ * 30 s, and `onRetrying` says so meanwhile. Whatever the server answers is
+ * final and returned, an error or a throw included: sending it again would get
+ * the same answer. Until it is done, closing or reloading the page asks the
+ * writer first.
+ */
+export async function persist<T extends { error?: string }>(
+  action: () => Promise<T>,
+  onRetrying?: (retrying: boolean) => void,
+): Promise<T | { error: string }> {
+  const release = holdLeaving();
+  try {
+    for (let wait = retryAfter.first; ; wait = Math.min(wait * 2, retryAfter.most)) {
+      try {
+        const result = await action();
+        onRetrying?.(false);
+        return result;
+      } catch (error) {
+        // A redirect the server answered with is Next.js's to follow.
+        unstable_rethrow(error);
+        if (!(error instanceof TypeError)) {
+          onRetrying?.(false);
+          return { error: failed };
+        }
+        onRetrying?.(true);
+        await new Promise((resolve) => setTimeout(resolve, wait));
+      }
+    }
+  } finally {
+    release();
+  }
+}
+
+/**
+ * Runs jobs one at a time, in the order made. `retrying(true)` from inside a
+ * job says a save is being sent again; that holds until every job queued has
+ * finished, so one save landing never reads as saved while others wait.
+ */
+export function inOrder(onRetrying?: (retrying: boolean) => void) {
+  let last: Promise<unknown> = Promise.resolve();
+  let waiting = 0;
+  const later = <T>(job: () => Promise<T>) => {
+    waiting++;
+    const run = last.then(job).finally(() => {
+      if (--waiting === 0) onRetrying?.(false);
+    });
+    last = run.catch(() => {});
+    return run;
+  };
+  const retrying = (now: boolean) => {
+    if (now) onRetrying?.(true);
+  };
+  return { later, retrying };
+}
+
+/**
+ * Runs saves one at a time, in the order made, each through `persist`: a save
+ * that is being sent again holds the ones after it, so an older save never
+ * lands over a newer one, and nothing runs ahead of the save it depends on.
+ */
+export function saveInOrder(onRetrying?: (retrying: boolean) => void) {
+  const { later, retrying } = inOrder(onRetrying);
+  return <T extends { error?: string }>(action: () => Promise<T>) => later(() => persist(action, retrying));
 }

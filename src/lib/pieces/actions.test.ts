@@ -40,7 +40,7 @@ beforeEach(() => {
 describe("every action", () => {
   it("sends a signed-out visitor to sign in", async () => {
     fake = fakeSupabase({}, null);
-    await expect(startPiece({}, form({ claim: "x" }))).rejects.toThrow("redirect /sign-in");
+    await expect(startPiece({}, form({ id: pieceId, claim: "x" }))).rejects.toThrow("redirect /sign-in");
     await expect(saveClaim(pieceId, "x")).rejects.toThrow("redirect /sign-in");
     await expect(findNotes("x")).rejects.toThrow("redirect /sign-in");
   });
@@ -53,8 +53,11 @@ describe("startPiece", () => {
       pieces: { data: { id: pieceId } },
     });
 
-    await expect(startPiece({}, form({ claim: " Writing is\nthinking " }))).rejects.toThrow(`redirect /pieces/${pieceId}`);
+    await expect(startPiece({}, form({ id: pieceId.toUpperCase(), claim: " Writing is\nthinking " }))).rejects.toThrow(
+      `redirect /pieces/${pieceId}`,
+    );
     expect(fake.callsTo("pieces", "insert")[0].args[0]).toEqual({
+      id: pieceId,
       workspace_id: "w1",
       claim: "Writing is thinking",
     });
@@ -66,21 +69,45 @@ describe("startPiece", () => {
       workspaces: { data: { id: "w1" } },
       pieces: { data: { id: pieceId } },
     });
-    await expect(startPiece({}, new FormData())).rejects.toThrow("redirect");
+    await expect(startPiece({}, form({ id: pieceId }))).rejects.toThrow(`redirect /pieces/${pieceId}`);
     expect(fake.callsTo("pieces", "insert")[0].args[0]).toEqual({
+      id: pieceId,
       workspace_id: "w1",
       claim: "",
     });
   });
 
+  it("opens the piece when a retry finds it already made, and says so when the id is not the writer's", async () => {
+    fake = fakeSupabase({
+      workspaces: { data: { id: "w1" } },
+      pieces: [{ error: { code: "23505" } }, { data: [{ id: pieceId }] }],
+    });
+    await expect(startPiece({}, form({ id: pieceId, claim: "x" }))).rejects.toThrow(`redirect /pieces/${pieceId}`);
+    expect(fake.callsTo("pieces", "eq")[0].args).toEqual(["id", pieceId]);
+
+    revalidatePath.mockClear();
+    fake = fakeSupabase({
+      workspaces: { data: { id: "w1" } },
+      pieces: [{ error: { code: "23505" } }, { data: [] }],
+    });
+    expect(await startPiece({}, form({ id: pieceId, claim: "x" }))).toEqual(failed);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("needs the id the page made", async () => {
+    expect(await startPiece({}, form({ claim: "x" }))).toEqual(failed);
+    expect(await startPiece({}, form({ id: "nope", claim: "x" }))).toEqual(failed);
+  });
+
   it("refuses a claim that is not text", async () => {
     const data = new FormData();
+    data.set("id", pieceId);
     data.set("claim", new Blob(["x"]));
     expect(await startPiece({}, data)).toEqual(failed);
   });
 
   it("keeps the claim under 500 characters, and says when saving fails", async () => {
-    expect(await startPiece({}, form({ claim: "a".repeat(501) }))).toEqual({
+    expect(await startPiece({}, form({ id: pieceId, claim: "a".repeat(501) }))).toEqual({
       error: "Keep the claim under 500 characters.",
     });
 
@@ -88,7 +115,7 @@ describe("startPiece", () => {
       workspaces: { data: { id: "w1" } },
       pieces: { error: { code: "500" } },
     });
-    expect(await startPiece({}, form({ claim: "x" }))).toEqual(failed);
+    expect(await startPiece({}, form({ id: pieceId, claim: "x" }))).toEqual(failed);
   });
 });
 
@@ -143,84 +170,113 @@ describe("saveClaim", () => {
 });
 
 describe("addIdeas", () => {
-  it("adds the ideas after the last one, in the order given, in one go", async () => {
+  const otherId = "b1c2d3e4-0000-4000-8000-000000000002";
+
+  it("adds the ideas, with the ids the page made, after the last one, in the order given, in one go", async () => {
+    fake = fakeSupabase({
+      pieces: { data: { workspace_id: "w1" } },
+      piece_ideas: [{ data: [{ position: 4 }] }, { data: null }],
+    });
+
+    expect(
+      await addIdeas(pieceId, [
+        { id: ideaId.toUpperCase(), body: " Paper\nfirst " },
+        { id: otherId, body: "Rewrite less" },
+      ]),
+    ).toEqual({});
+    const [insert] = fake.callsTo("piece_ideas", "insert");
+    expect(insert.args).toEqual([
+      [
+        { id: ideaId, piece_id: pieceId, workspace_id: "w1", body: "Paper first", position: 5 },
+        { id: otherId, piece_id: pieceId, workspace_id: "w1", body: "Rewrite less", position: 6 },
+      ],
+    ]);
+  });
+
+  it("takes ideas sent again by a retry after they landed as saved, and kept once", async () => {
     fake = fakeSupabase({
       pieces: { data: { workspace_id: "w1" } },
       piece_ideas: [
-        { data: [{ position: 4 }] },
+        { data: [{ position: 6 }] },
+        { error: { code: "23505" } },
         {
           data: [
-            { id: "i2", body: "Rewrite less", position: 6 },
-            { id: ideaId, body: "Paper first", position: 5 },
+            { id: ideaId, piece_id: pieceId, body: "Paper first" },
+            { id: otherId, piece_id: pieceId, body: "Rewrite less" },
           ],
         },
       ],
     });
-
-    expect(await addIdeas(pieceId, [" Paper\nfirst ", "Rewrite less"])).toEqual({
-      ideas: [
+    expect(
+      await addIdeas(pieceId, [
         { id: ideaId, body: "Paper first" },
-        { id: "i2", body: "Rewrite less" },
+        { id: otherId, body: "Rewrite less" },
+      ]),
+    ).toEqual({});
+    expect(fake.callsTo("piece_ideas", "in")[0].args).toEqual(["id", [ideaId, otherId]]);
+  });
+
+  it("gives an idea that landed before its new words when it is sent again changed", async () => {
+    fake = fakeSupabase({
+      pieces: { data: { workspace_id: "w1" } },
+      piece_ideas: [
+        { data: [] },
+        { error: { code: "23505" } },
+        { data: [{ id: ideaId, piece_id: pieceId, body: "Paper frist" }] },
+        { data: null },
       ],
     });
-    expect(fake.callsTo("piece_ideas", "insert").map((call) => call.args[0])).toEqual([
-      [
-        {
-          piece_id: pieceId,
-          workspace_id: "w1",
-          body: "Paper first",
-          position: 5,
-        },
-        {
-          piece_id: pieceId,
-          workspace_id: "w1",
-          body: "Rewrite less",
-          position: 6,
-        },
-      ],
-    ]);
+    expect(await addIdeas(pieceId, [{ id: ideaId, body: "Paper first" }])).toEqual({});
+    expect(fake.callsTo("piece_ideas", "update")[0].args).toEqual([{ body: "Paper first" }]);
+  });
+
+  it("says so when an id is already an idea in another piece or one the writer cannot see, and stores nothing", async () => {
+    for (const taken of [[{ id: ideaId, piece_id: noteA, body: "Paper first" }], []]) {
+      fake = fakeSupabase({
+        pieces: { data: { workspace_id: "w1" } },
+        piece_ideas: [{ data: [] }, { error: { code: "23505" } }, { data: taken }],
+      });
+      expect(await addIdeas(pieceId, [{ id: ideaId, body: "Paper first" }])).toEqual(failed);
+      expect(revalidatePath).not.toHaveBeenCalled();
+    }
   });
 
   it("starts the list at 0", async () => {
     fake = fakeSupabase({
       pieces: { data: { workspace_id: "w1" } },
-      piece_ideas: [{ data: [] }, { data: [{ id: ideaId, body: "x", position: 0 }] }],
+      piece_ideas: [{ data: [] }, { data: null }],
     });
-    await addIdeas(pieceId, ["x"]);
+    await addIdeas(pieceId, [{ id: ideaId, body: "x" }]);
     expect(fake.callsTo("piece_ideas", "insert")[0].args[0]).toMatchObject([{ position: 0 }]);
   });
 
   it("asks for words, keeps each idea short and says when saving fails", async () => {
-    expect(await addIdeas(pieceId, ["x", " "])).toEqual({
+    expect(await addIdeas(pieceId, [{ id: ideaId, body: "x" }, { id: otherId, body: " " }])).toEqual({
       error: "Write the idea first.",
     });
-    expect(await addIdeas(pieceId, ["a".repeat(501)])).toEqual({
+    expect(await addIdeas(pieceId, [{ id: ideaId, body: "a".repeat(501) }])).toEqual({
       error: "Keep an idea under 500 characters.",
     });
     expect(await addIdeas(pieceId, [])).toEqual(failed);
-    expect(
-      await addIdeas(
-        pieceId,
-        Array.from({ length: 101 }, () => "x"),
-      ),
-    ).toEqual(failed);
-    expect(await addIdeas(pieceId, "x" as unknown as string[])).toEqual(failed);
-    expect(await addIdeas("nope", ["x"])).toEqual(failed);
+    expect(await addIdeas(pieceId, Array.from({ length: 101 }, () => ({ id: ideaId, body: "x" })))).toEqual(failed);
+    expect(await addIdeas(pieceId, "x" as unknown as { id: string; body: string }[])).toEqual(failed);
+    expect(await addIdeas(pieceId, [{ id: "nope", body: "x" }])).toEqual(failed);
+    expect(await addIdeas("nope", [{ id: ideaId, body: "x" }])).toEqual(failed);
 
     fake = fakeSupabase({ pieces: { error: { code: "PGRST116" } } });
-    expect(await addIdeas(pieceId, ["x"])).toEqual(failed);
+    expect(await addIdeas(pieceId, [{ id: ideaId, body: "x" }])).toEqual(failed);
 
     fake = fakeSupabase({
       pieces: { data: { workspace_id: "w1" } },
       piece_ideas: { error: { code: "500" } },
     });
-    expect(await addIdeas(pieceId, ["x"])).toEqual(failed);
+    expect(await addIdeas(pieceId, [{ id: ideaId, body: "x" }])).toEqual(failed);
 
     fake = fakeSupabase({
       pieces: { data: { workspace_id: "w1" } },
       piece_ideas: [{ data: [] }, { error: { code: "500" } }],
     });
-    expect(await addIdeas(pieceId, ["x"])).toEqual(failed);
+    expect(await addIdeas(pieceId, [{ id: ideaId, body: "x" }])).toEqual(failed);
   });
 });
 

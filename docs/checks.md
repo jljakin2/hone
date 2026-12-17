@@ -11,7 +11,7 @@ Every check runs by hand and in CI on every pull request. Four of them also run 
 | Lint | Any ESLint error or warning | `pnpm lint` |
 | Unit tests | A failing unit test | `pnpm test` |
 | Coverage floor | Unit tests covering less than 85% of `src/` | `pnpm test:coverage` |
-| Browser and database tests | A failing test against the production build and a throwaway Supabase, or a run with more sign-ins than the budget | `pnpm test:e2e`, with a throwaway Supabase running (see below) |
+| Browser and database tests | A failing test against the production build and a throwaway Supabase, or a run with more sign-ins than the budget | `pnpm test:e2e`, with a throwaway Supabase running (see below). The speed budgets run only in CI, or by name |
 | Desktop shell test | The desktop window failing to open the production build, sign in, stay signed in after a relaunch, or keep outside links out of the window | `pnpm test:desktop`, with a throwaway Supabase running; on Linux, `xvfb-run -a pnpm test:desktop` |
 | macOS build | A Mac app that does not package, carries no signature, or quits within 15 seconds of starting | CI only, on a Mac runner; `pnpm desktop:build` on a Mac packages it |
 
@@ -104,10 +104,11 @@ Playwright, with tests in `e2e/`, in Chromium. Each run builds the app and start
 
 ### What the suite holds
 
-34 tests: 19 that drive the app and 15 that talk only to the database. A browser test is kept only for what a unit test cannot show: real row-level security and Storage, words that must survive reloads, tabs and sign-outs, and one walk through each step against the production build. Everything else is a unit test beside its code.
+37 tests: 22 that drive the app and 15 that talk only to the database. A browser test is kept only for what a unit test cannot show: real row-level security and Storage, words that must survive reloads, tabs and sign-outs, one walk through each step against the production build, and real paint timing. Everything else is a unit test beside its code.
 
 - `e2e/rls.spec.ts` holds the 15 database tests, R1 to R15: what a second account and a signed-out visitor cannot read or change, and the database's own rules. It runs in order in one worker with one pair of accounts, seeded once with a row of every kind, and checks at the end that none of their rows or files are left.
 - `e2e/shared-browser.spec.ts` holds the two tests with two writers on one browser. Its second writer is made once for the file.
+- `e2e/speed.spec.ts` holds the 3 speed tests, S1 to S3, which run only in CI or by name (see Speed budgets below).
 - Every other test uses the worker's signed-in account, and `e2e/auth.spec.ts` makes the one account that signs up through the page.
 
 `e2e/support/suite-shape.test.ts` fails if a spec file is added, or a test added to one, without changing the count it pins; if any spec but those two makes an account of its own with `createAccount(`; or if anything under `src/` uses the secret key or an admin client. The app reads and writes only as the signed-in writer, so the database tests speak for it.
@@ -153,12 +154,28 @@ After a failure, `pnpm exec playwright show-report` opens the report.
 
 ### Contrast and reading floors
 
-`e2e/readability.spec.ts` visits every screen in the light and the dark theme, on a laptop and a phone, with the delete-note dialog and the tries box open, and fails on any text under these floors. It also checks that every page paints in the stored theme from its first frame. Its message names the screen and the element.
+`e2e/readability.spec.ts` visits every screen in the light and the dark theme, on a laptop and a phone, with the delete-note dialog and the tries box open, and fails on any text under these floors. It also checks that every page paints in the stored theme from its first frame, and loads every page at 390 and 1440 wide and fails on any hydration error or other console error. Its message names the screen and the element.
 
 - All text: WCAG AA, 4.5:1, or 3:1 for large text, checked by axe (`@axe-core/playwright`, rule `color-contrast`).
 - Text read or written at length (a note's body, the write page, the tries box, a note's body beside the page): 7:1 (WCAG AAA), at least 16px (14px beside the page), line height at least 1.5, and 55 to 75 characters a line where it has a column of its own on a 1440px screen. On a 390px phone the same text is at least 16px and no screen scrolls sideways.
 
 `e2e/support/contrast.ts` works the ratio out from the colours the browser paints; `contrast.test.ts` tests it against WCAG's own figures. A colour that fails is fixed in the tokens in `src/app/globals.css`, never by lowering a floor.
+
+### Speed budgets
+
+`e2e/speed.spec.ts` fails when anything the writer waits for gets slower than its budget. Its three tests show what only a browser can: S1 real paint timing of every click and page load, S2 a click while a save is being sent again over a real failing request, S3 actions and keystrokes timed by the browser. Whether a change shows before the server answers, that no button is disabled meanwhile, and that the retrying message stays until every queued save has landed, are unit tests beside the code.
+
+The file runs in a Playwright project of its own, `speed`, after every other test, in one worker, because timings taken while other tests load the server mean nothing. It runs against the same throwaway Supabase as the rest. It runs only in CI (where `CI` is set), on a pull request, so every run is timed on the same kind of machine: on your own machine `pnpm test:e2e` and `pnpm check` skip it. Name it to run it there, with a throwaway Supabase running: `pnpm exec playwright test --project=speed --no-deps` runs it alone. Like every test it gets one retry in CI and none on a machine. Each test sets its own time, because five tries of every page on a slowed phone take minutes. Every budget is in one place, `e2e/support/speed-budgets.ts`, per page and per action, with the number it was set from beside it. Each was set from what the production build measured, with headroom for a slower machine. Lower a budget when the app gets faster; never raise one to get green. If a budget is wrong, say so and stop.
+
+What is timed, all in the page, from the click or key to the frame that shows the result (a `requestAnimationFrame` loop, as `e2e/inbox.spec.ts` does):
+
+- **Navigation.** A click on each link in the sidebar, the step bar and the workspace menu, until the new page's address is current and its `<h1>` is on screen. Each link is timed five times and the median counts, so one slow frame from the machine does not fail the run. The tries go round every page in turn, so a few busy seconds on the machine land on one try of each page, not on every try of one. On a desktop (1440 wide) and on a phone (390 wide, the CPU slowed four times through the DevTools protocol). The note page's budget is commented out until the note page puts its frame on screen before its data.
+- **First load.** What is guarded is that the frame comes with the first bytes, before anything the writer's session decides. That is checked in the HTML, where the machine's load cannot move it: the first piece the server sends for each page (read uncompressed, so a piece is one write of the server's) must carry the sidebar toggle and, inside `<main>`, the page's placeholder (`aria-busy="true"`) or its `<h1>`, and none of the writer's words. The time on screen is also taken, from the response's first byte (`responseStart`) to the frame, five loads of each page, the median counted, desktop and phone. It swings with the machine's load (a desktop's 15 to 42 ms read 61 to 72 with other test runs on the same four cores), so it is held only under a generous ceiling that catches the frame waiting on something new, such as a script, a font or a request. A placeholder (`data-slot="skeleton"`) that pulses fails the run. The time to the `<h1>` is noted in the report with no budget: it waits for the writer's session (decision 0017).
+- **Navigation while a save is sent again.** On Gather and on Arrange, with every request other than a GET failing on its way, one change is made and left retrying past its first retry, then a click on Notecards in the sidebar and on a step in the step bar is timed as above, against the same desktop budgets. A save that is being sent again must never hold a click. Then, with changes retrying on each, the network comes back: every change must land and "Not saved yet. Retrying." must then be gone.
+- **Actions.** Adding an idea, ticking a tag and adding a note in Gather, placing a card from Arrange's tray, and starting a piece, with every request other than a GET held back a second. The result has to be on screen, and no button in the page may be disabled while it waits on the server.
+- **Keystrokes.** The 90th percentile of 60 keystrokes, each the longest event of one key press (keydown, input and keyup share an `interactionId`), from the browser's Event Timing (`PerformanceObserver`, type `event`), typed into the Write page with 2,100 words under one point, a new idea, and the notecards search, with the CPU slowed four times. Event Timing reports only events of 16 ms or more, so a key it does not report counts as 0. It rounds to 8 ms, so one frame at 60 Hz reads as 16 to 24. A percentile, not the single worst key, so one slow frame from the machine does not fail the run and a field that lags on most keys does.
+
+Each run notes what it measured in the report, as annotations on each test (`pnpm exec playwright show-report`). That a signed-out request for any app page is sent to sign in before anything renders is a unit test of the proxy, `src/lib/supabase/proxy.test.ts`.
 
 ## The desktop shell
 

@@ -162,7 +162,18 @@ function Sidebar({
   variant?: "sidebar" | "floating" | "inset"
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
-  const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  const { state, openMobile, setOpenMobile } = useSidebar()
+  // Read here, not from the provider: a sidebar streamed in after the provider
+  // has hydrated must hydrate as the server drew it, then switch to the sheet.
+  const isMobile = useIsMobile()
+  // FoldIfCollapsed may fold the server's sidebar before React hydrates it, and
+  // React does not correct attributes it hydrates, so they are kept in step here.
+  const root = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    if (!root.current) return
+    root.current.dataset.state = state
+    root.current.dataset.collapsible = state === "collapsed" ? collapsible : ""
+  }, [state, collapsible])
 
   if (collapsible === "none") {
     return (
@@ -213,6 +224,9 @@ function Sidebar({
       data-variant={variant}
       data-side={side}
       data-slot="sidebar"
+      ref={root}
+      // FoldIfCollapsed may fold it before React hydrates it, as the writer left it.
+      suppressHydrationWarning
     >
       {/* This is what handles the sidebar gap on desktop */}
       <div
