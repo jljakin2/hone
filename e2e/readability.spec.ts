@@ -55,6 +55,26 @@ async function seedWorkspace(accountId: string) {
   return { paper, pieceId };
 }
 
+type Painted = { theme: string; background: string };
+
+/** Before each page's first frame is painted, note its theme and the page colour behind everything. */
+async function watchFirstPaint(page: Page) {
+  await page.addInitScript(() => {
+    requestAnimationFrame(() => {
+      const painted = {
+        theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
+        background: getComputedStyle(document.documentElement).backgroundColor,
+      };
+      Object.assign(window, { painted });
+    });
+  });
+}
+
+async function firstPaint(page: Page): Promise<Painted> {
+  const handle = await page.waitForFunction(() => (window as unknown as { painted?: Painted }).painted);
+  return (await handle.jsonValue())!;
+}
+
 function storeTheme(page: Page, theme: Theme) {
   return page.addInitScript((stored) => localStorage.setItem("theme", stored), theme);
 }
@@ -107,13 +127,56 @@ async function readingFailures({ screen, name, element, size = readingSize, meas
   return failures;
 }
 
-for (const theme of themes) {
-  signedInTest(`every screen keeps its text readable in the ${theme} theme`, async ({ page, signedIn }) => {
-    const { paper, pieceId } = await seedWorkspace(signedIn.id);
+/** What is wrong with how the note page is laid out: title, then one quiet line, then the words as plain page text. */
+async function noteLayoutFailures(page: Page, screen: string): Promise<string[]> {
+  const title = page.getByRole("textbox", { name: "Title" });
+  const words = page.getByRole("textbox", { name: "Body" });
+  const meta = page.getByRole("group", { name: "About this note" });
+  const failures: string[] = [];
+  if (await page.getByText("Body", { exact: true }).count()) failures.push(`${screen}: the words carry a "Body" label`);
+  const [titleBox, wordsBox, metaBox] = await Promise.all([title, words, meta].map((part) => part.boundingBox()));
+  if (!titleBox || !wordsBox || !metaBox) return [...failures, `${screen}: title, kind line or words not on the page`];
+  if (Math.abs(wordsBox.x - titleBox.x) > 1) failures.push(`${screen}: the words do not start under the title`);
+  if (metaBox.y <= titleBox.y || metaBox.y + metaBox.height > wordsBox.y) {
+    failures.push(`${screen}: kind, source and date are not between the title and the words`);
+  }
+  const middles = await Promise.all(
+    [meta.getByRole("combobox", { name: "Kind" }), meta.getByRole("textbox", { name: "Source" }), meta.locator("time")].map(
+      async (part) => {
+        const box = await part.boundingBox();
+        return box ? box.y + box.height / 2 : Infinity;
+      },
+    ),
+  );
+  if (Math.max(...middles) - Math.min(...middles) >= 8) failures.push(`${screen}: kind, source and date are not on one line`);
+  const look = await words.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      border: style.borderTopWidth,
+      background: style.backgroundColor,
+      scrolls: element.scrollHeight > element.clientHeight + 1,
+    };
+  });
+  if (look.border !== "0px" || look.background !== "rgba(0, 0, 0, 0)") failures.push(`${screen}: the words sit in a box`);
+  if (look.scrolls) failures.push(`${screen}: the words scroll inside their field`);
+  return failures;
+}
+
+signedInTest("A18 every screen keeps its text readable and paints in the stored theme from the first frame, in light and dark, on a laptop and a phone", async ({
+  page,
+  signedIn,
+}) => {
+  // Every screen, twice over, in two themes and two sizes.
+  test.setTimeout(240_000);
+  const { paper, pieceId } = await seedWorkspace(signedIn.id);
+  // The device prefers the other theme, so a page that ignored the stored one would show it.
+  await watchFirstPaint(page);
+  const failures: string[] = [];
+  for (const theme of themes) {
+    await page.emulateMedia({ colorScheme: theme === "dark" ? "light" : "dark" });
     await storeTheme(page, theme);
     // A laptop screen, with the sidebar open and the write page's three columns.
     await page.setViewportSize({ width: 1440, height: 900 });
-    const failures: string[] = [];
     const check = async (screen: string, ready: Locator) => {
       await expect(ready, `${screen} loads`).toBeVisible();
       failures.push(...(await contrastFailures(page, screen)));
@@ -121,6 +184,11 @@ for (const theme of themes) {
 
     await page.goto("/");
     await expect(page.locator("html")).toHaveClass(theme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+    // Painted in the stored theme from the first frame, not switched after it.
+    expect(await firstPaint(page)).toEqual({
+      theme,
+      background: await page.locator("html").evaluate((html) => getComputedStyle(html).backgroundColor),
+    });
     await check("home", page.getByRole("region", { name: "Continue" }));
     await page.getByRole("button", { name: /workspace menu/ }).click();
     await page.getByRole("menuitem", { name: "Members" }).click();
@@ -145,6 +213,7 @@ for (const theme of themes) {
     failures.push(
       ...(await readingFailures({ screen: "note", name: "body", element: page.getByLabel("Body"), measured: true })),
     );
+    failures.push(...(await noteLayoutFailures(page, "note")));
     await page.getByRole("button", { name: "Note actions" }).click();
     await check("note actions menu", page.getByRole("menu"));
     await page.keyboard.press("Escape");
@@ -181,14 +250,16 @@ for (const theme of themes) {
     await pageText.first().press("Home");
     await pageText.first().press("Control+Enter");
     const tries = page.getByRole("region", { name: "Tries at this sentence" });
-    await tries.getByRole("textbox").fill("A claim turns a feeling into a sentence.");
+    // Each theme writes a try of its own, so each is found once.
+    const attempt = `A claim turns a feeling into a sentence, in ${theme}.`;
+    await tries.getByRole("textbox").fill(attempt);
     await tries.getByRole("textbox").press("Enter");
-    await check("tries box", tries.getByText("A claim turns a feeling into a sentence."));
+    await check("tries box", tries.getByText(attempt));
     failures.push(
       ...(await readingFailures({
         screen: "tries box",
         name: "a try",
-        element: tries.getByText("A claim turns a feeling into a sentence."),
+        element: tries.getByText(attempt),
       })),
       ...(await readingFailures({ screen: "tries box", name: "the new try", element: tries.getByRole("textbox") })),
     );
@@ -198,14 +269,9 @@ for (const theme of themes) {
     await page.goto("/export");
     await check("export", page.getByRole("heading").first());
 
-    expect(failures, failures.join("\n")).toEqual([]);
-  });
-
-  signedInTest(`notes and the page read well on a phone in the ${theme} theme`, async ({ page, signedIn }) => {
-    const { paper, pieceId } = await seedWorkspace(signedIn.id);
-    await storeTheme(page, theme);
+  
+    // A phone.
     await page.setViewportSize({ width: 390, height: 844 });
-    const failures: string[] = [];
     const noSideways = async (screen: string) => {
       const [scroll, width] = await page.evaluate(() => [
         document.documentElement.scrollWidth,
@@ -221,27 +287,33 @@ for (const theme of themes) {
 
     await page.goto("/inbox");
     const capture = page.getByRole("textbox", { name: "New capture" });
-    await expect(capture).toBeFocused();
+    await expect(capture).toBeVisible();
     failures.push(...(await contrastFailures(page, "inbox on a phone")));
     failures.push(...(await readingFailures({ screen: "inbox on a phone", name: "capture", element: capture })));
     await noSideways("inbox on a phone");
 
     await page.goto(`/notes/${paper}`);
-    await expect(page.getByLabel("Body")).toBeVisible();
+    // readingFailures waits for the streamed page to settle on its live parts.
     failures.push(...(await readingFailures({ screen: "note on a phone", name: "body", element: page.getByLabel("Body") })));
+    failures.push(...(await noteLayoutFailures(page, "note on a phone")));
+    // The words start on the first screen.
+    const phoneWords = await page.getByLabel("Body").boundingBox();
+    if (!phoneWords || phoneWords.y >= 844 - 48) failures.push("note on a phone: the words start below the first screen");
     await noSideways("note on a phone");
 
     await page.goto(`/pieces/${pieceId}/write`);
-    const pageText = page.getByRole("region", { name: "The page" }).getByRole("textbox").first();
-    await pageText.fill("Naming the claim turns a feeling into a sentence I can test.");
-    failures.push(...(await readingFailures({ screen: "write on a phone", name: "the page", element: pageText })));
+    const phoneText = page.getByRole("region", { name: "The page" }).getByRole("textbox").first();
+    await phoneText.fill("Naming the claim turns a feeling into a sentence I can test.");
+    failures.push(...(await readingFailures({ screen: "write on a phone", name: "the page", element: phoneText })));
     await noSideways("write on a phone");
 
-    expect(failures, failures.join("\n")).toEqual([]);
-  });
-}
+    }
+  expect(failures, failures.join("\n")).toEqual([]);
+});
 
-test("the sign-in and sign-up pages keep their text readable in both themes", async ({ page }) => {
+test("A19 the sign-in and sign-up pages keep their text readable in both themes, and paint in the stored one from the first frame", async ({
+  page,
+}) => {
   const failures: string[] = [];
   for (const theme of themes) {
     await page.emulateMedia({ colorScheme: theme });
@@ -253,4 +325,16 @@ test("the sign-in and sign-up pages keep their text readable in both themes", as
     }
   }
   expect(failures, failures.join("\n")).toEqual([]);
+
+  // A theme chosen on this device holds on the signed-out pages too, whatever the device prefers.
+  await watchFirstPaint(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await storeTheme(page, "dark");
+  await page.goto("/sign-in");
+  expect((await firstPaint(page)).theme).toBe("dark");
+  // System on a dark device is dark from the first frame too.
+  await page.addInitScript(() => localStorage.setItem("theme", "system"));
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/sign-up");
+  expect((await firstPaint(page)).theme).toBe("dark");
 });

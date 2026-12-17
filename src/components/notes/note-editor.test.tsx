@@ -131,6 +131,16 @@ describe("NoteEditor", () => {
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Body" }));
   });
 
+  it("keeps the … in reach beside a long unbroken title", () => {
+    renderEditor({ ...note, title: "x".repeat(300) });
+    const title = screen.getByRole("textbox", { name: "Title" });
+    const actions = screen.getByRole("button", { name: "Note actions" });
+    // A textarea wraps even an unbroken word, and the … never gives up its room to it.
+    expect(title.tagName).toBe("TEXTAREA");
+    expect(actions.parentElement).toBe(title.parentElement);
+    expect(actions.className).toContain("shrink-0");
+  });
+
   it("asks for a title only once the writer has left it empty", () => {
     renderEditor();
     const title = screen.getByLabelText("Title");

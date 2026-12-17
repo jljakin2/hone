@@ -1,0 +1,1055 @@
+import { randomUUID } from "node:crypto";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import {
+  adminClient,
+  anonClient,
+  createAccount,
+  deleteAccount,
+  expect,
+  signInAs,
+  test,
+  type Account,
+} from "./support/accounts";
+import { imageBucket, imageFilesUnder, onePixelPng, removeImageFiles } from "./support/images";
+import { seedNotes, workspaceIdOf } from "./support/notes";
+
+// Row-level security and the database's own rules, with no browser. One pair
+// of accounts for the whole file: the first holds one row of every kind, made
+// through the API as the app makes it, and the second tries to reach them.
+
+const tables = [
+  "workspaces",
+  "workspace_members",
+  "notes",
+  "tags",
+  "note_tags",
+  "note_links",
+  "note_images",
+  "link_previews",
+  "pieces",
+  "piece_ideas",
+  "piece_notes",
+  "board_cards",
+  "board_arrows",
+  "piece_paragraphs",
+  "paragraph_sentences",
+  "sentence_tries",
+] as const;
+
+// A link is stored once, with the smaller note id first.
+function pair(one: string, other: string) {
+  return one < other ? { note_a: one, note_b: other } : { note_a: other, note_b: one };
+}
+
+type SentenceState = { id: string; placed: boolean; gap: string; chosen: string; tries: { id: string; body: string }[] };
+
+/**
+ * A paragraph of two sentences under an idea: one in the piece and one taken
+ * out, each with two tries. `save` builds the arguments of save_paragraph;
+ * `seen` is the revision the save was made from.
+ */
+function draft(under: () => { piece: string; idea: string }) {
+  const id = randomUUID();
+  const [kept, out] = [randomUUID(), randomUUID()];
+  const tries = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  const typed = { [tries[0]]: "First try, typed.", [tries[1]]: "Second try, typed." };
+  function sentences(chosen = tries[0], edits: Record<string, string> = {}): SentenceState[] {
+    const body = (one: string, text: string) => edits[one] ?? text;
+    return [
+      {
+        id: kept,
+        placed: true,
+        gap: " ",
+        chosen,
+        tries: [
+          { id: tries[0], body: body(tries[0], "First try.") },
+          { id: tries[1], body: body(tries[1], "Second try.") },
+        ],
+      },
+      {
+        id: out,
+        placed: false,
+        gap: "",
+        chosen: tries[2],
+        tries: [
+          { id: tries[2], body: "Taken out." },
+          { id: tries[3], body: "Out again." },
+        ],
+      },
+    ];
+  }
+  const save = (state: SentenceState[], seen: number, paragraph = id, piece = under().piece) => ({
+    paragraph,
+    piece,
+    idea: under().idea,
+    note: null,
+    seen,
+    sentences: state,
+  });
+  return { id, kept, out, tries, typed, sentences, save };
+}
+
+test.describe("row-level security and the database's rules", () => {
+  // In order, in one worker, so each account signs in once for the whole file.
+  test.describe.configure({ mode: "default" });
+
+  let first: Account;
+  let second: Account;
+  let asFirst: SupabaseClient;
+  let asSecond: SupabaseClient;
+  let firstWorkspaceId: string;
+  let secondWorkspaceId: string;
+
+  // The first account's rows.
+  let noteId: string;
+  let tagId: string;
+  let firstNotes: string[];
+  let secondNotes: string[];
+  let captureId: string;
+  let imagePath: string;
+  const url = "https://example.com/private-reading";
+  let pieceId: string;
+  let ideaId: string;
+  let firstCards: string[];
+  const written = draft(() => ({ piece: pieceId, idea: ideaId }));
+  const vault = [
+    { path: "a.md", title: "Imported A", body: "[[b]]", kind: "idea", tags: ["shared"], frontmatter: "x: 1" },
+    { path: "b.md", title: "Imported B", body: "", kind: "idea", tags: [], frontmatter: null },
+  ];
+
+  test.beforeAll(async () => {
+    first = await createAccount();
+    second = await createAccount();
+    firstWorkspaceId = await workspaceIdOf(first.id);
+    secondWorkspaceId = await workspaceIdOf(second.id);
+    firstNotes = await seedNotes(first.id, [
+      { title: "First A", kind: "idea" },
+      { title: "First B", kind: "idea" },
+      { title: "First C", kind: "idea" },
+    ]);
+    secondNotes = await seedNotes(second.id, [{ title: "Second A", kind: "idea" }]);
+
+    asFirst = anonClient();
+    await signInAs(asFirst, first);
+    asSecond = anonClient();
+    await signInAs(asSecond, second);
+
+    // A note with a tag.
+    const note = await asFirst
+      .from("notes")
+      .insert({ workspace_id: firstWorkspaceId, title: "Private note", kind: "idea", in_inbox: false })
+      .select("id")
+      .single();
+    if (note.error) throw note.error;
+    noteId = note.data.id;
+    const tag = await asFirst.from("tags").insert({ workspace_id: firstWorkspaceId, name: "private" }).select("id").single();
+    if (tag.error) throw tag.error;
+    tagId = tag.data.id;
+    const tagged = await asFirst.from("note_tags").insert({ note_id: noteId, tag_id: tagId, workspace_id: firstWorkspaceId });
+    if (tagged.error) throw tagged.error;
+
+    // A link between two notes.
+    const link = await asFirst.from("note_links").insert({ ...pair(firstNotes[0], firstNotes[1]), workspace_id: firstWorkspaceId });
+    if (link.error) throw link.error;
+
+    // A capture: an untitled note, a photo in it, and a preview of a link it holds.
+    const capture = await asFirst
+      .from("notes")
+      .insert({ workspace_id: firstWorkspaceId, title: "", body: `A private thought ${url}`, in_inbox: true })
+      .select("id")
+      .single();
+    if (capture.error) throw capture.error;
+    captureId = capture.data.id;
+    imagePath = `${firstWorkspaceId}/${captureId}/photo.png`;
+    const upload = await asFirst.storage.from(imageBucket).upload(imagePath, onePixelPng(), { contentType: "image/png" });
+    if (upload.error) throw upload.error;
+    const image = await asFirst.from("note_images").insert({
+      workspace_id: firstWorkspaceId,
+      note_id: captureId,
+      storage_path: imagePath,
+      content_type: "image/png",
+      byte_size: onePixelPng().byteLength,
+      width: 1,
+      height: 1,
+    });
+    if (image.error) throw image.error;
+    const preview = await asFirst
+      .from("link_previews")
+      .insert({ workspace_id: firstWorkspaceId, url, title: "Private reading", site_name: "Example" });
+    if (preview.error) throw preview.error;
+
+    // A piece with an idea and a gathered note, and a paragraph under the idea.
+    const piece = await asFirst
+      .from("pieces")
+      .insert({ workspace_id: firstWorkspaceId, claim: "Private claim" })
+      .select("id")
+      .single();
+    if (piece.error) throw piece.error;
+    pieceId = piece.data.id;
+    const idea = await asFirst
+      .from("piece_ideas")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, body: "Private idea", position: 0 })
+      .select("id")
+      .single();
+    if (idea.error) throw idea.error;
+    ideaId = idea.data.id;
+    const gathered = await asFirst.from("piece_notes").insert({ piece_id: pieceId, note_id: firstNotes[0], workspace_id: firstWorkspaceId });
+    if (gathered.error) throw gathered.error;
+    const paragraph = await asFirst.rpc("save_paragraph", written.save(written.sentences(written.tries[0], written.typed), 0));
+    if (paragraph.error) throw paragraph.error;
+
+    // The idea and the gathered note on the board, joined by an arrow.
+    const placed = await asFirst
+      .from("board_cards")
+      .insert([
+        { piece_id: pieceId, workspace_id: firstWorkspaceId, idea_id: ideaId, x: 0, y: 0 },
+        { piece_id: pieceId, workspace_id: firstWorkspaceId, note_id: firstNotes[0], x: 300, y: 0 },
+      ])
+      .select("id");
+    if (placed.error) throw placed.error;
+    firstCards = placed.data.map((card) => card.id);
+    const arrow = await asFirst
+      .from("board_arrows")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, from_card: firstCards[0], to_card: firstCards[1] });
+    if (arrow.error) throw arrow.error;
+
+    // Two imported notes.
+    const imported = await asFirst.rpc("import_vault_notes", { p_workspace_id: firstWorkspaceId, p_notes: vault });
+    if (imported.error) throw imported.error;
+    expect(imported.data).toEqual({ notes: 2, tags: 1 });
+  });
+
+  test.afterAll(async () => {
+    const workspaces = [firstWorkspaceId, secondWorkspaceId].filter(Boolean);
+    await removeImageFiles(workspaces);
+    await Promise.all([first, second].filter(Boolean).map((a) => deleteAccount(a.id)));
+    if (!workspaces.length) return;
+
+    const admin = adminClient();
+    for (const table of tables) {
+      const { count } = await admin
+        .from(table)
+        .select("*", { count: "exact", head: true })
+        .in(table === "workspaces" ? "id" : "workspace_id", workspaces);
+      expect(count, table).toBe(0);
+    }
+    expect(await imageFilesUnder(workspaces)).toEqual([]);
+  });
+
+  test("R1 the first account reads its own row in every table and moves a card on its board", async () => {
+    const workspaces = await asFirst.from("workspaces").select("id");
+    expect(workspaces.data).toEqual([{ id: firstWorkspaceId }]);
+    const members = await asFirst.from("workspace_members").select("workspace_id, user_id");
+    expect(members.data).toEqual([{ workspace_id: firstWorkspaceId, user_id: first.id }]);
+
+    const notes = await asFirst.from("notes").select("id, note_tags(tag_id)").eq("id", noteId);
+    expect(notes.data).toEqual([{ id: noteId, note_tags: [{ tag_id: tagId }] }]);
+    const links = await asFirst.from("note_links").select("note_a, note_b");
+    expect(links.data).toEqual([pair(firstNotes[0], firstNotes[1])]);
+
+    const capture = await asFirst.from("notes").select("id, title").eq("id", captureId);
+    expect(capture.data).toEqual([{ id: captureId, title: "" }]);
+    const images = await asFirst.from("note_images").select("storage_path");
+    expect(images.data).toEqual([{ storage_path: imagePath }]);
+    const previews = await asFirst.from("link_previews").select("title");
+    expect(previews.data).toEqual([{ title: "Private reading" }]);
+    expect((await asFirst.storage.from(imageBucket).createSignedUrl(imagePath, 60)).error).toBeNull();
+    expect((await asFirst.storage.from(imageBucket).download(imagePath)).error).toBeNull();
+
+    const pieces = await asFirst.from("pieces").select("claim, piece_ideas(body), piece_notes(note_id)").eq("id", pieceId);
+    expect(pieces.data).toEqual([
+      { claim: "Private claim", piece_ideas: [{ body: "Private idea" }], piece_notes: [{ note_id: firstNotes[0] }] },
+    ]);
+    const paragraphs = await asFirst.from("piece_paragraphs").select("id").eq("id", written.id);
+    expect(paragraphs.data).toEqual([{ id: written.id }]);
+    const tries = await asFirst.from("sentence_tries").select("body").eq("sentence_id", written.kept).order("position");
+    expect(tries.data).toEqual([{ body: "First try, typed." }, { body: "Second try, typed." }]);
+
+    const paths = await asFirst.from("notes").select("source_path").not("source_path", "is", null).order("source_path");
+    expect(paths.data).toEqual([{ source_path: "a.md" }, { source_path: "b.md" }]);
+
+    const board = await asFirst.from("board_arrows").select("from_card, to_card").eq("piece_id", pieceId);
+    expect(board.data).toEqual([{ from_card: firstCards[0], to_card: firstCards[1] }]);
+
+    // Placing a card is work on the piece, so the piece moves up the list.
+    const fresh = await asFirst.from("pieces").insert({ workspace_id: firstWorkspaceId }).select("id, updated_at").single();
+    if (fresh.error) throw fresh.error;
+    const freshIdea = await asFirst
+      .from("piece_ideas")
+      .insert({ piece_id: fresh.data.id, workspace_id: firstWorkspaceId, body: "Placed", position: 0 })
+      .select("id")
+      .single();
+    if (freshIdea.error) throw freshIdea.error;
+    const ideaAdded = await asFirst.from("pieces").select("updated_at").eq("id", fresh.data.id).single();
+    const card = await asFirst
+      .from("board_cards")
+      .insert({ piece_id: fresh.data.id, workspace_id: firstWorkspaceId, idea_id: freshIdea.data.id, x: 0, y: 0 });
+    expect(card.error).toBeNull();
+    const placed = await asFirst.from("pieces").select("updated_at").eq("id", fresh.data.id).single();
+    expect(placed.data!.updated_at > ideaAdded.data!.updated_at).toBe(true);
+    await adminClient().from("pieces").delete().eq("id", fresh.data.id);
+
+    // So is moving one.
+    const before = await asFirst.from("pieces").select("updated_at").eq("id", pieceId).single();
+    const moved = await asFirst.from("board_cards").update({ x: 40, y: 80 }).eq("id", firstCards[0]).select("x, y");
+    expect(moved.data).toEqual([{ x: 40, y: 80 }]);
+    const after = await asFirst.from("pieces").select("updated_at").eq("id", pieceId).single();
+    expect(after.data!.updated_at > before.data!.updated_at).toBe(true);
+    // A card's spot changes; what it is does not.
+    const swapped = await asFirst.from("board_cards").update({ idea_id: null, note_id: firstNotes[0] }).eq("id", firstCards[0]);
+    expect(swapped.error).not.toBeNull();
+
+    // One arrow each way at most, and never from a card to itself.
+    const twice = await asFirst
+      .from("board_arrows")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, from_card: firstCards[0], to_card: firstCards[1] });
+    expect(twice.error).not.toBeNull();
+    const itself = await asFirst
+      .from("board_arrows")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, from_card: firstCards[0], to_card: firstCards[0] });
+    expect(itself.error).not.toBeNull();
+
+    // Only a note gathered for the piece can be a card, and each only once.
+    const ungathered = await asFirst
+      .from("board_cards")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, note_id: firstNotes[1], x: 0, y: 0 });
+    expect(ungathered.error).not.toBeNull();
+    const again = await asFirst
+      .from("board_cards")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, idea_id: ideaId, x: 0, y: 0 });
+    expect(again.error).not.toBeNull();
+  });
+
+  test("R2 a signed-out visitor reads nothing in any table, and every function refuses them", async () => {
+    const client = anonClient();
+    for (const table of tables) {
+      const { data } = await client.from(table).select("*");
+      expect(data ?? [], table).toEqual([]);
+    }
+    const listed = await client.storage.from(imageBucket).list(`${firstWorkspaceId}/${captureId}`);
+    expect(listed.data ?? []).toEqual([]);
+
+    const calls = [
+      client.rpc("import_vault_notes", { p_workspace_id: firstWorkspaceId, p_notes: vault }),
+      client.rpc("import_vault_links", { p_workspace_id: firstWorkspaceId, p_links: [["a.md", "b.md"]] }),
+      client.rpc("start_piece_from_notes", { note_ids: firstNotes.slice(0, 2) }),
+      client.rpc("reorder_piece_ideas", { piece: pieceId, idea_ids: [ideaId] }),
+      client.rpc("save_paragraph", written.save([], 1)),
+      client.rpc("delete_note", { note: noteId }),
+      client.rpc("restore_note", { snapshot: { note: { id: randomUUID(), workspace_id: firstWorkspaceId, title: "Planted" } } }),
+    ];
+    for (const { error } of await Promise.all(calls)) expect(error).not.toBeNull();
+  });
+
+  test("R3 a second account cannot read or change the first account's workspace or membership", async () => {
+    const read = await asSecond.from("workspaces").select("id").eq("id", firstWorkspaceId);
+    expect(read.data).toEqual([]);
+    const readMembers = await asSecond.from("workspace_members").select("user_id").eq("workspace_id", firstWorkspaceId);
+    expect(readMembers.data).toEqual([]);
+
+    const rename = await asSecond.from("workspaces").update({ name: "Taken" }).eq("id", firstWorkspaceId).select();
+    expect(rename.data ?? []).toEqual([]);
+    const join = await asSecond.from("workspace_members").insert({ workspace_id: firstWorkspaceId, user_id: second.id });
+    expect(join.error).not.toBeNull();
+    const remove = await asSecond.from("workspaces").delete().eq("id", firstWorkspaceId).select();
+    expect(remove.data ?? []).toEqual([]);
+    const removeMember = await asSecond.from("workspace_members").delete().eq("workspace_id", firstWorkspaceId).select();
+    expect(removeMember.data ?? []).toEqual([]);
+
+    const after = await adminClient()
+      .from("workspaces")
+      .select("name, workspace_members(user_id)")
+      .eq("id", firstWorkspaceId)
+      .single();
+    expect(after.data).toEqual({ name: "My workspace", workspace_members: [{ user_id: first.id }] });
+  });
+
+  test("R4 a second account cannot read, change, delete or restore the first account's notes, tags or note tags", async () => {
+    for (const table of ["notes", "tags", "note_tags"] as const) {
+      const read = await asSecond.from(table).select("*").eq("workspace_id", firstWorkspaceId);
+      expect(read.data, table).toEqual([]);
+    }
+
+    const edit = await asSecond.from("notes").update({ title: "Taken" }).eq("id", noteId).select();
+    expect(edit.data ?? []).toEqual([]);
+    const remove = await asSecond.from("notes").delete().eq("id", noteId).select();
+    expect(remove.data ?? []).toEqual([]);
+    const untag = await asSecond.from("note_tags").delete().eq("note_id", noteId).select();
+    expect(untag.data ?? []).toEqual([]);
+
+    const addNote = await asSecond.from("notes").insert({ workspace_id: firstWorkspaceId, title: "Planted" });
+    expect(addNote.error).not.toBeNull();
+    const addTag = await asSecond.from("tags").insert({ workspace_id: firstWorkspaceId, name: "planted" });
+    expect(addTag.error).not.toBeNull();
+
+    // Tagging the first account's note with a tag of the second's own.
+    const ownTag = await asSecond.from("tags").insert({ workspace_id: secondWorkspaceId, name: "mine" }).select("id").single();
+    expect(ownTag.error).toBeNull();
+    const crossTag = await asSecond
+      .from("note_tags")
+      .insert({ note_id: noteId, tag_id: ownTag.data!.id, workspace_id: secondWorkspaceId });
+    expect(crossTag.error).not.toBeNull();
+
+    // Deleting through delete_note, or planting through restore_note, runs as the caller too.
+    const taken = await asSecond.rpc("delete_note", { note: noteId });
+    expect(taken.error).not.toBeNull();
+    const now = new Date().toISOString();
+    const plant = (id: string, workspace: string) => ({
+      note: { id, workspace_id: workspace, title: "Planted", body: "", kind: "idea", in_inbox: false, created_at: now, updated_at: now },
+      tags: [{ tag_id: tagId, created_at: now }],
+      links: [{ ...pair(id, firstNotes[2]), created_at: now }],
+      images: [],
+      pieces: [{ piece_id: pieceId, created_at: now }],
+      cards: [],
+      arrows: [],
+      paragraphs: [],
+    });
+    for (const id of [noteId, randomUUID()]) {
+      const restored = await asSecond.rpc("restore_note", { snapshot: plant(id, firstWorkspaceId) });
+      expect(restored.error).not.toBeNull();
+    }
+    // Restored into its own workspace, it carries none of the first account's tags, links or pieces.
+    const ownCopy = randomUUID();
+    const planted = await asSecond.rpc("restore_note", { snapshot: plant(ownCopy, secondWorkspaceId) });
+    expect(planted.error).toBeNull();
+    const copy = await adminClient()
+      .from("notes")
+      .select("workspace_id, note_tags(tag_id), piece_notes(piece_id)")
+      .eq("id", ownCopy)
+      .single();
+    expect(copy.data).toEqual({ workspace_id: secondWorkspaceId, note_tags: [], piece_notes: [] });
+    const copyLinks = await adminClient().from("note_links").select("note_a").or(`note_a.eq.${ownCopy},note_b.eq.${ownCopy}`);
+    expect(copyLinks.data).toEqual([]);
+
+    // Moving its own note into the first account's workspace.
+    const ownNote = await asSecond.from("notes").insert({ workspace_id: secondWorkspaceId, title: "Mine" }).select("id").single();
+    expect(ownNote.error).toBeNull();
+    const move = await asSecond.from("notes").update({ workspace_id: firstWorkspaceId }).eq("id", ownNote.data!.id);
+    expect(move.error).not.toBeNull();
+
+    const admin = adminClient();
+    const after = await admin.from("notes").select("title, note_tags(tags(name))").eq("id", noteId).single();
+    expect(after.data).toEqual({ title: "Private note", note_tags: [{ tags: { name: "private" } }] });
+    const firstTitles = await admin.from("notes").select("title").eq("workspace_id", firstWorkspaceId);
+    expect(firstTitles.data!.map((row) => row.title)).not.toContain("Mine");
+    const firstTags = await admin.from("tags").select("name").eq("workspace_id", firstWorkspaceId).order("name");
+    expect(firstTags.data).toEqual([{ name: "private" }, { name: "shared" }]);
+  });
+
+  test("R5 a second account cannot read, add or remove the first account's links", async () => {
+    const read = await asSecond.from("note_links").select("note_a");
+    expect(read.data).toEqual([]);
+
+    const remove = await asSecond.from("note_links").delete().eq("workspace_id", firstWorkspaceId).select();
+    expect(remove.data ?? []).toEqual([]);
+    const add = await asSecond.from("note_links").insert({ ...pair(firstNotes[1], firstNotes[2]), workspace_id: firstWorkspaceId });
+    expect(add.error).not.toBeNull();
+    // Linking its own note to one of the first account's, from either workspace.
+    for (const workspace_id of [firstWorkspaceId, secondWorkspaceId]) {
+      const cross = await asSecond.from("note_links").insert({ ...pair(secondNotes[0], firstNotes[0]), workspace_id });
+      expect(cross.error).not.toBeNull();
+    }
+    const change = await asSecond
+      .from("note_links")
+      .update({ note_b: firstNotes[2] })
+      .eq("workspace_id", firstWorkspaceId)
+      .select();
+    expect(change.data ?? []).toEqual([]);
+
+    const after = await adminClient().from("note_links").select("note_a, note_b").eq("workspace_id", firstWorkspaceId);
+    expect(after.data).toEqual([pair(firstNotes[0], firstNotes[1])]);
+  });
+
+  test("R6 another account cannot see, open, add to, change or delete the capture, its image or its preview", async () => {
+    // See.
+    expect((await asSecond.from("notes").select("id").eq("id", captureId)).data).toEqual([]);
+    expect((await asSecond.from("note_images").select("id")).data).toEqual([]);
+    expect((await asSecond.from("link_previews").select("url")).data).toEqual([]);
+
+    // Open, list or sign the file.
+    const bucket = asSecond.storage.from(imageBucket);
+    expect((await bucket.download(imagePath)).error).not.toBeNull();
+    expect((await bucket.createSignedUrl(imagePath, 60)).error).not.toBeNull();
+    expect((await bucket.list(`${firstWorkspaceId}/${captureId}`)).data ?? []).toEqual([]);
+
+    // Add files or images, in the first account's folder or under its note from its own.
+    const upload = await bucket.upload(`${firstWorkspaceId}/${captureId}/planted.png`, onePixelPng(), { contentType: "image/png" });
+    expect(upload.error).not.toBeNull();
+    const sideways = await bucket.upload(`${secondWorkspaceId}/${captureId}/planted.png`, onePixelPng(), { contentType: "image/png" });
+    expect(sideways.error).not.toBeNull();
+    for (const workspace_id of [firstWorkspaceId, secondWorkspaceId]) {
+      const row = await asSecond.from("note_images").insert({
+        workspace_id,
+        note_id: captureId,
+        storage_path: `${workspace_id}/${captureId}/planted.png`,
+        content_type: "image/png",
+        byte_size: 1,
+        width: 1,
+        height: 1,
+      });
+      expect(row.error).not.toBeNull();
+    }
+    const plantedPreview = await asSecond
+      .from("link_previews")
+      .insert({ workspace_id: firstWorkspaceId, url: "https://example.com/planted", title: "Planted" });
+    expect(plantedPreview.error).not.toBeNull();
+
+    // Change or delete.
+    const note = await asSecond.from("notes").update({ body: "Changed" }).eq("id", captureId).select("id");
+    expect(note.data).toEqual([]);
+    const preview = await asSecond.from("link_previews").update({ title: "Changed" }).eq("url", url).select("url");
+    expect(preview.data).toEqual([]);
+    const image = await asSecond.from("note_images").delete().eq("storage_path", imagePath).select("id");
+    expect(image.data).toEqual([]);
+    await bucket.remove([imagePath]);
+
+    const admin = adminClient();
+    const kept = await admin.from("notes").select("body").eq("id", captureId).single();
+    expect(kept.data?.body).toBe(`A private thought ${url}`);
+    const keptPreview = await admin.from("link_previews").select("title").eq("url", url).single();
+    expect(keptPreview.data?.title).toBe("Private reading");
+    expect(await imageFilesUnder([firstWorkspaceId])).toEqual([imagePath]);
+  });
+
+  test("R7 a second account cannot read, start, change, remove, gather into or take notes out of the first account's pieces", async () => {
+    for (const table of ["pieces", "piece_ideas", "piece_notes"]) {
+      const read = await asSecond.from(table).select("*").eq("workspace_id", firstWorkspaceId);
+      expect(read.data, table).toEqual([]);
+    }
+
+    const start = await asSecond.from("pieces").insert({ workspace_id: firstWorkspaceId, claim: "Planted" });
+    expect(start.error).not.toBeNull();
+    const claim = await asSecond.from("pieces").update({ claim: "Changed" }).eq("id", pieceId).select();
+    expect(claim.data ?? []).toEqual([]);
+
+    const addIdea = await asSecond
+      .from("piece_ideas")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, body: "Planted", position: 1 });
+    expect(addIdea.error).not.toBeNull();
+    const editIdea = await asSecond.from("piece_ideas").update({ body: "Changed" }).eq("id", ideaId).select();
+    expect(editIdea.data ?? []).toEqual([]);
+    const removeIdea = await asSecond.from("piece_ideas").delete().eq("id", ideaId).select();
+    expect(removeIdea.data ?? []).toEqual([]);
+
+    const gather = await asSecond.from("piece_notes").insert({ piece_id: pieceId, note_id: firstNotes[1], workspace_id: firstWorkspaceId });
+    expect(gather.error).not.toBeNull();
+    const ignored = await asSecond
+      .from("piece_notes")
+      .upsert(
+        { piece_id: pieceId, note_id: firstNotes[1], workspace_id: firstWorkspaceId },
+        { onConflict: "piece_id,note_id", ignoreDuplicates: true },
+      );
+    expect(ignored.error).not.toBeNull();
+    const takenOut = await asSecond.from("piece_notes").delete().eq("piece_id", pieceId).select();
+    expect(takenOut.data ?? []).toEqual([]);
+
+    const admin = adminClient();
+    const piece = await admin.from("pieces").select("claim").eq("id", pieceId).single();
+    expect(piece.data?.claim).toBe("Private claim");
+    const ideas = await admin.from("piece_ideas").select("body").eq("piece_id", pieceId);
+    expect(ideas.data).toEqual([{ body: "Private idea" }]);
+    const notes = await admin.from("piece_notes").select("note_id").eq("piece_id", pieceId);
+    expect(notes.data).toEqual([{ note_id: firstNotes[0] }]);
+  });
+
+  test("R8 a second account cannot read, place, move or remove the first account's cards and arrows", async () => {
+    const admin = adminClient();
+    const spot = await admin.from("board_cards").select("x, y").eq("id", firstCards[0]).single();
+
+    for (const table of ["board_cards", "board_arrows"]) {
+      const read = await asSecond.from(table).select("*").eq("piece_id", pieceId);
+      expect(read.data ?? [], table).toEqual([]);
+    }
+    const moved = await asSecond.from("board_cards").update({ x: 999 }).eq("id", firstCards[0]).select();
+    expect(moved.data ?? []).toEqual([]);
+    const removedCards = await asSecond.from("board_cards").delete().eq("piece_id", pieceId).select();
+    expect(removedCards.data ?? []).toEqual([]);
+    const removedArrows = await asSecond.from("board_arrows").delete().eq("piece_id", pieceId).select();
+    expect(removedArrows.data ?? []).toEqual([]);
+
+    // Not on the first account's board, and not on a board in the second account's own workspace.
+    const intoFirst = await asSecond
+      .from("board_arrows")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, from_card: firstCards[1], to_card: firstCards[0] });
+    expect(intoFirst.error).not.toBeNull();
+    const ownPiece = await asSecond.from("pieces").insert({ workspace_id: secondWorkspaceId, claim: "Mine" }).select("id").single();
+    if (ownPiece.error) throw ownPiece.error;
+    const stolen = await asSecond
+      .from("board_cards")
+      .insert({ piece_id: ownPiece.data.id, workspace_id: secondWorkspaceId, idea_id: ideaId, x: 0, y: 0 });
+    expect(stolen.error).not.toBeNull();
+    const intoTheirs = await asSecond
+      .from("board_cards")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, idea_id: ideaId, x: 0, y: 0 });
+    expect(intoTheirs.error).not.toBeNull();
+
+    const cards = await admin.from("board_cards").select("x, y").eq("id", firstCards[0]).single();
+    expect(cards.data).toEqual(spot.data);
+    const arrows = await admin.from("board_arrows").select("id").eq("piece_id", pieceId);
+    expect(arrows.data).toHaveLength(1);
+  });
+
+  test("R9 a second account cannot read, save into or change the first account's paragraphs", async () => {
+    const { tries, kept, typed, sentences, save } = written;
+    for (const table of ["piece_paragraphs", "paragraph_sentences", "sentence_tries"]) {
+      const read = await asSecond.from(table).select("*").eq("workspace_id", firstWorkspaceId);
+      expect(read.data, table).toEqual([]);
+    }
+    const overwrite = await asSecond.rpc("save_paragraph", save(sentences(tries[0], { ...typed, [tries[1]]: "Planted." }), 1));
+    expect(overwrite.error).not.toBeNull();
+    const planted = await asSecond.rpc("save_paragraph", save([], 0, randomUUID()));
+    expect(planted.error).not.toBeNull();
+    const emptied = await asSecond.rpc("save_paragraph", save([], 1));
+    expect(emptied.error).not.toBeNull();
+
+    const edited = await asSecond.from("sentence_tries").update({ body: "Planted." }).eq("id", tries[1]).select();
+    expect(edited.data ?? []).toEqual([]);
+    const moved = await asSecond.from("paragraph_sentences").update({ chosen_try: tries[1] }).eq("id", kept).select();
+    expect(moved.data ?? []).toEqual([]);
+    const removed = await asSecond.from("paragraph_sentences").delete().eq("id", kept).select();
+    expect(removed.data ?? []).toEqual([]);
+    const added = await asSecond.from("sentence_tries").insert({
+      id: randomUUID(),
+      sentence_id: kept,
+      workspace_id: secondWorkspaceId,
+      position: 9,
+      body: "Planted.",
+    });
+    expect(added.error).not.toBeNull();
+
+    // Not under the first account's idea, even from the second account's own piece.
+    const own = await asSecond.from("pieces").insert({ workspace_id: secondWorkspaceId }).select("id").single();
+    if (own.error) throw own.error;
+    const borrowed = await asSecond.rpc("save_paragraph", save([], 0, randomUUID(), own.data.id));
+    expect(borrowed.error).not.toBeNull();
+
+    const admin = adminClient();
+    const bodies = await admin.from("sentence_tries").select("body").eq("sentence_id", kept).order("position");
+    expect(bodies.data).toEqual([{ body: "First try, typed." }, { body: "Second try, typed." }]);
+    const state = await admin.from("paragraph_sentences").select("chosen_try").eq("id", kept).single();
+    expect(state.data!.chosen_try).toBe(tries[0]);
+    const count = await admin.from("paragraph_sentences").select("*", { count: "exact", head: true }).eq("paragraph_id", written.id);
+    expect(count.count).toBe(2);
+  });
+
+  test("R10 a second account cannot import into, link in, or read the paths of the first account's workspace", async () => {
+    const intoFirst = await asSecond.rpc("import_vault_notes", {
+      p_workspace_id: firstWorkspaceId,
+      p_notes: [{ ...vault[0], path: "c.md", title: "Planted" }],
+    });
+    expect(intoFirst.error).not.toBeNull();
+    const linkFirst = await asSecond.rpc("import_vault_links", { p_workspace_id: firstWorkspaceId, p_links: [["a.md", "b.md"]] });
+    expect(linkFirst.data ?? 0).toBe(0);
+    const read = await asSecond.from("notes").select("source_path, frontmatter").eq("workspace_id", firstWorkspaceId);
+    expect(read.data).toEqual([]);
+
+    const admin = adminClient();
+    const imported = await admin
+      .from("notes")
+      .select("title")
+      .eq("workspace_id", firstWorkspaceId)
+      .not("source_path", "is", null)
+      .order("title");
+    expect(imported.data).toEqual([{ title: "Imported A" }, { title: "Imported B" }]);
+    const links = await admin.from("note_links").select("note_a, note_b").eq("workspace_id", firstWorkspaceId);
+    expect(links.data).toEqual([pair(firstNotes[0], firstNotes[1])]);
+  });
+
+  test("R11 the piece functions reach only the caller's own notes and ideas, and start a piece from two of them", async () => {
+    const admin = adminClient();
+    const piecesIn = async () =>
+      (await admin.from("pieces").select("*", { count: "exact", head: true }).eq("workspace_id", firstWorkspaceId)).count;
+    const before = await piecesIn();
+
+    const start = await asSecond.rpc("start_piece_from_notes", { note_ids: firstNotes.slice(0, 2) });
+    expect(start.error).not.toBeNull();
+    const mixed = await asSecond.rpc("start_piece_from_notes", { note_ids: [secondNotes[0], firstNotes[0]] });
+    expect(mixed.error).not.toBeNull();
+    const reorder = await asSecond.rpc("reorder_piece_ideas", { piece: pieceId, idea_ids: [ideaId] });
+    expect(reorder.error).not.toBeNull();
+    const signedOut = await anonClient().rpc("start_piece_from_notes", { note_ids: firstNotes.slice(0, 2) });
+    expect(signedOut.error).not.toBeNull();
+    expect(await piecesIn()).toBe(before);
+
+    // The writer's own two notes start a piece in their workspace, with both gathered.
+    const own = await asFirst.rpc("start_piece_from_notes", { note_ids: firstNotes.slice(0, 2) });
+    expect(own.error).toBeNull();
+    const piece = await admin.from("pieces").select("workspace_id, created_by, piece_notes(note_id)").eq("id", own.data).single();
+    expect(piece.data).toEqual({
+      workspace_id: firstWorkspaceId,
+      created_by: first.id,
+      piece_notes: expect.arrayContaining(firstNotes.slice(0, 2).map((note_id) => ({ note_id }))),
+    });
+    expect(piece.data!.piece_notes).toHaveLength(2);
+    await admin.from("pieces").delete().eq("id", own.data);
+  });
+
+  test("R12 rows stay in their own workspace and piece, and cannot be re-owned or moved", async () => {
+    const admin = adminClient();
+
+    // Who made a note, who started a piece and where it lives do not change.
+    const owner = await asFirst.from("notes").update({ created_by: second.id }).eq("id", noteId);
+    expect(owner.error?.code).toBe("42501");
+    expect((await admin.from("notes").select("created_by").eq("id", noteId).single()).data?.created_by).toBe(first.id);
+    const moved = await asFirst.from("pieces").update({ workspace_id: secondWorkspaceId }).eq("id", pieceId);
+    expect(moved.error).not.toBeNull();
+    const starter = await asFirst.from("pieces").update({ created_by: second.id }).eq("id", pieceId);
+    expect(starter.error).not.toBeNull();
+    const ideaMoved = await asFirst
+      .from("piece_ideas")
+      .update({ piece_id: pieceId, workspace_id: secondWorkspaceId })
+      .eq("id", ideaId);
+    expect(ideaMoved.error).not.toBeNull();
+
+    // The second account's own piece cannot gather the first account's note.
+    const own = await asSecond.from("pieces").insert({ workspace_id: secondWorkspaceId }).select("id").single();
+    expect(own.error).toBeNull();
+    for (const workspace_id of [firstWorkspaceId, secondWorkspaceId]) {
+      const cross = await asSecond.from("piece_notes").insert({ piece_id: own.data!.id, note_id: firstNotes[0], workspace_id });
+      expect(cross.error).not.toBeNull();
+    }
+
+    // Even with the secret key, a link, a gathered note or an idea cannot reach into another workspace.
+    const link = await admin.from("note_links").insert({ ...pair(firstNotes[2], secondNotes[0]), workspace_id: firstWorkspaceId });
+    expect(link.error?.code).toBe("23503");
+    const note = await admin.from("piece_notes").insert({ piece_id: pieceId, note_id: secondNotes[0], workspace_id: firstWorkspaceId });
+    expect(note.error?.code).toBe("23503");
+    const idea = await admin
+      .from("piece_ideas")
+      .insert({ piece_id: pieceId, workspace_id: secondWorkspaceId, body: "Elsewhere", position: 1 });
+    expect(idea.error?.code).toBe("23503");
+
+    // A card and an arrow stay on their own piece's board.
+    const other = await asFirst.from("pieces").insert({ workspace_id: firstWorkspaceId, claim: "Another piece" }).select("id").single();
+    if (other.error) throw other.error;
+    const borrowed = await asFirst
+      .from("board_cards")
+      .insert({ piece_id: other.data.id, workspace_id: firstWorkspaceId, idea_id: ideaId, x: 0, y: 0 });
+    expect(borrowed.error).not.toBeNull();
+    const otherIdea = await asFirst
+      .from("piece_ideas")
+      .insert({ piece_id: other.data.id, workspace_id: firstWorkspaceId, body: "Elsewhere", position: 0 })
+      .select("id")
+      .single();
+    const card = await asFirst
+      .from("board_cards")
+      .insert({ piece_id: other.data.id, workspace_id: firstWorkspaceId, idea_id: otherIdea.data!.id, x: 0, y: 0 })
+      .select("id")
+      .single();
+    expect(card.error).toBeNull();
+    for (const piece of [pieceId, other.data.id]) {
+      const across = await asFirst
+        .from("board_arrows")
+        .insert({ piece_id: piece, workspace_id: firstWorkspaceId, from_card: firstCards[0], to_card: card.data!.id });
+      expect(across.error, piece).not.toBeNull();
+    }
+    await admin.from("pieces").delete().eq("id", other.data.id);
+  });
+
+  test("R13 a member saves a paragraph's sentences and tries, and only the try in the piece changes", async () => {
+    const admin = adminClient();
+    const piece = await asFirst.from("pieces").insert({ workspace_id: firstWorkspaceId, claim: "Writing" }).select("id").single();
+    if (piece.error) throw piece.error;
+    const idea = await asFirst
+      .from("piece_ideas")
+      .insert({ piece_id: piece.data.id, workspace_id: firstWorkspaceId, body: "Written under", position: 0 })
+      .select("id")
+      .single();
+    if (idea.error) throw idea.error;
+    const { id, kept, out, tries, typed, sentences, save } = draft(() => ({ piece: piece.data.id, idea: idea.data.id }));
+    const before = await admin.from("pieces").select("updated_at").eq("id", piece.data.id).single();
+
+    expect((await asFirst.rpc("save_paragraph", save(sentences(), 0))).data).toBe(1);
+    expect((await asFirst.rpc("save_paragraph", save(sentences(), 1))).data).toBe(2);
+    // A page showing an older revision is refused, and so is making the paragraph again.
+    expect((await asFirst.rpc("save_paragraph", save([], 1))).error?.code).toBe("40001");
+    expect((await asFirst.rpc("save_paragraph", save([], 0))).error?.code).toBe("40001");
+    const after = await admin.from("pieces").select("updated_at").eq("id", piece.data.id).single();
+    expect(after.data!.updated_at > before.data!.updated_at).toBe(true);
+
+    const rows = await asFirst.from("paragraph_sentences").select("id, position, chosen_try").eq("paragraph_id", id).order("position");
+    expect(rows.data).toEqual([
+      { id: kept, position: 0, chosen_try: tries[0] },
+      { id: out, position: null, chosen_try: tries[2] },
+    ]);
+
+    // Typing in the try in the piece and then choosing another reach the database in one save.
+    const chosen = await asFirst.rpc("save_paragraph", save(sentences(tries[1], { [tries[0]]: typed[tries[0]] }), 2));
+    expect(chosen.error).toBeNull();
+    // Typing in the newly chosen try; the first try stays as written.
+    expect((await asFirst.rpc("save_paragraph", save(sentences(tries[1], typed), 3))).data).toBe(4);
+    const bodies = await admin.from("sentence_tries").select("body").eq("sentence_id", kept).order("position");
+    expect(bodies.data).toEqual([{ body: "First try, typed." }, { body: "Second try, typed." }]);
+
+    // A try not in the piece is never rewritten, by the function or directly.
+    const rewrite = await asFirst.rpc("save_paragraph", save(sentences(tries[1], { ...typed, [tries[0]]: "Rewritten." }), 4));
+    expect(rewrite.error).not.toBeNull();
+    const direct = await asFirst.from("sentence_tries").update({ body: "Rewritten." }).eq("id", tries[0]).select();
+    expect(direct.data ?? []).toEqual([]);
+    // A try is never deleted on its own, and a sentence chooses only its own tries.
+    const deleted = await asFirst.from("sentence_tries").delete().eq("id", tries[0]).select();
+    expect(deleted.error).not.toBeNull();
+    const borrowed = await asFirst.rpc("save_paragraph", save(sentences(tries[2], typed), 4));
+    expect(borrowed.error).not.toBeNull();
+    const stolenTry = sentences(tries[1], typed);
+    stolenTry[0].tries.push({ id: tries[2], body: "Taken out." });
+    expect((await asFirst.rpc("save_paragraph", save(stolenTry, 4))).error).not.toBeNull();
+
+    const still = await admin.from("sentence_tries").select("body").eq("sentence_id", kept).order("position");
+    expect(still.data).toEqual([{ body: "First try, typed." }, { body: "Second try, typed." }]);
+    const revision = await admin.from("piece_paragraphs").select("revision").eq("id", id).single();
+    expect(revision.data!.revision).toBe(4);
+    const state = await admin.from("paragraph_sentences").select("chosen_try").eq("id", kept).single();
+    expect(state.data!.chosen_try).toBe(tries[1]);
+    await admin.from("pieces").delete().eq("id", piece.data.id);
+  });
+
+  test("R14 deletes never take the writer's words, take only what hangs off what was deleted, and a deleted note comes back whole", async () => {
+    const admin = adminClient();
+    const [lone, stays, onBoard] = await seedNotes(first.id, [
+      { title: "Goes away", kind: "idea" },
+      { title: "Stays", kind: "idea" },
+      { title: "On the board", kind: "idea" },
+    ]);
+
+    // Deleting a note removes its links.
+    const link = await admin.from("note_links").insert({ ...pair(lone, stays), workspace_id: firstWorkspaceId });
+    expect(link.error).toBeNull();
+
+    // A piece with the note gathered, an idea, and the idea and another note on its board joined by an arrow.
+    const piece = await asFirst.from("pieces").insert({ workspace_id: firstWorkspaceId, claim: "Deletes" }).select("id").single();
+    if (piece.error) throw piece.error;
+    const pieceRow = { piece_id: piece.data.id, workspace_id: firstWorkspaceId };
+    const gathered = await asFirst.from("piece_notes").insert([
+      { ...pieceRow, note_id: lone },
+      { ...pieceRow, note_id: onBoard },
+    ]);
+    expect(gathered.error).toBeNull();
+    const idea = await asFirst.from("piece_ideas").insert({ ...pieceRow, body: "Goes too", position: 0 }).select("id").single();
+    if (idea.error) throw idea.error;
+    const cards = await asFirst
+      .from("board_cards")
+      .insert([
+        { ...pieceRow, idea_id: idea.data.id, x: 0, y: 0 },
+        { ...pieceRow, note_id: onBoard, x: 300, y: 0 },
+      ])
+      .select("id");
+    if (cards.error) throw cards.error;
+    const arrow = await asFirst.from("board_arrows").insert({ ...pieceRow, from_card: cards.data[0].id, to_card: cards.data[1].id });
+    expect(arrow.error).toBeNull();
+    const { kept, out, tries, typed, sentences, save } = draft(() => ({ piece: piece.data.id, idea: idea.data.id }));
+    expect((await asFirst.rpc("save_paragraph", save(sentences(tries[0], typed), 0))).data).toBe(1);
+
+    const before = await admin.from("pieces").select("updated_at").eq("id", piece.data.id).single();
+    await admin.from("notes").delete().eq("id", lone);
+    const links = await admin.from("note_links").select("*", { count: "exact", head: true }).or(`note_a.eq.${lone},note_b.eq.${lone}`);
+    expect(links.count).toBe(0);
+    const out1 = await admin.from("piece_notes").select("*", { count: "exact", head: true }).eq("note_id", lone);
+    expect(out1.count).toBe(0);
+    // The writer did not work on the piece, so it keeps its place in the list.
+    const after = await admin.from("pieces").select("updated_at").eq("id", piece.data.id).single();
+    expect(after.data!.updated_at).toBe(before.data!.updated_at);
+
+    // A card back in the tray takes its arrows; taking a note out of the piece takes its card.
+    const tray = await asFirst.from("board_cards").delete().eq("id", cards.data[0].id);
+    expect(tray.error).toBeNull();
+    const arrows = await admin.from("board_arrows").select("*", { count: "exact", head: true }).eq("piece_id", piece.data.id);
+    expect(arrows.count).toBe(0);
+    const takenOut = await asFirst.from("piece_notes").delete().eq("piece_id", piece.data.id).eq("note_id", onBoard);
+    expect(takenOut.error).toBeNull();
+    const left = await admin.from("board_cards").select("*", { count: "exact", head: true }).eq("piece_id", piece.data.id);
+    expect(left.count).toBe(0);
+
+    // Deleting the idea keeps the words written under it.
+    const removed = await asFirst.from("piece_ideas").delete().eq("id", idea.data.id);
+    expect(removed.error).toBeNull();
+    const row = await admin.from("piece_paragraphs").select("idea_id, note_id").eq("piece_id", piece.data.id).single();
+    expect(row.data).toEqual({ idea_id: null, note_id: null });
+    const bodies = await admin.from("sentence_tries").select("body").eq("sentence_id", kept).order("position");
+    expect(bodies.data).toEqual([{ body: "First try, typed." }, { body: "Second try, typed." }]);
+    // Saving with only the kept sentence deletes the one left out, with its tries.
+    const one = await asFirst.rpc("save_paragraph", save(sentences(tries[0], typed).slice(0, 1), 1));
+    expect(one.error).toBeNull();
+    const gone = await admin.from("sentence_tries").select("*", { count: "exact", head: true }).eq("sentence_id", out);
+    expect(gone.count).toBe(0);
+
+    // Deleting a piece takes its paragraphs, and the notes stay.
+    await admin.from("pieces").delete().eq("id", piece.data.id);
+    for (const table of ["piece_ideas", "piece_notes", "piece_paragraphs"]) {
+      const { count } = await admin.from(table).select("*", { count: "exact", head: true }).eq("piece_id", piece.data.id);
+      expect(count, table).toBe(0);
+    }
+    const notes = await admin.from("notes").select("id").in("id", [stays, onBoard]);
+    expect(notes.data).toHaveLength(2);
+
+    // Deleted with an undo: the note goes in one step, and comes back with its tag, link, vault file and essay ties.
+    const keptNote = await asFirst
+      .from("notes")
+      .insert({
+        workspace_id: firstWorkspaceId,
+        title: "Kept close",
+        body: "Mine.",
+        kind: "idea",
+        in_inbox: false,
+        source_path: "Notes/Kept close.md",
+        frontmatter: "aliases: [close]",
+      })
+      .select("id")
+      .single();
+    if (keptNote.error) throw keptNote.error;
+    const keptId = keptNote.data.id;
+    const ties = await Promise.all([
+      asFirst.from("note_tags").insert({ note_id: keptId, tag_id: tagId, workspace_id: firstWorkspaceId }),
+      asFirst.from("note_links").insert({ ...pair(keptId, stays), workspace_id: firstWorkspaceId }),
+      asFirst.from("piece_notes").insert({ piece_id: pieceId, note_id: keptId, workspace_id: firstWorkspaceId }),
+    ]);
+    for (const { error } of ties) expect(error).toBeNull();
+    const card = await asFirst
+      .from("board_cards")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, note_id: keptId, x: 600, y: 0 })
+      .select("id")
+      .single();
+    if (card.error) throw card.error;
+    const tied = await asFirst
+      .from("board_arrows")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, from_card: firstCards[0], to_card: card.data.id });
+    expect(tied.error).toBeNull();
+
+    const deleted = await asFirst.rpc("delete_note", { note: keptId });
+    expect(deleted.error).toBeNull();
+    expect((await admin.from("notes").select("id").eq("id", keptId)).data).toEqual([]);
+    const restored = await asFirst.rpc("restore_note", { snapshot: deleted.data });
+    expect(restored.error).toBeNull();
+    const back = await asFirst
+      .from("notes")
+      .select("title, body, source_path, frontmatter, note_tags(tag_id), piece_notes(piece_id)")
+      .eq("id", keptId)
+      .single();
+    expect(back.error).toBeNull();
+    expect(back.data).toEqual({
+      title: "Kept close",
+      body: "Mine.",
+      source_path: "Notes/Kept close.md",
+      frontmatter: "aliases: [close]",
+      note_tags: [{ tag_id: tagId }],
+      piece_notes: [{ piece_id: pieceId }],
+    });
+    const backCards = await asFirst.from("board_cards").select("id").eq("note_id", keptId);
+    expect(backCards.data).toEqual([{ id: card.data.id }]);
+    const backLinks = await asFirst.from("note_links").select("note_a, note_b").or(`note_a.eq.${keptId},note_b.eq.${keptId}`);
+    expect(backLinks.data).toEqual([pair(keptId, stays)]);
+    const backArrows = await asFirst.from("board_arrows").select("from_card").eq("to_card", card.data.id);
+    expect(backArrows.data).toEqual([{ from_card: firstCards[0] }]);
+    // Restoring again leaves the note as it is.
+    expect((await asFirst.rpc("restore_note", { snapshot: deleted.data })).error).toBeNull();
+    await admin.from("notes").delete().eq("id", keptId);
+  });
+
+  test("R15 the database keeps links, captures, ideas, gathered notes, imported paths and restored notes whole", async () => {
+    const admin = adminClient();
+
+    // A link is stored once, one way round, never to the note itself.
+    const again = await asFirst.from("note_links").insert({ ...pair(firstNotes[0], firstNotes[1]), workspace_id: firstWorkspaceId });
+    expect(again.error?.code).toBe("23505");
+    const forwards = pair(firstNotes[0], firstNotes[1]);
+    const backwards = await asFirst
+      .from("note_links")
+      .insert({ note_a: forwards.note_b, note_b: forwards.note_a, workspace_id: firstWorkspaceId });
+    expect(backwards.error?.code).toBe("23514");
+    const self = await asFirst.from("note_links").insert({ note_a: firstNotes[2], note_b: firstNotes[2], workspace_id: firstWorkspaceId });
+    expect(self.error?.code).toBe("23514");
+
+    // A capture cannot be filed without a title.
+    const filed = await asFirst.from("notes").update({ in_inbox: false, kind: "idea" }).eq("id", captureId);
+    expect(filed.error?.code).toBe("23514");
+
+    // Ideas are reordered whole or not at all, and changing one moves the piece up.
+    const before = await admin.from("pieces").select("updated_at").eq("id", pieceId).single();
+    const added = await asFirst
+      .from("piece_ideas")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, body: "Second idea", position: 1 })
+      .select("id")
+      .single();
+    expect(added.error).toBeNull();
+    const after = await admin.from("pieces").select("updated_at").eq("id", pieceId).single();
+    expect(after.data!.updated_at > before.data!.updated_at).toBe(true);
+    for (const idea_ids of [[ideaId], [ideaId, ideaId], [added.data!.id, ideaId, ideaId]]) {
+      const partial = await asFirst.rpc("reorder_piece_ideas", { piece: pieceId, idea_ids });
+      expect(partial.error).not.toBeNull();
+    }
+    const whole = await asFirst.rpc("reorder_piece_ideas", { piece: pieceId, idea_ids: [added.data!.id, ideaId] });
+    expect(whole.error).toBeNull();
+    const order = await admin.from("piece_ideas").select("body").eq("piece_id", pieceId).order("position");
+    expect(order.data).toEqual([{ body: "Second idea" }, { body: "Private idea" }]);
+    await admin.from("piece_ideas").delete().eq("id", added.data!.id);
+
+    // A note is gathered once however often it is added, and gathering moves the piece up.
+    const beforeGather = await admin.from("pieces").select("updated_at").eq("id", pieceId).single();
+    const row = { piece_id: pieceId, note_id: firstNotes[1], workspace_id: firstWorkspaceId };
+    for (let i = 0; i < 2; i++) {
+      const gathered = await asFirst.from("piece_notes").upsert(row, { onConflict: "piece_id,note_id", ignoreDuplicates: true });
+      expect(gathered.error).toBeNull();
+    }
+    const twice = await admin.from("piece_notes").select("note_id").eq("piece_id", pieceId).eq("note_id", firstNotes[1]);
+    expect(twice.data).toHaveLength(1);
+    const afterGather = await admin.from("pieces").select("updated_at").eq("id", pieceId).single();
+    expect(afterGather.data!.updated_at > beforeGather.data!.updated_at).toBe(true);
+    // Taken out again, as often as asked; the note itself stays.
+    for (let i = 0; i < 2; i++) {
+      const removed = await asFirst.from("piece_notes").delete().eq("piece_id", pieceId).eq("note_id", firstNotes[1]);
+      expect(removed.error).toBeNull();
+    }
+    const notes = await admin.from("piece_notes").select("note_id").eq("piece_id", pieceId);
+    expect(notes.data).toEqual([{ note_id: firstNotes[0] }]);
+    expect((await admin.from("notes").select("id").eq("id", firstNotes[1])).data).toHaveLength(1);
+
+    // A restore that cannot be done whole leaves nothing behind: here an image row points outside the note's folder.
+    const lost = randomUUID();
+    const broken = await asFirst.rpc("restore_note", {
+      snapshot: {
+        note: {
+          id: lost,
+          workspace_id: firstWorkspaceId,
+          title: "Half back",
+          body: "",
+          kind: "idea",
+          in_inbox: false,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+        tags: [{ tag_id: tagId, created_at: new Date().toISOString() }],
+        links: [],
+        images: [
+          {
+            id: randomUUID(),
+            storage_path: `${secondWorkspaceId}/elsewhere/file.png`,
+            content_type: "image/png",
+            byte_size: 10,
+            width: 1,
+            height: 1,
+            created_at: new Date().toISOString(),
+          },
+        ],
+        pieces: [],
+        cards: [],
+        arrows: [],
+        paragraphs: [],
+      },
+    });
+    expect(broken.error).toMatchObject({ code: "23514", message: expect.stringContaining("note_images") });
+    expect((await admin.from("notes").select("id").eq("id", lost)).data).toEqual([]);
+    expect((await admin.from("note_tags").select("tag_id").eq("note_id", lost)).data).toEqual([]);
+
+    // A path is imported once per workspace, and a member cannot change it.
+    const reimported = await asFirst.rpc("import_vault_notes", { p_workspace_id: firstWorkspaceId, p_notes: vault });
+    expect(reimported.data).toEqual({ notes: 0, tags: 0 });
+    const duplicate = await admin
+      .from("notes")
+      .insert({ workspace_id: firstWorkspaceId, created_by: first.id, title: "Copy", kind: "idea", source_path: "a.md" });
+    expect(duplicate.error?.code).toBe("23505");
+    const move = await asFirst.from("notes").update({ source_path: "moved.md" }).eq("source_path", "a.md");
+    expect(move.error).not.toBeNull();
+  });
+});

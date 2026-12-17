@@ -76,6 +76,23 @@ describe("deleting a note", () => {
     expect(replace).toHaveBeenCalledWith("/notecards");
   });
 
+  it("hides the note and offers Undo before the server answers, and an undo shows it again before the server answers", async () => {
+    deleteNote.mockReturnValue(new Promise(() => {}));
+    renderShell();
+    fireEvent.click(screen.getByText("Delete"));
+    expect(screen.getByText("The note").closest("[hidden]")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+
+    deleteNote.mockResolvedValue({ deleted: { snapshot: { note: { id } }, images: [] } });
+    restoreNote.mockReturnValue(new Promise(() => {}));
+    cleanup();
+    renderShell();
+    fireEvent.click(screen.getByText("Delete"));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByText("The note").closest("[hidden]")).toBeNull();
+  });
+
   it("a delete that fails brings the note back and says so", async () => {
     deleteNote.mockResolvedValue({ error: "nope" });
     renderShell();

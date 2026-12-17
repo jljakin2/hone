@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { test as base, expect, type Page, type Request } from "@playwright/test";
+import { test as base, expect, type Request } from "@playwright/test";
 import { createServerClient } from "@supabase/ssr";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 
@@ -54,15 +54,20 @@ export async function deleteAccount(id: string) {
   if (error) throw error;
 }
 
-export async function deleteAccountByEmail(email: string) {
+export async function accountIdByEmail(email: string): Promise<string | undefined> {
   const admin = adminClient();
   for (let page = 1; ; page++) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
     if (error) throw error;
     const user = data.users.find((u) => u.email === email);
-    if (user) return deleteAccount(user.id);
-    if (data.users.length < 1000) return;
+    if (user) return user.id;
+    if (data.users.length < 1000) return undefined;
   }
+}
+
+export async function deleteAccountByEmail(email: string) {
+  const id = await accountIdByEmail(email);
+  if (id) await deleteAccount(id);
 }
 
 // Each account gets a session once per worker, from a sign-in link made with
@@ -181,18 +186,10 @@ export async function linkCookiesOf(account: Account, baseURL: string) {
   return [...jar].map(([name, value]) => ({ name, value, url: baseURL }));
 }
 
-export async function signInThroughPage(page: Page, account: Pick<Account, "email" | "password">) {
-  await page.goto("/sign-in");
-  await page.getByLabel("Email").fill(account.email);
-  await page.getByLabel("Password").fill(account.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL("/");
-}
-
 export type WorkerAccount = { account: Account; workspace: Workspace; cookies: SessionCookie[] };
 
 export const test = base.extend<
-  { account: Account; signedIn: Account; countFormSignIns: void },
+  { signedIn: Account; countFormSignIns: void },
   { workerAccount: WorkerAccount }
 >({
   // Sign-ins through the app's forms happen on its server, out of the tests'
@@ -209,16 +206,6 @@ export const test = base.extend<
     },
     { auto: true },
   ],
-  // A fresh, confirmed account, not signed in, deleted after the test.
-  account: async ({}, provide) => {
-    const account = await createAccount();
-    await provide(account);
-    // Its workspace goes with it, and then any image files under it.
-    const workspaces = await adminClient().from("workspaces").select("id").eq("created_by", account.id);
-    if (workspaces.error) throw workspaces.error;
-    await deleteAccount(account.id);
-    await removeImageFiles(workspaces.data.map((row) => row.id));
-  },
   // One account per worker index, signed in once a run and saved, so a worker
   // that restarts after a failed test reuses it. The run deletes it at the end.
   workerAccount: [

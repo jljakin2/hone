@@ -61,6 +61,14 @@ describe("TieItBack", () => {
     expect((input as HTMLInputElement).value).toBe("");
   });
 
+  it("shows a picked note as linked before the server answers", async () => {
+    linkNotes.mockReturnValue(new Promise(() => {}));
+    const input = renderTie();
+    type(input, "paper");
+    fireEvent.click(await screen.findByRole("option", { name: "Paper beats screens" }));
+    expect(linkedTitles()).toContain("Paper beats screens");
+  });
+
   it("says when nothing matches, and asks for words before searching", async () => {
     findNotesToLink.mockResolvedValue({ notes: [] });
     const input = renderTie();

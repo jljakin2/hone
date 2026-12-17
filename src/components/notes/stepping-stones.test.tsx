@@ -51,6 +51,15 @@ describe("SteppingStones", () => {
     expect(screen.getByText("One step further")).toBeTruthy();
   });
 
+  it("cuts a title too long for three lines there, and still names it in full", () => {
+    const tooLong = "A title so long that no stone could ever hold it on three lines, however the map is drawn, and then some";
+    render(<SteppingStones stones={layoutStones(centre, [note("a", tooLong)], [])} />);
+    const stone = screen.getByRole("link", { name: tooLong });
+    const label = stone.querySelector("[data-stone-label]")!;
+    expect(label.textContent).toBe(tooLong);
+    expect(label.className).toContain("line-clamp-3");
+  });
+
   it("counts the stones left off", () => {
     const linked = Array.from({ length: 7 }, (_, i) => note(`n${i}`));
     const farLinks = Array.from({ length: 13 }, (_, i) => ({ from: `n${i % 6}`, to: note(`f${i}`) }));

@@ -174,7 +174,7 @@ function NoteTitle({ pieceId, ticked, note }: { pieceId: string; ticked: string[
   );
 }
 
-function NotesUnderTags({
+export function NotesUnderTags({
   pieceId,
   ticked,
   notes,
