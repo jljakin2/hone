@@ -49,7 +49,7 @@ If a plugin is missing in this session, say so once in your report and carry on.
 - **Tests first.** Write the failing test that shows a checklist line, then the code. The test's name goes in your report.
 - **Types.** No `any` to get past an error. No `@ts-ignore` without a comment saying why.
 - **Data.** Every note and every piece belongs to a workspace. Every table in an exposed schema has row-level security on, with a test that a second user cannot read or change the first user's rows.
-- **Test data.** Tests that need a database use the development Supabase project named by the environment variables in `.env.example`. Do not add a second database or Docker for tests. Every test deletes the users and rows it creates. In CI the same three names are repository secrets.
+- **Test data.** The test suite never uses the real Supabase project. In CI, browser and database tests run against a throwaway Supabase started inside the CI job and thrown away after it. Do not add a second hosted Supabase project. Keep the suite small: a browser test only for what a unit test cannot show. An evaluator may use the real project lightly, one run at a time, and deletes every user and row it creates.
 - **Secrets.** Never in the repo, never in a `NEXT_PUBLIC_` variable, never in a log or a report.
 - **UI.** Use shadcn components and the design tokens. No raw colour values.
 - **Dependencies.** Add one only when the card names it or the work cannot be done without it. Say which and why in the report.
@@ -67,7 +67,7 @@ The product must not look like a vibe-coded app. The owner's direction is in `do
 
 ## Checks
 
-Checks live in git hooks and in CI on every pull request. Both run the same things. Never skip a hook, never pass `--no-verify`, never weaken or delete a test or a threshold to get green. If a check is wrong, say so in the report and stop.
+The commit hook runs the secret scan, types, lint and unit tests. CI runs those plus coverage and the browser tests on every pull request. Never skip a hook, never pass `--no-verify`, never weaken or delete a test or a threshold to get green. If a check is wrong, say so in the report and stop.
 
 ## Git
 
