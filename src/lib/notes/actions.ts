@@ -1,16 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 
-import { signedInClient, type Client } from "@/lib/supabase/signed-in";
+import type { Json } from "@/lib/supabase/database.types";
+import { signedInClient, workspaceId, type Client } from "@/lib/supabase/signed-in";
 
 import { imageBucket } from "./images";
-import { isUuid, parseNoteForm, parseTagName, titleMax, titlePattern } from "./note-input";
+import { firstLine, noteLabel } from "./label";
+import { isUuid, parseTagName, titleMax, titlePattern } from "./note-input";
 import { getLinkedNotes } from "./queries";
 import type { StoneNote } from "./stones";
-
-export type SaveState = { error?: string; saved?: "saved" };
 
 const unexpected = "That didn't save. Try again.";
 
@@ -18,45 +17,55 @@ function refreshNotes() {
   revalidatePath("/", "layout");
 }
 
-/** Saves a filed note. Captures in the inbox save as they are typed (capture-actions.ts). */
-export async function updateNote(
-  id: string,
-  _state: SaveState,
-  formData: FormData,
-): Promise<SaveState> {
-  if (!isUuid(id)) return { error: unexpected };
-  const parsed = parseNoteForm(formData);
-  if (!parsed.ok) return { error: parsed.error };
-  if (!parsed.note.kind) return { error: "Pick a kind." };
+/** What a deleted note took with it, handed back so an undo can put it all back. */
+export type DeletedNote = { snapshot: Json; images: string[] };
 
+/**
+ * Deletes a note in one step, with its tags, links and place in any piece,
+ * and hands back what went (decision 0016). Its image files stay until the
+ * undo has run out. The page that asked is left as it is; it shows the note
+ * gone itself.
+ */
+export async function deleteNote(id: string): Promise<{ error?: string; deleted?: DeletedNote }> {
+  if (!isUuid(id)) return { error: "That didn't delete. Try again." };
   const supabase = await signedInClient();
-  const { data, error } = await supabase
-    .from("notes")
-    .update({ ...parsed.note, updated_at: new Date().toISOString() })
-    .eq("id", id)
-    .eq("in_inbox", false)
-    .select("id");
-  if (error || !data.length) return { error: unexpected };
-
-  refreshNotes();
-  return { saved: "saved" };
+  const { data, error } = await supabase.rpc("delete_note", { note: id.toLowerCase() });
+  if (error || !data) return { error: "That didn't delete. Try again." };
+  const images =
+    typeof data === "object" && !Array.isArray(data) && Array.isArray(data.images)
+      ? data.images.flatMap((image) =>
+          image && typeof image === "object" && !Array.isArray(image) && typeof image.storage_path === "string"
+            ? [image.storage_path]
+            : [],
+        )
+      : [];
+  return { deleted: { snapshot: data, images } };
 }
 
-export async function deleteNote(id: string, returnTo: "/inbox" | "/notecards") {
-  if (!isUuid(id)) throw new Error("Not a note id.");
+/** Puts back a note deleteNote took, all of it or none of it. */
+export async function restoreNote(snapshot: Json): Promise<{ error?: string }> {
   const supabase = await signedInClient();
-  // Storage is not in the database, so the note's image files go first.
-  const images = await supabase.from("note_images").select("storage_path").eq("note_id", id);
-  if (images.error) throw images.error;
-  if (images.data.length) {
-    const removed = await supabase.storage.from(imageBucket).remove(images.data.map((image) => image.storage_path));
-    if (removed.error) throw removed.error;
-  }
-  const { error } = await supabase.from("notes").delete().eq("id", id);
-  if (error) throw error;
+  const { error } = await supabase.rpc("restore_note", { snapshot });
+  if (error) return { error: "That didn't come back. Try again." };
+  return {};
+}
 
-  refreshNotes();
-  redirect(returnTo === "/inbox" ? "/inbox" : "/notecards");
+/**
+ * Removes the image files of a note whose undo has run out. Only files in the
+ * writer's own workspace, under that note, and only once the note is gone.
+ */
+export async function dropNoteImages(noteId: string, paths: string[]): Promise<void> {
+  if (!isUuid(noteId) || !Array.isArray(paths) || !paths.length) return;
+  const supabase = await signedInClient();
+  const id = noteId.toLowerCase();
+  const [note, workspace] = await Promise.all([
+    supabase.from("notes").select("id").eq("id", id).maybeSingle(),
+    workspaceId(supabase),
+  ]);
+  if (note.error || note.data) return;
+  const folder = `${workspace}/${id}/`;
+  const mine = paths.filter((path) => typeof path === "string" && path.startsWith(folder) && !path.includes(".."));
+  if (mine.length) await supabase.storage.from(imageBucket).remove(mine);
 }
 
 export type TagResult = { error?: string; tag?: { id: string; name: string } };
@@ -178,10 +187,15 @@ export async function unlinkNotes(noteId: string, otherId: string): Promise<Link
 
 const findMax = 8;
 
+// A capture's first line, as `firstLine` reads it: past blank lines and a
+// heading, list or quote marker, then what was typed, as written.
+const firstLineMatching = (typed: string) =>
+  `^[[:space:]]*(#{1,6}[[:space:]]+|[-*+][[:space:]]+|>[[:space:]]*)?[^\n]*${typed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`;
+
 /**
- * The writer's own notes whose title holds what they typed, leaving out this
- * note and the notes already linked to it. Nothing here suggests a note the
- * writer did not ask for.
+ * The writer's own notes whose title holds what they typed, and captures with
+ * no title whose first line does, leaving out this note and the notes already
+ * linked to it. Nothing here suggests a note the writer did not ask for.
  */
 export async function findNotesToLink(rawNoteId: string, rawQuery: string): Promise<{ notes: StoneNote[] }> {
   const query = rawQuery.trim().slice(0, titleMax);
@@ -190,13 +204,28 @@ export async function findNotesToLink(rawNoteId: string, rawQuery: string): Prom
 
   const supabase = await signedInClient();
   const linked = await getLinkedNotes(supabase, noteId);
-  const { data, error } = await supabase
-    .from("notes")
-    .select("id, title")
-    .not("id", "in", `(${[noteId, ...linked.map((note) => note.id)].join(",")})`)
-    .ilike("title", titlePattern(query))
-    .order("title")
-    .limit(findMax);
-  if (error) throw error;
-  return { notes: data };
+  const leaveOut = `(${[noteId, ...linked.map((note) => note.id)].join(",")})`;
+  const pattern = titlePattern(query);
+  const [titled, untitled] = await Promise.all([
+    supabase.from("notes").select("id, title").not("id", "in", leaveOut).ilike("title", pattern).order("title").limit(findMax),
+    supabase
+      .from("notes")
+      .select("id, title, body")
+      .not("id", "in", leaveOut)
+      .eq("title", "")
+      .filter("body", "imatch", firstLineMatching(query))
+      .order("created_at", { ascending: false })
+      .limit(findMax),
+  ]);
+  if (titled.error) throw titled.error;
+  if (untitled.error) throw untitled.error;
+
+  const typed = query.toLowerCase();
+  const byFirstLine = untitled.data
+    .filter((note) => firstLine(note.body).toLowerCase().includes(typed))
+    .map((note) => ({ id: note.id, title: noteLabel(note) }));
+  const notes = [...titled.data, ...byFirstLine]
+    .sort((a, b) => a.title.localeCompare(b.title))
+    .slice(0, findMax);
+  return { notes };
 }

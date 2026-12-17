@@ -133,7 +133,7 @@ test("A17 the sample vault comes back out byte for byte, and with notes made in 
   ]);
 
   await page.goto(`/notes/${made}`);
-  await page.getByRole("combobox", { name: "What does this remind you of?" }).fill("Welc");
+  await page.getByRole("combobox", { name: "Link a note" }).fill("Welc");
   await page.getByRole("option", { name: "Welcome", exact: true }).click();
   const tieItBack = page.getByRole("region", { name: "Tie it back" });
   await expect(tieItBack.getByRole("list", { name: "Linked notes" }).getByRole("link", { name: "Welcome" })).toBeVisible();
