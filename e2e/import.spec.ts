@@ -1,6 +1,6 @@
 import { adminClient, expect, test } from "./support/accounts";
 import { workspaceIdOf } from "./support/notes";
-import { chooseFolder, row } from "./support/vault";
+import { aboveAVault, chooseFolder, row } from "./support/vault";
 
 async function counts(accountId: string) {
   const admin = adminClient();
@@ -30,13 +30,32 @@ async function importedNotes(accountId: string) {
   }));
 }
 
-test("A16 a vault is previewed with nothing saved, brought in as notes with their tags and links, and brought in again adds nothing and keeps the writer's edits", async ({ page, signedIn }) => {
+test("A16 the import page shows where to find a vault and names a folder picked above it; a vault is previewed with nothing saved, brought in as notes with their tags and links, and brought in again adds nothing and keeps the writer's edits", async ({ page, signedIn }) => {
   await page.goto("/notecards");
   await page.getByRole("button", { name: /workspace menu/ }).click();
   await page.getByRole("menuitem", { name: "Import notes" }).click();
   await expect(page).toHaveURL("/import");
   await expect(page.getByRole("heading", { name: "Import notes", level: 1 })).toBeVisible();
 
+  // The fastest way in is on the page; the full guide opens in place.
+  await expect(page.getByRole("list", { name: "The fastest way in" })).toBeVisible();
+  const guide = page.getByRole("region", { name: "Where is my vault?" });
+  await expect(guide).toBeHidden();
+  await page.getByRole("button", { name: "Where is my vault?" }).click();
+  await expect(guide.getByRole("heading", { level: 3 }).first()).toHaveText("From inside Obsidian");
+  await expect(page).toHaveURL("/import");
+
+  // A folder picked above the vault is named before anything is read, and the vault inside can be taken from it.
+  await chooseFolder(page, aboveAVault);
+  await expect(page.getByRole("region", { name: "Import notes" }).getByRole("alert")).toContainText(
+    "You picked “Documents”. Your vault is “Notes”, inside it at Writing/Notes. Choose “Notes”.",
+  );
+  await expect(page.getByRole("button", { name: /^Import/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Bring in “Notes” only" }).click();
+  await expect(row(page.getByRole("region", { name: "What will come in" }), "Notes")).toHaveText("2 new");
+  await page.getByRole("button", { name: "Choose another folder" }).click();
+
+  // The vault itself: no warning, straight to what will come in.
   await chooseFolder(page);
   const preview = page.getByRole("region", { name: "What will come in" });
   await expect(row(preview, "Notes")).toHaveText("4 new");
@@ -45,6 +64,8 @@ test("A16 a vault is previewed with nothing saved, brought in as notes with thei
   await expect(row(preview, "Links to missing files")).toHaveText("2");
   await expect(row(preview, "Not brought in")).toHaveText("2");
   await expect(page.getByRole("button", { name: "Import 4 notes" })).toBeEnabled();
+  await expect(page.getByRole("region", { name: "Import notes" }).getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText("may be a folder inside your vault")).toHaveCount(0);
 
   expect(await counts(signedIn.id)).toEqual({ notes: 0, tags: 0, links: 0 });
 
