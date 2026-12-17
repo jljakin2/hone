@@ -181,32 +181,45 @@ function sentenceFrom(row: SentenceRow): Sentence {
   };
 }
 
+const paragraphColumns =
+  "id, idea_id, note_id, revision, sentences:paragraph_sentences(id, position, gap, chosen_try, tries:sentence_tries!sentence_tries_sentence_id_workspace_id_fkey(id, body, position))";
+
+type ParagraphRow = { id: string; idea_id: string | null; note_id: string | null; revision: number; sentences: SentenceRow[] };
+
+function paragraphFrom(row: ParagraphRow): StoredParagraph {
+  const placed = row.sentences.filter((one) => one.position !== null);
+  return {
+    id: row.id,
+    ideaId: row.idea_id,
+    noteId: row.note_id,
+    revision: row.revision,
+    placed: placed.sort((a, b) => (a.position as number) - (b.position as number)).map(sentenceFrom),
+    taken: row.sentences.filter((one) => one.position === null).map(sentenceFrom),
+  };
+}
+
 /** What the writer wrote under the piece's points: each paragraph's sentences and every try at them. */
 export async function getParagraphs(supabase: Client, pieceId: string): Promise<StoredParagraph[]> {
   const { data, error } = await supabase
     .from("piece_paragraphs")
-    .select(
-      "id, idea_id, note_id, revision, sentences:paragraph_sentences(id, position, gap, chosen_try, tries:sentence_tries!sentence_tries_sentence_id_workspace_id_fkey(id, body, position))",
-    )
+    .select(paragraphColumns)
     .eq("piece_id", pieceId)
     .order("created_at")
-    .overrideTypes<
-      { id: string; idea_id: string | null; note_id: string | null; revision: number; sentences: SentenceRow[] }[],
-      { merge: false }
-    >();
+    .overrideTypes<ParagraphRow[], { merge: false }>();
   if (error) throw error;
+  return data.map(paragraphFrom);
+}
 
-  return data.map((row) => {
-    const placed = row.sentences.filter((one) => one.position !== null);
-    return {
-      id: row.id,
-      ideaId: row.idea_id,
-      noteId: row.note_id,
-      revision: row.revision,
-      placed: placed.sort((a, b) => (a.position as number) - (b.position as number)).map(sentenceFrom),
-      taken: row.sentences.filter((one) => one.position === null).map(sentenceFrom),
-    };
-  });
+/** One paragraph as stored, or null if it is not there or not the writer's. */
+export async function getParagraph(supabase: Client, paragraphId: string): Promise<StoredParagraph | null> {
+  const { data, error } = await supabase
+    .from("piece_paragraphs")
+    .select(paragraphColumns)
+    .eq("id", paragraphId)
+    .maybeSingle()
+    .overrideTypes<ParagraphRow, { merge: false }>();
+  if (error) throw error;
+  return data && paragraphFrom(data);
 }
 
 /** The bodies of these notes, by id, to read beside the page. */

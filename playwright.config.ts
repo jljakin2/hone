@@ -9,9 +9,13 @@ if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 // The speed budgets run in CI, where every run is timed on the same kind of
 // machine. On a machine of your own they run only when asked for by name.
+// Workers read this config again without the command line, so the answer is
+// passed to them in the environment they inherit.
 const args = process.argv.slice(2);
-const speedAsked = args.some((arg, i) => arg === "--project=speed" || (arg === "--project" && args[i + 1] === "speed"));
-const runSpeed = Boolean(process.env.CI) || speedAsked;
+if (args.some((arg, i) => arg === "--project=speed" || (arg === "--project" && args[i + 1] === "speed"))) {
+  process.env.HONE_SPEED_ASKED = "1";
+}
+const runSpeed = Boolean(process.env.CI) || process.env.HONE_SPEED_ASKED === "1";
 
 // A port of its own, so the tests never run against a dev server left open on 3000.
 const port = 3100;
