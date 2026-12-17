@@ -7,6 +7,7 @@ import { FrameColumn } from "@/components/app-frame/frame-column";
 import { CaptureKey } from "@/components/inbox/capture-key";
 import { CaptureScope } from "@/components/inbox/capture-scope";
 import { InboxCapture } from "@/components/inbox/pile";
+import { SendKeptNotes } from "@/components/notes/send-kept-notes";
 import {
   frameHeaderClass,
   FrameSkeleton,
@@ -54,7 +55,12 @@ export async function FrameContent({ children }: { children: React.ReactNode }) 
   return (
     <>
       <CaptureKey />
-      {workspace && <CaptureScope user={auth.claims.sub} workspace={workspace.id} />}
+      {workspace && (
+        <>
+          <CaptureScope user={auth.claims.sub} workspace={workspace.id} />
+          <SendKeptNotes scope={`${auth.claims.sub}:${workspace.id}`} />
+        </>
+      )}
       <AppSidebar
         workspaceName={workspace?.name ?? "Workspace"}
         memberEmail={auth.claims.email ?? "You"}

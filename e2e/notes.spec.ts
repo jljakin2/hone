@@ -2,19 +2,35 @@ import type { Page } from "@playwright/test";
 
 import { adminClient, expect, test } from "./support/accounts";
 import { capture, openInbox, rows } from "./support/inbox";
-import { seedNotes, tagsOfNote } from "./support/notes";
+import { linksOf, seedLinks, seedNotes, tagsOfNote } from "./support/notes";
 
 const noteUrl = /\/notes\/[0-9a-f-]{36}$/;
+
+async function noteRow(id: string) {
+  const { data, error } = await adminClient().from("notes").select("title, kind, source, body").eq("id", id).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+const bodyOf = async (id: string) => (await noteRow(id))?.body;
+
+// Words typed before the page has started up can be lost to it, so a test waits until it has.
+async function openNote(page: Page, id: string) {
+  await page.goto(`/notes/${id}`);
+  await page.waitForLoadState("networkidle");
+}
 
 async function pick(page: Page, label: string, option: string) {
   await page.getByRole("combobox", { name: label }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
-test("A7 a writer files a capture as a note, kept as plain Markdown, then edits, tags, finds and deletes it", async ({
+test("A7 a writer files a capture as a note, kept as plain Markdown, which saves itself through leaving, reloading, closing and going offline, then tags, finds, deletes and undoes it", async ({
   page,
+  context,
   signedIn,
 }) => {
+  test.setTimeout(90_000);
   const [, , otherId] = await seedNotes(signedIn.id, [
     { title: "Two stops of writing by hand", kind: "story", tags: ["paper"], body: "The notebook won." },
     { title: "Paper is where thinking happens", kind: "quote", tags: ["paper"], source: "A notebook maker" },
@@ -64,20 +80,56 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, then edits,
   await page.goto(`/notes/${id}`);
   await expect(page.getByLabel("Body")).toHaveValue(body);
 
-  // Title, kind and source are edited and kept.
+  // Title, kind and source save themselves, with no Save button.
+  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
   await page.getByLabel("Source").fill("A talk on keeping notes");
   await page.getByLabel("Title").fill("Why my drafts stall");
   await pick(page, "Kind", "Idea");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status")).toHaveText("Saved");
+  await expect
+    .poll(() => noteRow(id))
+    .toEqual({ title: "Why my drafts stall", kind: "idea", source: "A talk on keeping notes", body });
+  await page.getByLabel("Source").fill("");
+  await expect.poll(async () => (await noteRow(id))?.source).toBeNull();
+
+  // Typed, then straight to another page.
+  await openNote(page, id);
+  await page.getByLabel("Body").fill("Typed, then left at once");
+  await page.getByRole("link", { name: "Notecards" }).click();
+  await expect(page).toHaveURL("/notecards");
+  await expect.poll(() => bodyOf(id)).toBe("Typed, then left at once");
+
+  // Typed while every save is refused, then reloaded: the words come back and are sent.
+  await openNote(page, id);
+  await page.route("**/note-save", (route) => route.abort());
+  await page.getByLabel("Body").fill("Reloaded before it reached the server");
+  await expect(page.getByText("Not saved yet. Retrying.")).toBeVisible();
+  await page.unrouteAll({ behavior: "wait" });
+  await page.reload();
+  await expect(page.getByLabel("Body")).toHaveValue("Reloaded before it reached the server");
+  await expect.poll(() => bodyOf(id)).toBe("Reloaded before it reached the server");
+
+  // Typed, then the tab closed before the save went: the next page sends it.
+  const other = await context.newPage();
+  await openNote(other, id);
+  await other.route("**/note-save", (route) => route.abort());
+  await other.getByLabel("Body").fill("Written just before closing the tab");
+  await other.close();
+  await page.goto("/");
+  await expect.poll(() => bodyOf(id)).toBe("Written just before closing the tab");
+
+  // Typed offline: kept, and sent once the connection is back.
+  await openNote(page, id);
+  await expect(page.getByLabel("Body")).toHaveValue("Written just before closing the tab");
+  await context.setOffline(true);
+  await page.getByLabel("Body").fill(body);
+  await expect(page.getByText("Not saved yet. Retrying.")).toBeVisible();
+  expect(await bodyOf(id)).toBe("Written just before closing the tab");
+  await context.setOffline(false);
+  await expect.poll(() => bodyOf(id), { timeout: 15_000 }).toBe(body);
+  await expect(page.getByText("Not saved yet. Retrying.")).toHaveCount(0);
   await page.reload();
   await expect(page.getByLabel("Title")).toHaveValue("Why my drafts stall");
   await expect(page.getByRole("combobox", { name: "Kind" })).toHaveText(/Idea/);
-  await expect(page.getByLabel("Source")).toHaveValue("A talk on keeping notes");
-  await page.getByLabel("Source").fill("");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status")).toHaveText("Saved");
-  await page.reload();
   await expect(page.getByLabel("Source")).toHaveValue("");
 
   // An existing tag added, a new one made, one removed.
@@ -121,10 +173,34 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, then edits,
   await expect(list.getByRole("listitem")).toHaveCount(1);
 
   await list.getByRole("link", { name: /Why my drafts stall/ }).click();
-  await page.getByRole("button", { name: "Delete note" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
-  await expect(page).toHaveURL("/notecards");
-  await expect(page.getByRole("link", { name: /Why my drafts stall/ })).toHaveCount(0);
+  // Renamed, then Back: the list kept for Back shows the new title.
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Title").fill("Why my drafts still stall");
+  await expect.poll(async () => (await noteRow(id))?.title).toBe("Why my drafts still stall");
+  await page.goBack();
+  await expect(list.getByRole("link", { name: /Why my drafts still stall/ })).toBeVisible();
+
+  // Delete is in the "…" menu and goes straight through; Undo brings the note back with its tag and link.
+  await seedLinks(signedIn.id, [[id, otherId]]);
+  await list.getByRole("link", { name: /Why my drafts still stall/ }).click();
+  await expect(page.getByRole("button", { name: /Delete/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Note actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete note" }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  const deleted = page.getByRole("status").filter({ hasText: "Note deleted." });
+  await expect(deleted).toBeVisible();
+  await expect.poll(() => noteRow(id)).toBeNull();
+  await deleted.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByLabel("Title")).toHaveValue("Why my drafts still stall");
+  await expect.poll(() => noteRow(id)).toMatchObject({ title: "Why my drafts still stall", body });
+  expect(await tagsOfNote(id)).toEqual(["Thinking"]);
+  expect(await linksOf(id)).toEqual([otherId]);
+
+  // Left alone, the delete stands and the page goes back to Notecards.
+  await page.getByRole("button", { name: "Note actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete note" }).click();
+  await expect(page).toHaveURL("/notecards", { timeout: 15_000 });
+  await expect(page.getByRole("link", { name: /Why my drafts still stall/ })).toHaveCount(0);
   const { count } = await adminClient().from("notes").select("*", { count: "exact", head: true }).eq("id", id);
   expect(count).toBe(0);
 });

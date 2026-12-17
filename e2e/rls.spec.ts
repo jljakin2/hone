@@ -337,6 +337,8 @@ test.describe("row-level security and the database's rules", () => {
       client.rpc("start_piece_from_notes", { note_ids: firstNotes.slice(0, 2) }),
       client.rpc("reorder_piece_ideas", { piece: pieceId, idea_ids: [ideaId] }),
       client.rpc("save_paragraph", written.save([], 1)),
+      client.rpc("delete_note", { note: noteId }),
+      client.rpc("restore_note", { snapshot: { note: { id: randomUUID(), workspace_id: firstWorkspaceId, title: "Planted" } } }),
     ];
     for (const { error } of await Promise.all(calls)) expect(error).not.toBeNull();
   });
@@ -364,7 +366,7 @@ test.describe("row-level security and the database's rules", () => {
     expect(after.data).toEqual({ name: "My workspace", workspace_members: [{ user_id: first.id }] });
   });
 
-  test("R4 a second account cannot read or change the first account's notes, tags or note tags", async () => {
+  test("R4 a second account cannot read, change, delete or restore the first account's notes, tags or note tags", async () => {
     for (const table of ["notes", "tags", "note_tags"] as const) {
       const read = await asSecond.from(table).select("*").eq("workspace_id", firstWorkspaceId);
       expect(read.data, table).toEqual([]);
@@ -389,6 +391,37 @@ test.describe("row-level security and the database's rules", () => {
       .from("note_tags")
       .insert({ note_id: noteId, tag_id: ownTag.data!.id, workspace_id: secondWorkspaceId });
     expect(crossTag.error).not.toBeNull();
+
+    // Deleting through delete_note, or planting through restore_note, runs as the caller too.
+    const taken = await asSecond.rpc("delete_note", { note: noteId });
+    expect(taken.error).not.toBeNull();
+    const now = new Date().toISOString();
+    const plant = (id: string, workspace: string) => ({
+      note: { id, workspace_id: workspace, title: "Planted", body: "", kind: "idea", in_inbox: false, created_at: now, updated_at: now },
+      tags: [{ tag_id: tagId, created_at: now }],
+      links: [{ ...pair(id, firstNotes[2]), created_at: now }],
+      images: [],
+      pieces: [{ piece_id: pieceId, created_at: now }],
+      cards: [],
+      arrows: [],
+      paragraphs: [],
+    });
+    for (const id of [noteId, randomUUID()]) {
+      const restored = await asSecond.rpc("restore_note", { snapshot: plant(id, firstWorkspaceId) });
+      expect(restored.error).not.toBeNull();
+    }
+    // Restored into its own workspace, it carries none of the first account's tags, links or pieces.
+    const ownCopy = randomUUID();
+    const planted = await asSecond.rpc("restore_note", { snapshot: plant(ownCopy, secondWorkspaceId) });
+    expect(planted.error).toBeNull();
+    const copy = await adminClient()
+      .from("notes")
+      .select("workspace_id, note_tags(tag_id), piece_notes(piece_id)")
+      .eq("id", ownCopy)
+      .single();
+    expect(copy.data).toEqual({ workspace_id: secondWorkspaceId, note_tags: [], piece_notes: [] });
+    const copyLinks = await adminClient().from("note_links").select("note_a").or(`note_a.eq.${ownCopy},note_b.eq.${ownCopy}`);
+    expect(copyLinks.data).toEqual([]);
 
     // Moving its own note into the first account's workspace.
     const ownNote = await asSecond.from("notes").insert({ workspace_id: secondWorkspaceId, title: "Mine" }).select("id").single();
@@ -773,7 +806,7 @@ test.describe("row-level security and the database's rules", () => {
     await admin.from("pieces").delete().eq("id", piece.data.id);
   });
 
-  test("R14 deletes never take the writer's words, and take only what hangs off what was deleted", async () => {
+  test("R14 deletes never take the writer's words, take only what hangs off what was deleted, and a deleted note comes back whole", async () => {
     const admin = adminClient();
     const [lone, stays, onBoard] = await seedNotes(first.id, [
       { title: "Goes away", kind: "idea" },
@@ -850,9 +883,83 @@ test.describe("row-level security and the database's rules", () => {
     }
     const notes = await admin.from("notes").select("id").in("id", [stays, onBoard]);
     expect(notes.data).toHaveLength(2);
+
+    // Deleted with an undo: the note goes in one step, and comes back with its tag, link, vault file and essay ties.
+    const keptNote = await asFirst
+      .from("notes")
+      .insert({
+        workspace_id: firstWorkspaceId,
+        title: "Kept close",
+        body: "Mine.",
+        kind: "idea",
+        in_inbox: false,
+        source_path: "Notes/Kept close.md",
+        frontmatter: "aliases: [close]",
+      })
+      .select("id")
+      .single();
+    if (keptNote.error) throw keptNote.error;
+    const keptId = keptNote.data.id;
+    const ties = await Promise.all([
+      asFirst.from("note_tags").insert({ note_id: keptId, tag_id: tagId, workspace_id: firstWorkspaceId }),
+      asFirst.from("note_links").insert({ ...pair(keptId, stays), workspace_id: firstWorkspaceId }),
+      asFirst.from("piece_notes").insert({ piece_id: pieceId, note_id: keptId, workspace_id: firstWorkspaceId }),
+    ]);
+    for (const { error } of ties) expect(error).toBeNull();
+    const card = await asFirst
+      .from("board_cards")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, note_id: keptId, x: 600, y: 0 })
+      .select("id")
+      .single();
+    if (card.error) throw card.error;
+    const tied = await asFirst
+      .from("board_arrows")
+      .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, from_card: firstCards[0], to_card: card.data.id });
+    expect(tied.error).toBeNull();
+    const underNote = draft(() => ({ piece: pieceId, idea: ideaId }));
+    const paragraph = await asFirst.rpc("save_paragraph", {
+      ...underNote.save(underNote.sentences(), 0),
+      idea: null,
+      note: keptId,
+    });
+    expect(paragraph.error).toBeNull();
+
+    const deleted = await asFirst.rpc("delete_note", { note: keptId });
+    expect(deleted.error).toBeNull();
+    expect((await admin.from("notes").select("id").eq("id", keptId)).data).toEqual([]);
+    const restored = await asFirst.rpc("restore_note", { snapshot: deleted.data });
+    expect(restored.error).toBeNull();
+    const back = await asFirst
+      .from("notes")
+      .select("title, body, source_path, frontmatter, note_tags(tag_id), piece_notes(piece_id)")
+      .eq("id", keptId)
+      .single();
+    expect(back.error).toBeNull();
+    expect(back.data).toEqual({
+      title: "Kept close",
+      body: "Mine.",
+      source_path: "Notes/Kept close.md",
+      frontmatter: "aliases: [close]",
+      note_tags: [{ tag_id: tagId }],
+      piece_notes: [{ piece_id: pieceId }],
+    });
+    const backCards = await asFirst.from("board_cards").select("id").eq("note_id", keptId);
+    expect(backCards.data).toEqual([{ id: card.data.id }]);
+    const backLinks = await asFirst.from("note_links").select("note_a, note_b").or(`note_a.eq.${keptId},note_b.eq.${keptId}`);
+    expect(backLinks.data).toEqual([pair(keptId, stays)]);
+    const backArrows = await asFirst.from("board_arrows").select("from_card").eq("to_card", card.data.id);
+    expect(backArrows.data).toEqual([{ from_card: firstCards[0] }]);
+    const backParagraph = await asFirst.from("piece_paragraphs").select("note_id").eq("id", underNote.id).single();
+    expect(backParagraph.data).toEqual({ note_id: keptId });
+    // Only restore_note puts a paragraph back under its note; the writer cannot move one off it directly.
+    const untied = await asFirst.from("piece_paragraphs").update({ note_id: null }).eq("id", underNote.id);
+    expect(untied.error?.code).toBe("42501");
+    // Restoring again leaves the note as it is.
+    expect((await asFirst.rpc("restore_note", { snapshot: deleted.data })).error).toBeNull();
+    await admin.from("notes").delete().eq("id", keptId);
   });
 
-  test("R15 the database keeps links, captures, ideas, gathered notes and imported paths whole", async () => {
+  test("R15 the database keeps links, captures, ideas, gathered notes, imported paths and restored notes whole", async () => {
     const admin = adminClient();
 
     // A link is stored once, one way round, never to the note itself.
@@ -909,6 +1016,43 @@ test.describe("row-level security and the database's rules", () => {
     const notes = await admin.from("piece_notes").select("note_id").eq("piece_id", pieceId);
     expect(notes.data).toEqual([{ note_id: firstNotes[0] }]);
     expect((await admin.from("notes").select("id").eq("id", firstNotes[1])).data).toHaveLength(1);
+
+    // A restore that cannot be done whole leaves nothing behind: here an image row points outside the note's folder.
+    const lost = randomUUID();
+    const broken = await asFirst.rpc("restore_note", {
+      snapshot: {
+        note: {
+          id: lost,
+          workspace_id: firstWorkspaceId,
+          title: "Half back",
+          body: "",
+          kind: "idea",
+          in_inbox: false,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+        tags: [{ tag_id: tagId, created_at: new Date().toISOString() }],
+        links: [],
+        images: [
+          {
+            id: randomUUID(),
+            storage_path: `${secondWorkspaceId}/elsewhere/file.png`,
+            content_type: "image/png",
+            byte_size: 10,
+            width: 1,
+            height: 1,
+            created_at: new Date().toISOString(),
+          },
+        ],
+        pieces: [],
+        cards: [],
+        arrows: [],
+        paragraphs: [],
+      },
+    });
+    expect(broken.error).toMatchObject({ code: "23514", message: expect.stringContaining("note_images") });
+    expect((await admin.from("notes").select("id").eq("id", lost)).data).toEqual([]);
+    expect((await admin.from("note_tags").select("tag_id").eq("note_id", lost)).data).toEqual([]);
 
     // A path is imported once per workspace, and a member cannot change it.
     const reimported = await asFirst.rpc("import_vault_notes", { p_workspace_id: firstWorkspaceId, p_notes: vault });

@@ -1,11 +1,10 @@
 "use client";
 
-import { XIcon } from "lucide-react";
+import { LinkIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useOptimistic, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import {
   Combobox,
   ComboboxContent,
@@ -14,6 +13,7 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox";
+import { InputGroupAddon } from "@/components/ui/input-group";
 import { findNotesToLink, linkNotes, unlinkNotes, type LinkResult } from "@/lib/notes/actions";
 import type { StoneNote } from "@/lib/notes/stones";
 
@@ -29,9 +29,10 @@ function applyChange(linked: StoneNote[], change: Change) {
 const searchDelay = 150;
 
 /**
- * Under the note: a field asking what it reminds the writer of, which searches
- * their own notes as they type, and the notes linked so far. Picking a note
- * links it. A link comes off only through its own Unlink button.
+ * Under the note: the notes linked so far, then "Link a note…", which finds
+ * the writer's own notes as they type, untitled captures by their first line.
+ * Picking one links it, and it shows at once. A link comes off only through
+ * its own Unlink button.
  */
 export function TieItBack({ noteId, linked }: { noteId: string; linked: StoneNote[] }) {
   const [shown, change] = useOptimistic(linked, applyChange);
@@ -41,7 +42,6 @@ export function TieItBack({ noteId, linked }: { noteId: string; linked: StoneNot
   const [error, setError] = useState<string>();
   const [, startTransition] = useTransition();
   const headingId = useId();
-  const fieldId = useId();
   const errorId = useId();
 
   const typed = query.trim();
@@ -63,7 +63,7 @@ export function TieItBack({ noteId, linked }: { noteId: string; linked: StoneNot
   }, [noteId, typed]);
 
   function emptyText() {
-    if (!typed) return "Type a few words of a note's title.";
+    if (!typed) return "Type a few words of a note.";
     if (found.query !== typed) return "Searching…";
     return found.failed ? "The search didn't work. Try again." : "No other notes match.";
   }
@@ -90,51 +90,7 @@ export function TieItBack({ noteId, linked }: { noteId: string; linked: StoneNot
       <h2 id={headingId} className="text-sm font-medium">
         Tie it back
       </h2>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={fieldId}>
-          <span className="text-sm font-normal text-muted-foreground">What does this remind you of?</span>
-        </Label>
-        <Combobox
-          items={results}
-          filter={null}
-          value={null}
-          onValueChange={onPick}
-          inputValue={query}
-          // Only typing changes the words; picking a note does not put its title in the field.
-          onInputValueChange={(next, { reason }) => {
-            if (reason === "input-change" || reason === "input-clear") setQuery(next);
-          }}
-          itemToStringLabel={(note: StoneNote) => note.title}
-          isItemEqualToValue={(a: StoneNote, b: StoneNote) => a.id === b.id}
-        >
-          <ComboboxInput
-            id={fieldId}
-            placeholder="Search your notes"
-            showTrigger={false}
-            aria-describedby={error ? errorId : undefined}
-            className="w-full"
-          />
-          <ComboboxContent>
-            <ComboboxEmpty>
-              {emptyText()}
-            </ComboboxEmpty>
-            <ComboboxList>
-              {(note: StoneNote) => (
-                <ComboboxItem key={note.id} value={note}>
-                  <span className="truncate">{note.title}</span>
-                </ComboboxItem>
-              )}
-            </ComboboxList>
-          </ComboboxContent>
-        </Combobox>
-        {error && (
-          <p id={errorId} role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-      </div>
-
-      {shown.length ? (
+      {shown.length > 0 && (
         <ul aria-label="Linked notes" className="flex flex-col gap-px">
           {shown.map((note) => (
             <li key={note.id} className="group flex items-center gap-1 rounded-md hover:bg-accent">
@@ -156,9 +112,52 @@ export function TieItBack({ noteId, linked }: { noteId: string; linked: StoneNot
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="text-sm text-muted-foreground">Nothing linked yet.</p>
       )}
+      <div className="flex flex-col gap-1.5">
+        <Combobox
+          items={results}
+          filter={null}
+          value={null}
+          onValueChange={onPick}
+          inputValue={query}
+          // Only typing changes the words; picking a note does not put its title in the field.
+          onInputValueChange={(next, { reason }) => {
+            if (reason === "input-change" || reason === "input-clear") setQuery(next);
+          }}
+          itemToStringLabel={(note: StoneNote) => note.title}
+          isItemEqualToValue={(a: StoneNote, b: StoneNote) => a.id === b.id}
+        >
+          <ComboboxInput
+            aria-label="Link a note"
+            placeholder="Link a note…"
+            showTrigger={false}
+            variant="quiet"
+            aria-describedby={error ? errorId : undefined}
+            className="-ms-2 w-full"
+          >
+            <InputGroupAddon>
+              <LinkIcon />
+            </InputGroupAddon>
+          </ComboboxInput>
+          <ComboboxContent>
+            <ComboboxEmpty>
+              {emptyText()}
+            </ComboboxEmpty>
+            <ComboboxList>
+              {(note: StoneNote) => (
+                <ComboboxItem key={note.id} value={note}>
+                  <span className="truncate">{note.title}</span>
+                </ComboboxItem>
+              )}
+            </ComboboxList>
+          </ComboboxContent>
+        </Combobox>
+        {error && (
+          <p id={errorId} role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
     </section>
   );
 }
