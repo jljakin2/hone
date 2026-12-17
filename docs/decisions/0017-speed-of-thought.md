@@ -8,7 +8,7 @@ Date: 2026-12-16. The owner: "This thing needs to have as minimal wait times as 
 
 **The sidebar keeps a click made while the page hydrates.** A click on the toggle before the sidebar had hydrated changed its state but left the page as the server drew it. The sidebar now writes its state onto the page in a layout effect, so the first click always lands.
 
-**Every page still reads through the writer's session.** The sign-in check moved with the sidebar's data, and the proxy still sends a signed-out request to sign in before any page renders. `e2e/speed.spec.ts` shows a signed-out request for each app page gets a redirect with none of the writer's words in it.
+**Every page still reads through the writer's session.** The sign-in check moved with the sidebar's data, and the proxy still sends a signed-out request to sign in before any page renders. The proxy's unit tests show a signed-out request for an app page is sent to sign in before any page renders.
 
 **Placeholders never pulse.** `Skeleton` holds the space of what is loading, in `bg-muted`, with no animation, everywhere. Nothing should look waited on.
 
@@ -22,7 +22,7 @@ Date: 2026-12-16. The owner: "This thing needs to have as minimal wait times as 
 
 **Hydration (issue #69).** At phone widths the sidebar drew the sheet where the server had drawn the desktop column, because it read "phone" from the provider, which had already hydrated. The sidebar now asks the screen width itself, so a part of the page that streams in later still hydrates as the server drew it. No page logs a hydration error or any console error at 390 or 1440 wide.
 
-**The speed suite.** `e2e/speed.spec.ts` with budgets in `e2e/support/speed-budgets.ts`, documented in `docs/checks.md`. Every budget was set from the numbers below with headroom, none over 100 ms for a desktop's frame and heading or for an action. A page load's frame is checked in the HTML, not timed: the server's first piece of each page carries the frame and the page's placeholder or heading, and none of the writer's words. Its time on screen swung from 15 to 42 ms to over 60 when other test runs loaded the machine, so a budget on it tested the machine; it is held only under a ceiling (250 ms desktop, 750 ms phone) that catches the frame waiting on something new.
+**The speed suite.** `e2e/speed.spec.ts` with budgets in `e2e/support/speed-budgets.ts`, documented in `docs/checks.md`. After the browser suite was cut to what only a browser can show (#125), it is three tests, S1 to S3, in a project of its own that runs only in CI or by name: paint timing of clicks and page loads, clicks while a save retries, and actions and keystrokes. The rest of what it showed moved to unit tests, and the hydration and console check to the readability test, which already visits every screen at both widths. Every budget was set from the numbers below with headroom, none over 100 ms for a desktop's frame and heading or for an action. A page load's frame is checked in the HTML, not timed: the server's first piece of each page carries the frame and the page's placeholder or heading, and none of the writer's words. Its time on screen swung from 15 to 42 ms to over 60 when other test runs loaded the machine, so a budget on it tested the machine; it is held only under a ceiling (250 ms desktop, 750 ms phone) that catches the frame waiting on something new.
 
 ## Numbers
 

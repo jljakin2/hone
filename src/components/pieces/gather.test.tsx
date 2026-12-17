@@ -75,6 +75,21 @@ describe("Gather", () => {
     expect(screen.getByText("No notes under these tags.")).toBeTruthy();
   });
 
+  it("unticking a tag takes its notes off the list at once, so none can be added on the way out", async () => {
+    render(<Gather pieceId="p1" tags={tags} ticked={["t1"]} tagged={[paper, writing]} gathered={[]} {...piece} />);
+    const under = () => within(screen.getByRole("list", { name: "Under the ticked tags" }));
+    expect(under().getByRole("button", { name: "Add Paper beats screens" })).toBeTruthy();
+
+    fireEvent.click(region("Tags").getByRole("checkbox", { name: "habits 1 note" }));
+    fireEvent.click(region("Tags").getByRole("checkbox", { name: "craft 2 notes" }));
+    expect(under().queryByRole("button", { name: "Add Paper beats screens" })).toBeNull();
+    const kept = under().getByRole("button", { name: "Add Writing is thinking" }) as HTMLButtonElement;
+    expect(kept.disabled).toBe(false);
+    fireEvent.click(kept);
+    await waitFor(() => expect(gatherNote).toHaveBeenCalledWith("p1", "n1"));
+    expect(gatherNote).toHaveBeenCalledTimes(1);
+  });
+
   it("adds a note under a ticked tag, marks it added and lists it as gathered", async () => {
     let finish: (value: object) => void = () => {};
     gatherNote.mockReturnValue(new Promise((resolve) => (finish = resolve)));

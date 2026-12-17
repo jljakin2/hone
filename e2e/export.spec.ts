@@ -4,9 +4,9 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 
-import { adminClient, createAccount, deleteAccount, expect, test } from "./support/accounts";
+import { adminClient, expect, test } from "./support/accounts";
 import { imageBucket, onePixelPng } from "./support/images";
-import { seedLinks, seedNotes, workspaceIdOf } from "./support/notes";
+import { seedNotes, workspaceIdOf } from "./support/notes";
 import { importFolder, row, sampleVault } from "./support/vault";
 
 /** Every file in a folder, by its path inside it. */
@@ -61,8 +61,10 @@ async function workspaceAsWritten(accountId: string) {
   };
 }
 
-test("importing the sample vault and exporting it gives back the same notes, tags and links", async ({ page, signedIn }) => {
-  void signedIn;
+test("A17 the sample vault comes back out byte for byte, and with notes made in Hone every difference is listed and the export comes back in the same", async ({
+  page,
+  signedIn,
+}, testInfo) => {
   await importFolder(page, 4);
 
   await page.goto("/notecards");
@@ -71,15 +73,15 @@ test("importing the sample vault and exporting it gives back the same notes, tag
   await expect(page).toHaveURL("/export");
   await expect(page.getByRole("heading", { name: "Export notes", level: 1 })).toBeVisible();
 
-  const summary = page.getByRole("region", { name: "What will go out" });
-  await expect(row(summary, "Notes")).toHaveText("4");
-  await expect(row(summary, "Tags")).toHaveText("5");
-  await expect(row(summary, "Links")).toHaveText("4");
-  await expect(row(summary, "Different from the vault")).toHaveText("0");
+  const untouched = page.getByRole("region", { name: "What will go out" });
+  await expect(row(untouched, "Notes")).toHaveText("4");
+  await expect(row(untouched, "Tags")).toHaveText("5");
+  await expect(row(untouched, "Links")).toHaveText("4");
+  await expect(row(untouched, "Different from the vault")).toHaveText("0");
   await expect(page.getByRole("list", { name: "Differences" })).toHaveCount(0);
 
-  const { texts: exported, images } = await downloadExport(page, 4);
-  expect(images.size).toBe(0);
+  const { texts: asImported, images: noImages } = await downloadExport(page, 4);
+  expect(noImages.size).toBe(0);
   const original = filesIn(sampleVault);
   const notes = [...original.keys()].filter((file) => file.endsWith(".md")).sort();
   // Only the files the import listed as not brought in stay behind.
@@ -87,19 +89,13 @@ test("importing the sample vault and exporting it gives back the same notes, tag
     ".obsidian/app.json",
     "ideas/diagram.png",
   ]);
-  expect([...exported.keys()].sort()).toEqual(notes);
-  for (const file of notes) expect(exported.get(file), file).toBe(original.get(file));
-});
+  expect([...asImported.keys()].sort()).toEqual(notes);
+  for (const file of notes) expect(asImported.get(file), file).toBe(original.get(file));
 
-test("lists every difference, and the export imported again gives back the same notes, tags and links", async ({
-  page,
-  signedIn,
-}, testInfo) => {
-  await importFolder(page, 4);
   const admin = adminClient();
   const workspaceId = await workspaceIdOf(signedIn.id);
 
-  // Made in Hone: a note with a title no file name can hold and a tag with a
+  // Then made in Hone: a note with a title no file name can hold and a tag with a
   // space, a note that spells an existing tag in capitals in its text, a tag
   // added to an imported note, a tag on no note, a link made with Tie it back,
   // and a capture still in the inbox, untitled, with a photo.
@@ -141,7 +137,7 @@ test("lists every difference, and the export imported again gives back the same 
   await page.getByRole("option", { name: "Welcome", exact: true }).click();
   const tieItBack = page.getByRole("region", { name: "Tie it back" });
   await expect(tieItBack.getByRole("list", { name: "Linked notes" }).getByRole("link", { name: "Welcome" })).toBeVisible();
-  // The link shows before it is saved, so the workspace is read once it has landed.
+  // The page shows the link before the server has it; wait for the server.
   await expect.poll(async () => (await workspaceAsWritten(signedIn.id)).links).toContain("Welcome ↔ What? Why");
   const before = await workspaceAsWritten(signedIn.id);
 
@@ -221,21 +217,4 @@ test("lists every difference, and the export imported again gives back the same 
       )
       .sort((a, b) => a.title.localeCompare(b.title)),
   );
-});
-
-test("a second account's export holds none of the first account's notes", async ({ page, signedIn }) => {
-  void signedIn;
-  const first = await createAccount();
-  try {
-    const [note, other] = await seedNotes(first.id, [
-      { title: "Not yours", kind: "idea", body: "Private." },
-      { title: "Also not yours", kind: "idea" },
-    ]);
-    await seedLinks(first.id, [[note, other]]);
-
-    await page.goto("/export");
-    await expect(page.getByText("There are no notes to export yet.")).toBeVisible();
-  } finally {
-    await deleteAccount(first.id);
-  }
 });

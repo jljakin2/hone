@@ -3,7 +3,8 @@ import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 
 // Test helpers reach Supabase directly, so they need the same variables as the
-// app. CI sets them as secrets; on a machine they live in .env.local.
+// app: those of the throwaway Supabase that `supabase start` runs, which CI
+// sets from `supabase status`. Variables already set win over .env.local.
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 // The speed budgets run in CI, where every run is timed on the same kind of
@@ -23,8 +24,9 @@ export default defineConfig({
   // Counts the run's sign-ins and fails it if they near Supabase's rate limit.
   globalSetup: "./e2e/support/global-setup.ts",
   fullyParallel: true,
-  // Each worker signs in once, so the sign-in count must not grow with the machine's cores.
-  workers: 4,
+  // Each worker signs in once, so the sign-in count must not grow with the
+  // machine's cores. Two, because the same machine also runs the whole Supabase.
+  workers: 2,
   forbidOnly: true,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",

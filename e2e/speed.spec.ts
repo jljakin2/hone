@@ -2,7 +2,7 @@ import type { BrowserContext, Locator, Page } from "@playwright/test";
 
 import { expect, test } from "./support/accounts";
 import { seedLinks, seedNotes } from "./support/notes";
-import { seedBoard, seedPiece } from "./support/pieces";
+import { boardOf, pieceOf, seedBoard, seedPiece } from "./support/pieces";
 import * as budget from "./support/speed-budgets";
 
 // Speed of thought (decision 0017): every wait the writer could feel, held to
@@ -144,104 +144,116 @@ async function reveal(page: Page, stop: Stop, onPhone: boolean) {
   await page.waitForLoadState("networkidle");
 }
 
-for (const [width, size] of [
-  ["desktop", desktop],
-  ["phone", phone],
-] as const) {
-  test(`line 1, ${width}: every click in the sidebar, the step bar and the workspace menu shows the new page's frame and heading within budget`, async ({
-    page,
-    context,
-    signedIn,
-  }) => {
-    test.setTimeout(longTest);
-    const world = await seedWorld(signedIn.id);
-    await page.setViewportSize(size);
-    if (width === "phone") await slowCpu(context, page);
 
-    const times = new Map<budget.Place, number[]>();
-    for (let i = 0; i < tries; i++) {
-      for (const stop of stops(world)) {
-        await page.goto(stop.from);
-        await settle(page);
-        await reveal(page, stop, width === "phone");
-        times.set(stop.place, [...(times.get(stop.place) ?? []), await timeToFrame(stop.link(page), stop.path, stop.heading)]);
-      }
-    }
-    const took = medians(times);
-    report(`navigation, ${width}`, took);
-    const over = Object.entries(took).filter(([place, ms]) => ms > budget.navigation[width][place as budget.Place]);
-    expect(over, `over budget: ${JSON.stringify(took)}`).toEqual([]);
-  });
-
-  test(`line 1, ${width}: a page load puts the frame and a still placeholder for the page on screen with the first bytes`, async ({
-    page,
-    context,
-    signedIn,
-    baseURL,
-  }) => {
-    test.setTimeout(longTest);
-    const world = await seedWorld(signedIn.id);
+/** Each link's click times, five tries a page, on a page of its own so the phone's slowed CPU stays on it. */
+async function navigationTimes(page: Page, world: World, width: "desktop" | "phone") {
+  await page.setViewportSize(width === "phone" ? phone : desktop);
+  if (width === "phone") await slowCpu(page.context(), page);
+  const times = new Map<budget.Place, number[]>();
+  for (let i = 0; i < tries; i++) {
     for (const stop of stops(world)) {
-      const html = await firstChunk(page, new URL(stop.path, baseURL));
-      expect(html, `the frame in ${stop.place}'s first bytes`).toContain('aria-label="Toggle sidebar"');
-      expect(html, `a placeholder or heading in ${stop.place}'s first bytes`).toMatch(/<main[^]*(aria-busy="true"|<h1)/);
-      for (const words of [world.claim, world.noteTitle, "First point"]) {
-        expect(html, `${stop.place}'s first bytes waited for the writer's session`).not.toContain(words);
-      }
+      await page.goto(stop.from);
+      await settle(page);
+      await reveal(page, stop, width === "phone");
+      times.set(stop.place, [...(times.get(stop.place) ?? []), await timeToFrame(stop.link(page), stop.path, stop.heading)]);
     }
-    await page.setViewportSize(size);
-    if (width === "phone") await slowCpu(context, page);
-    // From the first byte, notes when the frame is on screen with something in the page's
-    // place (its placeholder or its heading), when the heading is, and whether any placeholder pulses.
-    await page.addInitScript(() => {
-      const marks: { frame?: number; heading?: number; pulsing?: string } = {};
-      Object.assign(window, { speedMarks: marks });
-      const visible = (selector: string) => [...document.querySelectorAll(selector)].some((element) => element.checkVisibility());
-      const look = () => {
-        const heading = visible("main h1");
-        if (marks.heading === undefined && heading) marks.heading = performance.now();
-        if (marks.frame === undefined && visible('button[aria-label="Toggle sidebar"]') && (heading || visible('main [aria-busy="true"]'))) {
-          marks.frame = performance.now();
-        }
-        for (const placeholder of document.querySelectorAll<HTMLElement>('[data-slot="skeleton"]')) {
-          if (placeholder.checkVisibility() && getComputedStyle(placeholder).animationName !== "none") {
-            marks.pulsing ??= placeholder.className;
-          }
-        }
-      };
-      new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true });
-    });
-
-    const times = new Map<budget.Place, number[]>();
-    const headingTimes = new Map<budget.Place, number[]>();
-    for (let i = 0; i < tries; i++) {
-      for (const stop of stops(world)) {
-        await page.goto(stop.path);
-        await expect(page.locator("main h1").filter({ visible: true }).first()).toBeAttached();
-        const { frame, heading, pulsing, firstByte } = await page.evaluate(() => {
-          const marks = (window as unknown as { speedMarks: { frame?: number; heading?: number; pulsing?: string } }).speedMarks;
-          const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
-          return {
-            frame: marks.frame ?? Infinity,
-            heading: marks.heading ?? Infinity,
-            pulsing: marks.pulsing,
-            firstByte: navigation.responseStart,
-          };
-        });
-        times.set(stop.place, [...(times.get(stop.place) ?? []), frame - firstByte]);
-        headingTimes.set(stop.place, [...(headingTimes.get(stop.place) ?? []), heading - firstByte]);
-        expect(pulsing, `a placeholder pulses on ${stop.place}`).toBeUndefined();
-      }
-    }
-    const took = medians(times);
-    const headings = medians(headingTimes);
-    // The heading on a page load waits for the writer's session; noted, with no budget yet (decision 0017).
-    report(`first load heading, ${width}`, headings);
-    report(`first load, ${width}`, took);
-    const late = Object.entries(took).filter(([, ms]) => ms > budget.firstLoadCeiling[width]);
-    expect(late, "frames later than the ceiling after the first byte").toEqual([]);
-  });
+  }
+  const took = medians(times);
+  report(`navigation, ${width}`, took);
+  return Object.entries(took).filter(([place, ms]) => ms > budget.navigation[width][place as budget.Place]);
 }
+
+/**
+ * Each page's load, five tries a page: from the first byte, when the frame is on
+ * screen with something in the page's place (its placeholder or its heading),
+ * when the heading is, and whether any placeholder pulses.
+ */
+async function firstLoadTimes(page: Page, world: World, width: "desktop" | "phone") {
+  await page.setViewportSize(width === "phone" ? phone : desktop);
+  if (width === "phone") await slowCpu(page.context(), page);
+  await page.addInitScript(() => {
+    const marks: { frame?: number; heading?: number; pulsing?: string } = {};
+    Object.assign(window, { speedMarks: marks });
+    const visible = (selector: string) => [...document.querySelectorAll(selector)].some((element) => element.checkVisibility());
+    const look = () => {
+      const heading = visible("main h1");
+      if (marks.heading === undefined && heading) marks.heading = performance.now();
+      if (marks.frame === undefined && visible('button[aria-label="Toggle sidebar"]') && (heading || visible('main [aria-busy="true"]'))) {
+        marks.frame = performance.now();
+      }
+      for (const placeholder of document.querySelectorAll<HTMLElement>('[data-slot="skeleton"]')) {
+        if (placeholder.checkVisibility() && getComputedStyle(placeholder).animationName !== "none") {
+          marks.pulsing ??= placeholder.className;
+        }
+      }
+    };
+    new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+
+  const times = new Map<budget.Place, number[]>();
+  const headingTimes = new Map<budget.Place, number[]>();
+  for (let i = 0; i < tries; i++) {
+    for (const stop of stops(world)) {
+      await page.goto(stop.path);
+      await expect(page.locator("main h1").filter({ visible: true }).first()).toBeAttached();
+      const { frame, heading, pulsing, firstByte } = await page.evaluate(() => {
+        const marks = (window as unknown as { speedMarks: { frame?: number; heading?: number; pulsing?: string } }).speedMarks;
+        const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
+        return {
+          frame: marks.frame ?? Infinity,
+          heading: marks.heading ?? Infinity,
+          pulsing: marks.pulsing,
+          firstByte: navigation.responseStart,
+        };
+      });
+      times.set(stop.place, [...(times.get(stop.place) ?? []), frame - firstByte]);
+      headingTimes.set(stop.place, [...(headingTimes.get(stop.place) ?? []), heading - firstByte]);
+      expect(pulsing, `a placeholder pulses on ${stop.place}, ${width}`).toBeUndefined();
+    }
+  }
+  // The heading on a page load waits for the writer's session; noted, with no budget yet (decision 0017).
+  report(`first load heading, ${width}`, medians(headingTimes));
+  const took = medians(times);
+  report(`first load, ${width}`, took);
+  return Object.entries(took).filter(([, ms]) => ms > budget.firstLoadCeiling[width]);
+}
+
+test("S1 every click in the sidebar, the step bar and the workspace menu shows the new page's frame and heading within budget, and every page's first bytes carry the frame and a still placeholder, on a desktop and a phone", async ({
+  page,
+  context,
+  signedIn,
+  baseURL,
+}) => {
+  test.setTimeout(4 * longTest);
+  const world = await seedWorld(signedIn.id);
+
+  for (const stop of stops(world)) {
+    const html = await firstChunk(page, new URL(stop.path, baseURL));
+    expect(html, `the frame in ${stop.place}'s first bytes`).toContain('aria-label="Toggle sidebar"');
+    expect(html, `a placeholder or heading in ${stop.place}'s first bytes`).toMatch(/<main[^]*(aria-busy="true"|<h1)/);
+    for (const words of [world.claim, world.noteTitle, "First point"]) {
+      expect(html, `${stop.place}'s first bytes waited for the writer's session`).not.toContain(words);
+    }
+  }
+
+  const over: Record<string, [string, number][]> = {};
+  for (const width of ["desktop", "phone"] as const) {
+    // A page of its own for each, so the phone's slowed CPU and the load probe stay on it.
+    const clicks = await context.newPage();
+    over[`navigation, ${width}`] = await navigationTimes(clicks, world, width);
+    await clicks.close();
+    const loads = await context.newPage();
+    over[`first load, ${width}`] = await firstLoadTimes(loads, world, width);
+    await loads.close();
+  }
+  expect(over, "over budget, or frames later than the ceiling after the first byte").toEqual({
+    "navigation, desktop": [],
+    "first load, desktop": [],
+    "navigation, phone": [],
+    "first load, phone": [],
+  });
+});
+
 
 /** Fails every save, upload and server action on its way, as a dropped connection does, so each is sent again. */
 async function dropSaves(page: Page) {
@@ -250,37 +262,50 @@ async function dropSaves(page: Page) {
 
 const retryingStatus = (page: Page) => page.getByRole("status").filter({ hasText: "Not saved yet. Retrying." });
 
+/** Makes one change on Gather or Arrange that has to be saved. */
+async function change(page: Page, step: "Gather" | "Arrange", nth = 0) {
+  if (step === "Gather") {
+    await page.getByRole("list", { name: "Under the ticked tags" }).getByRole("button", { name: /^Add / }).nth(nth).click();
+  } else {
+    await page.getByRole("region", { name: "Tray" }).getByRole("button", { name: "Place Second point on the board" }).click();
+  }
+}
+
+/** Opens Gather or Arrange with nothing left loading, and on Gather a tag ticked so there are notes to add. */
+async function open(page: Page, piece: string, step: "Gather" | "Arrange") {
+  await page.unrouteAll();
+  await page.goto(`${piece}/${step.toLowerCase()}`);
+  await settle(page);
+  if (step === "Gather") {
+    await page.getByRole("region", { name: "Tags" }).getByRole("checkbox", { name: /^craft\b/ }).check();
+    await expect(page.getByRole("list", { name: "Under the ticked tags" }).getByRole("button", { name: /^Add / }).first()).toBeVisible();
+    await settle(page);
+  }
+}
+
 // A save being sent again runs outside React's transitions, so it never holds
 // a click elsewhere (decision 0017). Each try makes one change on the step with
-// saves failing, waits through a retry, then times a click away.
-for (const step of ["Gather", "Arrange"] as const) {
-  test(`line 1, desktop: while a save on ${step} is being sent again, the sidebar and the step bar still show the new page's frame and heading within budget`, async ({
-    page,
-    signedIn,
-  }) => {
-    test.setTimeout(longTest);
-    const world = await seedWorld(signedIn.id);
-    await page.setViewportSize(desktop);
-    const piece = `/pieces/${world.pieceId}`;
-    const away = stops(world).filter((stop) => stop.place === "Notecards" || stop.place === (step === "Gather" ? "Ideas" : "Write"));
+// saves failing, waits through a retry, then times a click away. Then, with
+// two changes retrying, the network comes back and the message stays until
+// both have landed.
+test("S2 while a save on Gather or Arrange is being sent again, the sidebar and the step bar show the new page's frame and heading within budget, and the retrying message stays until every save has landed", async ({
+  page,
+  signedIn,
+}) => {
+  test.setTimeout(2 * longTest);
+  const world = await seedWorld(signedIn.id);
+  await page.setViewportSize(desktop);
+  const piece = `/pieces/${world.pieceId}`;
 
+  const over: Record<string, [string, number][]> = {};
+  for (const step of ["Gather", "Arrange"] as const) {
+    const away = stops(world).filter((stop) => stop.place === "Notecards" || stop.place === (step === "Gather" ? "Ideas" : "Write"));
     const times = new Map<budget.Place, number[]>();
     for (let i = 0; i < tries; i++) {
       for (const stop of away) {
-        await page.unrouteAll();
-        await page.goto(`${piece}/${step.toLowerCase()}`);
-        await settle(page);
-        if (step === "Gather") {
-          await page.getByRole("region", { name: "Tags" }).getByRole("checkbox", { name: /^craft\b/ }).check();
-          await expect(page.getByRole("list", { name: "Under the ticked tags" }).getByRole("button", { name: /^Add / }).first()).toBeVisible();
-        }
-        await settle(page);
+        await open(page, piece, step);
         await dropSaves(page);
-        if (step === "Gather") {
-          await page.getByRole("list", { name: "Under the ticked tags" }).getByRole("button", { name: /^Add / }).first().click();
-        } else {
-          await page.getByRole("region", { name: "Tray" }).getByRole("button", { name: "Place Second point on the board" }).click();
-        }
+        await change(page, step);
         await expect(retryingStatus(page)).toBeVisible();
         // Past the first retry, so the save is mid-wait when the click comes.
         await page.waitForTimeout(2500);
@@ -290,33 +315,32 @@ for (const step of ["Gather", "Arrange"] as const) {
     }
     const took = medians(times);
     report(`navigation while a save on ${step} retries, desktop`, took);
-    const over = Object.entries(took).filter(([place, ms]) => ms > budget.navigation.desktop[place as budget.Place]);
-    expect(over, `over budget: ${JSON.stringify(took)}`).toEqual([]);
-  });
-}
-
-test("line 1: a signed-out request for any page goes to sign-in and carries none of the writer's words", async ({
-  browser,
-  baseURL,
-  signedIn,
-}) => {
-  const world = await seedWorld(signedIn.id);
-  const outside = await browser.newContext({ baseURL });
-  const paths = [
-    ...stops(world).map((stop) => stop.path),
-    `/notes/${world.noteId}`,
-    "/pieces/new",
-    `/notecards?q=${encodeURIComponent(world.noteTitle)}`,
-  ];
-  for (const path of paths) {
-    const response = await outside.request.get(path, { maxRedirects: 0 });
-    expect(response.status(), path).toBe(307);
-    expect(new URL(response.headers().location, baseURL).pathname, path).toBe("/sign-in");
-    const body = await response.text();
-    expect(body, path).not.toContain(world.noteTitle);
-    expect(body, path).not.toContain(world.claim);
+    over[step] = Object.entries(took).filter(([place, ms]) => ms > budget.navigation.desktop[place as budget.Place]);
   }
-  await outside.close();
+  expect(over, "over budget while a save retries").toEqual({ Gather: [], Arrange: [] });
+
+  const before = (await pieceOf(world.pieceId)).notes.length;
+  await open(page, piece, "Gather");
+  await dropSaves(page);
+  await change(page, "Gather", 0);
+  await change(page, "Gather", 1);
+  await expect(retryingStatus(page)).toBeVisible();
+  await page.waitForTimeout(2500);
+  await page.unrouteAll();
+  await expect.poll(async () => (await pieceOf(world.pieceId)).notes.length, { timeout: 40_000 }).toBe(before + 2);
+  await expect(retryingStatus(page)).toHaveCount(0, { timeout: 5_000 });
+
+  await open(page, piece, "Arrange");
+  await dropSaves(page);
+  await change(page, "Arrange");
+  await expect(retryingStatus(page)).toBeVisible();
+  await page.waitForTimeout(2500);
+  await page.unrouteAll();
+  await expect.poll(async () => Object.keys((await boardOf(world.pieceId)).cards).sort(), { timeout: 40_000 }).toEqual([
+    "First point",
+    "Second point",
+  ]);
+  await expect(retryingStatus(page)).toHaveCount(0, { timeout: 5_000 });
 });
 
 /** Holds every save, upload and server action back a second, as a slow connection would. */
@@ -352,11 +376,47 @@ async function disabledButtons(page: Page) {
     .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent?.trim()));
 }
 
-test("line 2: with every save held back a second, each change shows within budget and no button waits on the server", async ({
+
+// How many keys are typed into each field, and the share of them that must be within budget.
+const keystrokes = 60;
+const keystrokeShare = 0.9;
+
+/**
+ * The 90th percentile of the keystrokes, each from key to the frame that shows
+ * it, while typing into `field`: one slow frame from the machine in sixty does
+ * not fail the suite, a field that lags on most keys does. Event Timing reports
+ * only what takes 16 ms or more, so a key it does not report counts as 0.
+ */
+async function keystrokeP90(page: Page, field: Locator) {
+  await field.click();
+  await page.keyboard.press("End");
+  await page.evaluate(() => {
+    // The longest event of each key press: its keydown, input and keyup share one interaction.
+    const longest = new Map<number, number>();
+    Object.assign(window, { keystrokes: longest });
+    new PerformanceObserver((list) => {
+      // TypeScript's DOM types do not have Event Timing's interactionId yet.
+      for (const entry of list.getEntries() as (PerformanceEventTiming & { interactionId: number })[]) {
+        if (!entry.interactionId) continue;
+        longest.set(entry.interactionId, Math.max(longest.get(entry.interactionId) ?? 0, entry.duration));
+      }
+    }).observe({ type: "event", durationThreshold: 16 } as PerformanceObserverInit);
+  });
+  const text = " and the writer keeps going on, word by word, to the end".padEnd(keystrokes, ".");
+  await page.keyboard.type(text, { delay: 60 });
+  await page.waitForTimeout(500);
+  const reported = await page.evaluate(() => [...(window as unknown as { keystrokes: Map<number, number> }).keystrokes.values()]);
+  const all = [...reported, ...Array<number>(Math.max(0, keystrokes - reported.length)).fill(0)].sort((x, y) => x - y);
+  return all[Math.ceil(all.length * keystrokeShare) - 1];
+}
+
+
+test("S3 with every save held back a second, each change shows within budget and no button waits on the server, and a keystroke shows in its own frame in Write with a long piece, in Ideas and in search, with the CPU slowed four times", async ({
   page,
+  context,
   signedIn,
 }) => {
-  test.slow();
+  test.setTimeout(longTest);
   const world = await seedWorld(signedIn.id);
   const piece = `/pieces/${world.pieceId}`;
 
@@ -431,49 +491,8 @@ test("line 2: with every save held back a second, each change shows within budge
   expect(await disabledButtons(page)).toEqual([]);
   await expect(page).toHaveURL(/\/pieces\/[0-9a-f-]{36}$/, { timeout: 10_000 });
   await page.unrouteAll({ behavior: "wait" });
-});
 
-// How many keys are typed into each field, and the share of them that must be within budget.
-const keystrokes = 60;
-const keystrokeShare = 0.9;
-
-/**
- * The 90th percentile of the keystrokes, each from key to the frame that shows
- * it, while typing into `field`: one slow frame from the machine in sixty does
- * not fail the suite, a field that lags on most keys does. Event Timing reports
- * only what takes 16 ms or more, so a key it does not report counts as 0.
- */
-async function keystrokeP90(page: Page, field: Locator) {
-  await field.click();
-  await page.keyboard.press("End");
-  await page.evaluate(() => {
-    // The longest event of each key press: its keydown, input and keyup share one interaction.
-    const longest = new Map<number, number>();
-    Object.assign(window, { keystrokes: longest });
-    new PerformanceObserver((list) => {
-      // TypeScript's DOM types do not have Event Timing's interactionId yet.
-      for (const entry of list.getEntries() as (PerformanceEventTiming & { interactionId: number })[]) {
-        if (!entry.interactionId) continue;
-        longest.set(entry.interactionId, Math.max(longest.get(entry.interactionId) ?? 0, entry.duration));
-      }
-    }).observe({ type: "event", durationThreshold: 16 } as PerformanceObserverInit);
-  });
-  const text = " and the writer keeps going on, word by word, to the end".padEnd(keystrokes, ".");
-  await page.keyboard.type(text, { delay: 60 });
-  await page.waitForTimeout(500);
-  const reported = await page.evaluate(() => [...(window as unknown as { keystrokes: Map<number, number> }).keystrokes.values()]);
-  const all = [...reported, ...Array<number>(Math.max(0, keystrokes - reported.length)).fill(0)].sort((x, y) => x - y);
-  return all[Math.ceil(all.length * keystrokeShare) - 1];
-}
-
-test("line 3: a keystroke shows in its own frame in Write with a long piece, in Ideas and in search, with the CPU slowed four times", async ({
-  page,
-  context,
-  signedIn,
-}) => {
-  test.slow();
-  const world = await seedWorld(signedIn.id);
-  const piece = `/pieces/${world.pieceId}`;
+  // Keystrokes, with the CPU slowed four times.
   // 2,100 words in sentences of fourteen, each one Hone can mark.
   const long = Array.from({ length: 150 }, () => "Words a writer keeps putting down to see what they think at the end.").join(" ");
 
@@ -496,26 +515,4 @@ test("line 3: a keystroke shows in its own frame in Write with a long piece, in 
   report("keystroke", took);
   const over = Object.entries(took).filter(([field, ms]) => ms > budget.keystroke[field as keyof typeof took]);
   expect(over, `keystrokes at the 90th percentile: ${JSON.stringify(took)}`).toEqual([]);
-});
-
-test("line 4: no page shows a hydration error or any console error, on a phone or a desktop", async ({
-  page,
-  signedIn,
-}) => {
-  test.slow();
-  const world = await seedWorld(signedIn.id);
-  const errors: string[] = [];
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(`${page.url()}: ${message.text()}`);
-  });
-  page.on("pageerror", (error) => errors.push(`${page.url()}: ${error.message}`));
-  const paths = [...stops(world).map((stop) => stop.path), `/notes/${world.noteId}`, "/pieces/new"];
-  for (const size of [phone, desktop]) {
-    await page.setViewportSize(size);
-    for (const path of paths) {
-      await page.goto(path);
-      await settle(page);
-    }
-  }
-  expect(errors).toEqual([]);
 });

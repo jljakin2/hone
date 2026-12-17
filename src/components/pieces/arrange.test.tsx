@@ -108,6 +108,23 @@ describe("Arrange", () => {
     expect(tray().getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Note · StoryPaper beats screens"]);
   });
 
+  it("tells an idea from a note in words and in shape, not by colour alone", () => {
+    render(<Arrange pieceId={pieceId} items={[stall, paper]} cards={[placed[0], { id: "c3", item: paper, x: 300, y: 0 }]} arrows={[]} />);
+    const idea = screen.getByRole("group", { name: "Idea: Open with the stall" });
+    const note = screen.getByRole("group", { name: "Note, story: Paper beats screens" });
+    expect(idea.textContent).toContain("Idea");
+    expect(note.textContent).toContain("Note · Story");
+    const ideaCard = idea.querySelector("[data-card]")!;
+    const noteCard = note.querySelector("[data-card]")!;
+    expect(ideaCard.getAttribute("data-card")).toBe("idea");
+    expect(noteCard.getAttribute("data-card")).toBe("note");
+    // A note has a heavy left edge an idea does not.
+    expect(noteCard.className).toMatch(/border-s-4/);
+    expect(ideaCard.className).not.toMatch(/border-s-4/);
+    // And opens from its card, with a way back to the board.
+    expect(within(note).getByRole("link", { name: "Open Paper beats screens" })).toBeTruthy();
+  });
+
   it("places a tray item on the board", async () => {
     actions.placeCard.mockResolvedValue({});
     renderBoard();
