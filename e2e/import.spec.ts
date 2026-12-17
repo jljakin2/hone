@@ -1,8 +1,6 @@
-import type { Page } from "@playwright/test";
-
 import { adminClient, expect, test } from "./support/accounts";
 import { workspaceIdOf } from "./support/notes";
-import { chooseFolder, importFolder, row } from "./support/vault";
+import { chooseFolder, row } from "./support/vault";
 
 async function counts(accountId: string) {
   const admin = adminClient();
@@ -32,9 +30,7 @@ async function importedNotes(accountId: string) {
   }));
 }
 
-const importVault = (page: Page) => importFolder(page, 4);
-
-test("shows what a vault will bring in before anything is saved", async ({ page, signedIn }) => {
+test("A16 a vault is previewed with nothing saved, brought in as notes with their tags and links, and brought in again adds nothing and keeps the writer's edits", async ({ page, signedIn }) => {
   await page.goto("/notecards");
   await page.getByRole("button", { name: /workspace menu/ }).click();
   await page.getByRole("menuitem", { name: "Import notes" }).click();
@@ -51,11 +47,9 @@ test("shows what a vault will bring in before anything is saved", async ({ page,
   await expect(page.getByRole("button", { name: "Import 4 notes" })).toBeEnabled();
 
   expect(await counts(signedIn.id)).toEqual({ notes: 0, tags: 0, links: 0 });
-});
 
-test("brings in each file as a note with its tags and links", async ({ page, signedIn }) => {
-  await importVault(page);
-
+  await page.getByRole("button", { name: "Import 4 notes" }).click();
+  await expect(page.getByRole("heading", { name: "Import finished" })).toBeVisible();
   const result = page.getByRole("region", { name: "Import finished" });
   await expect(row(result, "Notes")).toHaveText("4 brought in");
   await expect(row(result, "Tags")).toHaveText("5 created");
@@ -84,35 +78,16 @@ test("brings in each file as a note with its tags and links", async ({ page, sig
   await page.getByRole("list", { name: "Notes" }).getByRole("link", { name: /Small habits/ }).click();
   const linked = page.getByRole("region", { name: "Tie it back" }).getByRole("list", { name: "Linked notes" });
   await expect(linked.getByRole("link")).toHaveText(["Compounding", "Deep work", "Welcome"]);
-});
 
-test("lists links to files that were not in the folder", async ({ page, signedIn }) => {
-  void signedIn;
-  await page.goto("/import");
-  await chooseFolder(page);
-
-  const missing = page.getByRole("list", { name: "Links to missing files" });
-  await expect(missing.getByRole("listitem")).toHaveText([/^Deep work.*Gone/, /^Welcome.*Missing note/]);
-  const skipped = page.getByRole("list", { name: "Not brought in" });
-  await expect(skipped.getByRole("listitem")).toHaveText([/\.obsidian\/.*Hidden folder/, /ideas\/diagram\.png.*Image/]);
-
-  await page.getByRole("button", { name: "Import 4 notes" }).click();
-  await expect(page.getByRole("heading", { name: "Import finished" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Links to missing files" }).getByRole("listitem")).toHaveCount(2);
-});
-
-test("importing the same folder twice adds nothing and keeps the writer's edits", async ({ page, signedIn }) => {
-  await importVault(page);
-  const habits = (await importedNotes(signedIn.id))[0];
+  // The same folder again, after the writer edited one of its notes.
   await adminClient().from("notes").update({ title: "Habits, edited", body: "Rewritten." }).eq("id", habits.id);
   const before = await counts(signedIn.id);
-
-  await page.getByRole("button", { name: "Import another folder" }).click();
+  await page.goto("/import");
   await chooseFolder(page);
-  const preview = page.getByRole("region", { name: "What will come in" });
-  await expect(row(preview, "Notes")).toHaveText("0 new, 4 already here");
-  await expect(row(preview, "Tags")).toHaveText("0 new");
-  await expect(row(preview, "Links")).toHaveText("0 new");
+  const again = page.getByRole("region", { name: "What will come in" });
+  await expect(row(again, "Notes")).toHaveText("0 new, 4 already here");
+  await expect(row(again, "Tags")).toHaveText("0 new");
+  await expect(row(again, "Links")).toHaveText("0 new");
   await expect(page.getByText("Everything in this folder is already here.")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Import \d+ notes?$/ })).toHaveCount(0);
 

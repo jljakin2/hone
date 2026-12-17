@@ -14,7 +14,7 @@ vi.mock("@/lib/pieces/actions", () => ({
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push: vi.fn() }) }));
 
-const { Gather } = await import("./gather");
+const { Gather, NotesUnderTags } = await import("./gather");
 const { gatherHref, noteFromPiece } = await import("./gathered-notes");
 
 const tags: TagCount[] = [
@@ -65,6 +65,20 @@ describe("Gather", () => {
     expect(screen.getByText("No notes under these tags.")).toBeTruthy();
     fireEvent.click(region("Tags").getByRole("checkbox", { name: "craft 2 notes" }));
     expect(replace).toHaveBeenCalledWith("/pieces/p1/gather?tag=t2", { scroll: false });
+  });
+
+  it("while the ticked tags change, holds back adding a note that may be on its way out", () => {
+    const onAdd = vi.fn();
+    const props = { pieceId: "p1", ticked: ["t1"], notes: [paper, writing], gatheredIds: new Set<string>(), onAdd };
+    const { rerender } = render(<NotesUnderTags {...props} busy />);
+    const add = () => screen.getByRole("button", { name: "Add Paper beats screens" }) as HTMLButtonElement;
+    expect(add().disabled).toBe(true);
+    fireEvent.click(add());
+    expect(onAdd).not.toHaveBeenCalled();
+
+    rerender(<NotesUnderTags {...props} busy={false} />);
+    fireEvent.click(add());
+    expect(onAdd).toHaveBeenCalledWith(paper);
   });
 
   it("adds a note under a ticked tag, marks it added and lists it as gathered", async () => {
