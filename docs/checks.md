@@ -1,6 +1,6 @@
 # Checks
 
-Every check runs in three places: by hand, in a git hook, and in CI on every pull request and on `main`. All three run the same commands. A failing check refuses the commit, the push or the merge.
+Every check runs by hand and in CI on every pull request. Four of them also run in a git hook on every commit. On every push to `main`, CI runs those four and the coverage floor, everything but the browser tests. Nothing runs on push from a machine. A failing check refuses the commit or the merge.
 
 ## The checks
 
@@ -11,7 +11,7 @@ Every check runs in three places: by hand, in a git hook, and in CI on every pul
 | Lint | Any ESLint error or warning | `pnpm lint` |
 | Unit tests | A failing unit test | `pnpm test` |
 | Coverage floor | Unit tests covering less than 85% of `src/` | `pnpm test:coverage` |
-| Browser tests | A failing test against the production build, or a run with more sign-ins than the budget | `pnpm test:e2e` |
+| Browser and database tests | A failing test against the production build and a throwaway Supabase, or a run with more sign-ins than the budget | `pnpm test:e2e`, with a throwaway Supabase running (see below) |
 
 `pnpm check` runs all six in order.
 
@@ -20,12 +20,15 @@ Every check runs in three places: by hand, in a git hook, and in CI on every pul
 | Where | Checks |
 |---|---|
 | On commit (`.githooks/pre-commit`) | Secret scan of what is staged, type-check, lint, unit tests |
-| On push (`.githooks/pre-push`) | Coverage floor, browser tests |
-| In CI (`.github/workflows/checks.yml`) | All six, on every pull request and every push to `main` |
+| On push | None |
+| In CI (`.github/workflows/checks.yml`), on a pull request | All six. The browser and database tests run against a throwaway Supabase started inside the job |
+| In CI, on a push to `main` | Secret scan, type-check, lint, unit tests with the coverage floor. Not the browser tests: the commit that lands is the one that passed them on its pull request |
+
+The coverage floor and the browser tests run only in CI, or by hand. The test suite never uses the hosted Supabase project: in CI and on a machine it runs against a throwaway Supabase built from `supabase/migrations`.
 
 ## Set up
 
-`pnpm install` turns the hooks on by pointing git at `.githooks/`. To confirm, run `git config core.hooksPath`. It prints `.githooks`.
+`pnpm install` turns the commit hook on by pointing git at `.githooks/`. To confirm, run `git config core.hooksPath`. It prints `.githooks`.
 
 Browser tests need Chromium once per machine: `pnpm exec playwright install chromium`.
 
@@ -97,20 +100,50 @@ The floor is 85% of lines, functions, branches and statements across `src/`. It 
 
 Playwright, with tests in `e2e/`, in Chromium. Each run builds the app and starts it on port 3100. If something is already using that port the run fails. Stop it and run again.
 
-They talk to the development Supabase project named in `.env.example`, so the three variables there must be set: in `.env.local` or the shell on a machine, as repository secrets in CI. Tests make their accounts with the secret key and delete them when done. One test signs up through the page; it needs "Confirm email" off in the Supabase project.
+### What the suite holds
+
+34 tests: 19 that drive the app and 15 that talk only to the database. A browser test is kept only for what a unit test cannot show: real row-level security and Storage, words that must survive reloads, tabs and sign-outs, and one walk through each step against the production build. Everything else is a unit test beside its code.
+
+- `e2e/rls.spec.ts` holds the 15 database tests, R1 to R15: what a second account and a signed-out visitor cannot read or change, and the database's own rules. It runs in order in one worker with one pair of accounts, seeded once with a row of every kind, and checks at the end that none of their rows or files are left.
+- `e2e/shared-browser.spec.ts` holds the two tests with two writers on one browser. Its second writer is made once for the file.
+- Every other test uses the worker's signed-in account, and `e2e/auth.spec.ts` makes the one account that signs up through the page.
+
+`e2e/support/suite-shape.test.ts` fails if a spec file is added, or a test added to one, without changing the count it pins; if any spec but those two makes an account of its own with `createAccount(`; or if anything under `src/` uses the secret key or an admin client. The app reads and writes only as the signed-in writer, so the database tests speak for it.
+
+### The throwaway Supabase
+
+`supabase/config.jsonc` describes it: Postgres, Auth, PostgREST and Storage, with "Confirm email" off and nothing else running. `supabase start` builds it from `supabase/migrations` alone, including the image bucket and the sign-up trigger, and `supabase stop --no-backup` throws it and its data away. It needs Docker and the Supabase CLI.
+
+In CI, `supabase/setup-cli` installs the CLI at a pinned version. The job starts the stack, reads its address and keys from `supabase status -o env` into the three variables in `.env.example`, runs the tests and stops the stack, whatever happened. The job reads no Supabase secrets.
+
+On a machine:
+
+```sh
+supabase start --exclude imgproxy,mailpit,studio,edge-runtime,logflare,vector,supavisor,realtime,postgres-meta
+eval "$(supabase status -o env \
+  --override-name api.url=NEXT_PUBLIC_SUPABASE_URL \
+  --override-name auth.publishable_key=NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY \
+  --override-name auth.secret_key=SUPABASE_SECRET_KEY \
+  | grep -E '^(NEXT_PUBLIC_SUPABASE_URL|NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY|SUPABASE_SECRET_KEY)=' | sed 's/^/export /')"
+pnpm test:e2e
+supabase stop --no-backup
+```
+
+Variables set in the shell win over `.env.local`, for the tests and for the build. Check `echo $NEXT_PUBLIC_SUPABASE_URL` prints a `127.0.0.1` address before you run: with `.env.local` alone the tests would reach the hosted project.
+
+Tests make their accounts with the local secret key and delete them when done.
 
 ### The sign-in budget
 
-Supabase Auth limits password sign-ins by IP address: a burst of 30, then 150 every 5 minutes. A run that signs in more often has its last sign-ins refused, and their tests fail. So a run may sign in at most 20 times, set in `e2e/support/sign-in-budget.ts`.
+Supabase Auth limits password sign-ins by IP address: a burst of 30, then 150 every 5 minutes. The throwaway Supabase keeps the same limits, so the tests see what the hosted project would do. A run that signs in more often has its last sign-ins refused, and their tests fail. So a run may sign in at most 20 times, set in `e2e/support/sign-in-budget.ts`.
 
 - `signedIn` and `signedInTest` use one account per worker. It signs in once a run, and each test gets its session cookies. The session is saved on disk under the worker's index, so when a test fails and Playwright starts a new worker in its place, the new worker reuses it instead of signing in again. Before each test, the account's workspace is deleted and made again exactly as the sign-up trigger made it, so every test starts with an empty workspace. The run deletes these accounts when it ends.
-- `account` is a fresh account per test that is not signed in. Tests about signing up, signing in and signing out use it with the real forms.
-- `signInAs` gives an account a session from a sign-in link made with the secret key. The link is checked at `/auth/v1/verify`, which has a limit of its own (a burst of 30, then 360 an hour), not at `/auth/v1/token`, so it is not counted. Each account gets one session per worker and reuses it after that. Row-level security files run in order in one worker, so each of their accounts gets one.
-- The config caps a run at 4 workers, so the count does not grow with the number of cores. Passing `--workers` overrides it.
+- `signInAs` gives an account a session from a sign-in link made with the secret key. The link is checked at `/auth/v1/verify`, which has a limit of its own (a burst of 30, then 360 an hour), not at `/auth/v1/token`, so it is not counted. Each account gets one session per worker and reuses it after that. The database file runs in order in one worker, so each of its two accounts gets one.
+- The config caps a run at 2 workers, so the count does not grow with the number of cores, and the machine has room for the Supabase it also runs. Passing `--workers` overrides it.
 
 The global setup, `e2e/support/global-setup.ts`, counts every password sign-in: those the helpers make, and every form the page posts to `/sign-in` or `/sign-up`. After the run it deletes the workers' accounts, prints the count and fails the run if it is over 20. A unit test refuses a spec that takes `test` from `@playwright/test` instead of `e2e/support/accounts.ts`, where the counting happens.
 
-A full run signs in about 8 times: once for each of the 4 workers and 4 times through the forms. A new spec file adds none unless it posts a form. A failed test does not add any; a retried test that posts a form adds one each time it posts.
+A full run signs in 5 times: once for each of the 2 workers and 3 times through the forms, all in the sign-up test. A new spec file adds none unless it posts a form. A failed test does not add any; a retried test that posts a form adds one each time it posts.
 
 If a change pushes the count over, reuse a session rather than raising the budget.
 
@@ -118,7 +151,7 @@ After a failure, `pnpm exec playwright show-report` opens the report.
 
 ### Contrast and reading floors
 
-`e2e/readability.spec.ts` visits every screen in the light and the dark theme, with the delete-note dialog and the tries box open, and fails on any text under these floors. Its message names the screen and the element.
+`e2e/readability.spec.ts` visits every screen in the light and the dark theme, on a laptop and a phone, with the delete-note dialog and the tries box open, and fails on any text under these floors. It also checks that every page paints in the stored theme from its first frame. Its message names the screen and the element.
 
 - All text: WCAG AA, 4.5:1, or 3:1 for large text, checked by axe (`@axe-core/playwright`, rule `color-contrast`).
 - Text read or written at length (a note's body, the write page, the tries box, a note's body beside the page): 7:1 (WCAG AAA), at least 16px (14px beside the page), line height at least 1.5, and 55 to 75 characters a line where it has a column of its own on a 1440px screen. On a 390px phone the same text is at least 16px and no screen scrolls sideways.

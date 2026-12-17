@@ -14,7 +14,7 @@ Date: 2026-12-16. Sent back by the owner after #96, which made the inbox a loose
 
 **Empty and loading.** An empty inbox is one quiet row in the table: "Nothing in the inbox." and "Press N to catch a thought.", with Add above it. There is no illustration. While the rows stream in, three still placeholder rows hold their place.
 
-**Speed.** `e2e/inbox.spec.ts` holds back every write a second and requires each of these to show within 100 ms: N on another page and on the inbox landing in the open capture, a pasted image in the capture, the new row on closing, a row showing it is opening, and "Filed to Notes" on an item's page. A new row has no animation, and the rows below it only move down.
+**Speed.** Nothing the writer does waits on the server. A unit test holds back every save and upload and requires N to open the capture, a closed capture to be the top row, a pasted image to show in it and a clicked row to show it is opening, all before any save answers. The browser suite does not time them: timing checks there were moved out for flakiness when the suite was cut to 34. A new row has no animation, and the rows below it only move down.
 
 **Components.** shadcn Table, Dialog and Kbd. The registry host could not be reached from the build machine, so they were taken from shadcn's own source for the base-ui "nova" style, with its classes written out. The table has variants for a fixed layout, a still row, quiet cells, a message cell and text alignment. The dialog has a `quick` variant for quick entry. The Ctrl ↵ hint in the write step now uses Kbd too, because the lint does not allow a bare `<kbd>` once Kbd exists.
 

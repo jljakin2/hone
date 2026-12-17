@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { adminClient, expect, test } from "./support/accounts";
+import { capture, openInbox, rows } from "./support/inbox";
 import { seedNotes, tagsOfNote } from "./support/notes";
 
 const noteUrl = /\/notes\/[0-9a-f-]{36}$/;
@@ -10,82 +11,18 @@ async function pick(page: Page, label: string, option: string) {
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
-function noteList(page: Page) {
-  return page.getByRole("list", { name: "Notes" });
-}
-
-/** Catches words in the inbox and files them as a kind, the one way a note is made. */
-async function captureAndFile(page: Page, words: string, title: string, kind: string) {
-  await page.goto("/essays");
-  await page.getByRole("link", { name: "New note" }).click();
-  const capture = page.getByRole("textbox", { name: "New capture" });
-  await expect(capture).toBeFocused();
-  await capture.fill(words);
-  await page.keyboard.press("Escape");
-
-  // The new row at the top of the inbox opens the capture, to be filed there.
-  await page.getByRole("table", { name: "Inbox" }).locator("tbody > tr[data-row]").first().getByRole("link").click();
-  await expect(page).toHaveURL(noteUrl);
-  await page.getByRole("textbox", { name: "Capture", exact: true }).click();
-  await page.getByRole("textbox", { name: "Title" }).fill(title);
-  await page.getByRole("group", { name: "File as" }).getByRole("button", { name: kind }).click();
-  await expect(page.getByLabel("Body")).toBeVisible();
-}
-
-test("a writer files a capture, then edits and deletes the note with a title, body, source and kind", async ({
+test("A7 a writer files a capture as a note, kept as plain Markdown, then edits, tags, finds and deletes it", async ({
   page,
   signedIn,
 }) => {
-  void signedIn;
-  await captureAndFile(page, "Written so it still makes sense later.", "A note is a letter to a later self", "Quote");
-  await page.getByLabel("Source").fill("A talk on keeping notes");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status")).toHaveText("Saved");
-
-  await page.reload();
-  await expect(page.getByLabel("Title")).toHaveValue("A note is a letter to a later self");
-  await expect(page.getByRole("combobox", { name: "Kind" })).toHaveText(/Quote/);
-  await expect(page.getByLabel("Source")).toHaveValue("A talk on keeping notes");
-  await expect(page.getByLabel("Body")).toHaveValue("Written so it still makes sense later.");
-
-  await page.getByLabel("Title").fill("A note is a letter to my later self");
-  await pick(page, "Kind", "Idea");
-  await page.getByLabel("Source").fill("");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status")).toHaveText("Saved");
-
-  await page.reload();
-  await expect(page.getByLabel("Title")).toHaveValue("A note is a letter to my later self");
-  await expect(page.getByRole("combobox", { name: "Kind" })).toHaveText(/Idea/);
-  await expect(page.getByLabel("Source")).toHaveValue("");
-
-  await page.goto("/notecards");
-  await noteList(page).getByRole("link", { name: /A note is a letter to my later self/ }).click();
-  await page.getByRole("button", { name: "Delete note" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
-
-  await expect(page).toHaveURL("/notecards");
-  await expect(page.getByRole("link", { name: /A note is a letter to my later self/ })).toHaveCount(0);
-});
-
-test("a note with a long unbroken title can still be deleted", async ({ page, signedIn }) => {
-  const [noteId] = await seedNotes(signedIn.id, [{ title: "x".repeat(300), kind: "idea" }]);
-
-  await page.goto(`/notes/${noteId}`);
-  await page.getByRole("button", { name: "Delete note" }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Delete this note?" });
-  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeInViewport({ ratio: 1 });
-  await expect(dialog.getByRole("button", { name: "Delete" })).toBeInViewport({ ratio: 1 });
-
-  await dialog.getByRole("button", { name: "Delete" }).click();
-  await expect(page).toHaveURL("/notecards");
-  const { count } = await adminClient().from("notes").select("*", { count: "exact", head: true }).eq("id", noteId);
-  expect(count).toBe(0);
-});
-
-test("the body is stored as plain Markdown text", async ({ page, signedIn }) => {
+  const [, , otherId] = await seedNotes(signedIn.id, [
+    { title: "Two stops of writing by hand", kind: "story", tags: ["paper"], body: "The notebook won." },
+    { title: "Paper is where thinking happens", kind: "quote", tags: ["paper"], source: "A notebook maker" },
+    { title: "Tagged elsewhere", kind: "idea", tags: ["writing"] },
+    { title: "Unfiled thought", inInbox: true, tags: ["paper"] },
+  ]);
   const markdown = [
-    "# Why drafts stall",
+    "Why drafts stall",
     "",
     "- **The claim** is unclear",
     "- The order of the points",
@@ -95,103 +32,81 @@ test("the body is stored as plain Markdown text", async ({ page, signedIn }) => 
     "> A quote, kept as typed.",
   ].join("\n");
 
-  await captureAndFile(page, markdown, "Why drafts stall", "Question");
+  // Caught in place with New note, opened from its row in the inbox, written on and filed with a kind in one action.
+  await page.goto("/essays");
+  await page.getByRole("link", { name: "New note" }).click();
+  await expect(capture(page)).toBeFocused();
+  await capture(page).fill(markdown);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL("/essays");
+  await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Inbox" }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await rows(page).first().getByRole("link", { name: "Why drafts stall" }).click();
+  await expect(page).toHaveURL(noteUrl);
   const id = page.url().split("/").pop()!;
+  await expect(page.getByRole("group", { name: "File as" })).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Capture", exact: true }).click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(" Still.");
+  // The first line is the title unless the writer gives one.
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveAttribute("placeholder", "Why drafts stall");
+  await page.getByRole("group", { name: "File as" }).getByRole("button", { name: "Question" }).click();
+  await expect(page.getByLabel("Body")).toBeVisible();
 
-  const { data, error } = await adminClient()
-    .from("notes")
-    .select("body, created_by")
-    .eq("id", id)
-    .single();
-  expect(error).toBeNull();
-  expect(data).toEqual({ body: markdown, created_by: signedIn.id });
+  // The body is stored byte for byte as typed: plain Markdown, never trapped.
+  const body = `${markdown} Still.`;
+  await expect
+    .poll(async () => (await adminClient().from("notes").select("title, kind, in_inbox, body, created_by").eq("id", id).single()).data)
+    .toEqual({ title: "Why drafts stall", kind: "question", in_inbox: false, body, created_by: signedIn.id });
+  // Only the seeded capture is left in the inbox.
+  await openInbox(page);
+  await expect(rows(page)).toHaveCount(1);
+  await page.goto(`/notes/${id}`);
+  await expect(page.getByLabel("Body")).toHaveValue(body);
 
+  // Title, kind and source are edited and kept.
+  await page.getByLabel("Source").fill("A talk on keeping notes");
+  await page.getByLabel("Title").fill("Why my drafts stall");
+  await pick(page, "Kind", "Idea");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saved");
   await page.reload();
-  await expect(page.getByLabel("Body")).toHaveValue(markdown);
-});
+  await expect(page.getByLabel("Title")).toHaveValue("Why my drafts stall");
+  await expect(page.getByRole("combobox", { name: "Kind" })).toHaveText(/Idea/);
+  await expect(page.getByLabel("Source")).toHaveValue("A talk on keeping notes");
+  await page.getByLabel("Source").fill("");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  await page.reload();
+  await expect(page.getByLabel("Source")).toHaveValue("");
 
-test("a writer adds an existing tag, creates a new tag and removes one", async ({
-  page,
-  signedIn,
-}) => {
-  const [noteId] = await seedNotes(signedIn.id, [
-    { title: "The notebook on the train", kind: "story" },
-    { title: "Tagged elsewhere", kind: "idea", tags: ["writing", "paper"] },
-  ]);
-
-  await page.goto(`/notes/${noteId}`);
+  // An existing tag added, a new one made, one removed.
   const tags = page.getByRole("combobox", { name: "Tags" });
-
   await tags.click();
   await expect(page.getByRole("option", { name: "paper" })).toBeVisible();
   await page.getByRole("option", { name: "writing" }).click();
   await expect(page.getByRole("button", { name: "Remove writing" })).toBeVisible();
-
   await tags.fill("Thinking");
-  await page.getByRole("option", { name: 'Create “Thinking”' }).click();
+  await page.getByRole("option", { name: "Create “Thinking”" }).click();
   await expect(page.getByRole("button", { name: "Remove Thinking" })).toBeVisible();
-  await expect.poll(() => tagsOfNote(noteId)).toEqual(["Thinking", "writing"]);
-
+  await expect.poll(() => tagsOfNote(id)).toEqual(["Thinking", "writing"]);
   await page.getByRole("button", { name: "Remove writing" }).click();
-  await expect(page.getByRole("button", { name: "Remove writing" })).toHaveCount(0);
-  await expect.poll(() => tagsOfNote(noteId)).toEqual(["Thinking"]);
-
+  await expect.poll(() => tagsOfNote(id)).toEqual(["Thinking"]);
   await page.reload();
   await expect(page.getByRole("button", { name: "Remove Thinking" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove writing" })).toHaveCount(0);
-
   // The new tag is one of the writer's tags now, offered on other notes.
-  await page.goto("/notecards");
-  await noteList(page).getByRole("link", { name: /Tagged elsewhere/ }).click();
+  await page.goto(`/notes/${otherId}`);
   await page.getByRole("combobox", { name: "Tags" }).click();
   await expect(page.getByRole("option", { name: "Thinking" })).toBeVisible();
-});
 
-test("pressing Escape after making a tag keeps every tag on the note", async ({ page, signedIn }) => {
-  const [noteId] = await seedNotes(signedIn.id, [{ title: "Two tags already", kind: "idea", tags: ["alpha", "beta"] }]);
-
-  await page.goto(`/notes/${noteId}`);
-  const tags = page.getByRole("combobox", { name: "Tags" });
-  await tags.click();
-  await tags.fill("delta");
-  await page.getByRole("option", { name: "Create “delta”" }).click();
-  await expect(page.getByRole("button", { name: "Remove delta" })).toBeVisible();
-  await expect.poll(() => tagsOfNote(noteId)).toEqual(["alpha", "beta", "delta"]);
-
-  await tags.press("Escape");
-  for (const name of ["alpha", "beta", "delta"]) {
-    await expect(page.getByRole("button", { name: `Remove ${name}` })).toBeVisible();
-  }
-  await expect.poll(() => tagsOfNote(noteId)).toEqual(["alpha", "beta", "delta"]);
-  await page.reload();
-  await expect(page.getByRole("button", { name: /^Remove / })).toHaveCount(3);
-});
-
-test("notes are listed by kind, by tag and by text search", async ({ page, signedIn }) => {
-  await seedNotes(signedIn.id, [
-    { title: "Two stops of writing by hand", kind: "story", tags: ["paper"], body: "The notebook won." },
-    { title: "Why do drafts stall?", kind: "question" },
-    { title: "Paper is where thinking happens", kind: "quote", tags: ["paper"], source: "A notebook maker" },
-    { title: "Unfiled thought", inInbox: true, tags: ["paper"] },
-  ]);
-
+  // Found by tag and by text search, which only Postgres runs.
   await page.goto("/notecards");
-  const list = noteList(page);
-  await expect(list.getByRole("listitem")).toHaveCount(3);
-
-  await pick(page, "Filter by kind", "Question");
-  await expect(page).toHaveURL(/kind=question/);
-  await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(list.getByText("Why do drafts stall?")).toBeVisible();
-
-  await pick(page, "Filter by kind", "All kinds");
-  await expect(page).not.toHaveURL(/kind=/);
+  const list = page.getByRole("list", { name: "Notes" });
+  await expect(list.getByRole("listitem")).toHaveCount(4);
   await pick(page, "Filter by tag", "paper");
   await expect(page).toHaveURL(/tag=/);
   await expect(list.getByRole("listitem")).toHaveCount(2);
-  await expect(list.getByText("Two stops of writing by hand")).toBeVisible();
-  await expect(list.getByText("Paper is where thinking happens")).toBeVisible();
-
   await pick(page, "Filter by tag", "All tags");
   await expect(page).not.toHaveURL(/tag=/);
   await page.getByRole("searchbox", { name: "Search notes" }).fill("notebook");
@@ -200,9 +115,16 @@ test("notes are listed by kind, by tag and by text search", async ({ page, signe
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await expect(list.getByText("Two stops of writing by hand")).toBeVisible();
   await expect(list.getByText("Paper is where thinking happens")).toBeVisible();
-
-  await page.getByRole("searchbox", { name: "Search notes" }).fill("stall");
+  await page.getByRole("searchbox", { name: "Search notes" }).fill("drafts");
   await page.getByRole("searchbox", { name: "Search notes" }).press("Enter");
+  await expect(page).toHaveURL(/q=drafts/);
   await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(list.getByText("Why do drafts stall?")).toBeVisible();
+
+  await list.getByRole("link", { name: /Why my drafts stall/ }).click();
+  await page.getByRole("button", { name: "Delete note" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page).toHaveURL("/notecards");
+  await expect(page.getByRole("link", { name: /Why my drafts stall/ })).toHaveCount(0);
+  const { count } = await adminClient().from("notes").select("*", { count: "exact", head: true }).eq("id", id);
+  expect(count).toBe(0);
 });

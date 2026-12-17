@@ -48,6 +48,7 @@ const { InboxCapture, Pile, PileFromServer } = await import("./pile");
 const { inboxCount } = await import("./inbox-count");
 const { clearKept, openScope } = await import("./capture-store");
 const { openCapture } = await import("./editable");
+const { CaptureKey } = await import("./capture-key");
 
 function card(id: string, fields: Partial<PileCard> = {}): PileCard {
   return { id, title: "", body: "", createdAt: "2026-12-15T00:00:00Z", images: [], previews: [], ...fields };
@@ -237,6 +238,8 @@ describe("Pile, the inbox's table and capture", () => {
     expect(within(rows()[3]).getByText("Has an image")).toBeTruthy();
     expect(rows()[0].querySelector("time")!.getAttribute("datetime")).toBe("2026-12-16T09:05:00Z");
     expect(rows()[3].querySelector("time")!.textContent).toMatch(/2025$/);
+    // A phone shows the month and year, short enough never to be cut off.
+    expect(rows()[3].querySelector("time .md\\:hidden")!.textContent).toBe("Jun 2025");
     expect(within(rows()[1]).getByRole("link").getAttribute("href")).toBe("/notes/b");
     expect(screen.queryByRole("img")).toBeNull();
     expect(document.querySelector("[data-capture]")).toBeNull();
@@ -539,6 +542,51 @@ describe("InboxCapture, the capture on every page", () => {
     await act(async () => landed({}));
     rerender(page([card("other", { body: "Other" })]));
     expect(labels()).toEqual(["Other"]);
+  });
+
+  it("closes the capture on an Esc held while it opened, and loses nothing typed after an N pressed as the last one closed", async () => {
+    render(
+      <InboxCapture workspaceId="w1">
+        <CaptureKey />
+        <Pile>
+          <PileFromServer initial={[]} workspaceId="w1" />
+        </Pile>
+      </InboxCapture>,
+    );
+    // N, then the words and Esc, all before the capture's field has the cursor.
+    fireEvent.keyDown(window, { key: "n" });
+    for (const key of ["H", "i", "Escape"]) fireEvent.keyDown(window, { key });
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "New capture" })).toBeNull());
+    expect(labels()).toEqual(["Hi"]);
+
+    // N straight after the last capture closed, and the words typed after it.
+    for (const key of ["n", "Y", "o", "u", "Escape"]) fireEvent.keyDown(window, { key });
+    await waitFor(() => expect(labels()).toEqual(["You", "Hi"]));
+  });
+
+  it("waits on no save: with every one held back, N opens, a closed capture is the top row, and a row shows it is opening", async () => {
+    const never = new Promise<never>(() => {});
+    saveCapture.mockReturnValue(never);
+    uploadImage.mockReturnValue(never);
+    render(
+      <InboxCapture workspaceId="w1">
+        <Pile>
+          <PileFromServer initial={[card("old", { body: "Older" })]} workspaceId="w1" />
+        </Pile>
+      </InboxCapture>,
+    );
+    act(() => openCapture());
+    await waitFor(() => expect(document.activeElement).toBe(composer()));
+    fireEvent.change(composer(), { target: { value: "Held back" } });
+    fireEvent.paste(composer(), { clipboardData: { files: [photo()], getData: () => "" } });
+    await screen.findByRole("img", { name: "Image in this capture" });
+    await close();
+    expect(labels()).toEqual(["Held back", "Older"]);
+
+    fireEvent.click(within(rows()[0]).getByRole("link"));
+    expect(within(rows()[0]).getByText("Opening…")).toBeTruthy();
+    expect(rows()[0].getAttribute("aria-busy")).toBe("true");
+    expect(router.push).not.toHaveBeenCalled();
   });
 });
 
