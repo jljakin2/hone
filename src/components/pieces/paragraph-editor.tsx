@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
 import {
   joinWithNext,
@@ -191,7 +192,7 @@ export function ParagraphEditor({ pieceId, place, revision, initial, labelledBy,
             aria-keyshortcuts="Control+Enter Meta+Enter"
           >
             Another try
-            <kbd className="ms-1 text-xs text-muted-foreground">Ctrl ↵</kbd>
+            <Kbd className="ms-1">Ctrl ↵</Kbd>
           </Button>
           <Button size="sm" variant="ghost" disabled={index < 1} onClick={() => joinWith(index - 1)}>
             Join with previous
