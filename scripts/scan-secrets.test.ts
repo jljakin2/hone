@@ -36,6 +36,8 @@ const refused: Record<string, string> = {
 
 const allowed: Record<string, string> = {
   "placeholder-email.md": "Write to name@example.com",
+  "reserved-domain-email.md": "Try ops@sub.region.example.test and long.name@holdings.example.com",
+  "form-placeholder.md": 'placeholder="name@company.com"',
   "git-remote.md": "git@github.com:org/repo.git",
   "package-version.md": "pnpm@9.10.0 and next@16.5.1",
   "ci-path.md": "/home/runner/work",
