@@ -26,9 +26,9 @@ export function PileSkeleton() {
   return (
     <div className="flex flex-col gap-6" aria-hidden="true">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4">
-        <Skeleton className="h-28" still />
-        <Skeleton className="h-44" still />
-        <Skeleton className="h-20" still />
+        <Skeleton className="h-28" />
+        <Skeleton className="h-44" />
+        <Skeleton className="h-20" />
       </div>
     </div>
   );

@@ -9,10 +9,10 @@ import { addIdeas, removeIdea, reorderIdeas, updateIdea, type PieceResult } from
 import { ideaMax } from "@/lib/pieces/piece-input";
 import type { Idea } from "@/lib/pieces/queries";
 
-import { attempt, holdLeaving } from "./attempt";
+import { holdLeaving, inOrder, persist } from "./attempt";
 
-// `key` stays the same while an idea added here waits for its id.
-type Row = Idea & { key: string; pending?: boolean };
+// An idea the server refused keeps the writer's words and says why under it.
+type Row = Idea & { refused?: string };
 
 const fieldClass =
   "h-8 border-transparent px-2 shadow-none hover:border-input focus-visible:border-ring dark:bg-transparent";
@@ -21,82 +21,133 @@ const fieldClass =
  * The writer's loose ideas, one line each, in their order, with a blank row at
  * the end. Enter adds or saves an idea, leaving a field saves it, and emptying
  * one takes it out. Alt with an arrow key, or the buttons, move an idea.
+ * Nothing waits on the server (decision 0017): an idea gets its id here, so it
+ * is a real row at once, and every change is sent behind the one before it.
  */
 export function IdeasList({ pieceId, ideas, autoFocus }: { pieceId: string; ideas: Idea[]; autoFocus?: boolean }) {
-  const [rows, setRows] = useState<Row[]>(() => ideas.map((idea) => ({ ...idea, key: idea.id })));
+  const [rows, setRows] = useState<Row[]>(ideas);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string>();
+  const [retrying, setRetrying] = useState(false);
   const newRef = useRef<HTMLInputElement>(null);
   const headingId = useId();
   const errorId = useId();
 
-  // On failure the list goes back to how it was, and says so.
-  async function run(action: () => Promise<PieceResult>, before?: Row[]) {
-    const { error } = await attempt(action);
-    setError(error);
-    if (error && before) setRows(before);
+  // The list as the writer sees it, for changes sent after they were made.
+  const current = useRef(rows);
+  // The ideas the server has: what was loaded, and each add that landed.
+  const landed = useRef(new Set(ideas.map((one) => one.id)));
+  // One change at a time, in the order made, so an edit never lands before the
+  // idea it changes. Ideas added while another change is on its way go together.
+  const [queue] = useState(() => inOrder(setRetrying));
+  const toAdd = useRef<string[]>([]);
+
+  // An idea the server refused is not saved, so leaving asks first while one is.
+  const anyRefused = rows.some((row) => row.refused);
+  useEffect(() => (anyRefused ? holdLeaving() : undefined), [anyRefused]);
+
+  function update(change: (rows: Row[]) => Row[]) {
+    current.current = change(current.current);
+    setRows(current.current);
   }
 
-  // Ideas wait here while earlier ones are saving, then go together. Ideas
-  // that failed to save stay listed and waiting, and Enter tries them again.
-  const waiting = useRef<Row[]>([]);
-  const sending = useRef(false);
-  const releaseFailed = useRef<() => void>(undefined);
-  useEffect(() => () => releaseFailed.current?.(), []);
+  function mark(id: string, refused: string | undefined) {
+    update((all) => all.map((row) => (row.id === id ? { ...row, refused } : row)));
+  }
+
+  /** Runs a change after the ones before it. */
+  function later(job: () => Promise<void>) {
+    // A job that throws (a redirect the server answered with) does not stop the ones after it.
+    queue.later(job).catch(() => {});
+  }
+
+  /** Sends a change until it reaches the server; one that lands clears an old alert. */
+  async function send(action: () => Promise<PieceResult>) {
+    const result = await persist(action, queue.retrying);
+    if (!result.error) setError(undefined);
+    return result;
+  }
+
+  // The order to send: the writer's, for the ideas the server has. One taken
+  // out here but not yet on the server goes last, until its removal lands.
+  function serverOrder() {
+    const shown = current.current.filter((row) => landed.current.has(row.id)).map((row) => row.id);
+    return [...shown, ...[...landed.current].filter((id) => !shown.includes(id))];
+  }
+
+  /** Sends ideas to the server. Refused together, each is tried alone, so only those at fault say so. */
+  async function addNow(ids: string[]) {
+    const batch = current.current.filter((row) => ids.includes(row.id)).map(({ id, body }) => ({ id, body }));
+    if (!batch.length) return;
+    const result = await send(() => addIdeas(pieceId, batch));
+    if (!result.error) {
+      for (const one of batch) landed.current.add(one.id);
+    } else if (batch.length > 1) {
+      for (const one of batch) await addNow([one.id]);
+    } else {
+      mark(batch[0].id, result.error);
+    }
+  }
 
   function add() {
     const body = draft.trim();
-    if (body) {
-      const id = `pending-${crypto.randomUUID()}`;
-      const temp = { id, key: id, body, pending: true };
-      setDraft("");
-      setRows((current) => [...current, temp]);
-      waiting.current.push(temp);
-    }
-    if (waiting.current.length && !sending.current) void send();
-  }
-
-  async function send() {
-    sending.current = true;
-    setError(undefined);
-    while (waiting.current.length) {
-      const batch = waiting.current.splice(0);
-      const result = await attempt(() => addIdeas(pieceId, batch.map((row) => row.body)));
-      const saved = "ideas" in result ? result.ideas : undefined;
-      if (saved?.length !== batch.length) {
-        waiting.current.unshift(...batch);
-        releaseFailed.current ??= holdLeaving();
-        setError(result.error);
-        break;
-      }
-      const byTemp = new Map(batch.map((row, n) => [row.id, { ...saved[n], key: row.key }]));
-      setRows((current) => current.map((row) => byTemp.get(row.id) ?? row));
-    }
-    if (!waiting.current.length) {
-      releaseFailed.current?.();
-      releaseFailed.current = undefined;
-    }
-    sending.current = false;
+    if (!body) return;
+    const id = crypto.randomUUID();
+    setDraft("");
+    update((all) => [...all, { id, body }]);
+    if (toAdd.current.push(id) > 1) return;
+    later(() => addNow(toAdd.current.splice(0)));
   }
 
   function remove(id: string) {
-    setRows(rows.filter((row) => row.id !== id));
+    const index = current.current.findIndex((row) => row.id === id);
+    const row = current.current[index];
+    update((all) => all.filter((one) => one.id !== id));
     newRef.current?.focus();
-    void run(() => removeIdea(pieceId, id), rows);
+    later(async () => {
+      if (!landed.current.has(id)) return;
+      const result = await send(() => removeIdea(pieceId, id));
+      if (!result.error) {
+        landed.current.delete(id);
+        return;
+      }
+      setError(result.error);
+      update((all) => [...all.slice(0, index), row, ...all.slice(index)]);
+    });
   }
 
   function save(id: string, body: string) {
-    setRows((current) => current.map((row) => (row.id === id ? { ...row, body } : row)));
-    void run(() => updateIdea(pieceId, id, body));
+    update((all) => all.map((row) => (row.id === id ? { ...row, body, refused: undefined } : row)));
+    later(async () => {
+      // An idea the server refused is added again with the writer's new words.
+      if (!landed.current.has(id)) {
+        await addNow([id]);
+        if (landed.current.has(id)) await send(() => reorderIdeas(pieceId, serverOrder()));
+        return;
+      }
+      const result = await send(() => updateIdea(pieceId, id, body));
+      if (result.error) mark(id, result.error);
+    });
   }
 
   function move(index: number, by: -1 | 1) {
     const to = index + by;
-    if (to < 0 || to >= rows.length || rows[index].pending || rows[to].pending) return;
-    const next = [...rows];
-    [next[index], next[to]] = [next[to], next[index]];
-    setRows(next);
-    void run(() => reorderIdeas(pieceId, next.filter((row) => !row.pending).map((row) => row.id)), rows);
+    if (to < 0 || to >= rows.length) return;
+    const [a, b] = [rows[index].id, rows[to].id];
+    const swap = (all: Row[]) => {
+      const [i, j] = [all.findIndex((row) => row.id === a), all.findIndex((row) => row.id === b)];
+      if (i < 0 || j < 0) return all;
+      const next = [...all];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    };
+    update(swap);
+    later(async () => {
+      const result = await send(() => reorderIdeas(pieceId, serverOrder()));
+      if (!result.error) return;
+      setError(result.error);
+      update(swap);
+    });
   }
 
   return (
@@ -108,7 +159,7 @@ export function IdeasList({ pieceId, ideas, autoFocus }: { pieceId: string; idea
         <ol aria-label="Ideas" className="flex flex-col gap-px">
           {rows.map((row, index) => (
             <IdeaRow
-              key={row.key}
+              key={row.id}
               idea={row}
               number={index + 1}
               first={index === 0}
@@ -116,7 +167,7 @@ export function IdeasList({ pieceId, ideas, autoFocus }: { pieceId: string; idea
               onSave={(body) => save(row.id, body)}
               onRemove={() => remove(row.id)}
               onMove={(by) => move(index, by)}
-              onNext={() => focusAfter(row.key, newRef.current)}
+              onNext={() => focusAfter(row.id, newRef.current)}
             />
           ))}
         </ol>
@@ -145,6 +196,9 @@ export function IdeasList({ pieceId, ideas, autoFocus }: { pieceId: string; idea
           {error}
         </p>
       )}
+      <p role="status" className="ps-8 text-sm text-muted-foreground text-pretty empty:hidden">
+        {retrying ? "Not saved yet. Retrying." : ""}
+      </p>
     </section>
   );
 }
@@ -176,15 +230,17 @@ function IdeaRow({
   onNext: () => void;
 }) {
   const [draft, setDraft] = useState(idea.body);
+  const refusedId = useId();
 
   function commit() {
     const body = draft.trim();
     if (!body) onRemove();
-    else if (body !== idea.body) onSave(body);
+    // A refused idea is sent again as it is when the writer moves on from it.
+    else if (body !== idea.body || idea.refused) onSave(body);
   }
 
   return (
-    <li data-idea={idea.key} className="group relative flex items-center gap-2">
+    <li data-idea={idea.id} className="group relative flex items-center gap-2">
       <span aria-hidden="true" className="w-4 shrink-0 text-end text-xs text-muted-foreground tabular-nums">
         {number}
       </span>
@@ -194,11 +250,10 @@ function IdeaRow({
           aria-label={`Idea ${number}`}
           value={draft}
           maxLength={ideaMax}
-          readOnly={idea.pending}
+          aria-invalid={idea.refused ? true : undefined}
+          aria-describedby={idea.refused ? refusedId : undefined}
           onChange={(event) => setDraft(event.target.value)}
-          onBlur={() => {
-            if (!idea.pending) commit();
-          }}
+          onBlur={commit}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.preventDefault();
@@ -210,6 +265,11 @@ function IdeaRow({
           }}
           className={fieldClass}
         />
+        {idea.refused && (
+          <p id={refusedId} className="px-2 text-sm text-destructive">
+            {idea.refused}
+          </p>
+        )}
       </div>
       {/* Over the end of the field, shown on hover and focus, and always on a touch screen. */}
       <div className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-1 opacity-0 transition-opacity group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
@@ -217,7 +277,7 @@ function IdeaRow({
           variant="muted"
           size="icon-xs"
           aria-label={`Move idea ${number} up`}
-          disabled={first || idea.pending}
+          disabled={first}
           onClick={() => onMove(-1)}
         >
           <ArrowUpIcon />
@@ -226,7 +286,7 @@ function IdeaRow({
           variant="muted"
           size="icon-xs"
           aria-label={`Move idea ${number} down`}
-          disabled={last || idea.pending}
+          disabled={last}
           onClick={() => onMove(1)}
         >
           <ArrowDownIcon />
@@ -235,7 +295,6 @@ function IdeaRow({
           variant="muted"
           size="icon-xs"
           aria-label={`Remove idea ${number}`}
-          disabled={idea.pending}
           onClick={onRemove}
         >
           <XIcon />

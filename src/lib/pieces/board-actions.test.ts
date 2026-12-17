@@ -35,7 +35,7 @@ beforeEach(() => {
 describe("every board action", () => {
   it("sends a signed-out visitor to sign in", async () => {
     fake = fakeSupabase({}, null);
-    await expect(placeCard(pieceId, { kind: "idea", id: ideaId }, 0, 0)).rejects.toThrow("redirect /sign-in");
+    await expect(placeCard(pieceId, cardA, { kind: "idea", id: ideaId }, 0, 0)).rejects.toThrow("redirect /sign-in");
     await expect(moveCard(pieceId, cardA, 0, 0)).rejects.toThrow("redirect /sign-in");
     await expect(returnToTray(pieceId, cardA)).rejects.toThrow("redirect /sign-in");
     await expect(drawArrow(pieceId, cardA, cardB)).rejects.toThrow("redirect /sign-in");
@@ -44,9 +44,10 @@ describe("every board action", () => {
 
   it("refuses ids that are not ids and places that are not on the board", async () => {
     fake = fakeSupabase();
-    expect(await placeCard("nope", { kind: "idea", id: ideaId }, 0, 0)).toEqual(failed);
-    expect(await placeCard(pieceId, { kind: "note", id: "nope" }, 0, 0)).toEqual(failed);
-    expect(await placeCard(pieceId, { kind: "idea", id: ideaId }, Number.NaN, 0)).toEqual(failed);
+    expect(await placeCard("nope", cardA, { kind: "idea", id: ideaId }, 0, 0)).toEqual(failed);
+    expect(await placeCard(pieceId, "nope", { kind: "idea", id: ideaId }, 0, 0)).toEqual(failed);
+    expect(await placeCard(pieceId, cardA, { kind: "note", id: "nope" }, 0, 0)).toEqual(failed);
+    expect(await placeCard(pieceId, cardA, { kind: "idea", id: ideaId }, Number.NaN, 0)).toEqual(failed);
     expect(await moveCard(pieceId, cardA, 0, 1e9)).toEqual(failed);
     expect(await returnToTray(pieceId, "nope")).toEqual(failed);
     expect(await drawArrow(pieceId, cardA, "nope")).toEqual(failed);
@@ -62,8 +63,9 @@ describe("placeCard", () => {
       board_cards: { data: { id: cardA } },
     });
 
-    expect(await placeCard(pieceId, { kind: "idea", id: ideaId.toUpperCase() }, 120.5, -40)).toEqual({ cardId: cardA });
+    expect(await placeCard(pieceId, cardA.toUpperCase(), { kind: "idea", id: ideaId.toUpperCase() }, 120.5, -40)).toEqual({});
     expect(fake.callsTo("board_cards", "insert")[0].args[0]).toEqual({
+      id: cardA,
       piece_id: pieceId,
       workspace_id: "w1",
       idea_id: ideaId,
@@ -80,16 +82,37 @@ describe("placeCard", () => {
       board_cards: { data: { id: cardB } },
     });
 
-    expect(await placeCard(pieceId, { kind: "note", id: noteId }, 0, 0)).toEqual({ cardId: cardB });
+    expect(await placeCard(pieceId, cardB, { kind: "note", id: noteId }, 0, 0)).toEqual({});
     expect(fake.callsTo("board_cards", "insert")[0].args[0]).toMatchObject({ idea_id: null, note_id: noteId });
   });
 
   it("says so when the piece or the card cannot be saved", async () => {
     fake = fakeSupabase({ pieces: { error: new Error("gone") } });
-    expect(await placeCard(pieceId, { kind: "idea", id: ideaId }, 0, 0)).toEqual(failed);
+    expect(await placeCard(pieceId, cardA, { kind: "idea", id: ideaId }, 0, 0)).toEqual(failed);
 
     fake = fakeSupabase({ pieces: { data: { workspace_id: "w1" } }, board_cards: { error: new Error("refused") } });
-    expect(await placeCard(pieceId, { kind: "idea", id: ideaId }, 0, 0)).toEqual(failed);
+    expect(await placeCard(pieceId, cardA, { kind: "idea", id: ideaId }, 0, 0)).toEqual(failed);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+  it("takes a card sent again by a retry after it landed as placed, and any other card already there as refused", async () => {
+    fake = fakeSupabase({
+      pieces: { data: { workspace_id: "w1" } },
+      board_cards: [{ error: { code: "23505" } }, { data: [{ id: cardA }] }],
+    });
+    expect(await placeCard(pieceId, cardA, { kind: "idea", id: ideaId }, 0, 0)).toEqual({});
+    expect(fake.callsTo("board_cards", "eq").map((call) => call.args)).toEqual([
+      ["id", cardA],
+      ["piece_id", pieceId],
+      ["idea_id", ideaId],
+    ]);
+
+    revalidatePath.mockClear();
+    fake = fakeSupabase({
+      pieces: { data: { workspace_id: "w1" } },
+      board_cards: [{ error: { code: "23505" } }, { data: [] }],
+    });
+    expect(await placeCard(pieceId, cardA, { kind: "note", id: noteId }, 0, 0)).toEqual(failed);
+    expect(fake.callsTo("board_cards", "eq").map((call) => call.args)).toContainEqual(["note_id", noteId]);
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 });
@@ -157,6 +180,25 @@ describe("drawArrow", () => {
     expect(await drawArrow(pieceId, cardA, cardB)).toEqual(failed);
 
     fake = fakeSupabase({ pieces: { error: new Error("gone") } });
+    expect(await drawArrow(pieceId, cardA, cardB)).toEqual(failed);
+  });
+
+  it("gives the arrow already there when a retry sends it again after it landed", async () => {
+    fake = fakeSupabase({
+      pieces: { data: { workspace_id: "w1" } },
+      board_arrows: [{ error: { code: "23505" } }, { data: [{ id: arrowId }] }],
+    });
+    expect(await drawArrow(pieceId, cardA, cardB)).toEqual({ arrowId });
+    expect(fake.callsTo("board_arrows", "eq").map((call) => call.args)).toEqual([
+      ["piece_id", pieceId],
+      ["from_card", cardA],
+      ["to_card", cardB],
+    ]);
+
+    fake = fakeSupabase({
+      pieces: { data: { workspace_id: "w1" } },
+      board_arrows: [{ error: { code: "23505" } }, { data: [] }],
+    });
     expect(await drawArrow(pieceId, cardA, cardB)).toEqual(failed);
   });
 });

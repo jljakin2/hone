@@ -105,6 +105,8 @@ test("A13 ideas and gathered notes go from the tray onto the board, are dragged 
   await tray(page).getByRole("button", { name: "Place Drafts stall without a claim on the board" }).click();
   await expect(card(page, "Idea: Drafts stall without a claim")).toBeVisible();
   await expect(order(page).getByText("Draw an arrow from one card to another to set the order.")).toBeVisible();
+  // The card shows before it is saved, so the board is read once it has landed.
+  await expect.poll(async () => Object.keys((await boardOf(pieceId)).ids)).toContain("Drafts stall without a claim");
   const { ids } = await boardOf(pieceId);
   const handle = (id: string, kind: "source" | "target") =>
     board(page).locator(`.react-flow__node[data-id="${id}"] .react-flow__handle.${kind}`);

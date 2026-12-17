@@ -3,6 +3,7 @@
 import { isUuid } from "@/lib/notes/note-input";
 import { signedInClient } from "@/lib/supabase/signed-in";
 
+import { getParagraph } from "./queries";
 import type { Paragraph, Sentence } from "./sentences";
 
 /** The paragraph's revision once saved; or what went wrong, and whether the page is out of date. */
@@ -45,6 +46,15 @@ function isParagraph(value: unknown): value is Paragraph {
   return all.length <= sentencesMax && all.every(isSentence) && new Set(all.map((one) => one.id)).size === all.length;
 }
 
+/** The same sentences in the text in the same order, the same ones taken out, each with the same tries and choice. */
+function sameParagraph(a: Paragraph, b: Paragraph) {
+  const flat = (sentences: Sentence[]) =>
+    sentences.map(({ id, gap, chosen, tries }) => [id, gap, chosen, tries.map((one) => [one.id, one.body])]);
+  const byId = (sentences: Sentence[]) => [...sentences].sort((x, y) => x.id.localeCompare(y.id));
+  const key = (paragraph: Paragraph) => JSON.stringify([flat(paragraph.placed), flat(byId(paragraph.taken))]);
+  return key(a) === key(b);
+}
+
 function placeIsValid(place: ParagraphPlace) {
   const { id, ideaId, noteId } = place;
   return isUuid(id) && [ideaId, noteId].every((one) => one === null || isUuid(one)) && !(ideaId && noteId);
@@ -85,7 +95,13 @@ export async function saveParagraph(
     seen,
     sentences: [...paragraph.placed.map((one) => row(one, true)), ...paragraph.taken.map((one) => row(one, false))],
   });
-  if (error?.code === "40001") return { error: stale, stale: true };
+  if (error?.code === "40001") {
+    // A save sent again because its answer was lost may have landed the first
+    // time: if the paragraph is one revision on and holds what was sent, it did.
+    const stored = await getParagraph(supabase, place.id).catch(() => null);
+    if (stored?.revision === seen + 1 && sameParagraph(stored, paragraph)) return { revision: stored.revision };
+    return { error: stale, stale: true };
+  }
   if (error) return { error: unexpected };
   // Nothing is revalidated: the page keeps what the writer typed, and Essays reads fresh on each visit.
   return { revision: data };

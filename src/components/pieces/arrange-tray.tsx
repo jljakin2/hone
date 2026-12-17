@@ -17,13 +17,11 @@ export const trayDragType = "application/x-hone-tray-item";
 export function ArrangeTray({
   items,
   placed,
-  busy,
   onPlace,
 }: {
   items: ArrangeItem[];
   /** How many cards are on the board. */
   placed: number;
-  busy: boolean;
   onPlace: (item: ArrangeItem) => void;
 }) {
   const headingId = useId();
@@ -54,7 +52,6 @@ export function ArrangeTray({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  disabled={busy}
                   aria-label={`Place ${item.text} on the board`}
                   title="Place on the board"
                   onClick={() => onPlace(item)}
