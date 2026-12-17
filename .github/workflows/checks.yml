@@ -77,6 +77,77 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
+      # The desktop shell's one test: the Electron window opens the same local
+      # production build, signs in and is still signed in after a relaunch.
+      # Electron needs a display; xvfb gives it one.
+      - name: Desktop shell test
+        if: github.event_name == 'pull_request'
+        run: xvfb-run -a pnpm test:desktop
+
+      - uses: actions/upload-artifact@v5
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        with:
+          name: desktop-playwright-report
+          path: desktop/playwright-report/
+          retention-days: 14
+
       - name: Throw the Supabase away
         if: ${{ always() && github.event_name == 'pull_request' }}
         run: supabase stop --no-backup
+
+  # The macOS app, packaged on every pull request so the owner can download it
+  # from the run. Ad-hoc signed, with no signing identity and no secrets.
+  desktop-mac:
+    name: desktop-mac
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    env:
+      # Never look for a signing certificate in the keychain.
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      # electron-builder skips signing on pull requests unless told otherwise,
+      # to keep certificates from forks. This job has none; it signs ad hoc.
+      CSC_FOR_PULL_REQUEST: "true"
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Package the app
+        run: pnpm desktop:build
+
+      - name: Check the app is signed
+        run: |
+          app="desktop/release/mac-universal/Hone.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | tee signature.txt
+          grep -q "Signature=adhoc" signature.txt
+
+      # The only proof before the owner that the build starts on Apple Silicon.
+      # It opens production's sign-in page and nothing else.
+      - name: Start the packaged app
+        run: |
+          "desktop/release/mac-universal/Hone.app/Contents/MacOS/Hone" &
+          pid=$!
+          sleep 15
+          if ! kill -0 "$pid" 2>/dev/null; then
+            echo "Hone exited within 15 seconds of starting."
+            wait "$pid"
+            exit 1
+          fi
+          kill "$pid"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Hone-mac
+          path: desktop/release/Hone-mac-universal.zip
+          if-no-files-found: error
+          retention-days: 14

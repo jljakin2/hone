@@ -12,8 +12,10 @@ Every check runs by hand and in CI on every pull request. Four of them also run 
 | Unit tests | A failing unit test | `pnpm test` |
 | Coverage floor | Unit tests covering less than 85% of `src/` | `pnpm test:coverage` |
 | Browser and database tests | A failing test against the production build and a throwaway Supabase, or a run with more sign-ins than the budget | `pnpm test:e2e`, with a throwaway Supabase running (see below) |
+| Desktop shell test | The desktop window failing to open the production build, sign in, stay signed in after a relaunch, or keep outside links out of the window | `pnpm test:desktop`, with a throwaway Supabase running; on Linux, `xvfb-run -a pnpm test:desktop` |
+| macOS build | A Mac app that does not package, carries no signature, or quits within 15 seconds of starting | CI only, on a Mac runner; `pnpm desktop:build` on a Mac packages it |
 
-`pnpm check` runs all six in order.
+`pnpm check` runs the first seven in order.
 
 ## When each one runs
 
@@ -21,10 +23,10 @@ Every check runs by hand and in CI on every pull request. Four of them also run 
 |---|---|
 | On commit (`.githooks/pre-commit`) | Secret scan of what is staged, type-check, lint, unit tests |
 | On push | None |
-| In CI (`.github/workflows/checks.yml`), on a pull request | All six. The browser and database tests run against a throwaway Supabase started inside the job |
-| In CI, on a push to `main` | Secret scan, type-check, lint, unit tests with the coverage floor. Not the browser tests: the commit that lands is the one that passed them on its pull request |
+| In CI (`.github/workflows/checks.yml`), on a pull request | All eight. The browser, database and desktop shell tests run against a throwaway Supabase started inside the `checks` job. The macOS build runs in a job of its own, `desktop-mac`, and its app is attached to the run as `Hone-mac` |
+| In CI, on a push to `main` | Secret scan, type-check, lint, unit tests with the coverage floor. Not the browser, desktop shell or macOS checks: the commit that lands is the one that passed them on its pull request |
 
-The coverage floor and the browser tests run only in CI, or by hand. The test suite never uses the hosted Supabase project: in CI and on a machine it runs against a throwaway Supabase built from `supabase/migrations`.
+The coverage floor, the browser tests and the desktop shell test run only in CI, or by hand. The test suite never uses the hosted Supabase project: in CI and on a machine it runs against a throwaway Supabase built from `supabase/migrations`.
 
 ## Set up
 
@@ -157,6 +159,20 @@ After a failure, `pnpm exec playwright show-report` opens the report.
 - Text read or written at length (a note's body, the write page, the tries box, a note's body beside the page): 7:1 (WCAG AAA), at least 16px (14px beside the page), line height at least 1.5, and 55 to 75 characters a line where it has a column of its own on a 1440px screen. On a 390px phone the same text is at least 16px and no screen scrolls sideways.
 
 `e2e/support/contrast.ts` works the ratio out from the colours the browser paints; `contrast.test.ts` tests it against WCAG's own figures. A colour that fails is fixed in the tokens in `src/app/globals.css`, never by lowering a floor.
+
+## The desktop shell
+
+`desktop/` holds the Electron shell: the web app in a native Mac window. The packaged app always opens production. `desktop/src/shell.ts` holds its decisions, unit-tested beside it: which address it opens, and which links stay in the window, go to the system browser or go nowhere.
+
+### The desktop shell test
+
+`desktop/e2e/signed-in.spec.ts` is one Electron test with its own config, `desktop/playwright.config.ts`, so it is not counted in the 34 browser tests. It builds the app, starts it on port 3101 and opens the shell at it, unpackaged, with `HONE_DESKTOP_URL` and a user-data folder of its own. It signs in through the form once, checks that outside links leave the window, quits, opens the shell again on the same folder and finds the writer still signed in with their note. It makes its account with the local secret key and deletes it at the end, whatever happened.
+
+The config refuses to start unless `NEXT_PUBLIC_SUPABASE_URL` is an `http://127.0.0.1` or `http://localhost` address, so it cannot reach the hosted project. It runs after the browser tests, against the same throwaway Supabase. Electron needs a display: on Linux, and in CI, run it under `xvfb-run -a`. It has no retries: a retry would sign in through the form again.
+
+### The macOS build
+
+The `desktop-mac` job runs on a Mac runner on every pull request. `pnpm desktop:build` compiles the shell and packages it with electron-builder, from `desktop/electron-builder.yml`, as one universal zip for Apple Silicon and Intel. The app is signed ad hoc, with no Apple identity and no secrets: Apple Silicon will not start an app with no signature at all. The job checks the signature, starts the app and fails if it quits within 15 seconds, then attaches the zip to the run as `Hone-mac`.
 
 ## What the hooks cannot see
 

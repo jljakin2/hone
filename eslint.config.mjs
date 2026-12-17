@@ -37,6 +37,11 @@ const eslintConfig = defineConfig([
     "playwright-report/**",
     "test-results/**",
     ".claude/**",
+    // The desktop shell's compiled output and packaged app.
+    "desktop/dist/**",
+    "desktop/release/**",
+    "desktop/playwright-report/**",
+    "desktop/test-results/**",
   ]),
 ]);
 

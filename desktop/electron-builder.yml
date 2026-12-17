@@ -1,0 +1,29 @@
+# Packages the desktop shell. Run from the repository root: pnpm desktop:build.
+appId: app.hone.desktop
+productName: Hone
+directories:
+  # Only desktop/ goes in the app, never the web app beside it.
+  app: desktop
+  output: desktop/release
+files:
+  - dist/**/*
+  - package.json
+  # desktop/ has no dependencies, so electron-builder falls back to the root's
+  # node_modules, the whole web app's. Nothing from there belongs in the shell.
+  - "!node_modules{,/**/*}"
+npmRebuild: false
+# No auto-update: no publish settings, so no update feed is written into the app.
+publish: null
+mac:
+  category: public.app-category.productivity
+  # One download for Apple Silicon and Intel.
+  target:
+    - target: zip
+      arch: universal
+  artifactName: Hone-mac-universal.${ext}
+  # Ad-hoc: Apple Silicon will not run an app with no signature at all, and
+  # there is no Developer ID yet. See docs/decisions/0021-desktop-shell.md.
+  identity: "-"
+  hardenedRuntime: true
+  entitlements: desktop/entitlements.mac.plist
+  entitlementsInherit: desktop/entitlements.mac.plist

@@ -27,5 +27,9 @@ npm-debug.log*
 blob-report/
 .playwright-cli/
 
+# The desktop shell's compiled output and packaged app.
+desktop/dist/
+desktop/release/
+
 # Screenshots made for the owner. Not part of the app.
 screenshots/
