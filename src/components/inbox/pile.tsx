@@ -287,6 +287,8 @@ function useInboxState({
   const viewingRef = useRef(viewing);
   // The row being opened, shown at once while its save lands.
   const [opening, setOpening] = useState<string | null>(null);
+  // The row still waited on, so one the writer has since moved away from is not opened.
+  const openingRef = useRef<string | null>(null);
   // Captures made in this browser whose save has not landed yet.
   const local = useRef(new Set<string>());
   // Images on their way, by key, so one is never sent twice.
@@ -681,10 +683,17 @@ function useInboxState({
     (id: string) => {
       const unsaved = () => isRetrying(id) || refusalOf(id) !== undefined;
       if (unsaved()) return reopen(id);
+      if (openingRef.current === id) return;
+      openingRef.current = id;
       setOpening(id);
-      void Promise.allSettled([whenSaved(id), ...(sending.current.get(id) ?? [])]).then(() =>
-        unsaved() ? (setOpening(null), reopen(id)) : router.push(`/notes/${id}`),
-      );
+      void Promise.allSettled([whenSaved(id), ...(sending.current.get(id) ?? [])]).then(() => {
+        if (openingRef.current !== id) return;
+        openingRef.current = null;
+        if (unsaved()) {
+          setOpening(null);
+          reopen(id);
+        } else router.push(`/notes/${id}`);
+      });
     },
     [reopen, router],
   );
@@ -712,6 +721,7 @@ function useInboxState({
     setViewing(true);
     return () => {
       setViewing(false);
+      openingRef.current = null;
       setOpening(null);
       setArrived(false);
       setEntries((current) => current.filter((entry) => unsure(entry.card.id)));
@@ -735,7 +745,8 @@ function useInboxState({
   useEffect(() => {
     if (alone || !viewing || restoring.current) return;
     restoring.current = true;
-    const kept = keptCaptures();
+    // The capture still open is not a row until it closes.
+    const kept = keptCaptures().filter(({ id }) => id !== composerRef.current.id);
     if (kept.length) {
       const restored = Date.now();
       const show = () =>

@@ -10,7 +10,8 @@ import type { HeldKey } from "./editable";
 export const earlyKeyScript = `(function () {
   var early = { pressed: null, at: 0, keys: [], stop: function () { removeEventListener("keydown", press, true); } };
   function press(event) {
-    if (event.isComposing) return;
+    // The sign-in pages have no capture to give an N or the keys after it to.
+    if (event.isComposing || ["sign-in", "sign-up", "auth"].indexOf(location.pathname.split("/")[1]) >= 0) return;
     var target = event.target;
     if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || ""))) return;
     // Held for a few seconds at most, on a page with no capture to give them to.

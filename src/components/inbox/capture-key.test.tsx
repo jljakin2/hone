@@ -126,6 +126,15 @@ describe("CaptureKey", () => {
     expect(open).not.toHaveBeenCalled();
   });
 
+  it("holds no key on the sign-in pages, which have no capture", () => {
+    for (const page of ["/sign-in", "/sign-up"]) {
+      window.history.replaceState(null, "", page);
+      loadEarly();
+      for (const key of ["n", "Enter", " ", "a"]) expect(fireEvent.keyDown(document.body, { key })).toBe(true);
+      (window as { honeEarlyKey?: { stop(): void } }).honeEarlyKey?.stop();
+    }
+  });
+
   it("does not act later on an early key that was typing, held with another, or not N", () => {
     loadEarly();
     const field = document.createElement("input");

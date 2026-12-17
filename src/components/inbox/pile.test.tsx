@@ -564,6 +564,73 @@ describe("InboxCapture, the capture on every page", () => {
     await waitFor(() => expect(labels()).toEqual(["You", "Hi"]));
   });
 
+  it("puts the cursor in a capture opened again while the last one is still closing", async () => {
+    // The dialog's closing animation is still running when N comes.
+    const animation = { finished: new Promise(() => {}), effect: { getTiming: () => ({ duration: 150, iterations: 1 }) } };
+    vi.stubGlobal("BASE_UI_ANIMATIONS_DISABLED", false);
+    Element.prototype.getAnimations = () => [animation as unknown as Animation];
+    render(inbox());
+    await add();
+    fireEvent.change(composer(), { target: { value: "First" } });
+    fireEvent.keyDown(composer(), { key: "Escape" });
+    await act(() => new Promise(requestAnimationFrame));
+    // As a browser leaves it: the cursor on the closing dialog itself.
+    act(() => document.querySelector<HTMLElement>("[data-capture-dialog]")!.focus());
+    act(() => openCapture());
+    await waitFor(() => expect(composer().value).toBe(""));
+    await waitFor(() => expect(document.activeElement).toBe(composer()));
+    expect(labels()).toEqual(["First"]);
+    delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
+  });
+
+  it("does not open a row's page, or its capture, once the writer has left the inbox before its save landed", async () => {
+    let landed: (result: unknown) => void = () => {};
+    saveCapture.mockReturnValue(new Promise((resolve) => (landed = resolve)));
+    const page = (onInbox: boolean) => (
+      <InboxCapture workspaceId="w1">
+        {onInbox ? (
+          <Pile>
+            <PileFromServer initial={[]} workspaceId="w1" />
+          </Pile>
+        ) : (
+          <p>Essays</p>
+        )}
+      </InboxCapture>
+    );
+    const { rerender } = render(page(true));
+    await add();
+    fireEvent.change(composer(), { target: { value: "Slow to save" } });
+    await close();
+    fireEvent.click(within(rows()[0]).getByRole("link"));
+    expect(within(rows()[0]).getByText("Opening…")).toBeTruthy();
+    rerender(page(false));
+    await act(async () => landed({}));
+    expect(router.push).not.toHaveBeenCalled();
+    expect(screen.queryByRole("textbox", { name: "New capture" })).toBeNull();
+  });
+
+  it("lists a capture still open once, when the writer comes to the inbox while writing it", async () => {
+    const page = (onInbox: boolean) => (
+      <InboxCapture workspaceId="w1">
+        {onInbox ? (
+          <Pile>
+            <PileFromServer initial={[]} workspaceId="w1" />
+          </Pile>
+        ) : (
+          <p>Essays</p>
+        )}
+      </InboxCapture>
+    );
+    const { rerender } = render(page(false));
+    act(() => openCapture());
+    await waitFor(() => expect(document.activeElement).toBe(composer()));
+    fireEvent.change(composer(), { target: { value: "Half typed" } });
+    rerender(page(true));
+    expect(rows()).toHaveLength(0);
+    await close();
+    expect(labels()).toEqual(["Half typed"]);
+  });
+
   it("waits on no save: with every one held back, N opens, a closed capture is the top row, and a row shows it is opening", async () => {
     const never = new Promise<never>(() => {});
     saveCapture.mockReturnValue(never);
