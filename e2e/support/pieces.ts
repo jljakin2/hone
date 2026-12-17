@@ -101,7 +101,7 @@ export async function seedBoard(pieceId: string, cards: SeedCard[], arrows: [num
   return ids;
 }
 
-/** A piece's board as stored: each card by its text, with its spot, and the arrows between them. */
+/** A piece's board as stored: each card by its text, with its spot and its id, and the arrows between them. */
 export async function boardOf(pieceId: string) {
   const admin = adminClient();
   const [cards, arrows, ideas] = await Promise.all([
@@ -123,6 +123,7 @@ export async function boardOf(pieceId: string) {
   const label = new Map(cards.data!.map((card) => [card.id, titles.get(card.idea_id ?? card.note_id) ?? "?"]));
   return {
     cards: Object.fromEntries(cards.data!.map((card) => [label.get(card.id), { x: card.x, y: card.y }])),
+    ids: Object.fromEntries(cards.data!.map((card) => [label.get(card.id), card.id])),
     arrows: arrows.data!.map((arrow) => `${label.get(arrow.from_card)} → ${label.get(arrow.to_card)}`).sort(),
   };
 }

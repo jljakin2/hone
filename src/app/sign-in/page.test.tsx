@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth/actions", () => ({ signIn: vi.fn() }));
 
-const { default: SignInPage } = await import("./page");
+const { default: SignInPage, metadata } = await import("./page");
 
 afterEach(cleanup);
 
@@ -24,6 +24,10 @@ async function renderNotice(query: Record<string, string>) {
 }
 
 describe("sign-in page", () => {
+  it("names itself and Hone in the tab", () => {
+    expect(metadata.title).toBe("Sign in · Hone");
+  });
+
   it("explains a confirmation link that failed", async () => {
     await renderNotice({ confirm: "failed" });
 

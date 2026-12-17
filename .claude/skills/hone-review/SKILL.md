@@ -24,7 +24,7 @@ Invoke the built-in `code-review` skill on the scope at `medium`. Do not pass `-
 
 ## Pass 3: Interface review (read-only, UI only)
 
-Skip when the scope does not touch UI and say so. Otherwise load the `interfaces:better-interface` skill and follow it on the scope. If the plugin is not present in this session, report `Not run: interfaces plugin not present` and continue.
+Skip when the scope does not touch UI and say so. Otherwise load the `better-interface` skill in `.claude/skills/` and follow it on the scope.
 
 ## Pass 4: Data review (read-only, database only)
 
