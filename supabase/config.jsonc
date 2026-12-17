@@ -1,0 +1,28 @@
+// The throwaway Supabase that browser and database tests run against, in CI
+// and on a machine. `supabase start` builds it from ./migrations alone, and
+// `supabase stop --no-backup` throws it away. See docs/checks.md.
+// Anything not set here takes the CLI's default.
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "hone",
+  "db": {
+    "major_version": 17,
+    // No seed: every test makes the rows it needs.
+    "seed": { "enabled": false }
+  },
+  "realtime": { "enabled": false },
+  "studio": { "enabled": false },
+  "local_smtp": { "enabled": false },
+  "edge_runtime": { "enabled": false },
+  "analytics": { "enabled": false },
+  "storage": {
+    "enabled": true,
+    "vector": { "enabled": false }
+  },
+  "auth": {
+    "enabled": true,
+    "site_url": "http://localhost:3100",
+    // The sign-up test signs in straight after signing up, as the hosted project allows.
+    "email": { "enable_confirmations": false }
+  }
+}
