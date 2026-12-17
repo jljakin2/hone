@@ -9,6 +9,10 @@ import { expect } from "./accounts";
 // settings folder and two links to files that are not there.
 export const sampleVault = path.resolve("e2e/fixtures/vault");
 
+// A folder picked one level too high: "Documents" holds a receipt and, at
+// Writing/Notes, a two-note vault.
+export const aboveAVault = path.resolve("e2e/fixtures/above-a-vault/Documents");
+
 export async function chooseFolder(page: Page, folder = sampleVault) {
   await page.getByLabel("Choose a folder").setInputFiles(folder);
 }
