@@ -10,7 +10,7 @@ import {
   type Account,
 } from "./support/accounts";
 import { imageFilesUnder, removeImageFiles } from "./support/images";
-import { cards, notesOf, openInbox, pickPhoto } from "./support/inbox";
+import { notesOf, openCapture, openInbox, pickPhoto, rows } from "./support/inbox";
 import { workspaceIdOf } from "./support/notes";
 
 /**
@@ -37,6 +37,7 @@ async function signOutMidUpload(
     }
     await route.continue().catch(() => undefined);
   });
+  await openCapture(page);
   await pickPhoto(page);
   await page.keyboard.press("Escape");
   if (!holdSaves) {
@@ -95,6 +96,7 @@ test.describe("a shared browser", () => {
     await page.route("**/*", (route) =>
       route.request().postData()?.includes("A private thought") ? route.abort() : route.continue(),
     );
+    await openCapture(page);
     await page.keyboard.type("A private thought");
     await page.keyboard.press("Escape");
     await expect(page.getByText("Not saved yet. Retrying.")).toBeVisible();
@@ -107,14 +109,13 @@ test.describe("a shared browser", () => {
 
     await page.context().addCookies(workerAccount.cookies.map((cookie) => ({ ...cookie, url: baseURL })));
     await openInbox(page);
-    await expect(cards(page)).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(0);
     // Long enough for any restore or retry to have run.
     await page.waitForTimeout(3000);
     await expect(page.getByText("A private thought")).toHaveCount(0);
     expect(await notesOf(signedIn.id)).toEqual([]);
     expect(await notesOf(writer.id)).toEqual([]);
   });
-
 
   test("A6 signing out while an image uploads, alone or with its capture held up too, leaves nothing for either writer", async ({
     page,
@@ -126,7 +127,7 @@ test.describe("a shared browser", () => {
     test.setTimeout(90_000);
     for (const holdSaves of [false, true]) {
       await signOutMidUpload(page, baseURL!, writer, workerAccount, holdSaves);
-      await expect(cards(page)).toHaveCount(0);
+      await expect(rows(page)).toHaveCount(0);
       expect(await notesOf(signedIn.id)).toEqual([]);
     }
   });

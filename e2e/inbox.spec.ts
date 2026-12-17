@@ -1,12 +1,13 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { adminClient, expect, test } from "./support/accounts";
 import { imageFilesUnder, onePixelPng } from "./support/images";
-import { capture, cards, cardText, notesOf, openInbox, pickPhoto } from "./support/inbox";
+import { capture, imagesIn, notesOf, openCapture, openInbox, pickPhoto, rows } from "./support/inbox";
 import { workspaceIdOf } from "./support/notes";
 
-// The inbox as a pile (decision 0015): no save step, no form, any form of thing.
-// What a writer types or picks survives reloads and leaving the page.
+// The inbox as a table, with a capture that Add or N opens (decision 0019): no
+// save step, any form of thing, and nothing typed or picked lost to a reload,
+// leaving the page or the server being slow.
 
 async function pasteImage(target: Locator, name: string) {
   const bytes = [...onePixelPng()];
@@ -20,22 +21,42 @@ async function pasteImage(target: Locator, name: string) {
   );
 }
 
-test("A2 landing on Inbox puts the cursor in a multi-line capture with no save step, and what was typed is stored and survives a reload", async ({
+const titleOf = (row: Locator) => row.getByRole("link");
+const noteUrl = /\/notes\/[0-9a-f-]{36}$/;
+
+async function dropImage(page: Page, name: string) {
+  const bytes = [...onePixelPng()];
+  await page.locator("main").evaluate(
+    (element, { bytes, name }) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([new Uint8Array(bytes)], name, { type: "image/png" }));
+      for (const type of ["dragenter", "dragover", "drop"]) {
+        element.dispatchEvent(new DragEvent(type, { dataTransfer: transfer, bubbles: true, cancelable: true }));
+      }
+    },
+    { bytes, name },
+  );
+}
+
+test("A2 Add opens a multi-line capture with the cursor in it and no save step, and what was typed is stored, is the top row, and survives a reload, leaving the page and an N straight after a close by mouse", async ({
   page,
   signedIn,
 }) => {
   await openInbox(page);
+  await page.getByRole("main").getByRole("button", { name: "Add", exact: true }).click();
+  await expect(capture(page)).toBeFocused();
   expect(await capture(page).evaluate((element) => element.tagName)).toBe("TEXTAREA");
-  await expect(page.getByRole("main").getByRole("button", { name: /^(save|add|add to inbox|done|submit)$/i })).toHaveCount(0);
+  await expect(page.getByRole("dialog").getByRole("button", { name: /^(save|add|add to inbox|create|done|submit)$/i })).toHaveCount(0);
 
   await page.keyboard.type("A loose thought");
-  // Kept within a second of the last key, with nothing pressed to save it.
+  // Kept within a second of the last key, with nothing pressed to save it and the capture still open.
   await expect
     .poll(async () => (await notesOf(signedIn.id)).map((note) => note.body), { timeout: 1500 })
     .toEqual(["A loose thought"]);
   await page.keyboard.press("Escape");
+  await expect(titleOf(rows(page).first())).toHaveText("A loose thought");
 
-  await capture(page).click();
+  await openCapture(page);
   await page.keyboard.type("The bridge hums at night");
   await page.keyboard.press("Enter");
   await page.keyboard.type("like a held note");
@@ -44,49 +65,71 @@ test("A2 landing on Inbox puts the cursor in a multi-line capture with no save s
 
   // Reloaded straight away, before any pause in the typing.
   await page.reload();
-  await expect(cardText(cards(page).first())).toHaveValue("The bridge hums at night\nlike a held note\nand I keep thinking about it");
-  await expect(capture(page)).toHaveValue("");
+  await expect(titleOf(rows(page).first())).toHaveText("The bridge hums at night");
+  await expect(capture(page)).toHaveCount(0);
 
-  // And when the writer walks away mid-thought.
-  await capture(page).pressSequentially("Half a thought");
-  await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Home" }).click();
-  await expect(page).toHaveURL("/");
+  // And when the writer leaves the page mid-thought.
+  await openCapture(page);
+  await page.keyboard.type("Half a thought");
+  await page.goto("/");
   await page.goBack();
-  await expect(cardText(cards(page).first())).toHaveValue("Half a thought");
+  await expect(titleOf(rows(page).first())).toHaveText("Half a thought");
   await expect
     .poll(async () => (await notesOf(signedIn.id)).map((note) => note.body))
     .toEqual(["Half a thought", "The bridge hums at night\nlike a held note\nand I keep thinking about it", "A loose thought"]);
+  await expect(rows(page)).toHaveCount(3);
+
+  // Closed by the mouse, and N pressed while the capture is still leaving: every key lands in the next one.
+  const viewport = page.viewportSize()!;
+  for (const way of ["the close button", "a click outside"]) {
+    await openCapture(page);
+    await page.keyboard.type(`Closed by ${way}`);
+    if (way === "the close button") {
+      const close = (await page.getByRole("dialog").getByRole("button", { name: "Close" }).boundingBox())!;
+      await page.mouse.click(close.x + close.width / 2, close.y + close.height / 2, { delay: 50 });
+    } else {
+      await page.mouse.click(viewport.width - 40, viewport.height - 40, { delay: 50 });
+    }
+    await page.waitForTimeout(75);
+    await page.keyboard.type(`nThen after ${way}`);
+    await expect(capture(page)).toHaveValue(`Then after ${way}`);
+    await expect(capture(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(titleOf(rows(page).first())).toHaveText(`Then after ${way}`);
+  }
+  await expect
+    .poll(async () => (await notesOf(signedIn.id)).map((note) => note.body).slice(0, 4))
+    .toEqual([
+      "Then after a click outside",
+      "Closed by a click outside",
+      "Then after the close button",
+      "Closed by the close button",
+    ]);
 });
 
-test("A3 pasted, dropped and picked images become image cards, with words and a link in the same capture", async ({
+test("A3 words, a link and pasted, picked and dropped images go in one capture, its row is marked, and the images are stored and show after a reload", async ({
   page,
   signedIn,
 }) => {
   await openInbox(page);
+  await openCapture(page);
   await page.keyboard.type("Seen on the walk https://example.com/hone-e2e/walk");
 
   await pasteImage(capture(page), "pasted.png");
   await pickPhoto(page);
-  await expect(page.getByRole("img", { name: "Image in this capture" })).toHaveCount(2);
+  await expect(imagesIn(page.getByRole("dialog"))).toHaveCount(2);
   await page.keyboard.press("Escape");
 
-  const card = cards(page).first();
-  await expect(cardText(card)).toHaveValue("Seen on the walk https://example.com/hone-e2e/walk");
-  await expect(card.getByRole("img", { name: "Image in this capture" })).toHaveCount(2);
-  await expect(card.getByRole("link", { name: /example\.com/ })).toBeVisible();
+  const row = rows(page).first();
+  await expect(titleOf(row)).toHaveText("Seen on the walk https://example.com/hone-e2e/walk");
+  await expect(row.getByText("Has a link")).toBeAttached();
+  await expect(row.getByText("Has 2 images")).toBeAttached();
 
-  // Dropped anywhere on the page with no card open, an image is a card of its own.
-  await page.getByRole("heading", { name: "Inbox" }).click();
-  const bytes = [...onePixelPng()];
-  await page.locator("main").evaluate((element, bytes) => {
-    const transfer = new DataTransfer();
-    transfer.items.add(new File([new Uint8Array(bytes)], "dropped.png", { type: "image/png" }));
-    for (const type of ["dragenter", "dragover", "drop"]) {
-      element.dispatchEvent(new DragEvent(type, { dataTransfer: transfer, bubbles: true, cancelable: true }));
-    }
-  }, bytes);
-  await expect(cards(page)).toHaveCount(2);
-  await expect(cards(page).first().getByRole("img", { name: "Image in this capture" })).toHaveCount(1);
+  // Dropped anywhere on the page with the capture closed, an image is a row of its own.
+  await dropImage(page, "dropped.png");
+  await expect(rows(page)).toHaveCount(2);
+  await expect(titleOf(rows(page).first())).toHaveText("Image");
+  await expect(rows(page).first().getByText("Has an image")).toBeAttached();
 
   const workspace = await workspaceIdOf(signedIn.id);
   await expect.poll(async () => (await imageFilesUnder([workspace])).length).toBe(3);
@@ -95,29 +138,32 @@ test("A3 pasted, dropped and picked images become image cards, with words and a 
     .poll(async () => (await adminClient().from("note_images").select("id").eq("workspace_id", workspace)).data?.length)
     .toBe(3);
   await page.reload();
-  await expect(cards(page).nth(1).getByRole("img", { name: "Image in this capture" })).toHaveCount(2);
-  await expect(cards(page).nth(1).getByRole("img", { name: "Image in this capture" }).first()).toHaveJSProperty(
-    "naturalWidth",
-    1,
-  );
+  await expect(rows(page).nth(1).getByText("Has 2 images")).toBeAttached();
+
+  // Opened, the capture shows its images, read back from where they are stored.
+  await titleOf(rows(page).nth(1)).click();
+  await expect(page).toHaveURL(noteUrl);
+  await expect(imagesIn(page)).toHaveCount(2);
+  await expect(imagesIn(page).first()).toHaveJSProperty("naturalWidth", 1);
 });
 
-test("A4 an image picked just before a reload comes back in its card, recorded, with no stray file", async ({
+test("A4 an image picked just before a reload comes back in its row, recorded, with no stray file", async ({
   page,
   signedIn,
 }) => {
   await openInbox(page);
+  await openCapture(page);
   // Every save is held back, so the reload comes before any of it lands.
   await page.route("**/*", async (route) => {
     if (route.request().method() !== "GET") await new Promise((resolve) => setTimeout(resolve, 1000));
     await route.continue().catch(() => undefined);
   });
   await pickPhoto(page);
-  await expect(page.getByRole("img", { name: "Image in this capture" })).toHaveCount(1);
+  await expect(imagesIn(page.getByRole("dialog"))).toHaveCount(1);
   await page.keyboard.press("Escape");
   await page.reload();
 
-  await expect(cards(page).first().getByRole("img", { name: "Image in this capture" })).toHaveCount(1);
+  await expect(rows(page).first().getByText("Has an image")).toBeAttached();
   const workspace = await workspaceIdOf(signedIn.id);
   const recorded = async () =>
     (await adminClient().from("note_images").select("id").eq("workspace_id", workspace)).data?.length;
@@ -125,8 +171,8 @@ test("A4 an image picked just before a reload comes back in its card, recorded, 
   await page.unrouteAll({ behavior: "ignoreErrors" });
 
   await page.reload();
-  await expect(cards(page)).toHaveCount(1);
-  await expect(cards(page).first().getByRole("img", { name: "Image in this capture" })).toHaveCount(1);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first().getByText("Has an image")).toBeAttached();
   expect(await notesOf(signedIn.id)).toHaveLength(1);
   expect(await imageFilesUnder([workspace])).toHaveLength(1);
 });

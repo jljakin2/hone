@@ -4,7 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { PlusIcon } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Kbd } from "@/components/ui/kbd";
 import {
   fileCapture,
   holdCapture,
@@ -25,9 +29,10 @@ import {
   whenSaved,
   writerOf,
 } from "./capture-store";
-import { imageFiles, isEditable } from "./editable";
-import { heldImages, holdImage, releaseImage, type HeldImage } from "./image-store";
-import { showInboxCount } from "./inbox-count";
+import { imageFiles, isEditable, onOpenCapture, typeIntoCapture } from "./editable";
+import { heldImages, holdImage, releaseImage, warmImages, type HeldImage } from "./image-store";
+import { showInboxCount, useServedInboxCount } from "./inbox-count";
+import { InboxTable } from "./inbox-table";
 import { PileContext, type Card, type CardImage, type PileActions } from "./pile-context";
 import { doneSending, prepareImage, startSending, uploadImage } from "./upload";
 
@@ -66,12 +71,18 @@ export function PileFromServer({ initial, workspaceId }: { initial: PileCard[]; 
   return null;
 }
 
+type InboxState = ReturnType<typeof useInboxState>;
+
+const InboxContext = createContext<InboxState | null>(null);
+
 /**
- * The inbox: an empty space to write in, and the pile of what was caught, as
- * a loose wall of cards, newest first (decision 0015). Nothing here asks to be
- * saved, named or sorted until the writer files a card, and nothing the
- * writer does waits on the server. The pile streams in as `children` on the
- * inbox, or comes as `initial` for one capture on its own note's page.
+ * The inbox: a table of what was caught, newest first, and a capture that Add
+ * or N opens, to take words, links and images in one box (decision 0019).
+ * Nothing here asks to be saved, named or sorted until the writer files a
+ * capture, and nothing the writer does waits on the server. The pile streams
+ * in as `children` on the inbox, or comes as `initial` for one capture on its
+ * own note's page. Inside `InboxCapture`, the app's, it shows that; on its
+ * own, it keeps its own.
  */
 export function Pile({
   initial = [],
@@ -81,20 +92,211 @@ export function Pile({
 }: {
   initial?: PileCard[];
   workspaceId?: string;
-  /** One capture on its own note's page, with no empty space above it. */
+  /** One capture on its own note's page, with no table or capture to open. */
   alone?: boolean;
   children?: React.ReactNode;
+}) {
+  const inbox = useContext(InboxContext);
+  if (alone) return <AlonePile initial={initial} workspaceId={workspaceId} />;
+  if (inbox) return <InboxView>{children}</InboxView>;
+  return (
+    <InboxCapture workspaceId={workspaceId}>
+      <InboxView>{children}</InboxView>
+    </InboxCapture>
+  );
+}
+
+/**
+ * The inbox's captures and its capture, on every page of the app, so N opens
+ * the capture where the writer is and what they catch lands in the inbox.
+ * Away from the inbox, the sidebar shows the server's count plus what was
+ * caught here since.
+ */
+export function InboxCapture({ workspaceId, children }: { workspaceId?: string; children: React.ReactNode }) {
+  const inboxCount = useServedInboxCount();
+  const inbox = useInboxState({ workspaceId, inboxCount });
+  useEffect(warmImages, []);
+  const { actions, open, openComposer, closeComposer, composer, composerKey, endWith, active, removedImages, error } =
+    inbox;
+  const inset = useKeyboardInset();
+  return (
+    <InboxContext.Provider value={inbox}>
+      <PileContext.Provider value={actions}>
+        <PileData.Provider value={inbox.receive}>
+          {children}
+          <Dialog open={open} onOpenChange={(next) => (next ? openComposer() : closeComposer())}>
+            <DialogContent
+              data-capture-dialog
+              initialFocus={() => document.getElementById("capture")}
+              variant="quick"
+              style={inset ? { bottom: inset } : undefined}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                closeComposer();
+              }}
+            >
+              <DialogTitle className="sr-only">New capture</DialogTitle>
+              <div className="min-w-0 pe-8">
+                <CaptureCard
+                  key={composerKey}
+                  card={composer}
+                  composer
+                  onEnd={endWith}
+                  active={active === "composer"}
+                  removedImages={removedImages.filter((item) => item.cardId === composer.id).map((item) => item.image)}
+                />
+              </div>
+              {/* What went wrong in the capture is said where the writer is looking. */}
+              {error && (
+                <p role="alert" className="text-sm text-destructive text-pretty">
+                  {error}
+                </p>
+              )}
+              <CloseHint />
+            </DialogContent>
+          </Dialog>
+        </PileData.Provider>
+      </PileContext.Provider>
+    </InboxContext.Provider>
+  );
+}
+
+/** The inbox's own page: its heading, Add and the table. */
+function InboxView({ children }: { children?: React.ReactNode }) {
+  const inbox = useContext(InboxContext)!;
+  const { view, openComposer, open, error, arrived, shown, openItem, opening } = inbox;
+  useLayoutEffect(view, [view]);
+
+  // Arriving by `?new` opens the capture.
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("new")) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    openComposer();
+  }, [openComposer]);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex min-w-0 items-center gap-3">
+        <h1 className="text-xl font-semibold tracking-tight text-balance">Inbox</h1>
+        {/* Its room kept beside the heading, so a message never moves the table. */}
+        <div className="min-w-0 flex-1">
+          {error && !open && (
+            <p role="alert" className="truncate text-sm text-destructive text-pretty">
+              {error}
+            </p>
+          )}
+        </div>
+        <Button type="button" variant="outline" size="sm" aria-keyshortcuts="N" onClick={openComposer}>
+          <PlusIcon aria-hidden="true" data-icon="inline-start" />
+          Add
+          <Kbd aria-hidden="true" className="ms-1 max-md:hidden">
+            N
+          </Kbd>
+        </Button>
+      </div>
+
+      <InboxTable cards={shown} arrived={arrived} onOpen={openItem} opening={opening}>
+        {children}
+      </InboxTable>
+    </div>
+  );
+}
+
+/** One capture on its own note's page. */
+function AlonePile({ initial, workspaceId }: { initial: PileCard[]; workspaceId?: string }) {
+  const { actions, entries, active, status, error, removedImages, undo } = useInboxState({
+    initial,
+    workspaceId,
+    alone: true,
+  });
+  return (
+    <PileContext.Provider value={actions}>
+      <div className="flex flex-col gap-6 max-md:pb-32">
+        <div className="flex flex-col gap-2">
+          {/* One line, its room always kept, so a message never moves the card. */}
+          <div className="flex h-5 min-w-0 gap-3 text-sm">
+            <p role="status" className="truncate text-muted-foreground text-pretty">
+              {status}
+            </p>
+            {error && (
+              <p role="alert" className="truncate text-destructive text-pretty">
+                {error}
+              </p>
+            )}
+          </div>
+
+          <ul aria-label="Captures" className="grid grid-cols-1">
+            {entries.map(({ removed, card, restored }) => (
+              <li key={`${card.id}:${restored ?? 0}`} data-card={card.id}>
+                <div className="pb-3 lg:pb-4">
+                  {removed ? (
+                    <p className="flex items-center gap-2 rounded-xl border border-dashed px-3 py-2 text-sm text-muted-foreground">
+                      Removed.
+                      <Button type="button" variant="link" size="xs" onClick={() => undo(card)}>
+                        Undo
+                      </Button>
+                    </p>
+                  ) : (
+                    <CaptureCard
+                      card={card}
+                      active={active === card.id}
+                      removedImages={removedImages.filter((item) => item.cardId === card.id).map((item) => item.image)}
+                    />
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </PileContext.Provider>
+  );
+}
+
+/**
+ * The captures and the capture being written, and everything done to them.
+ * The inbox's (`alone` false) lives for the whole app and shows its table only
+ * while the inbox page is in `view`.
+ */
+function useInboxState({
+  initial = [],
+  workspaceId,
+  alone = false,
+  inboxCount,
+}: {
+  initial?: PileCard[];
+  workspaceId?: string;
+  alone?: boolean;
+  inboxCount?: number;
 }) {
   const router = useRouter();
   const [entries, setEntries] = useState<Entry[]>(() => initial.map((card) => ({ removed: false, card })));
   const [composer, setComposer] = useState<Card>(empty);
   const [composerKey, setComposerKey] = useState(0);
+  const [open, setOpen] = useState(false);
+  const openRef = useRef(open);
+  // Whether the inbox page is showing the table.
+  const [viewing, setViewing] = useState(false);
+  const viewingRef = useRef(viewing);
+  // The row being opened, shown at once while its save lands.
+  const [opening, setOpening] = useState<string | null>(null);
+  // The row still waited on, so one the writer has since moved away from is not opened.
+  const openingRef = useRef<string | null>(null);
+  // Captures made in this browser whose save has not landed yet.
+  const local = useRef(new Set<string>());
+  // Images on their way, by key, so one is never sent twice.
+  const sendingKeys = useRef(new Map<string, Promise<void>>());
+  // Ends the capture where it is: set by the capture while it is open.
+  const ending = useRef<(() => void) | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const [status, setStatus] = useState<React.ReactNode>(null);
   const [error, setError] = useState<string | null>(null);
   const [removedImages, setRemovedImages] = useState<{ cardId: string; image: CardImage }[]>([]);
   const [workspace] = useState(() => deferred(workspaceId));
   const imageTimers = useRef(new Map<string, { cardId: string; timer: ReturnType<typeof setTimeout> }>());
+  // Images on their way, by capture, so opening one waits until they are there.
+  const sending = useRef(new Map<string, Set<Promise<unknown>>>());
   // Captures being deleted, so an undo saves only once the delete is done.
   const removals = useRef(new Map<string, Promise<unknown>>());
   const handlers = useRef(new Map<Element, (files: File[]) => void>());
@@ -109,7 +311,21 @@ export function Pile({
   useLayoutEffect(() => {
     composerRef.current = composer;
     entriesRef.current = entries;
-  }, [composer, entries]);
+    openRef.current = open;
+    viewingRef.current = viewing;
+  }, [composer, entries, open, viewing]);
+
+  /** Kept on the screen whatever the server's pile says, until its save has landed. */
+  const markLocal = useCallback((id: string) => {
+    local.current.add(id);
+    void whenSaved(id).then(() => local.current.delete(id));
+  }, []);
+  /** A capture the server may not have yet: its save not landed, failing, or an image on its way. */
+  const unsure = useCallback(
+    (id: string) =>
+      local.current.has(id) || isRetrying(id) || refusalOf(id) !== undefined || Boolean(sending.current.get(id)?.size),
+    [],
+  );
 
   // Whether the server's pile has come, so the inbox's count can be told.
   const [arrived, setArrived] = useState(false);
@@ -119,7 +335,9 @@ export function Pile({
       setArrived(true);
       setEntries((current) => {
         const sent = new Map(cards.map((card) => [card.id, card]));
-        const filled = current.map((entry) => {
+        // Gone from the server's pile, as one filed on its own page is, unless it may not be there yet.
+        const kept = current.filter((entry) => sent.has(entry.card.id) || unsure(entry.card.id));
+        const filled = kept.map((entry) => {
           const server = entry.partial ? sent.get(entry.card.id) : undefined;
           if (!server) return entry;
           // An image still on its way that the server has already recorded is shown once.
@@ -137,11 +355,12 @@ export function Pile({
         const fresh = cards.filter(
           (card) => !known.has(card.id) && !gone.current.has(card.id) && card.id !== composerRef.current.id,
         );
-        if (!fresh.length && filled.every((entry, i) => entry === current[i])) return current;
+        if (!fresh.length && filled.length === current.length && filled.every((entry, i) => entry === current[i]))
+          return current;
         return [...filled, ...fresh.map((card) => ({ removed: false, card }))].sort(newestFirst);
       });
     },
-    [workspace],
+    [unsure, workspace],
   );
 
   const update = useCallback((id: string, change: (card: Card) => Card) => {
@@ -175,7 +394,7 @@ export function Pile({
    * this browser until it is recorded, so a reload sends it again. Signing
    * out calls it off.
    */
-  const send = useCallback(
+  const sendNow = useCallback(
     async (id: string, key: string, file: Blob, local: string, ensureSaved: () => Promise<unknown>) => {
       const scope = currentScope();
       if (!scope) return;
@@ -218,6 +437,20 @@ export function Pile({
       }
     },
     [update, workspace],
+  );
+  const send = useCallback(
+    (id: string, key: string, file: Blob, local: string, ensureSaved: () => Promise<unknown>) => {
+      const already = sendingKeys.current.get(key);
+      if (already) return already;
+      const run = sendNow(id, key, file, local, ensureSaved);
+      sendingKeys.current.set(key, run);
+      void run.finally(() => sendingKeys.current.delete(key));
+      const all = sending.current.get(id) ?? new Set();
+      sending.current.set(id, all.add(run));
+      void run.finally(() => all.delete(run));
+      return run;
+    },
+    [sendNow],
   );
 
   // A card in the pile whose image could not be kept, left with nothing in
@@ -270,9 +503,25 @@ export function Pile({
       const card = { ...empty, id: crypto.randomUUID(), body, createdAt: new Date().toISOString() };
       setEntries((current) => [{ removed: false, card }, ...current]);
       const saving = save(card.id, body, card.createdAt);
+      markLocal(card.id);
       if (files.length) addFiles(card.id, files, () => saving);
     },
-    [addFiles],
+    [addFiles, markLocal],
+  );
+
+  // Caught away from the inbox: the sidebar counts it at once, and the server's count follows.
+  const [away, setAway] = useState({ base: inboxCount, caught: 0 });
+  const inboxCountRef = useRef(inboxCount);
+  useLayoutEffect(() => {
+    inboxCountRef.current = inboxCount;
+  }, [inboxCount]);
+  const caughtAway = useCallback(
+    (id: string) => {
+      const base = inboxCountRef.current;
+      setAway((current) => ({ base, caught: (current.base === base ? current.caught : 0) + 1 }));
+      void whenSaved(id).then(() => router.refresh());
+    },
+    [router],
   );
 
   const actions = useMemo<PileActions>(
@@ -323,15 +572,17 @@ export function Pile({
         const card = composerRef.current;
         if (card.id !== id) return;
         if (body.trim() || card.images.length) {
+          markLocal(id);
           setEntries((current) => [{ removed: false, card: { ...card, body, createdAt } }, ...current]);
+          if (!viewingRef.current) caughtAway(id);
         } else if (saved) {
           remove(id);
         } else {
           return;
         }
+        // The capture is left as it is while its dialog leaves; the next one opens fresh.
         composerRef.current = empty;
         setComposer(empty);
-        setComposerKey((key) => key + 1);
       },
       track: (id, read) => {
         typed.current.set(id, read);
@@ -393,8 +644,86 @@ export function Pile({
           }, () => failed());
       },
     }),
-    [addFiles, alone, remove, router, update],
+    [addFiles, alone, caughtAway, markLocal, remove, router, update],
   );
+
+  /** Opens the capture, a fresh one, with the cursor in it. */
+  const openComposer = useCallback(() => {
+    if (openRef.current) return document.getElementById("capture")?.focus();
+    openRef.current = true;
+    setError(null);
+    setComposerKey((key) => key + 1);
+    setOpen(true);
+  }, []);
+
+  /** Opens a row the server does not have yet back in the capture, so its words can still be worked on. */
+  const reopen = useCallback((id: string) => {
+    const entry = entriesRef.current.find((item) => item.card.id === id);
+    if (!entry || openRef.current) return;
+    openRef.current = true;
+    composerRef.current = entry.card;
+    setComposer(entry.card);
+    setEntries((current) => current.filter((item) => item.card.id !== id));
+    setError(refusalOf(id) ?? null);
+    setComposerKey((key) => key + 1);
+    setOpen(true);
+  }, []);
+
+  /**
+   * Opens a capture on its own page once it, and any image on its way, is
+   * saved there. One the server has not taken opens in the capture instead.
+   */
+  const openItem = useCallback(
+    (id: string) => {
+      const unsaved = () => isRetrying(id) || refusalOf(id) !== undefined;
+      if (unsaved()) return reopen(id);
+      if (openingRef.current === id) return;
+      openingRef.current = id;
+      setOpening(id);
+      void Promise.allSettled([whenSaved(id), ...(sending.current.get(id) ?? [])]).then(() => {
+        if (openingRef.current !== id) return;
+        openingRef.current = null;
+        if (unsaved()) {
+          setOpening(null);
+          reopen(id);
+        } else router.push(`/notes/${id}`);
+      });
+    },
+    [reopen, router],
+  );
+
+  /** Closes the capture: what is in it is the top row at once, and an empty one leaves nothing. */
+  const endWith = useCallback((end: () => void) => {
+    ending.current = end;
+    return () => {
+      if (ending.current === end) ending.current = null;
+    };
+  }, []);
+
+  const closeComposer = useCallback(() => {
+    if (!openRef.current) return;
+    openRef.current = false;
+    ending.current?.();
+    // Keys pressed while it closes, an N among them, are for the page, not the closing capture.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && focused.closest("[data-capture-dialog]")) focused.blur();
+    setOpen(false);
+  }, []);
+
+  /**
+   * The inbox page is showing the table, until the returned cleanup. Leaving
+   * it keeps only what the server has not shown yet; the rest comes again.
+   */
+  const view = useCallback(() => {
+    setViewing(true);
+    return () => {
+      setViewing(false);
+      openingRef.current = null;
+      setOpening(null);
+      setArrived(false);
+      setEntries((current) => current.filter((entry) => unsure(entry.card.id)));
+    };
+  }, [unsure]);
 
   const undo = (card: Card) => {
     gone.current.delete(card.id);
@@ -408,9 +737,13 @@ export function Pile({
   // and sent again, once, when the inbox opens.
   const restoring = useRef(false);
   useEffect(() => {
-    if (alone || restoring.current) return;
+    if (!viewing) restoring.current = false;
+  }, [viewing]);
+  useEffect(() => {
+    if (alone || !viewing || restoring.current) return;
     restoring.current = true;
-    const kept = keptCaptures();
+    // The capture still open is not a row until it closes.
+    const kept = keptCaptures().filter(({ id }) => id !== composerRef.current.id);
     if (kept.length) {
       const restored = Date.now();
       const show = () =>
@@ -429,13 +762,14 @@ export function Pile({
         });
       show();
       void Promise.all(kept.map(({ id, body, createdAt }) => save(id, body, createdAt))).then(() => router.refresh());
+      for (const { id } of kept) markLocal(id);
     }
     const scope = currentScope();
     if (scope) void heldImages(scope).then((held) => held.forEach((image) => resume(image, writerOf(scope))));
 
     function resume({ key, noteId, createdAt, file }: HeldImage, writer: string) {
-      const local = URL.createObjectURL(file);
-      const image: CardImage = { id: key, path: "", url: local, width: 0, height: 0, pending: true };
+      const shown = URL.createObjectURL(file);
+      const image: CardImage = { id: key, path: "", url: shown, width: 0, height: 0, pending: true };
       setEntries((current) => {
         const entry = current.find((item) => item.card.id === noteId);
         if (!entry) {
@@ -447,24 +781,23 @@ export function Pile({
           item === entry ? { ...item, card: { ...item.card, images: [...item.card.images, image] } } : item,
         );
       });
-      void send(noteId, key, file, local, () => holdCapture(writer, noteId, createdAt));
+      void send(noteId, key, file, shown, () => holdCapture(writer, noteId, createdAt));
     }
-  }, [alone, router, send]);
+  }, [alone, markLocal, router, send, viewing]);
 
-  // The sidebar's count moves with the pile.
+  // The sidebar's count moves with the pile, and with what is caught away from it.
   const waiting = entries.filter((entry) => !entry.removed).length;
+  const awayCount = away.caught && away.base === inboxCount && inboxCount !== undefined ? inboxCount + away.caught : null;
   useEffect(() => {
-    if (alone || !arrived) return;
-    showInboxCount(waiting);
-  }, [alone, arrived, waiting]);
+    if (alone) return;
+    showInboxCount(viewing ? (arrived ? waiting : null) : awayCount);
+  }, [alone, arrived, awayCount, viewing, waiting]);
   useEffect(() => {
     if (!alone) return () => showInboxCount(null);
   }, [alone]);
 
-  // Landing on the inbox puts the cursor in the empty space.
-  useEffect(() => {
-    if (!alone) document.getElementById("capture")?.focus();
-  }, [alone]);
+  // N, Add and New note open the capture, on any page.
+  useEffect(() => (alone ? undefined : onOpenCapture(openComposer)), [alone, openComposer]);
 
   // Pasting or dropping anywhere on the page.
   useEffect(() => {
@@ -474,22 +807,35 @@ export function Pile({
       for (const [element, handler] of handlers.current) if (element.contains(event.target)) return handler;
       return undefined;
     };
+    // While the capture is open, what is dropped or pasted on the page joins it.
+    const intoCapture = () =>
+      openRef.current
+        ? [...handlers.current].find(([element]) => element.closest('[role="dialog"]'))?.[1]
+        : undefined;
     const paste = (event: ClipboardEvent) => {
       if (isEditable(event.target)) return;
       const files = imageFiles(event.clipboardData?.files);
       const text = event.clipboardData?.getData("text/plain") ?? "";
       if (!files.length && !text.trim()) return;
+      if (openRef.current) {
+        event.preventDefault();
+        if (files.length) intoCapture()?.(files);
+        else typeIntoCapture(text);
+        return;
+      }
+      if (!viewingRef.current) return;
       event.preventDefault();
       newCard(files.length ? text.trim() : text, files);
     };
     const over = (event: DragEvent) => {
+      if (!(openRef.current || viewingRef.current)) return;
       if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
     };
     const drop = (event: DragEvent) => {
       const files = imageFiles(event.dataTransfer?.files);
-      if (!files.length) return;
+      if (!files.length || !(openRef.current || viewingRef.current)) return;
       event.preventDefault();
-      const handler = target(event);
+      const handler = target(event) ?? intoCapture();
       if (handler) handler(files);
       else newCard("", files);
     };
@@ -503,124 +849,39 @@ export function Pile({
     };
   }, [alone, newCard]);
 
-  const listRef = useRef<HTMLUListElement>(null);
-  useMasonry(listRef, entries);
-  const inset = useKeyboardInset();
-  const writingInPile = active !== null && active !== "composer";
+  const shown = entries.filter((entry) => !entry.removed).map((entry) => entry.card);
 
-  return (
-    <PileContext.Provider value={actions}>
-      <PileData.Provider value={receive}>
-        <div className="flex flex-col gap-6 max-md:pb-32">
-          {!alone && (
-            <div
-              data-hidden={writingInPile}
-              style={inset ? { bottom: inset } : undefined}
-              className="md:max-w-measure max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-20 max-md:border-t max-md:bg-background max-md:px-4 max-md:py-3 max-md:data-[hidden=true]:hidden"
-            >
-              <CaptureCard
-                key={composerKey}
-                card={composer}
-                composer
-                active={active === "composer"}
-                removedImages={removedImages.filter((item) => item.cardId === composer.id).map((item) => item.image)}
-              />
-            </div>
-          )}
-
-          <div className="flex flex-col gap-2">
-            {/* One line, its room always kept, so a message never moves the pile. */}
-            <div className="flex h-5 min-w-0 gap-3 text-sm">
-              <p role="status" className="truncate text-muted-foreground text-pretty">
-                {status}
-              </p>
-              {error && (
-                <p role="alert" className="truncate text-destructive text-pretty">
-                  {error}
-                </p>
-              )}
-            </div>
-
-            <ul
-              ref={listRef}
-              aria-label="Captures"
-              className={
-                alone
-                  ? "grid grid-cols-1"
-                  : "grid grid-cols-2 items-start gap-x-3 gap-y-3 data-[measured=true]:auto-rows-1 data-[measured=true]:gap-y-0 lg:grid-cols-3 lg:gap-x-4"
-              }
-            >
-              {entries.map(({ removed, card, restored }) => (
-                <li key={`${card.id}:${restored ?? 0}`} data-card={card.id}>
-                  <div className="pb-3 lg:pb-4">
-                    {removed ? (
-                      <p className="flex items-center gap-2 rounded-xl border border-dashed px-3 py-2 text-sm text-muted-foreground">
-                        Removed.
-                        <Button type="button" variant="link" size="xs" onClick={() => undo(card)}>
-                          Undo
-                        </Button>
-                      </p>
-                    ) : (
-                      <CaptureCard
-                        card={card}
-                        active={active === card.id}
-                        removedImages={removedImages.filter((item) => item.cardId === card.id).map((item) => item.image)}
-                      />
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-            {/* The pile as it streams in: its place kept until it comes, then nothing to show. */}
-            {children}
-          </div>
-        </div>
-      </PileData.Provider>
-    </PileContext.Provider>
-  );
+  return {
+    actions,
+    receive,
+    entries,
+    shown,
+    arrived,
+    active,
+    status,
+    error,
+    removedImages,
+    undo,
+    open,
+    openComposer,
+    closeComposer,
+    endWith,
+    composer,
+    composerKey,
+    view,
+    openItem,
+    opening,
+  };
 }
 
-/**
- * Cards keep their own heights and pack into columns, read across then down:
- * each card spans as many small grid rows as it is tall. A card is given its
- * column the first time it is placed, the shortest one then, and keeps it, so
- * a card growing as it is picked up moves only the cards below it.
- */
-function useMasonry(listRef: React.RefObject<HTMLUListElement | null>, entries: Entry[]) {
-  const placed = useRef({ columns: 0, columnOf: new Map<string, number>() });
-  useEffect(() => {
-    const list = listRef.current;
-    if (!list || typeof ResizeObserver === "undefined") return;
-    const items = [...list.children].filter((child): child is HTMLElement => child instanceof HTMLElement);
-    const fit = () => {
-      const style = getComputedStyle(list);
-      const row = parseFloat(style.gridAutoRows) || 4;
-      const columns = style.gridTemplateColumns.split(" ").filter(Boolean).length || 1;
-      // A different number of columns, as the window is resized, starts again.
-      if (columns !== placed.current.columns) placed.current = { columns, columnOf: new Map() };
-      const { columnOf } = placed.current;
-      const heights = Array<number>(columns).fill(0);
-      for (const item of items) {
-        const content = item.firstElementChild;
-        if (!content) continue;
-        const span = Math.max(1, Math.ceil(content.getBoundingClientRect().height / row));
-        const id = item.dataset.card ?? "";
-        let column = columnOf.get(id);
-        if (column === undefined) {
-          column = heights.indexOf(Math.min(...heights));
-          columnOf.set(id, column);
-        }
-        item.style.gridColumn = `${column + 1}`;
-        item.style.gridRow = `${heights[column] + 1} / span ${span}`;
-        heights[column] += span;
-      }
-    };
-    list.dataset.measured = "true";
-    const observer = new ResizeObserver(fit);
-    for (const item of items) if (item.firstElementChild) observer.observe(item.firstElementChild);
-    fit();
-    return () => observer.disconnect();
-  }, [entries, listRef]);
+/** How to close the capture from the keyboard, on a computer: Escape, or Cmd or Ctrl and Enter. */
+function CloseHint() {
+  const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
+  return (
+    <p className="text-xs text-muted-foreground text-pretty max-md:hidden">
+      <Kbd>Esc</Kbd> to close · <Kbd>{mac ? "⌘↵" : "Ctrl+Enter"}</Kbd>
+    </p>
+  );
 }
 
 /** How far a phone's keyboard covers the bottom of the page, where the browser does not move it. */

@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { adminClient, expect, test } from "./support/accounts";
-import { capture, cards, cardText } from "./support/inbox";
+import { capture, openInbox, rows } from "./support/inbox";
 import { linksOf, seedLinks, seedNotes, tagsOfNote } from "./support/notes";
 
 const noteUrl = /\/notes\/[0-9a-f-]{36}$/;
@@ -48,33 +48,36 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
     "> A quote, kept as typed.",
   ].join("\n");
 
-  // Caught in the inbox, picked up again, written on and filed with a kind in one action.
+  // Caught in place with New note, opened from its row in the inbox, written on and filed with a kind in one action.
   await page.goto("/essays");
   await page.getByRole("link", { name: "New note" }).click();
   await expect(capture(page)).toBeFocused();
   await capture(page).fill(markdown);
   await page.keyboard.press("Escape");
-  const card = cards(page).first();
-  await expect(card.getByRole("group", { name: "File as" })).toHaveCount(0);
-  await cardText(card).click();
+  await expect(page).toHaveURL("/essays");
+  await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Inbox" }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await rows(page).first().getByRole("link", { name: "Why drafts stall" }).click();
+  await expect(page).toHaveURL(noteUrl);
+  const id = page.url().split("/").pop()!;
+  await expect(page.getByRole("group", { name: "File as" })).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Capture", exact: true }).click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type(" Still.");
   // The first line is the title unless the writer gives one.
-  await expect(card.getByRole("textbox", { name: "Title" })).toHaveAttribute("placeholder", "Why drafts stall");
-  await card.getByRole("group", { name: "File as" }).getByRole("button", { name: "Question" }).click();
-  // Only the seeded capture is left in the pile.
-  await expect(cards(page)).toHaveCount(1);
-  await expect(page.getByRole("status")).toContainText("Filed to Notes");
-  await page.getByRole("status").getByRole("link", { name: "Open it" }).click();
-  await expect(page).toHaveURL(noteUrl);
-  const id = page.url().split("/").pop()!;
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveAttribute("placeholder", "Why drafts stall");
+  await page.getByRole("group", { name: "File as" }).getByRole("button", { name: "Question" }).click();
+  await expect(page.getByLabel("Body")).toBeVisible();
 
   // The body is stored byte for byte as typed: plain Markdown, never trapped.
   const body = `${markdown} Still.`;
   await expect
     .poll(async () => (await adminClient().from("notes").select("title, kind, in_inbox, body, created_by").eq("id", id).single()).data)
     .toEqual({ title: "Why drafts stall", kind: "question", in_inbox: false, body, created_by: signedIn.id });
-  await page.reload();
+  // Only the seeded capture is left in the inbox.
+  await openInbox(page);
+  await expect(rows(page)).toHaveCount(1);
+  await page.goto(`/notes/${id}`);
   await expect(page.getByLabel("Body")).toHaveValue(body);
 
   // Title, kind and source save themselves, with no Save button.

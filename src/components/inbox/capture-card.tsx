@@ -26,19 +26,22 @@ function onlyLinks(body: string): boolean {
 /**
  * One capture: the writer's words, their images and the links in them. There
  * is no save and no mode. Typing keeps it; clicking or tabbing away, or
- * Escape, ends it where it is. The empty space at the top of the inbox is one
- * of these too, with nothing in it yet and no id until it is written in.
+ * Escape, ends it where it is. The inbox's capture is one of these too, with
+ * nothing in it yet and no id until it is written in; closing it ends it.
  * Nothing here waits on the server: the screen changes at once and the saves
  * follow behind.
  */
 export function CaptureCard({
   card,
   composer = false,
+  onEnd,
   active,
   removedImages = [],
 }: {
   card: Card;
   composer?: boolean;
+  /** Tells the inbox how to end its capture, for when it is closed. */
+  onEnd?: (end: () => void) => () => void;
   active: boolean;
   removedImages?: CardImage[];
 }) {
@@ -57,6 +60,15 @@ export function CaptureCard({
   const boxRef = useRef<HTMLDivElement>(null);
   const idRef = useRef(card.id);
   const getId = useCallback(() => idRef.current || (idRef.current = pile.claim()), [pile]);
+  // The cursor goes to a capture as it opens, even while the dialog is still
+  // closing from the last one and keeps no focus of its own to hand on.
+  useEffect(() => {
+    if (!composer) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement !== textRef.current) textRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [composer]);
   const retrying = useSyncExternalStore(
     onRetrying,
     () => Boolean(card.id) && isRetrying(card.id),
@@ -158,6 +170,8 @@ export function CaptureCard({
     else if (!words.trim() && !card.images.length && !card.title.trim()) pile.emptied(idRef.current, lastWords.current);
   };
 
+  useEffect(() => onEnd?.(done));
+
   const urls = urlsIn(body);
   const previews = new Map(card.previews.map((preview) => [preview.url, preview]));
   const hasImages = card.images.length > 0;
@@ -174,10 +188,11 @@ export function CaptureCard({
       }
       onFocus={() => pile.setActive(composer ? "composer" : card.id)}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) done();
+        // The inbox's capture ends when it is closed, not when the cursor leaves it.
+        if (!composer && !event.currentTarget.contains(event.relatedTarget)) done();
       }}
       onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
+        if (event.key !== "Escape" || composer) return;
         event.preventDefault();
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       }}
@@ -238,7 +253,12 @@ export function CaptureCard({
       </div>
 
       {hasImages && (
-        <div className={card.images.length > 1 ? "grid grid-cols-2 gap-2" : "flex flex-col"}>
+        <div
+          className={
+            // In the inbox's capture, small, so the words stay in view; on a card, full width.
+            composer ? "flex flex-wrap gap-2" : card.images.length > 1 ? "grid grid-cols-2 gap-2" : "flex flex-col"
+          }
+        >
           {card.images.map((image) => (
             <div key={image.id} className="relative">
               {image.url && (
@@ -248,7 +268,7 @@ export function CaptureCard({
                   height={image.height || 1}
                   unoptimized
                   alt="Image in this capture"
-                  className="h-auto w-full rounded-md bg-muted"
+                  className={composer ? "h-24 w-auto rounded-md bg-muted object-cover" : "h-auto w-full rounded-md bg-muted"}
                   onError={() => {
                     if (!image.path || resigned.current.has(image.id)) return;
                     resigned.current.add(image.id);
