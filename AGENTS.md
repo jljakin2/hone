@@ -39,10 +39,10 @@ Skills do not load themselves reliably. Open the file named here first.
 | Change a check, a hook or the secret scan                       | `docs/checks.md`                                                                                    |
 | Drive the running app in a browser, or write a browser test     | `.claude/skills/playwright-cli/SKILL.md`                                                            |
 | Take a screenshot of the app for the owner to use outside it    | `.claude/skills/screenshot-annotator/SKILL.md`. Save to `screenshots/`, which is not committed      |
-| Write or review UI, CSS, product copy or colour                 | The `interfaces` plugin's `better-*` skill for that area, when the plugin is present                |
-| Write or review any animation or transition                     | The `emil` plugin's skills, when the plugin is present                                              |
+| Write or review UI, CSS, product copy or colour                 | The `better-*` skill for that area in `.claude/skills/`; `better-interface` when it spans several   |
+| Write or review any animation or transition                     | `.claude/skills/animate`, `review-animations` and the other motion skills; `ask-emil` when unsure   |
 
-If a plugin is missing in this session, say so once in your report and carry on.
+The interface and motion skills are copied into the repository so cloud sessions have them. On the owner's machine the same skills may also appear with an `interfaces:` or `emil:` prefix; either copy is fine.
 
 ## Rules for code
 

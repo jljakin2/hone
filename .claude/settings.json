@@ -8,24 +8,6 @@
       "Bash(git push *:main*)"
     ]
   },
-  "enabledPlugins": {
-    "interfaces@interfaces": true,
-    "emil@emilkowalski": true
-  },
-  "extraKnownMarketplaces": {
-    "interfaces": {
-      "source": {
-        "source": "github",
-        "repo": "jakubkrehel/skills"
-      }
-    },
-    "emilkowalski": {
-      "source": {
-        "source": "github",
-        "repo": "emilkowalski/skills"
-      }
-    }
-  },
   "hooks": {
     "SessionStart": [
       {
