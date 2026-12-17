@@ -580,9 +580,9 @@ function useInboxState({
         } else {
           return;
         }
+        // The capture is left as it is while its dialog leaves; the next one opens fresh.
         composerRef.current = empty;
         setComposer(empty);
-        setComposerKey((key) => key + 1);
       },
       track: (id, read) => {
         typed.current.set(id, read);

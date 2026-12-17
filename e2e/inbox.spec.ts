@@ -38,7 +38,7 @@ async function dropImage(page: Page, name: string) {
   );
 }
 
-test("A2 Add opens a multi-line capture with the cursor in it and no save step, and what was typed is stored, is the top row, and survives a reload and leaving the page", async ({
+test("A2 Add opens a multi-line capture with the cursor in it and no save step, and what was typed is stored, is the top row, and survives a reload, leaving the page and an N straight after a close by mouse", async ({
   page,
   signedIn,
 }) => {
@@ -78,6 +78,33 @@ test("A2 Add opens a multi-line capture with the cursor in it and no save step, 
     .poll(async () => (await notesOf(signedIn.id)).map((note) => note.body))
     .toEqual(["Half a thought", "The bridge hums at night\nlike a held note\nand I keep thinking about it", "A loose thought"]);
   await expect(rows(page)).toHaveCount(3);
+
+  // Closed by the mouse, and N pressed while the capture is still leaving: every key lands in the next one.
+  const viewport = page.viewportSize()!;
+  for (const way of ["the close button", "a click outside"]) {
+    await openCapture(page);
+    await page.keyboard.type(`Closed by ${way}`);
+    if (way === "the close button") {
+      const close = (await page.getByRole("dialog").getByRole("button", { name: "Close" }).boundingBox())!;
+      await page.mouse.click(close.x + close.width / 2, close.y + close.height / 2, { delay: 50 });
+    } else {
+      await page.mouse.click(viewport.width - 40, viewport.height - 40, { delay: 50 });
+    }
+    await page.waitForTimeout(75);
+    await page.keyboard.type(`nThen after ${way}`);
+    await expect(capture(page)).toHaveValue(`Then after ${way}`);
+    await expect(capture(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(titleOf(rows(page).first())).toHaveText(`Then after ${way}`);
+  }
+  await expect
+    .poll(async () => (await notesOf(signedIn.id)).map((note) => note.body).slice(0, 4))
+    .toEqual([
+      "Then after a click outside",
+      "Closed by a click outside",
+      "Then after the close button",
+      "Closed by the close button",
+    ]);
 });
 
 test("A3 words, a link and pasted, picked and dropped images go in one capture, its row is marked, and the images are stored and show after a reload", async ({

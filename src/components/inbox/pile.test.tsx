@@ -617,6 +617,28 @@ describe("InboxCapture, the capture on every page", () => {
     },
   );
 
+  it("does not make a fresh capture in the closing dialog, where its field would take the cursor and an N", async () => {
+    const animation = { finished: new Promise(() => {}), effect: { getTiming: () => ({ duration: 150, iterations: 1 }) } };
+    vi.stubGlobal("BASE_UI_ANIMATIONS_DISABLED", false);
+    Element.prototype.getAnimations = () => [animation as unknown as Animation];
+    try {
+      render(inbox());
+      await add();
+      const field = composer();
+      fireEvent.change(field, { target: { value: "First" } });
+      const button = screen.getByRole("button", { name: "Close" });
+      button.focus();
+      fireEvent.click(button);
+      // The dialog is still closing, a few frames on, with the same field in it.
+      for (let frame = 0; frame < 3; frame++) await act(() => new Promise(requestAnimationFrame));
+      expect(screen.getByRole("textbox", { name: "New capture", hidden: true })).toBe(field);
+      expect(document.activeElement).not.toBe(field);
+      expect(labels()).toEqual(["First"]);
+    } finally {
+      delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
+    }
+  });
+
   it("takes N the moment an empty capture closes", async () => {
     const animation = { finished: new Promise(() => {}), effect: { getTiming: () => ({ duration: 150, iterations: 1 }) } };
     vi.stubGlobal("BASE_UI_ANIMATIONS_DISABLED", false);
