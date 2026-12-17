@@ -8,6 +8,7 @@ import { NoteEditor } from "@/components/notes/note-editor";
 import { NoteShell } from "@/components/notes/note-shell";
 import { NoteFilters } from "@/components/notes/note-filters";
 import { NoteList } from "@/components/notes/note-list";
+import { nearbyColumn, nearbyGrid } from "@/components/notes/nearby-layout";
 import { SteppingStones } from "@/components/notes/stepping-stones";
 import { TagPicker } from "@/components/notes/tag-picker";
 import { TieItBack } from "@/components/notes/tie-it-back";
@@ -25,6 +26,7 @@ import {
 import { layoutStones, nearMax } from "@/lib/notes/stones";
 import { getPieceClaim } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
+import { cn } from "@/lib/utils";
 
 // The data-reading parts of the note screens. Each page wraps one in Suspense.
 
@@ -133,51 +135,63 @@ export async function NoteScreen({
   // A capture keeps the inbox's way of writing until it is filed.
   if (note.inInbox) {
     return (
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="flex min-w-0 flex-col gap-6">
-          {marked}
-          <h1 className="sr-only">{noteLabel(note)}</h1>
-          <InboxCard id={note.id} />
-          {tie}
-        </div>
-        <div className="lg:sticky lg:top-6 lg:self-start">
-          <SteppingStones stones={stones} />
+      <div className="@container">
+        <div className={nearbyGrid}>
+          <div className="flex min-w-0 flex-col gap-6">
+            {marked}
+            <h1 className="sr-only">{noteLabel(note)}</h1>
+            <InboxCard id={note.id} />
+            {tie}
+          </div>
+          <div className={nearbyColumn}>
+            <SteppingStones stones={stones} />
+          </div>
         </div>
       </div>
     );
   }
 
-  // The words first, at reading width; what is nearby beside them on a wide
-  // screen, and after them on a narrow one.
+  // The words first, at reading width; what is nearby beside them where the
+  // whole map fits there too, and after them where it does not.
   return (
     <NoteShell key={note.id} noteId={note.id}>
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="flex min-w-0 max-w-measure flex-col gap-10 text-reading">
-          {marked}
-          <h1 className="sr-only">{noteLabel(note)}</h1>
-          <NoteEditor
-            key={note.id}
-            note={{
-              id: note.id,
-              title: note.title,
-              // A filed note always has a kind; the database checks it.
-              kind: note.kind ?? kinds[0],
-              source: note.source ?? "",
-              body: note.body,
-              createdAt: note.createdAt,
-            }}
-          />
-          {tie}
+      <div className="@container">
+        <div className={nearbyGrid}>
+          <div className="flex min-w-0 max-w-measure flex-col gap-10 text-reading">
+            {marked}
+            <h1 className="sr-only">{noteLabel(note)}</h1>
+            <NoteEditor
+              key={note.id}
+              note={{
+                id: note.id,
+                title: note.title,
+                // A filed note always has a kind; the database checks it.
+                kind: note.kind ?? kinds[0],
+                source: note.source ?? "",
+                body: note.body,
+                createdAt: note.createdAt,
+              }}
+            />
+            {tie}
+          </div>
+          <aside aria-label="Nearby" className={cn("gap-8", nearbyColumn)}>
+            <SteppingStones stones={stones} />
+            <section
+              aria-labelledby="note-tags-label"
+              className="flex flex-col gap-2"
+            >
+              <h2 id="note-tags-label" className="text-sm font-medium">
+                Tags
+              </h2>
+              <TagPicker
+                noteId={note.id}
+                noteTags={note.tags}
+                allTags={tags}
+                labelledBy="note-tags-label"
+              />
+            </section>
+          </aside>
         </div>
-        <aside aria-label="Nearby" className="flex flex-col gap-8 lg:sticky lg:top-6 lg:self-start">
-          <SteppingStones stones={stones} />
-          <section aria-labelledby="note-tags-label" className="flex flex-col gap-2">
-            <h2 id="note-tags-label" className="text-sm font-medium">
-              Tags
-            </h2>
-            <TagPicker noteId={note.id} noteTags={note.tags} allTags={tags} labelledBy="note-tags-label" />
-          </section>
-        </aside>
       </div>
     </NoteShell>
   );

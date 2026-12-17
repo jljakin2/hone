@@ -186,8 +186,11 @@ export async function unlinkNotes(noteId: string, otherId: string): Promise<Link
 }
 
 const findMax = 8;
-// Captures with no title are found by their first line, so more are read than kept.
-const untitledRead = 40;
+
+// A capture's first line, as `firstLine` reads it: past blank lines and a
+// heading, list or quote marker, then what was typed, as written.
+const firstLineMatching = (typed: string) =>
+  `^[[:space:]]*(#{1,6}[[:space:]]+|[-*+][[:space:]]+|>[[:space:]]*)?[^\n]*${typed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`;
 
 /**
  * The writer's own notes whose title holds what they typed, and captures with
@@ -210,8 +213,9 @@ export async function findNotesToLink(rawNoteId: string, rawQuery: string): Prom
       .select("id, title, body")
       .not("id", "in", leaveOut)
       .eq("title", "")
-      .ilike("body", pattern)
-      .limit(untitledRead),
+      .filter("body", "imatch", firstLineMatching(query))
+      .order("created_at", { ascending: false })
+      .limit(findMax),
   ]);
   if (titled.error) throw titled.error;
   if (untitled.error) throw untitled.error;

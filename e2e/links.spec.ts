@@ -137,12 +137,19 @@ test("stepping stones show linked notes and their links one step further", async
   await expect(near.locator(":scope > li > a")).toHaveText(["Drafts stall without a claim", "Paper beats screens"], {
     useInnerText: true,
   });
-  // It hangs under the near stone that reaches it.
-  const far = near.getByRole("list", { name: "One step further from Drafts stall without a claim" });
+  // It sits beyond the near stone that reaches it, on the same side of this note.
+  const far = region.getByRole("list", { name: "One step further out" });
   await expect(far.getByRole("link")).toHaveCount(1);
-  await expect(far.getByRole("link", { name: "A claim is a bet" })).toBeVisible();
+  const farStone = far.getByRole("link", { name: "A claim is a bet" });
+  await expect(farStone).toBeVisible();
   // The far stones carry their titles too.
   await expect(far.getByText("A claim is a bet")).toBeVisible();
+  const centreBox = await boxOf(region.getByText("This note:").locator(".."));
+  const nearBox = await boxOf(near.getByRole("link", { name: "Drafts stall without a claim" }));
+  const farBox = await boxOf(farStone);
+  const side = (box: Box) => Math.sign(box.x + box.width / 2 - (centreBox.x + centreBox.width / 2));
+  expect(side(farBox)).toBe(side(nearBox));
+  expect(farBox.y).toBeGreaterThan(nearBox.y);
 });
 
 test("clicking a stone opens that note", async ({ page, signedIn }) => {
@@ -239,6 +246,8 @@ test("at most 6 near and 12 far stones show, the rest are counted, and none over
   ]) {
     await page.setViewportSize(viewport);
     await page.goto(`/notes/${centre}`);
+    // The map settles once its stones are measured; boxes are read after that.
+    await page.waitForLoadState("networkidle");
     const region = stones(page);
     const nearStones = region.getByRole("list", { name: "Linked to this note" }).locator(":scope > li > a");
     const farStones = region.getByRole("list", { name: "One step further" }).getByRole("link");
@@ -252,14 +261,17 @@ test("at most 6 near and 12 far stones show, the rest are counted, and none over
     const farBoxes = await boxesOf(farStones);
     expectNoOverlap([centreBox, ...nearBoxes, ...farBoxes]);
 
-    // Every stone sits inside the stones' own box, so nothing spills off a phone,
+    // Every stone sits inside the map, which pans where the screen is narrower,
     // and each near stone shows enough of its title to read.
     const box = await boxOf(region.getByRole("group", { name: "Map of nearby notes" }));
     for (const b of [...nearBoxes, ...farBoxes]) {
       expect(b.x).toBeGreaterThanOrEqual(box.x);
       expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width);
-      expect(b.x + b.width).toBeLessThanOrEqual(viewport.width);
+      expect(b.y + b.height).toBeLessThanOrEqual(box.y + box.height);
     }
+    const canvas = region.locator("[data-stone-canvas]");
+    const pans = await canvas.evaluate((element) => element.scrollWidth > element.clientWidth);
+    expect(pans).toBe(box.width > viewport.width);
     for (const b of nearBoxes) {
       expect(b.width).toBeGreaterThanOrEqual(70);
     }

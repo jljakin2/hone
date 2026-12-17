@@ -188,7 +188,7 @@ const longTitles = [
   "Tags help only when they name a question, not a topic", // 53
 ];
 
-/** Every stone's label in the map: whole, and on two lines at most. */
+/** Every stone's label in the map that is cut: wrapped past three lines, or clipped. */
 async function cutLabels(page: Page) {
   return page
     .getByRole("region", { name: "Stepping stones" })
@@ -198,57 +198,139 @@ async function cutLabels(page: Page) {
         .filter((label) => {
           const element = label as HTMLElement;
           const lines = Math.round(element.clientHeight / parseFloat(getComputedStyle(element).lineHeight));
-          return element.scrollHeight > element.clientHeight || element.scrollWidth > element.clientWidth || lines > 2;
+          return element.scrollHeight > element.clientHeight || element.scrollWidth > element.clientWidth || lines > 3;
         })
         .map((label) => label.textContent),
     );
 }
 
-test("tags and stepping stones sit in the right column, every stone shows its full title, and the outer ring is labelled", async ({
-  page,
-  signedIn,
-}) => {
-  const [centre, ...rest] = await seedNotes(signedIn.id, [
+/** Pairs of stones in the map whose boxes meet, by title. */
+async function overlappingStones(page: Page) {
+  return page
+    .getByRole("group", { name: "Map of nearby notes" })
+    .locator('[data-slot="stone"]')
+    .evaluateAll((stones) => {
+      const boxes = stones.map((stone) => ({ title: stone.textContent, box: stone.getBoundingClientRect() }));
+      const meet = (a: DOMRect, b: DOMRect) =>
+        a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+      return boxes.flatMap((a, i) =>
+        boxes.slice(i + 1).filter((b) => meet(a.box, b.box)).map((b) => `${a.title} / ${b.title}`),
+      );
+    });
+}
+
+/** Five near stones and eight far ones, every title 45 to 60 characters. */
+async function seedLongMap(writer: string) {
+  const [centre, ...rest] = await seedNotes(writer, [
     { title: "Think on paper, then on the screen, then on paper again", kind: "idea", body: "Words here.", tags: ["paper"] },
     ...longTitles.map((title) => ({ title, kind: "idea" })),
   ]);
   const near = rest.slice(0, 5);
   const far = rest.slice(5, 13);
-  // Five near stones, and eight far ones hanging off them.
-  await seedLinks(signedIn.id, [
+  await seedLinks(writer, [
     ...near.map((id): [string, string] => [centre, id]),
     ...far.map((id, i): [string, string] => [near[i % 5], id]),
   ]);
+  return { centre, near, far };
+}
 
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`/notes/${centre}`);
+test("the graph sits beside the note when there is room and under it when there is not, every stone showing its full title with none overlapping", async ({
+  page,
+  signedIn,
+}) => {
+  test.setTimeout(60_000);
+  const { centre, near, far } = await seedLongMap(signedIn.id);
   const stones = page.getByRole("region", { name: "Stepping stones" });
+  const map = page.getByRole("group", { name: "Map of nearby notes" });
   const tags = page.getByRole("combobox", { name: "Tags" });
-  const bodyBox = await boxOf(body(page));
-  const stonesBox = await boxOf(stones);
-  const tagsBox = await boxOf(tags);
-  expect(stonesBox.x).toBeGreaterThan(bodyBox.x + bodyBox.width);
-  expect(tagsBox.x).toBeGreaterThan(bodyBox.x + bodyBox.width);
-  expect(tagsBox.y).toBeGreaterThan(stonesBox.y);
+  const tie = page.getByRole("region", { name: "Tie it back" });
 
-  const nearStones = stones.getByRole("list", { name: "Linked to this note" }).locator(":scope > li > a");
-  const farStones = stones.getByRole("list", { name: /^One step further/ }).getByRole("link");
-  await expect(nearStones).toHaveCount(5);
-  await expect(farStones).toHaveCount(8);
-  // Every title shows whole, the far ones too, wrapped onto two lines at most.
-  for (const [i, id] of [...near, ...far].entries()) {
-    await expect(stones.locator(`a[href="/notes/${id}"]`)).toHaveText(longTitles[i]);
+  async function check(where: "beside" | "under") {
+    // The sidebar slides open and shut, so this waits for the page to settle where it should.
+    const placed = async () => {
+      const bodyBox = await boxOf(body(page));
+      const stonesBox = await boxOf(stones);
+      if (where === "beside") return stonesBox.x > bodyBox.x + bodyBox.width;
+      const tieBox = await boxOf(tie);
+      return stonesBox.y > tieBox.y + tieBox.height;
+    };
+    await expect.poll(placed, { message: `the graph ${where} the note` }).toBe(true);
+    const bodyBox = await boxOf(body(page));
+    const stonesBox = await boxOf(stones);
+    const tagsBox = await boxOf(tags);
+    if (where === "beside") expect(tagsBox.x).toBeGreaterThan(bodyBox.x + bodyBox.width);
+    // Tags come under the graph, in the same column.
+    expect(tagsBox.y).toBeGreaterThan(stonesBox.y + stonesBox.height - 1);
+    // The words keep their reading width wherever the screen has it.
+    if (page.viewportSize()!.width >= 1024) expect(bodyBox.width).toBeGreaterThan(480);
+
+    const nearStones = map.getByRole("list", { name: "Linked to this note" }).locator(":scope > li > a");
+    const farStones = map.getByRole("list", { name: "One step further out" }).getByRole("link");
+    await expect(nearStones).toHaveCount(5);
+    await expect(farStones).toHaveCount(8);
+    for (const [i, id] of [...near, ...far].entries()) {
+      await expect(map.locator(`a[href="/notes/${id}"]`)).toHaveText(longTitles[i]);
+    }
+    expect(await cutLabels(page)).toEqual([]);
+    expect(await overlappingStones(page)).toEqual([]);
   }
-  expect(await cutLabels(page)).toEqual([]);
 
-  // On a phone, both come after the words, and still nothing is cut.
+  // At 1440 with the sidebar open there is room beside the words.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openNote(page, centre);
+  await check("beside");
+  // The whole map fits in its column, with nothing to pan.
+  const mapBox = await boxOf(map);
+  expect(mapBox.x + mapBox.width).toBeLessThanOrEqual(1440);
+  expect(mapBox.height).toBeLessThan(900);
+
+  // At 1280 the open sidebar leaves no room, so the graph comes after Tie it back.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await check("under");
+  // With the sidebar closed there is room again.
+  await page.getByRole("button", { name: "Toggle sidebar", exact: true }).click();
+  await check("beside");
+  await page.getByRole("button", { name: "Toggle sidebar", exact: true }).click();
+
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await check("under");
+
+  // On a phone the graph is a canvas that pans, opening on this note.
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.reload();
-  const phoneBody = await boxOf(body(page));
-  expect((await boxOf(stones)).y).toBeGreaterThan(phoneBody.y + phoneBody.height);
-  expect((await boxOf(tags)).y).toBeGreaterThan(phoneBody.y + phoneBody.height);
-  await expect(farStones).toHaveCount(8);
-  expect(await cutLabels(page)).toEqual([]);
+  await openNote(page, centre);
+  await check("under");
+  const canvas = page.locator("[data-stone-canvas]");
+  const scroll = await canvas.evaluate((element) => ({
+    width: element.scrollWidth,
+    shown: element.clientWidth,
+    left: element.scrollLeft,
+  }));
+  expect(scroll.width).toBeGreaterThan(scroll.shown);
+  expect(Math.abs(scroll.left - (scroll.width - scroll.shown) / 2)).toBeLessThan(2);
+  const centreBox = await boxOf(map.getByText("This note:").locator(".."));
+  expect(centreBox.x).toBeGreaterThanOrEqual(0);
+  expect(centreBox.x + centreBox.width).toBeLessThanOrEqual(390);
+  // Panning brings every stone into view, clear of the faded edges.
+  const canvasBox = await boxOf(canvas);
+  for (const id of [...near, ...far]) {
+    const stone = map.locator(`a[href="/notes/${id}"]`);
+    await stone.scrollIntoViewIfNeeded();
+    const box = await boxOf(stone);
+    expect(box.x).toBeGreaterThanOrEqual(canvasBox.x + 16);
+    expect(box.x + box.width).toBeLessThanOrEqual(canvasBox.x + canvasBox.width - 16);
+  }
+  // Panned all the way, the stones at either end still sit clear of the fade.
+  for (const end of ["start", "end"] as const) {
+    await canvas.evaluate((element, to) => (element.scrollLeft = to === "start" ? 0 : element.scrollWidth), end);
+    const edges = await map.locator('[data-slot="stone"]').evaluateAll((stones) =>
+      stones.map((stone) => stone.getBoundingClientRect()).map(({ x, width }) => ({ x, right: x + width })),
+    );
+    const visible = edges.filter(({ x, right }) => right > canvasBox.x && x < canvasBox.x + canvasBox.width);
+    for (const { x, right } of visible) {
+      if (end === "start") expect(x).toBeGreaterThanOrEqual(canvasBox.x + 16);
+      else expect(right).toBeLessThanOrEqual(canvasBox.x + canvasBox.width - 16);
+    }
+  }
 });
 
 test("a map of three near stones with long titles cuts none of them, on a desktop or a phone", async ({
@@ -273,12 +355,13 @@ test("a map of three near stones with long titles cuts none of them, on a deskto
     await expect(nearStones).toHaveCount(3);
     expect((await nearStones.allTextContents()).sort()).toEqual(longTitles.slice(0, 3).sort());
     expect(await cutLabels(page)).toEqual([]);
+    expect(await overlappingStones(page)).toEqual([]);
   }
 });
 
-test("a title too long for two lines is cut there, and still named in full", async ({ page, signedIn }) => {
+test("a title too long for three lines is cut there, and still named in full", async ({ page, signedIn }) => {
   const tooLong =
-    "A title so long that no stone could ever hold it on two lines, however the map is drawn or the column set, even on the widest screen there is";
+    "A title so long that no stone could ever hold it on three lines, however the map is drawn or the column set, even on the widest screen there is, and then some more";
   const [centre, huge] = await seedNotes(signedIn.id, [
     { title: "Paper first", kind: "idea" },
     { title: tooLong, kind: "idea" },

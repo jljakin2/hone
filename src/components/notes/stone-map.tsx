@@ -1,10 +1,11 @@
 "use client";
 
 import { CheckIcon } from "lucide-react";
+import { useState } from "react";
 
 import { Stone } from "@/components/ui/stone";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { StoneNote, Stones } from "@/lib/notes/stones";
+import { type Box, placeStones, type Side, type StoneNote, type Stones } from "@/lib/notes/stones";
 import { cn } from "@/lib/utils";
 
 export const pickCount = 2;
@@ -40,35 +41,79 @@ type StoneMapProps = {
   pick?: Picking | null;
 };
 
-/** A stone's title: up to two lines, the rest named on hover and focus. */
+/** A stone's title: up to three lines, the rest named on hover and focus. */
 function Label({ title }: { title: string }) {
   return (
-    <span data-stone-label className="line-clamp-2 min-w-0">
+    <span data-stone-label className="line-clamp-3 min-w-0">
       {title}
     </span>
   );
 }
 
+/** Opens the canvas on this note, which is in the middle of the map. */
+function centreOnOpen(canvas: HTMLDivElement | null) {
+  if (canvas) canvas.scrollLeft = (canvas.scrollWidth - canvas.clientWidth) / 2;
+}
+
 /**
- * The map itself: this note at the top, the notes linked to it under it, and
- * under each of those the notes one step further that it reaches first. Each
- * stone has a line to itself, so its whole title shows, wrapped to two lines;
- * one longer than that is cut there and named in full on hover or focus. A
- * solid line joins the near stones to this note and a dashed one joins the
- * far stones to theirs; size and outline tell them apart, not colour. Each
- * stone but this note opens its note, or while picking is a toggle.
+ * The map itself: this note in the middle, the notes linked to it on its two
+ * sides, joined to it by solid lines, and the notes one step further out
+ * beyond them, joined by dashed lines to the near stone that reaches them
+ * first. Each title wraps to three lines; one longer than that is cut there
+ * and named in full on hover or focus. Size, outline and line tell the rings
+ * apart, not colour. Each stone but this note opens its note, or while picking
+ * is a toggle.
+ *
+ * The map has one width. Where its column is narrower, as on a phone, it is a
+ * canvas that pans sideways, opening on this note.
  */
 export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick = null }: StoneMapProps) {
-  const { centre, near, far } = stones;
+  const [measured, setMeasured] = useState<Record<string, number>>({});
+  const placed = placeStones(stones, measured);
+  // Each stone's drawn height, so the map makes room for a title that wraps
+  // further than guessed, as one can once the font has loaded.
+  const [observer] = useState(() =>
+    typeof ResizeObserver === "undefined"
+      ? null
+      : new ResizeObserver((entries) =>
+          setMeasured((current) => {
+            let next = current;
+            for (const entry of entries) {
+              const id = (entry.target as HTMLElement).dataset.stoneId!;
+              const height = Math.ceil(entry.borderBoxSize[0].blockSize);
+              if (current[id] !== height) next = { ...next, [id]: height };
+            }
+            return next;
+          }),
+        ),
+  );
+  const measure = (element: HTMLLIElement | null) => {
+    if (!element || !observer) return;
+    observer.observe(element);
+    return () => observer.unobserve(element);
+  };
+  const { centre } = placed;
   const centreStone = stoneProps(centre.id, pick);
-  const under = (id: string) => far.filter((stone) => stone.from[0] === id);
 
-  const stone = (note: StoneNote, ring: "near" | "far") => {
+  // Placed from its inner edge, so a stone on the left grows leftwards.
+  const at = (side: Side, box: Box) => ({
+    top: box.y,
+    width: box.width,
+    ...(side === "right" ? { left: box.x } : { right: placed.width - box.x - box.width }),
+  });
+
+  const stone = (note: StoneNote, ring: "near" | "far", side: Side) => {
     const toggle = stoneProps(note.id, pick);
     return (
       <Tooltip>
         <TooltipTrigger
-          render={<Stone ring={ring} {...(toggle ? toggle.props : { href: hrefFor(note.id) })} />}
+          render={
+            <Stone
+              ring={ring}
+              className={side === "left" ? "flex-row-reverse" : undefined}
+              {...(toggle ? toggle.props : { href: hrefFor(note.id) })}
+            />
+          }
         >
           {ring === "far" ? (
             // Picked, the hollow stone fills and gains a ring.
@@ -90,47 +135,101 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
   };
 
   return (
-    <div role="group" aria-label={label} className="flex flex-col">
-      {centreStone ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={<Stone ring="centre" {...centreStone.props} />}
-            aria-label={`${centreLabel}: ${centre.title}`}
+    <div className="@container rounded-xl border bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] bg-size-[16px_16px]">
+      <div
+        ref={centreOnOpen}
+        data-stone-canvas
+        className="overflow-x-auto overscroll-x-contain @max-[34.5rem]:px-4 @max-[34.5rem]:scroll-px-4 @max-[34.5rem]:mask-x-from-[calc(100%-1rem)] @max-[34.5rem]:mask-x-to-100%"
+      >
+        <div
+          role="group"
+          aria-label={label}
+          className="relative mx-auto"
+          style={{ width: placed.width, height: placed.height }}
+        >
+          <svg
+            aria-hidden="true"
+            className="absolute inset-0 fill-none"
+            width={placed.width}
+            height={placed.height}
+            viewBox={`0 0 ${placed.width} ${placed.height}`}
           >
-            {centreStone.pressed && <CheckIcon aria-hidden="true" className="size-3 shrink-0" />}
-            <Label title={centre.title} />
-          </TooltipTrigger>
-          <TooltipContent>{centre.title}</TooltipContent>
-        </Tooltip>
-      ) : (
-        <p className="w-fit max-w-full rounded-2xl border-2 border-foreground bg-background px-2.5 py-0.5 text-xs leading-4 font-medium">
-          <span className="sr-only">{centreLabel}: </span>
-          <Label title={centre.title} />
-        </p>
-      )}
+            {placed.lines.map((line) => (
+              <path
+                key={`${line.ring}-${line.to}`}
+                data-to={line.to}
+                d={line.d}
+                className={line.ring === "near" ? "stroke-foreground/35" : "stroke-foreground/30"}
+                strokeWidth={line.ring === "near" ? 1.25 : 1}
+                strokeDasharray={line.ring === "far" ? "3 3" : undefined}
+              />
+            ))}
+          </svg>
 
-      <ul aria-label={nearLabel} className="ms-3 flex flex-col gap-2 border-s border-foreground/30 pt-2 ps-3">
-        {near.map((note) => {
-          const further = under(note.id);
-          return (
-            <li key={note.id} className="flex min-w-0 flex-col gap-1.5">
-              {stone(note, "near")}
-              {further.length > 0 && (
-                <ul
-                  aria-label={`One step further from ${note.title}`}
-                  className="ms-3 flex flex-col gap-1 border-s border-dashed border-foreground/25 ps-3"
+          <div
+            className="absolute flex -translate-x-1/2 -translate-y-1/2 justify-center text-center"
+            style={{ left: centre.x, top: centre.y, width: centre.box.width }}
+          >
+            {centreStone ? (
+              <Tooltip>
+                <TooltipTrigger
+                  render={<Stone ring="centre" {...centreStone.props} />}
+                  aria-label={`${centreLabel}: ${centre.title}`}
                 >
-                  {further.map((farNote) => (
-                    <li key={farNote.id} className="flex min-w-0">
-                      {stone(farNote, "far")}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                  {centreStone.pressed && <CheckIcon aria-hidden="true" className="size-3 shrink-0" />}
+                  <Label title={centre.title} />
+                </TooltipTrigger>
+                <TooltipContent>{centre.title}</TooltipContent>
+              </Tooltip>
+            ) : (
+              <p
+                data-slot="stone"
+                className="w-fit max-w-full rounded-2xl border-2 border-foreground bg-background px-2.5 py-0.5 text-xs leading-4 font-medium"
+              >
+                <span className="sr-only">{centreLabel}: </span>
+                <Label title={centre.title} />
+              </p>
+            )}
+          </div>
+
+          <ul aria-label={nearLabel}>
+            {placed.near.map((note) => (
+              <li
+                key={note.id}
+                ref={measure}
+                data-stone-id={note.id}
+                className={cn("absolute flex", note.side === "left" && "justify-end text-end")}
+                style={at(note.side, note.box)}
+              >
+                {stone(note, "near", note.side)}
+              </li>
+            ))}
+          </ul>
+          <ul aria-label="One step further out">
+            {placed.far.map((note) => (
+              <li
+                key={note.id}
+                ref={measure}
+                data-stone-id={note.id}
+                className={cn("absolute flex", note.side === "left" && "justify-end text-end")}
+                style={at(note.side, note.box)}
+              >
+                {stone(note, "far", note.side)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <div aria-hidden="true" className="flex gap-4 px-3 pb-2 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1.5">
+          <span className="w-4 border-t border-foreground/40" />
+          Linked
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="w-4 border-t border-dashed border-foreground/40" />
+          One step further
+        </span>
+      </div>
     </div>
   );
 }

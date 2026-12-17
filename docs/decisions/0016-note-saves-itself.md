@@ -22,7 +22,7 @@ An empty title is never sent: the note keeps the title it had. The writer sees "
 
 **No save status unless a save is failing.** A failing save shows the inbox's "Not saved yet. Retrying." A save that trying again cannot fix shows why, in the inbox's wording, and is marked as refused in the browser beside the words. A refused copy is never sent again when the app opens. Words refused as too long come back when the note's page opens, with the reason, and are sent again only after the writer edits them. Words for a note that has gone stay on the page they were typed in, with the reason, so the writer can copy them out, and are let go when the writer leaves that page. If no page is showing them, they are let go at once. Examples are "Too long to keep as one note. Split it." and "This note is gone, so these words were not kept."
 
-**Reads like a note.** The title, as a heading, and the words, as plain text with no box and no "Body" label, sit at reading width. Kind, source and date sit on one quiet line under the title. The kind is a quiet select. The source is an inline field as wide as its words, with a box only when pointed at. On a desktop, the tags and stepping stones sit in a right column. On a phone they come after the words, which start on the first screen.
+**Reads like a note.** The title, as a heading, and the words, as plain text with no box and no "Body" label, sit at reading width. Kind, source and date sit on one quiet line under the title. The kind is a quiet select. The source is an inline field as wide as its words, with a box only when pointed at. Where the page has room, the stepping stones and the tags under them sit in a right column. Elsewhere they come after the words, which start on the first screen of a phone.
 
 **Delete is in a "…" menu, with undo and no question.** Delete hides the note in the same frame and offers "Note deleted. Undo" for six seconds. After that, the page goes to Notecards.
 
@@ -39,15 +39,30 @@ The snapshot also keeps an imported note's vault path and frontmatter. If a save
 
 `restore_note(snapshot)` puts it all back in one transaction, so it either all comes back or none does. Both are `security invoker`, so row-level security still applies. A second account can neither delete the first's note nor restore it into the first's workspace. If a second account plants the snapshot in its own workspace, it carries none of the first account's tags or links. `e2e/note-delete-rls.spec.ts` shows this. Image files are removed from storage only once the undo has run out.
 
-**Stepping stones carry every title.** The radial map could not do this. A title of about 60 characters needs about half the column's width on two lines, and five such labels around a middle stone overlap. Smaller rings, taller boxes and outward labels all cut titles once there were three or more near stones.
+**Stepping stones stay a local graph, and carry every title.** 0005's radial map cut titles: in a 22rem column, a 60-character title needs about half the width on two lines, and five such labels around the middle overlapped. A first fix turned the stones into a tree under this note. The owner sent that back: `docs/product.md` asks for a local graph, with this note in the middle and its links two steps out, and the tree only repeated "Tie it back" in another shape. So the graph came back, and the room changed instead of the labels.
 
-So the stones now form a short tree. This note is at the top. The notes linked to it sit under it, joined by a solid line. Under each of those sit the notes one step further that it reaches first, joined by a dashed line, as small hollow stones with a quieter label. Every stone has a line to itself, so its whole title shows, wrapped to two lines. A title too long for two lines is cut there with "…" and named in full on hover, by focus and to screen readers. The caps stay at six near and twelve far, and gather uses the same map.
+- **The shape.** This note sits in the middle. The notes linked to it take turns on its right and its left, joined to it by solid curves. The notes one step further hang below the near stone that reaches them first, set further out on the same side, joined to it by a dashed line, as small hollow stones with a quieter label. A key under the map says which line is which. A faint dot grid marks the canvas.
+- **The labels.** Each title wraps to three lines of 9rem, which holds about 60 characters. A longer title is cut there with "…" and named in full on hover, by focus and to screen readers. The layout is a pure function, `placeStones`, as in 0005; no graph library. Each side is a stack centred on this note, so no two stones can meet, and the map grows taller, not wider, as stones are added. Stone heights start as a guess from the title and are then measured in the browser, so a title that wraps further than guessed still gets its room.
+- **Where it sits.** The map is 552px wide. The words keep their 46ch (506px), and the gap is 40px, so the map sits beside the words, sticky, wherever the page is at least 1100px wide. A container query reads the page's width, not the window's, so this holds with the sidebar open or shut. With the sidebar open, that is 1440 and up. Below that, including 1280 with the sidebar open and 1024, the map comes after "Tie it back" at full width, centred. On a phone it is a canvas that pans sideways, opens centred on this note, and fades at its edges.
+- **The caps** stay at six near and twelve far. Gather uses the same map; in its 20rem column, the map pans.
 
-`e2e/note-page.spec.ts` builds maps with three and with five near stones and eight far ones, all titled with 45 to 60 characters. At 1440×900 and at 390×844 (iPhone 13), it checks that every label's scrollHeight is no more than its clientHeight and that no label runs past two lines.
+`e2e/note-page.spec.ts` builds a map with five near stones and eight far ones, all titled with 45 to 60 characters. It checks at 1440×900 (beside), 1280×900 with the sidebar open (under) and shut (beside), 1024×768 (under) and 390×844 (under, panning). At each width, every label's scrollHeight is no more than its clientHeight, no label runs past three lines, and no two stones overlap. On the phone, panning brings every stone fully into view. A second test does the same for three near stones at 1440 and 390. `src/lib/notes/stones.test.ts` checks, for the layout itself, that no two boxes meet at 3, 5, 5 + 8 and 6 + 12 stones.
 
 **Linking.** The field says "Link a note…" and sits after the linked notes. It finds matches as the writer types. It also finds untitled inbox captures by their first line (issue #82). An added link shows at once.
 
 ## References (Mobbin)
+
+For the graph:
+
+- Higgsfield, memory map (a3d3e8d1). Taken: one thing in the middle with quiet spokes out to its labels, and nothing else on the canvas.
+- Voicenotes, mind map (129a75eb, c3dde9eb). Taken: branches to the left and right of the centre, with whole labels that stack instead of overlapping. Not taken: colour per branch.
+- Cofounder, map (5d9041a5). Taken: dashed lines for the outer step. Not taken: a fixed ring, which crowds once labels grow.
+- Imprint, iOS (2e880805). Taken: solid lines for close links and dashed for further ones, with a dot and a label beside it.
+- Obsidian, iOS graph view (fe673348). Taken: on a phone, the graph is a canvas that pans. Not taken: the settings panel and the physics.
+- Mural, canvas (a53a2d56). Taken: a faint dot grid as the ground. Nothing else.
+- Reflect, Heptabase and Capacities have no graph screens on Mobbin.
+
+For the page:
 
 - Linear, project page (f63720fa, f4cd410f). Taken: the title as plain heading text, and properties on one quiet line under it. Not taken: the long property panel.
 - Notion, page (e7603296, ff1d684c). Taken: no Save, no box around the words, and "…" in the corner for page actions.
@@ -66,10 +81,14 @@ So the stones now form a short tree. This note is at the top. The notes linked t
 - **A confirm dialog before delete.** The undo makes the question unnecessary.
 - **Restoring a note row by row from the page.** A restore that stopped halfway would leave a broken note; the database function does it whole or not at all.
 - **Hiding far-stone titles until hover.** The writer could not read the map.
-- **Keeping the radial map from 0005.** Its labels could not hold ordinary titles once a note had three or more links.
+- **Keeping the radial map from 0005 in its 22rem column.** Its labels could not hold ordinary titles once a note had three or more links.
+- **A tree of stones under this note.** It held every title but dropped the graph `docs/product.md` names, and read as a second "Tie it back". The owner sent it back.
+- **Shrinking the labels, or the words, to keep the map beside the words at 1280.** With the sidebar open, 1280 leaves 430px for the map; it needs 552.
+- **A map one column wide on a phone.** About 110px a label would wrap 60 characters onto five or six lines and turn the map back into a list.
 
 ## Known limits
 
 - Last write wins across devices: the same note edited in two places at once keeps whichever save arrives last.
-- A note one step further from two near notes hangs under the first of them only.
+- A note one step further from two near notes is joined to the first of them only.
+- On a phone the map has to be panned to read both sides.
 - Leaving the page during the undo window lets the delete stand. If the tab closes during the window, the note's image files stay in storage with no row pointing to them.

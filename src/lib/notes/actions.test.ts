@@ -259,6 +259,9 @@ describe("unlinkNotes", () => {
 });
 
 describe("findNotesToLink", () => {
+  // Blank lines, then a heading, list or quote marker, then anything on that line.
+  const firstLineStart = "^[[:space:]]*(#{1,6}[[:space:]]+|[-*+][[:space:]]+|>[[:space:]]*)?[^\n]*";
+
   it("finds the writer's notes by title, leaving out this note and those already linked", async () => {
     fake = fakeSupabase({
       notes: [{ data: [{ id: "p2", title: "Paper cuts" }] }, { data: [] }],
@@ -293,7 +296,17 @@ describe("findNotesToLink", () => {
       ],
     });
     expect(fake.callsTo("notes", "eq")[0].args).toEqual(["title", ""]);
-    expect(fake.callsTo("notes", "ilike")[1].args).toEqual(["body", "%rivers%"]);
+    // The first line is matched in the database, newest first, so a match is never crowded out by
+    // captures that hold the words further down.
+    expect(fake.callsTo("notes", "filter")[0].args).toEqual(["body", "imatch", `${firstLineStart}rivers`]);
+    expect(fake.callsTo("notes", "order")[1].args).toEqual(["created_at", { ascending: false }]);
+    expect(fake.callsTo("notes", "limit")[1].args).toEqual([8]);
+  });
+
+  it("matches what was typed in a first line as written, wildcards and all", async () => {
+    fake = fakeSupabase({ notes: [{ data: [] }, { data: [] }], note_links: { data: [] } });
+    await findNotesToLink(low, "a*b (c)");
+    expect(fake.callsTo("notes", "filter")[0].args).toEqual(["body", "imatch", `${firstLineStart}a\\*b \\(c\\)`]);
   });
 
   it("looks for nothing until something is typed", async () => {
