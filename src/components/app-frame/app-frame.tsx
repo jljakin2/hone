@@ -7,6 +7,7 @@ import { FrameProvider } from "@/components/app-frame/frame-provider";
 import { FoldIfCollapsed, frameHeaderClass, PageSkeleton, SidebarSkeleton } from "@/components/app-frame/frame-skeleton";
 import { CaptureKey } from "@/components/inbox/capture-key";
 import { CaptureScope } from "@/components/inbox/capture-scope";
+import { InboxCapture } from "@/components/inbox/pile";
 import { SendKeptNotes } from "@/components/notes/send-kept-notes";
 import { SidebarInset, SidebarTrigger } from "@/components/ui/sidebar";
 import { countInbox } from "@/lib/notes/queries";
@@ -53,8 +54,9 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
           <SidebarTrigger aria-label="Toggle sidebar" title="Toggle sidebar (Ctrl+B or ⌘B)" />
         </header>
         <Suspense fallback={<PageSkeleton />}>
-          <FrameCapture />
-          <FrameColumn>{children}</FrameColumn>
+          <FrameCapture>
+            <FrameColumn>{children}</FrameColumn>
+          </FrameCapture>
         </Suspense>
       </SidebarInset>
     </FrameProvider>
@@ -62,10 +64,11 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Whose captures the inbox keeps, opened before the page beside it: the inbox
- * puts back only the signed-in writer's words when it opens.
+ * Whose captures the inbox keeps, opened before the page inside it: the inbox
+ * puts back only the signed-in writer's words when it opens. The capture
+ * opens on any page, and what it catches lands in the inbox.
  */
-export async function FrameCapture() {
+export async function FrameCapture({ children }: { children?: React.ReactNode }) {
   const { claims, workspace } = await session();
   return (
     <>
@@ -76,6 +79,7 @@ export async function FrameCapture() {
           <SendKeptNotes scope={`${claims.sub}:${workspace.id}`} />
         </>
       )}
+      <InboxCapture workspaceId={workspace?.id}>{children}</InboxCapture>
     </>
   );
 }

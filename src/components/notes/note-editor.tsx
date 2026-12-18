@@ -4,6 +4,7 @@ import { EllipsisIcon, Trash2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
+import { MarkdownField, type MarkdownFieldHandle } from "@/components/editor/markdown-field";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -60,7 +61,7 @@ export function NoteEditor({
   const [leftTitle, setLeftTitle] = useState(false);
   const latest = useRef(fields);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const bodyField = useRef<HTMLTextAreaElement>(null);
+  const bodyField = useRef<MarkdownFieldHandle>(null);
   const remove = useDeleteNote();
   const router = useRouter();
   const status = useSyncExternalStore(
@@ -216,13 +217,12 @@ export function NoteEditor({
         )}
       </div>
 
-      <Textarea
+      <MarkdownField
         ref={bodyField}
-        aria-label="Body"
+        label="Body"
         value={fields.body}
-        onChange={(event) => change({ body: event.target.value })}
+        onChange={(body) => change({ body })}
         placeholder="Write in Markdown"
-        spellCheck
         variant="bare"
         className="mt-3 min-h-40"
       />

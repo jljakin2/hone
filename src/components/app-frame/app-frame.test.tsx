@@ -23,7 +23,7 @@ const { FrameColumn } = await import("./frame-column");
 const { keep, keptCaptures } = await import("@/components/inbox/capture-store");
 
 async function renderContent(defaultOpen = true) {
-  const [sidebar, capture] = await Promise.all([FrameSidebar(), FrameCapture()]);
+  const [sidebar, capture] = await Promise.all([FrameSidebar(), FrameCapture({})]);
   render(
     <SidebarProvider defaultOpen={defaultOpen}>
       {capture}
@@ -98,10 +98,11 @@ describe("AppFrame", () => {
     expect(isValidElement(inset) && inset.type).toBe(SidebarInset);
     const [, page] = (inset.props as { children: React.ReactElement[] }).children;
     expect(page.type).toBe(Suspense);
-    const boundary = page.props as { fallback: React.ReactElement; children: React.ReactElement[] };
+    const boundary = page.props as { fallback: React.ReactElement; children: React.ReactElement<{ children: React.ReactElement }> };
     expect(boundary.fallback.type).toBe(PageSkeleton);
-    // Whose captures these are is known before the page beside it runs.
-    expect(boundary.children.map((one) => one.type)).toEqual([FrameCapture, FrameColumn]);
+    // Whose captures these are is known before the page inside it runs, and the capture opens on it.
+    expect(boundary.children.type).toBe(FrameCapture);
+    expect(boundary.children.props.children.type).toBe(FrameColumn);
 
     render(frame);
     expect(screen.getByRole("button", { name: "Toggle sidebar" })).toBeTruthy();
@@ -134,6 +135,6 @@ describe("AppFrame", () => {
   it("sends a signed-out visitor to sign in", async () => {
     fake = fakeSupabase({}, null);
     await expect(FrameSidebar()).rejects.toThrow("redirect /sign-in");
-    await expect(FrameCapture()).rejects.toThrow("redirect /sign-in");
+    await expect(FrameCapture({})).rejects.toThrow("redirect /sign-in");
   });
 });

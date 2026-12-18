@@ -1,0 +1,48 @@
+# 0021: Menus and dialogs are drawers on a phone
+
+Date: 2026-12-17. The owner's request: "Every menu that is a dialog or popover should become a drawer on mobile".
+
+## Chosen
+
+**One mechanism, in the shared components.** On a phone (under 768px wide, the width where the sidebar becomes a sheet), every dropdown menu, select, combobox, dialog and confirmation opens as a drawer from the bottom of the screen. On a computer nothing changes. The work is all in `src/components/ui`: `drawer.tsx` (shadcn's Base UI drawer, added with the CLI) holds the parts they share, and `dropdown-menu`, `select`, `combobox`, `dialog` and `alert-dialog` use them. No screen was changed to get its drawer, so a new menu gets one for free. Today that covers the workspace menu and its sub-menus, a note's "…" menu, the kind picker, the Notecards filters, the order picker in Arrange, the tag picker, "Link a note…", the note search in the essay steps, and the inbox capture. No screen uses a confirmation yet; `alert-dialog` gets the drawer for the first one.
+
+**No new dependency.** Base UI 1.9 ships a Drawer with swipe to dismiss, a keyboard-aware provider and focus trapping. Hand-rolling the gesture was rejected (the gestures skill: velocity, overlay matched to drag, interruptibility).
+
+**Menus keep their own behaviour inside the drawer.** A dialog on a phone simply is a Base UI Drawer, since Drawer is a dialog. A menu, select or combobox keeps its own Base UI root, with its roles, arrow keys and typeahead. Its popup is put inside a drawer, filling it: the drawer's handle at the top of the popup, fixed, with only the rows under it scrolling (a long list scrolls under the finger without dragging the drawer shut), rows at least 44px tall, a 16px type size so iOS does not zoom, and no sideways scroll. The handle is part of the popup, so a drag from it is not a press outside the menu, which would also close the sidebar sheet the workspace menu opens from. Every drawer is a dialog named as its opener is ("Kind", "Tags", the workspace menu's name), with the menu or list inside keeping its own role. A sub-menu's drawer is put beside its menu's, in the same portal, not inside the menu (where it would fade out with the drawer it covers). The menu asks to close and the drawer slides away first; the menu closes when the slide ends, so the drawer never empties on its way down. A swipe down, a tap outside and Escape all close it, and focus goes back to what opened it.
+
+**Comboboxes have one live field, at the top of the drawer.** In the page, the field becomes a button that shows what was typed (or the placeholder) and the picks stay in view: the tag chips and the linked notes. It is a combobox before and after its first open. Tapping it opens the drawer with the search field fixed at its top above the list. Opened by a finger, the field is not focused: the list shows first and the keyboard comes when the field is tapped, as Base UI does by default and as in Reddit's "Add flair" (58356b55) and TradingView's "Drawings" (450f7640), where the search field waits above a list that fills the sheet. Opening the keyboard at once would cover most of the list, and a writer picking a tag usually picks one already there. Opened by a mouse or the keyboard, the field is focused, as on a computer. A combobox's drawer has a set height (the screen less 6rem) and sits on the keyboard, shrinking by its height, so the field and the rows that fit stay above it and a filter that leaves few rows does not move the field. The tag picker's drawer field says "Add a tag", as its page field does while no tag is picked. Base UI empties a field inside a popup once it closes. On a phone that is ignored, so what was typed is still there when the drawer is closed and opened again.
+
+**Nothing open is ever swapped.** Whether something opens as a drawer is read from the window as it opens, not from the hook that says "computer" on the first render after load. It is kept until it closes. A capture opened on arrival (`/inbox?new` or an N pressed while the page loaded) is a drawer from its first frame. A window that crosses the phone width while something is open leaves it as it is, so focus, typed words, held keys and an image on its way are never lost to a remount. The test is "opens on arrival at phone width as a drawer, with the cursor and every key typed while it opened".
+
+**The inbox capture is the same drawer.** It used to dock itself to the bottom of a phone and measure the keyboard by hand. It now uses the shared drawer, with its handle. A phone dialog's drawer still measures the keyboard (the visual viewport), sits on it and shrinks to fit, so the capture's foot, with "Add a photo", stays above the keyboard and the words take the height left. Its close button has a 44px target, and the words leave room beside it. Everything decision 0019 guarantees is unchanged and tested at phone width: the cursor goes in, held keys are typed in, and closing it any way (swipe, tap outside, Escape, the close button) makes it the top row.
+
+**The capture opens big enough to write in.** The owner sent the capture of #134 back: it opened too small, and adding an image was a bare icon beside the words that did not read as a control. This replaces 0019's size and the photo icon; nothing else in 0019 changes. On a phone the capture is a drawer of nearly the whole screen's height (2rem short of it), with the field filling it. On a computer the dialog is a little wider (600px, from 576; wider would push a line past 75 characters, which A18 refuses) and its field starts 240px tall (from 128), scrolling past half the screen's height. Adding an image is an outlined button, "Add a photo" with an image icon, alone in a quiet row at the capture's foot under a hairline the capture's full width, after the words and any images and links. It is 44px tall on a phone, so the thumb finds it above the keyboard, and the large size on a computer. Paste and drop still add images. Tested by A18 (`captureFitFailures`: at least 85% of a phone's height; at least 576px wide with a 240px field on a computer; the button labelled and 44px on a phone) and by the unit test "offers adding an image as a labelled button at the foot of the capture, after the words".
+
+**Motion.** The drawer's own timing is iOS-like (450ms, a strong ease-out), with no transition while the finger is down. With reduced motion, the drawer and its backdrop appear and go with no slide, and dragging still works.
+
+## References (Mobbin, iOS)
+
+- Instagram, an effect's actions (21d27f9e), and Snapchat, a snap's actions (09fa8bfd). Taken: full-width rows under a grab handle, rounded top corners, a backdrop over the page. Not taken: an icon on every row and a coloured destructive row.
+- Lightyear, "Delete note" (2041c114). Taken: a confirmation as a short sheet from the bottom. Not taken: the two big side-by-side buttons; the confirmation keeps its own footer.
+- N26, "Select currency" (c5cc235c); Klook, "License issued in" (d2b5588e); Gojek, country code search (8223e756). Taken: a picker's search field pinned at the top with the list scrolling under it, and in Gojek the list kept above the keyboard. Not taken: the sheet's title bar and close button; the field names the picker.
+- Linear Mobile, new issue (3776ed47, 8431ed8f). Taken: capture as a near full-height sheet, the words filling it, with its controls riding above the keyboard. Not taken: the property pills and the formatting toolbar.
+- Thumbtack, project request (520dfb77). Taken: "Add a photo" as an outlined button with a camera-like icon and its words, in a row under the field. Not taken: the voice button and the send arrow.
+- GitHub, new issue (b0505fa9). Taken: on a computer, a tall writing area with the way to add files in a quiet line at its foot. Not taken: the title field, tabs and toolbar.
+- Productboard, new insight (87136951). Taken: a dialog roomy enough that the text area is the larger part of it. Not taken: the fields above it and the Cancel and Add buttons.
+- Erewhon, shopper note (260eb0c5). Taken: a small text sheet over the page. Not taken: Cancel and Done buttons; closing is enough.
+
+## Rejected
+
+- **A separate phone screen or component per menu.** The owner asked for every menu; doing it once in the shared components keeps new menus right.
+- **Positioning the menu popup as a bottom sheet with CSS only.** It would not follow the finger.
+- **Two live fields for a combobox,** one in the page and one in the drawer. The keyboard and screen readers would meet two fields for one thing.
+- **Deciding phone or computer from the hook alone.** Its first render after load says "computer", so a capture opened on arrival would have started as a dialog and been swapped.
+- **A short capture drawer that grows as the writer types.** It opened at a few lines and read as a form field, which is what the owner sent back.
+- **Keeping the icon-only photo button with a tooltip.** A tooltip does not show on a phone and the icon alone did not read as a control.
+- **Focusing a combobox's search field when a finger opens it.** The keyboard would cover the list, which is what the writer opened it to see.
+- **Putting a sub-menu's drawer in the page's body.** It would sit outside the sidebar sheet, and a press in it would close the sheet.
+- **Closing a confirmation only by its buttons on a phone,** as a computer does for outside clicks. A swipe down or a tap outside is its cancel there, the same as every other drawer.
+
+## Left as they were
+
+Tooltips (not menus), the sidebar's phone sheet (a side sheet by design), and the small Remove buttons on tag chips (plain buttons, not menus).

@@ -1,12 +1,12 @@
 "use client";
 
-import { CameraIcon, XIcon } from "lucide-react";
+import { ImageIcon, XIcon } from "lucide-react";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { MarkdownField, type MarkdownFieldHandle } from "@/components/editor/markdown-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { urlsIn } from "@/lib/links/preview-text";
 import { firstLine } from "@/lib/notes/label";
 import { previewLinks, signImage, type LinkPreview } from "@/lib/notes/capture-actions";
@@ -26,19 +26,22 @@ function onlyLinks(body: string): boolean {
 /**
  * One capture: the writer's words, their images and the links in them. There
  * is no save and no mode. Typing keeps it; clicking or tabbing away, or
- * Escape, ends it where it is. The empty space at the top of the inbox is one
- * of these too, with nothing in it yet and no id until it is written in.
+ * Escape, ends it where it is. The inbox's capture is one of these too, with
+ * nothing in it yet and no id until it is written in; closing it ends it.
  * Nothing here waits on the server: the screen changes at once and the saves
  * follow behind.
  */
 export function CaptureCard({
   card,
   composer = false,
+  onEnd,
   active,
   removedImages = [],
 }: {
   card: Card;
   composer?: boolean;
+  /** Tells the inbox how to end its capture, for when it is closed. */
+  onEnd?: (end: () => void) => () => void;
   active: boolean;
   removedImages?: CardImage[];
 }) {
@@ -52,11 +55,20 @@ export function CaptureCard({
   const saved = useRef(!composer);
   const previewed = useRef(new Set(card.previews.map((preview) => preview.url)));
   const resigned = useRef(new Set<string>());
-  const textRef = useRef<HTMLTextAreaElement>(null);
+  const textRef = useRef<MarkdownFieldHandle>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const idRef = useRef(card.id);
   const getId = useCallback(() => idRef.current || (idRef.current = pile.claim()), [pile]);
+  // The cursor goes to a capture as it opens, even while the dialog is still
+  // closing from the last one and keeps no focus of its own to hand on.
+  useEffect(() => {
+    if (!composer) return;
+    const frame = requestAnimationFrame(() => {
+      if (!textRef.current?.hasFocus()) textRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [composer]);
   const retrying = useSyncExternalStore(
     onRetrying,
     () => Boolean(card.id) && isRetrying(card.id),
@@ -158,6 +170,8 @@ export function CaptureCard({
     else if (!words.trim() && !card.images.length && !card.title.trim()) pile.emptied(idRef.current, lastWords.current);
   };
 
+  useEffect(() => onEnd?.(done));
+
   const urls = urlsIn(body);
   const previews = new Map(card.previews.map((preview) => [preview.url, preview]));
   const hasImages = card.images.length > 0;
@@ -169,76 +183,48 @@ export function CaptureCard({
       data-capture
       className={
         composer
-          ? "flex flex-col gap-3"
+          ? "flex min-h-0 flex-1 flex-col gap-3"
           : "flex cursor-text flex-col gap-3 rounded-xl border bg-card p-3 text-card-foreground focus-within:ring-3 focus-within:ring-ring/50 md:p-4"
       }
       onFocus={() => pile.setActive(composer ? "composer" : card.id)}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) done();
+        // The inbox's capture ends when it is closed, not when the cursor leaves it.
+        if (!composer && !event.currentTarget.contains(event.relatedTarget)) done();
       }}
       onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
+        if (event.key !== "Escape" || composer) return;
         event.preventDefault();
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       }}
       onClick={(event) => {
-        if (!(event.target as HTMLElement).closest("a, button, input, textarea")) textRef.current?.focus();
+        if (!(event.target as HTMLElement).closest("a, button, input, textarea, .cm-editor")) textRef.current?.focus();
       }}
     >
       {card.title.trim() && <p className="text-sm font-medium text-pretty">{card.title}</p>}
 
-      <div className={composer ? "flex items-end gap-2" : "flex flex-col"}>
-        <div className="min-w-0 flex-1 text-reading">
-          <Textarea
-            ref={textRef}
-            id={composer ? "capture" : undefined}
-            aria-label={composer ? "New capture" : "Capture"}
-            value={body}
-            onChange={(event) => change(event.target.value)}
-            onPaste={(event) => {
-              const files = imageFiles(event.clipboardData.files);
-              if (!files.length) return;
-              event.preventDefault();
-              addFiles(files);
-            }}
-            placeholder={composer ? "Start typing, paste a link or drop an image" : undefined}
-            spellCheck
-            data-quiet={quiet}
-            variant={composer ? "sheet" : "card"}
-          />
-        </div>
-        {composer && (
-          <>
-            <Button
-              type="button"
-              variant="muted"
-              size="icon-lg"
-              aria-label="Add a photo"
-              onClick={() => fileRef.current?.click()}
-            >
-              <CameraIcon aria-hidden="true" strokeWidth={1.5} />
-            </Button>
-            <Input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              multiple
-              hidden
-              tabIndex={-1}
-              aria-hidden="true"
-              onChange={(event) => {
-                const files = imageFiles(event.target.files);
-                event.target.value = "";
-                if (files.length) addFiles(files);
-                textRef.current?.focus();
-              }}
-            />
-          </>
-        )}
+      {/* In the capture, the words leave room for its close button. */}
+      <div className={composer ? "flex min-h-0 flex-1 flex-col pe-8 text-reading max-md:pe-10" : "flex flex-col text-reading"}>
+        <MarkdownField
+          ref={textRef}
+          id={composer ? "capture" : undefined}
+          label={composer ? "New capture" : "Capture"}
+          value={body}
+          onChange={change}
+          onPasteFiles={addFiles}
+          placeholder={composer ? "Start typing, paste a link or drop an image" : undefined}
+          quiet={quiet}
+          variant={composer ? "sheet" : "card"}
+          phoneBar={composer ? "inline" : "fixed"}
+        />
       </div>
 
       {hasImages && (
-        <div className={card.images.length > 1 ? "grid grid-cols-2 gap-2" : "flex flex-col"}>
+        <div
+          className={
+            // In the inbox's capture, small, so the words stay in view; on a card, full width.
+            composer ? "flex flex-wrap gap-2" : card.images.length > 1 ? "grid grid-cols-2 gap-2" : "flex flex-col"
+          }
+        >
           {card.images.map((image) => (
             <div key={image.id} className="relative">
               {image.url && (
@@ -248,7 +234,7 @@ export function CaptureCard({
                   height={image.height || 1}
                   unoptimized
                   alt="Image in this capture"
-                  className="h-auto w-full rounded-md bg-muted"
+                  className={composer ? "h-24 w-auto rounded-md bg-muted object-cover" : "h-auto w-full rounded-md bg-muted"}
                   onError={() => {
                     if (!image.path || resigned.current.has(image.id)) return;
                     resigned.current.add(image.id);
@@ -301,6 +287,31 @@ export function CaptureCard({
         <p role="status" className="text-xs text-destructive text-pretty">
           {refusal}
         </p>
+      )}
+
+      {composer && (
+        // The capture's one action, at its foot: on a phone, above the keyboard.
+        <div className="flex items-center border-t pt-3">
+          <Button type="button" variant="outline" size="tap" onClick={() => fileRef.current?.click()}>
+            <ImageIcon aria-hidden="true" data-icon="inline-start" strokeWidth={1.5} />
+            Add a photo
+          </Button>
+          <Input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(event) => {
+              const files = imageFiles(event.target.files);
+              event.target.value = "";
+              if (files.length) addFiles(files);
+              textRef.current?.focus();
+            }}
+          />
+        </div>
       )}
 
       {active && !composer && (

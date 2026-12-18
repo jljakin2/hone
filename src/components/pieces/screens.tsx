@@ -60,7 +60,7 @@ export async function PieceHeader({ params }: { params: Promise<{ id: string }> 
 
 function PinnedHeader({ children }: { children: React.ReactNode }) {
   return (
-    <header className="sticky top-0 z-10 -mx-4 -mt-6 flex flex-col gap-3 border-b bg-background px-4 pt-4 pb-3 md:-mx-6 md:px-6">
+    <header data-pinned-header className="sticky top-0 z-10 -mx-4 -mt-6 flex flex-col gap-3 border-b bg-background px-4 pt-4 pb-3 md:-mx-6 md:px-6">
       {children}
     </header>
   );

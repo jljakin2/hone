@@ -96,6 +96,8 @@ A comment that switches a rule off is not used to get the lint green, and there 
 
 Vitest, with tests beside the code they cover as `*.test.ts` or `*.test.tsx`. That includes the helpers in `e2e/support/`; the `*.spec.ts` files in `e2e/` are Playwright's.
 
+`src/test/setup.ts` runs before every test file. It keeps a note's body, the inbox capture and the Write step's paragraphs on the textarea they start as, so tests of the pages around them type into a textarea. The editor's own tests in `src/components/editor/`, and `paragraph-editor.live.test.tsx`, load the real editor (decisions 0022 and 0023).
+
 The floor is 85% of lines, functions, branches and statements across `src/`. It is set in `vitest.config.mts`. Two things are not counted: test files, and `src/components/ui/`, which holds shadcn components as its CLI generated them.
 
 ## Browser tests

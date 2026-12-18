@@ -1,15 +1,18 @@
 "use client";
 
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { loadedEditor } from "@/components/editor/load";
+import type { FieldMark } from "@/components/editor/live-editor";
+import { MarkdownField, type MarkdownFieldHandle } from "@/components/editor/markdown-field";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
-import { Textarea } from "@/components/ui/textarea";
 import {
   joinWithNext,
   type Paragraph,
   paragraphText,
   putBack,
+  recut,
   reflow,
   type Sentence,
   sentenceAt,
@@ -31,6 +34,11 @@ const newId = () => crypto.randomUUID();
 // backdrop's `text-transparent`.
 const pageText = "px-2.5 py-2";
 
+// The sentence the cursor is in, and one with more than one try. The editor
+// draws them over the formatted words; the textarea, behind its plain ones.
+const currentMark = "rounded-sm bg-accent";
+const triesMark = "underline decoration-muted-foreground decoration-dotted underline-offset-4";
+
 type EditorProps = {
   pieceId: string;
   place: ParagraphPlace;
@@ -45,9 +53,10 @@ type EditorProps = {
 };
 
 /**
- * A free paragraph under one point. Hone marks the sentence the cursor is in,
- * so the writer sees where it thinks the sentence starts and ends, and can
- * fix it. Another try at the sentence opens directly under it.
+ * A free paragraph under one point, in Markdown that reads as it is typed, as
+ * a note's body does. Hone marks the sentence the cursor is in, so the writer
+ * sees where it thinks the sentence starts and ends, and can fix it. Another
+ * try at the sentence opens directly under it.
  */
 export function ParagraphEditor({ pieceId, place, revision, initial, labelledBy, current, onFocus }: EditorProps) {
   const [paragraph, setParagraph] = useState(initial);
@@ -55,8 +64,7 @@ export function ParagraphEditor({ pieceId, place, revision, initial, labelledBy,
   const [focused, setFocused] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const { status, error, save, flush } = useParagraphSave(pieceId, place, revision);
-  const field = useRef<HTMLTextAreaElement>(null);
-  const backdrop = useRef<HTMLDivElement>(null);
+  const field = useRef<MarkdownFieldHandle>(null);
   // Where to put the cursor when the page is back after the tries close.
   const returnTo = useRef<number | null>(null);
 
@@ -65,11 +73,21 @@ export function ParagraphEditor({ pieceId, place, revision, initial, labelledBy,
   const index = caret === null ? -1 : sentenceAt(paragraph.placed, caret);
   const sentence: Sentence | undefined = paragraph.placed[index];
   const openIndex = paragraph.placed.findIndex((one) => one.id === open);
+  // With the tries open the words around them stay formatted, once the editor is here to draw them.
+  const Formatted = loadedEditor()?.Formatted;
+  const around = (from: number, to: number) => (Formatted ? <Formatted text={text} from={from} to={to} /> : text.slice(from, to));
+  const marks = useMemo(() => {
+    const drawn: FieldMark[] = [];
+    sentenceRanges(paragraph.placed).forEach(({ start, end }, i) => {
+      if (paragraph.placed[i].tries.length > 1) drawn.push({ from: start, to: end, className: triesMark });
+      if (i === index && focused) drawn.push({ from: start, to: end, className: currentMark, attributes: { "data-sentence": "current" } });
+    });
+    return drawn;
+  }, [paragraph.placed, index, focused]);
 
   useLayoutEffect(() => {
     if (open || returnTo.current === null || !field.current) return;
-    field.current.setSelectionRange(returnTo.current, returnTo.current);
-    field.current.focus();
+    field.current.focusAt(returnTo.current);
     returnTo.current = null;
   }, [open]);
 
@@ -78,13 +96,14 @@ export function ParagraphEditor({ pieceId, place, revision, initial, labelledBy,
     save(next, now);
   }
 
-  function readCaret(element: HTMLTextAreaElement) {
-    setCaret(element.selectionStart);
-  }
-
+  // A paragraph stored before sentences ended after their closing marks is cut
+  // anew once the writer works in it, never just by opening the page.
   function openTries() {
-    if (!sentence) return;
-    setOpen(sentence.id);
+    const fixed = recut(paragraph);
+    const one = caret === null ? undefined : fixed.placed[sentenceAt(fixed.placed, caret)];
+    if (!one) return;
+    if (fixed !== paragraph) change(fixed, true);
+    setOpen(one.id);
   }
 
   function closeTries() {
@@ -106,7 +125,7 @@ export function ParagraphEditor({ pieceId, place, revision, initial, labelledBy,
         <div className={cn("rounded-lg border border-transparent whitespace-pre-wrap break-words text-reading", pageText)}>
           {/* Clicking the words goes back to the page; Close and Escape do the same from the keyboard. */}
           <span className="cursor-text" onClick={closeTries}>
-            {text.slice(0, ranges[openIndex].start)}
+            {around(0, ranges[openIndex].start)}
             <mark className="rounded-sm bg-accent text-accent-foreground">
               {text.slice(ranges[openIndex].start, ranges[openIndex].end)}
             </mark>
@@ -118,54 +137,55 @@ export function ParagraphEditor({ pieceId, place, revision, initial, labelledBy,
             onClose={closeTries}
           />
           <span className="cursor-text" onClick={closeTries}>
-            {text.slice(ranges[openIndex].end).replace(/^[ \t]+/, "")}
+            {around(ranges[openIndex].end + (/^[ \t]*/.exec(text.slice(ranges[openIndex].end))?.[0].length ?? 0), text.length)}
           </span>
         </div>
       ) : (
-        <div className="relative text-reading">
-          <div
-            ref={backdrop}
-            aria-hidden="true"
-            className={cn(
-              "pointer-events-none absolute inset-0 overflow-hidden rounded-lg border border-transparent whitespace-pre-wrap break-words text-transparent",
-              pageText,
-            )}
-          >
-            {paragraph.placed.map((one, i) => (
-              <SentenceMark key={one.id} sentence={one} current={i === index && focused} />
-            ))}
-          </div>
-          <Textarea
+        <div
+          className="relative text-reading"
+          onFocus={(event) => {
+            // Not from a drawer the field opened, which sits elsewhere in the page.
+            if (!event.currentTarget.contains(event.target)) return;
+            setFocused(true);
+            onFocus();
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.target)) return;
+            setFocused(false);
+            void flush();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault();
+              openTries();
+            }
+          }}
+        >
+          <MarkdownField
             ref={field}
-            aria-labelledby={labelledBy}
+            labelledBy={labelledBy}
             value={text}
             placeholder="Write under this point…"
             variant="page"
-            className="relative min-h-24 resize-none"
-            onChange={(event) => {
-              const element = event.currentTarget;
-              change(reflow(paragraph, element.value, newId, element.selectionStart));
-              readCaret(element);
+            oneOfMany
+            marks={marks}
+            backdrop={() => (
+              <div
+                className={cn(
+                  "min-h-full rounded-lg border border-transparent whitespace-pre-wrap break-words text-transparent",
+                  pageText,
+                )}
+              >
+                {paragraph.placed.map((one, i) => (
+                  <SentenceMark key={one.id} sentence={one} current={i === index && focused} />
+                ))}
+              </div>
+            )}
+            onChange={(value, at) => {
+              change(reflow(recut(paragraph), value, newId, at));
+              setCaret(at);
             }}
-            onSelect={(event) => readCaret(event.currentTarget)}
-            onScroll={(event) => {
-              if (backdrop.current) backdrop.current.scrollTop = event.currentTarget.scrollTop;
-            }}
-            onFocus={(event) => {
-              setFocused(true);
-              readCaret(event.currentTarget);
-              onFocus();
-            }}
-            onBlur={() => {
-              setFocused(false);
-              void flush();
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                event.preventDefault();
-                openTries();
-              }
-            }}
+            onSelect={setCaret}
           />
         </div>
       )}
@@ -264,11 +284,7 @@ const SentenceMark = memo(function SentenceMark({ sentence, current }: { sentenc
     <span>
       <span
         data-sentence={current ? "current" : undefined}
-        className={cn(
-          "rounded-sm",
-          current && "bg-accent",
-          sentence.tries.length > 1 && "underline decoration-muted-foreground decoration-dotted underline-offset-4",
-        )}
+        className={cn(current ? currentMark : "rounded-sm", sentence.tries.length > 1 && triesMark)}
       >
         {textOf(sentence)}
       </span>

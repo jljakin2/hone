@@ -15,6 +15,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () =
 const { AppSidebar } = await import("./app-sidebar");
 const { showInboxCount } = await import("@/components/inbox/inbox-count");
 const { NoteFilters } = await import("@/components/notes/note-filters");
+const { onOpenCapture } = await import("@/components/inbox/editable");
 
 let media: ReturnType<typeof stubMatchMedia>;
 beforeEach(() => {
@@ -71,10 +72,32 @@ describe("AppSidebar", () => {
       (row) => row.getAttribute("aria-label") ?? row.textContent,
     );
     expect(rows).toEqual(["My workspace, workspace menu", "New note", "Search notes", "Home", "Inbox", "Notecards", "Essays"]);
-    expect(screen.getByRole("link", { name: "New note" }).getAttribute("href")).toBe("/inbox");
+    expect(screen.getByRole("link", { name: "New note" }).getAttribute("href")).toBe("/inbox?new");
     expect(screen.getByRole("link", { name: "Search notes" }).getAttribute("href")).toBe("/notecards?search");
     expect(sections().getByRole("link", { name: "Home" }).getAttribute("href")).toBe("/");
     expect(document.querySelector('[data-slot="sidebar-footer"]')).toBeNull();
+  });
+
+  it("New note opens the capture in place on a click, and leaves a Cmd, Ctrl, Shift or middle click to open it elsewhere", () => {
+    const open = vi.fn();
+    const stop = onOpenCapture(open);
+    try {
+      renderSidebar();
+      const link = screen.getByRole("link", { name: "New note" });
+      const click = (init: MouseEventInit) => {
+        const event = new MouseEvent(init.button === 1 ? "auxclick" : "click", { bubbles: true, cancelable: true, ...init });
+        link.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      for (const init of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { button: 1 }]) {
+        expect(click(init)).toBe(false);
+      }
+      expect(open).not.toHaveBeenCalled();
+      expect(click({})).toBe(true);
+      expect(open).toHaveBeenCalledTimes(1);
+    } finally {
+      stop();
+    }
   });
 
   it("on Notecards, Search notes puts the cursor in the field on screen without going anywhere", () => {

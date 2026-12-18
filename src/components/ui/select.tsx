@@ -6,7 +6,32 @@ import { cn } from "cn"
 
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 
-const Select = SelectPrimitive.Root
+import {
+  MenuDrawer,
+  SheetProvider,
+  SheetHandle,
+  sheetPopupClass,
+  sheetPositionerClass,
+  sheetScrollClass,
+  useSheet,
+  useSheetContext,
+} from "@/components/ui/drawer"
+
+// On a phone the choices open as a drawer from the bottom.
+function Select<Value, Multiple extends boolean | undefined = false>({
+  open,
+  defaultOpen,
+  onOpenChange,
+  modal,
+  ...props
+}: SelectPrimitive.Root.Props<Value, Multiple>) {
+  const { root, sheet } = useSheet({ open, defaultOpen, onOpenChange })
+  return (
+    <SheetProvider value={sheet}>
+      <SelectPrimitive.Root {...props} {...root} modal={sheet.phone ? false : modal} />
+    </SheetProvider>
+  )
+}
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   return (
@@ -74,31 +99,40 @@ function SelectContent({
     SelectPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
   >) {
+  const { phone } = useSheetContext()
   return (
-    <SelectPrimitive.Portal>
-      <SelectPrimitive.Positioner
-        side={side}
-        sideOffset={sideOffset}
-        align={align}
-        alignOffset={alignOffset}
-        alignItemWithTrigger={alignItemWithTrigger}
-        className="isolate z-50"
-      >
-        <SelectPrimitive.Popup
-          data-slot="select-content"
-          data-align-trigger={alignItemWithTrigger}
-          className={cn(
-            "bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 ring-foreground/10 min-w-36 rounded-lg shadow-md ring-1 duration-100 data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2 relative isolate z-50 max-h-(--available-height) w-(--anchor-width) origin-(--transform-origin) overflow-x-hidden overflow-y-auto data-[align-trigger=true]:animate-none",
-            className
-          )}
-          {...props}
-        >
-          <SelectScrollUpButton />
-          <SelectPrimitive.List>{children}</SelectPrimitive.List>
-          <SelectScrollDownButton />
-        </SelectPrimitive.Popup>
-      </SelectPrimitive.Positioner>
-    </SelectPrimitive.Portal>
+    <MenuDrawer>
+      {(container) => (
+        <SelectPrimitive.Portal container={container}>
+          <SelectPrimitive.Positioner
+            side={side}
+            sideOffset={sideOffset}
+            align={align}
+            alignOffset={alignOffset}
+            alignItemWithTrigger={phone ? false : alignItemWithTrigger}
+            className={phone ? sheetPositionerClass : "isolate z-50"}
+          >
+            <SelectPrimitive.Popup
+              data-slot="select-content"
+              data-align-trigger={phone ? false : alignItemWithTrigger}
+              className={
+                phone
+                  ? sheetPopupClass
+                  : cn(
+                      "bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 ring-foreground/10 min-w-36 rounded-lg shadow-md ring-1 duration-100 data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2 relative isolate z-50 max-h-(--available-height) w-(--anchor-width) origin-(--transform-origin) overflow-x-hidden overflow-y-auto data-[align-trigger=true]:animate-none",
+                      className
+                    )
+              }
+              {...props}
+            >
+              {phone ? <SheetHandle /> : <SelectScrollUpButton />}
+              <SelectPrimitive.List className={phone ? sheetScrollClass : undefined}>{children}</SelectPrimitive.List>
+              {!phone && <SelectScrollDownButton />}
+            </SelectPrimitive.Popup>
+          </SelectPrimitive.Positioner>
+        </SelectPrimitive.Portal>
+      )}
+    </MenuDrawer>
   )
 }
 

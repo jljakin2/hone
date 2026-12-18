@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
 
 import { adminClient, expect, test } from "./support/accounts";
-import { capture, cards, cardText } from "./support/inbox";
+import { isLiveEditor, markdownOf } from "./support/editor";
+import { capture, openInbox, rows } from "./support/inbox";
 import { linksOf, seedLinks, seedNotes, tagsOfNote } from "./support/notes";
 
 const noteUrl = /\/notes\/[0-9a-f-]{36}$/;
@@ -48,34 +49,72 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
     "> A quote, kept as typed.",
   ].join("\n");
 
-  // Caught in the inbox, picked up again, written on and filed with a kind in one action.
+  // Caught in place with New note, opened from its row in the inbox, written on and filed with a kind in one action.
   await page.goto("/essays");
   await page.getByRole("link", { name: "New note" }).click();
   await expect(capture(page)).toBeFocused();
   await capture(page).fill(markdown);
   await page.keyboard.press("Escape");
-  const card = cards(page).first();
-  await expect(card.getByRole("group", { name: "File as" })).toHaveCount(0);
-  await cardText(card).click();
+  await expect(page).toHaveURL("/essays");
+  await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Inbox" }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await rows(page).first().getByRole("link", { name: "Why drafts stall" }).click();
+  await expect(page).toHaveURL(noteUrl);
+  const id = page.url().split("/").pop()!;
+  await expect(page.getByRole("group", { name: "File as" })).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Capture", exact: true }).click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type(" Still.");
   // The first line is the title unless the writer gives one.
-  await expect(card.getByRole("textbox", { name: "Title" })).toHaveAttribute("placeholder", "Why drafts stall");
-  await card.getByRole("group", { name: "File as" }).getByRole("button", { name: "Question" }).click();
-  // Only the seeded capture is left in the pile.
-  await expect(cards(page)).toHaveCount(1);
-  await expect(page.getByRole("status")).toContainText("Filed to Notes");
-  await page.getByRole("status").getByRole("link", { name: "Open it" }).click();
-  await expect(page).toHaveURL(noteUrl);
-  const id = page.url().split("/").pop()!;
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveAttribute("placeholder", "Why drafts stall");
+  await page.getByRole("group", { name: "File as" }).getByRole("button", { name: "Question" }).click();
+  await expect(page.getByLabel("Body")).toBeVisible();
 
   // The body is stored byte for byte as typed: plain Markdown, never trapped.
   const body = `${markdown} Still.`;
   await expect
     .poll(async () => (await adminClient().from("notes").select("title, kind, in_inbox, body, created_by").eq("id", id).single()).data)
     .toEqual({ title: "Why drafts stall", kind: "question", in_inbox: false, body, created_by: signedIn.id });
-  await page.reload();
-  await expect(page.getByLabel("Body")).toHaveValue(body);
+  // Only the seeded capture is left in the inbox.
+  await openInbox(page);
+  await expect(rows(page)).toHaveCount(1);
+  await page.goto(`/notes/${id}`);
+  await expect.poll(() => markdownOf(page.getByLabel("Body"))).toBe(body);
+
+  // The Markdown shows as it will read, its marks hidden off the cursor (decision 0022)...
+  const words = page.getByRole("textbox", { name: "Body" });
+  await expect.poll(() => isLiveEditor(words)).toBe(true);
+  const claimLine = words.locator(".cm-line", { hasText: "The claim" });
+  await expect(claimLine.locator(".cm-strong")).toHaveText("The claim");
+  await expect(claimLine).toHaveText("•The claim is unclear");
+  await expect(words.locator(".cm-quote")).toHaveText("A quote, kept as typed. Still.");
+  // ...and come back where the cursor is.
+  await claimLine.locator(".cm-strong").click();
+  await expect(claimLine).toHaveText("•**The claim** is unclear");
+  // A word selected and made italic from the toolbar, another bold by its key, then a quote from the slash list.
+  await page.keyboard.press("End");
+  for (let key = 0; key < "unclear".length; key++) await page.keyboard.press("Shift+ArrowLeft");
+  await page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: "Italic" }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Home");
+  for (let key = 0; key < "- ".length; key++) await page.keyboard.press("ArrowRight");
+  for (let key = 0; key < "The".length; key++) await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(page.getByRole("navigation", { name: "Sections" })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.type("/qu");
+  await expect(page.getByRole("listbox", { name: "Blocks" }).getByRole("option")).toHaveText(["Quote>"]);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Kept");
+  const formatted = `> Kept\n${body.replace("is unclear", "is *unclear*").replace("- The order", "- **The** order")}`;
+  await expect.poll(() => markdownOf(words)).toBe(formatted);
+  await expect.poll(() => bodyOf(id)).toBe(formatted);
+  // Undone, the note is byte for byte what it was.
+  for (let undo = 0; undo < 8 && (await markdownOf(words)) !== body; undo++) await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => bodyOf(id)).toBe(body);
 
   // Title, kind and source save themselves, with no Save button.
   await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
@@ -102,7 +141,7 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   await expect(page.getByText("Not saved yet. Retrying.")).toBeVisible();
   await page.unrouteAll({ behavior: "wait" });
   await page.reload();
-  await expect(page.getByLabel("Body")).toHaveValue("Reloaded before it reached the server");
+  await expect.poll(() => markdownOf(page.getByLabel("Body"))).toBe("Reloaded before it reached the server");
   await expect.poll(() => bodyOf(id)).toBe("Reloaded before it reached the server");
 
   // Typed, then the tab closed before the save went: the next page sends it.
@@ -116,7 +155,7 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
 
   // Typed offline: kept, and sent once the connection is back.
   await openNote(page, id);
-  await expect(page.getByLabel("Body")).toHaveValue("Written just before closing the tab");
+  await expect.poll(() => markdownOf(page.getByLabel("Body"))).toBe("Written just before closing the tab");
   await context.setOffline(true);
   await page.getByLabel("Body").fill(body);
   await expect(page.getByText("Not saved yet. Retrying.")).toBeVisible();

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 
 // How many captures wait in the inbox, as the open inbox counts them. The
 // sidebar shows this while the inbox is open, so its count moves with the
@@ -23,7 +23,32 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
+// The server's count, as the sidebar was last given it, for the capture to add
+// what it catches away from the inbox to.
+let served: number | undefined;
+const servedListeners = new Set<() => void>();
+
+/** The server's count of the inbox, as the sidebar is given it. */
+export function serveInboxCount(next: number) {
+  if (next === served) return;
+  served = next;
+  for (const listener of servedListeners) listener();
+}
+
 /** The open inbox's count, or `fallback`, the server's, when none is open. */
 export function useInboxCount(fallback: number): number {
+  useLayoutEffect(() => serveInboxCount(fallback), [fallback]);
   return useSyncExternalStore(subscribe, inboxCount, () => null) ?? fallback;
+}
+
+/** The server's count of the inbox, once the sidebar has it. */
+export function useServedInboxCount(): number | undefined {
+  return useSyncExternalStore(
+    (listener) => {
+      servedListeners.add(listener);
+      return () => servedListeners.delete(listener);
+    },
+    () => served,
+    () => undefined,
+  );
 }

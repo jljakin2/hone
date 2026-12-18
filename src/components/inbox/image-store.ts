@@ -48,6 +48,14 @@ async function run<T>(mode: IDBTransactionMode, ask: (store: IDBObjectStore) => 
   });
 }
 
+/**
+ * Opens the store ahead of the first image, so holding one is a single write
+ * that lands before a reload straight after picking it can cut it off.
+ */
+export function warmImages() {
+  void open();
+}
+
 export async function holdImage(image: HeldImage): Promise<void> {
   await run("readwrite", (store) => store.put(image));
 }
