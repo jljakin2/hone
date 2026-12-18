@@ -1,6 +1,6 @@
 "use client";
 
-import { CameraIcon, XIcon } from "lucide-react";
+import { ImageIcon, XIcon } from "lucide-react";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -183,7 +183,7 @@ export function CaptureCard({
       data-capture
       className={
         composer
-          ? "flex flex-col gap-3"
+          ? "flex min-h-0 flex-1 flex-col gap-3"
           : "flex cursor-text flex-col gap-3 rounded-xl border bg-card p-3 text-card-foreground focus-within:ring-3 focus-within:ring-ring/50 md:p-4"
       }
       onFocus={() => pile.setActive(composer ? "composer" : card.id)}
@@ -202,54 +202,25 @@ export function CaptureCard({
     >
       {card.title.trim() && <p className="text-sm font-medium text-pretty">{card.title}</p>}
 
-      <div className={composer ? "flex items-end gap-2" : "flex flex-col"}>
-        <div className="min-w-0 flex-1 text-reading">
-          <Textarea
-            ref={textRef}
-            id={composer ? "capture" : undefined}
-            aria-label={composer ? "New capture" : "Capture"}
-            value={body}
-            onChange={(event) => change(event.target.value)}
-            onPaste={(event) => {
-              const files = imageFiles(event.clipboardData.files);
-              if (!files.length) return;
-              event.preventDefault();
-              addFiles(files);
-            }}
-            placeholder={composer ? "Start typing, paste a link or drop an image" : undefined}
-            spellCheck
-            data-quiet={quiet}
-            variant={composer ? "sheet" : "card"}
-          />
-        </div>
-        {composer && (
-          <>
-            <Button
-              type="button"
-              variant="muted"
-              size="icon-lg"
-              aria-label="Add a photo"
-              onClick={() => fileRef.current?.click()}
-            >
-              <CameraIcon aria-hidden="true" strokeWidth={1.5} />
-            </Button>
-            <Input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              multiple
-              hidden
-              tabIndex={-1}
-              aria-hidden="true"
-              onChange={(event) => {
-                const files = imageFiles(event.target.files);
-                event.target.value = "";
-                if (files.length) addFiles(files);
-                textRef.current?.focus();
-              }}
-            />
-          </>
-        )}
+      {/* In the capture, the words leave room for its close button. */}
+      <div className={composer ? "flex min-h-0 flex-1 flex-col pe-8 text-reading max-md:pe-10" : "flex flex-col text-reading"}>
+        <Textarea
+          ref={textRef}
+          id={composer ? "capture" : undefined}
+          aria-label={composer ? "New capture" : "Capture"}
+          value={body}
+          onChange={(event) => change(event.target.value)}
+          onPaste={(event) => {
+            const files = imageFiles(event.clipboardData.files);
+            if (!files.length) return;
+            event.preventDefault();
+            addFiles(files);
+          }}
+          placeholder={composer ? "Start typing, paste a link or drop an image" : undefined}
+          spellCheck
+          data-quiet={quiet}
+          variant={composer ? "sheet" : "card"}
+        />
       </div>
 
       {hasImages && (
@@ -321,6 +292,31 @@ export function CaptureCard({
         <p role="status" className="text-xs text-destructive text-pretty">
           {refusal}
         </p>
+      )}
+
+      {composer && (
+        // The capture's one action, at its foot: on a phone, above the keyboard.
+        <div className="flex items-center border-t pt-3">
+          <Button type="button" variant="outline" size="tap" onClick={() => fileRef.current?.click()}>
+            <ImageIcon aria-hidden="true" data-icon="inline-start" strokeWidth={1.5} />
+            Add a photo
+          </Button>
+          <Input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(event) => {
+              const files = imageFiles(event.target.files);
+              event.target.value = "";
+              if (files.length) addFiles(files);
+              textRef.current?.focus();
+            }}
+          />
+        </div>
       )}
 
       {active && !composer && (

@@ -51,6 +51,7 @@ const { inboxCount, serveInboxCount } = await import("./inbox-count");
 const { clearKept, openScope } = await import("./capture-store");
 const { openCapture } = await import("./editable");
 const { CaptureKey } = await import("./capture-key");
+const { stubMatchMedia } = await import("@/test/match-media");
 
 function card(id: string, fields: Partial<PileCard> = {}): PileCard {
   return { id, title: "", body: "", createdAt: "2026-12-15T00:00:00Z", images: [], previews: [], ...fields };
@@ -306,6 +307,16 @@ describe("Pile, the inbox's table and capture", () => {
     expect(screen.queryByRole("img")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(screen.getAllByRole("img", { name: "Image in this capture" })).toHaveLength(1);
+  });
+
+  it("offers adding an image as a labelled button at the foot of the capture, after the words", async () => {
+    render(inbox());
+    await add();
+    const button = screen.getByRole("button", { name: "Add a photo" });
+    // Its label is on the button, not only read out.
+    expect(button.textContent).toBe("Add a photo");
+    expect(button.getAttribute("aria-label")).toBeNull();
+    expect(composer().compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("puts the cursor back in the words when picking a photo is called off", async () => {
@@ -741,6 +752,58 @@ describe("InboxCapture, the capture on every page", () => {
     expect(within(rows()[0]).getByText("Opening…")).toBeTruthy();
     expect(rows()[0].getAttribute("aria-busy")).toBe("true");
     expect(router.push).not.toHaveBeenCalled();
+  });
+});
+
+describe("The capture on a phone", () => {
+  const inDrawer = (element: Element) => element.closest("[data-slot=drawer-popup]") !== null;
+
+  it("opens on arrival at phone width as a drawer, with the cursor and every key typed while it opened", async () => {
+    const media = stubMatchMedia(true);
+    window.history.replaceState(null, "", "/inbox");
+    // N and the words, pressed while the page was still loading.
+    const early = { pressed: "/inbox", at: Date.now(), keys: ["H", "i", " ", "t", "h", "e", "r", "e"].map((key) => ({ key })), stop() {} };
+    (window as { honeEarlyKey?: unknown }).honeEarlyKey = early;
+    try {
+      render(
+        <>
+          <CaptureKey />
+          {inbox()}
+        </>,
+      );
+      await waitFor(() => expect(document.activeElement).toBe(composer()));
+      const field = composer();
+      expect(inDrawer(field)).toBe(true);
+      await waitFor(() => expect(field.value).toBe("Hi there"));
+
+      // The window crossing the phone's width while it is open swaps nothing.
+      media.set(false);
+      for (let frame = 0; frame < 3; frame++) await act(() => new Promise(requestAnimationFrame));
+      expect(composer()).toBe(field);
+      expect(document.activeElement).toBe(field);
+      expect(field.value).toBe("Hi there");
+      expect(inDrawer(field)).toBe(true);
+      await close();
+      expect(labels()).toEqual(["Hi there"]);
+    } finally {
+      delete (window as { honeEarlyKey?: unknown }).honeEarlyKey;
+    }
+  });
+
+  it.each([
+    ["a tap outside", () => fireEvent.click(document.querySelector("[data-slot=drawer-overlay]")!)],
+    ["Escape", () => fireEvent.keyDown(composer(), { key: "Escape" })],
+    ["its close button", () => fireEvent.click(screen.getByRole("button", { name: "Close" }))],
+  ])("closes the drawer on %s, making what was typed the top row", async (_way, closeIt) => {
+    stubMatchMedia(true);
+    render(inbox([card("old", { body: "Older" })]));
+    await add();
+    expect(inDrawer(composer())).toBe(true);
+    fireEvent.change(composer(), { target: { value: "From the phone" } });
+    act(closeIt);
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "New capture" })).toBeNull());
+    expect(labels()).toEqual(["From the phone", "Older"]);
+    expect(saveCapture).toHaveBeenCalledWith(expect.anything(), expect.any(String), "From the phone", expect.any(String));
   });
 });
 
