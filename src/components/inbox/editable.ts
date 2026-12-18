@@ -1,3 +1,5 @@
+import { textHandleOf } from "@/lib/editor/text-handle";
+
 /** Whether keys and pastes aimed at this element are the writer typing into it. */
 export function isEditable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -34,10 +36,10 @@ export function openCapture() {
 /** A key held while the capture opens: words, a deletion, or a key that closes it. */
 export type HeldKey = { key: string; mod?: boolean };
 
-/** The capture's field, once it is there. */
+/** The capture's field, once it is there: its plain textarea, or the Markdown editor that takes its place. */
 const field = () => {
   const element = document.getElementById("capture");
-  return element instanceof HTMLTextAreaElement ? element : null;
+  return textHandleOf(element) ? element : null;
 };
 
 /** Puts words into the capture where its cursor is, as if typed. */
@@ -45,19 +47,16 @@ export function typeIntoCapture(text: string): boolean {
   return typeInto(field(), text);
 }
 
-function typeInto(target: HTMLInputElement | HTMLTextAreaElement | null, text: string): boolean {
-  if (!target || !text) return false;
-  target.setRangeText(text, target.selectionStart ?? target.value.length, target.selectionEnd ?? target.value.length, "end");
-  target.dispatchEvent(new Event("input", { bubbles: true }));
+function typeInto(target: Element | null, text: string): boolean {
+  const handle = textHandleOf(target);
+  if (!handle || !text) return false;
+  handle.insert(text);
   return true;
 }
 
 /** The field the writer is in, when it takes typed words. */
 function focusedField() {
-  const active = document.activeElement;
-  if (active instanceof HTMLTextAreaElement) return active;
-  if (active instanceof HTMLInputElement && ["text", "search", "email", "url", ""].includes(active.type)) return active;
-  return null;
+  return textHandleOf(document.activeElement) ? document.activeElement : null;
 }
 
 /** Held words the capture will not take go back to the field the writer is in, if any. */
@@ -140,10 +139,9 @@ async function replay(held: HeldKey[]) {
       // The words are in before the key that closes the capture reads them.
       await new Promise(requestAnimationFrame);
       const target = field();
-      if (key === "Backspace" && target && target.selectionStart > 0) {
-        target.setRangeText("", target.selectionStart - 1, target.selectionEnd, "end");
-        target.dispatchEvent(new Event("input", { bubbles: true }));
-      } else {
+      const handle = textHandleOf(target);
+      if (key === "Backspace" && handle) handle.deleteBackward();
+      else {
         target?.dispatchEvent(
           new KeyboardEvent("keydown", { key, metaKey: mod, ctrlKey: mod, bubbles: true, cancelable: true }),
         );

@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { adminClient, expect, test } from "./support/accounts";
+import { isLiveEditor, markdownOf } from "./support/editor";
 import { capture, openInbox, rows } from "./support/inbox";
 import { linksOf, seedLinks, seedNotes, tagsOfNote } from "./support/notes";
 
@@ -78,7 +79,42 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   await openInbox(page);
   await expect(rows(page)).toHaveCount(1);
   await page.goto(`/notes/${id}`);
-  await expect(page.getByLabel("Body")).toHaveValue(body);
+  await expect.poll(() => markdownOf(page.getByLabel("Body"))).toBe(body);
+
+  // The Markdown shows as it will read, its marks hidden off the cursor (decision 0022)...
+  const words = page.getByRole("textbox", { name: "Body" });
+  await expect.poll(() => isLiveEditor(words)).toBe(true);
+  const claimLine = words.locator(".cm-line", { hasText: "The claim" });
+  await expect(claimLine.locator(".cm-strong")).toHaveText("The claim");
+  await expect(claimLine).toHaveText("•The claim is unclear");
+  await expect(words.locator(".cm-quote")).toHaveText("A quote, kept as typed. Still.");
+  // ...and come back where the cursor is.
+  await claimLine.locator(".cm-strong").click();
+  await expect(claimLine).toHaveText("•**The claim** is unclear");
+  // A word selected and made italic from the toolbar, another bold by its key, then a quote from the slash list.
+  await page.keyboard.press("End");
+  for (let key = 0; key < "unclear".length; key++) await page.keyboard.press("Shift+ArrowLeft");
+  await page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: "Italic" }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Home");
+  for (let key = 0; key < "- ".length; key++) await page.keyboard.press("ArrowRight");
+  for (let key = 0; key < "The".length; key++) await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(page.getByRole("navigation", { name: "Sections" })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.type("/qu");
+  await expect(page.getByRole("listbox", { name: "Blocks" }).getByRole("option")).toHaveText(["Quote>"]);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Kept");
+  const formatted = `> Kept\n${body.replace("is unclear", "is *unclear*").replace("- The order", "- **The** order")}`;
+  await expect.poll(() => markdownOf(words)).toBe(formatted);
+  await expect.poll(() => bodyOf(id)).toBe(formatted);
+  // Undone, the note is byte for byte what it was.
+  for (let undo = 0; undo < 8 && (await markdownOf(words)) !== body; undo++) await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => bodyOf(id)).toBe(body);
 
   // Title, kind and source save themselves, with no Save button.
   await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
@@ -105,7 +141,7 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   await expect(page.getByText("Not saved yet. Retrying.")).toBeVisible();
   await page.unrouteAll({ behavior: "wait" });
   await page.reload();
-  await expect(page.getByLabel("Body")).toHaveValue("Reloaded before it reached the server");
+  await expect.poll(() => markdownOf(page.getByLabel("Body"))).toBe("Reloaded before it reached the server");
   await expect.poll(() => bodyOf(id)).toBe("Reloaded before it reached the server");
 
   // Typed, then the tab closed before the save went: the next page sends it.
@@ -119,7 +155,7 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
 
   // Typed offline: kept, and sent once the connection is back.
   await openNote(page, id);
-  await expect(page.getByLabel("Body")).toHaveValue("Written just before closing the tab");
+  await expect.poll(() => markdownOf(page.getByLabel("Body"))).toBe("Written just before closing the tab");
   await context.setOffline(true);
   await page.getByLabel("Body").fill(body);
   await expect(page.getByText("Not saved yet. Retrying.")).toBeVisible();
