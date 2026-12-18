@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { adminClient, expect, test } from "./support/accounts";
+import { isLiveEditor, markdownOf, selectIn } from "./support/editor";
 import { seedNotes } from "./support/notes";
 import { seedBoard, seedPiece, writingOf } from "./support/pieces";
 
@@ -19,9 +20,13 @@ function tries(page: Page) {
 
 /** Puts the cursor at this place in the paragraph, as a click would. */
 async function cursorAt(field: Locator, offset: number) {
-  await field.focus();
-  await field.evaluate((element: HTMLTextAreaElement, at) => element.setSelectionRange(at + 1, at + 1), offset);
+  await selectIn(field, offset + 1);
   await field.press("ArrowLeft");
+}
+
+/** The paragraph's words as stored: plain Markdown, whether the field is still the textarea or the editor. */
+async function hasWords(field: Locator, words: string) {
+  await expect.poll(() => markdownOf(field)).toBe(words);
 }
 
 async function saved(page: Page, text: string) {
@@ -78,7 +83,7 @@ test("A14 a writer types under each point in the board's order, keeps every try 
   await field.fill("First draft. The middle sentence. Last one.");
   await saved(page, "Show the draft");
   await page.reload();
-  await expect(paragraph(page, "Name the claim")).toHaveValue("Writing is thinking. Drafts stall without a claim.\nPaper first.");
+  await hasWords(paragraph(page, "Name the claim"), "Writing is thinking. Drafts stall without a claim.\nPaper first.");
   expect((await writingOf(pieceId)).find((one) => one.under === "Name the claim")?.sentences.map((one) => one.text)).toEqual([
     "Writing is thinking.",
     "Drafts stall without a claim.",
@@ -98,10 +103,10 @@ test("A14 a writer types under each point in the board's order, keeps every try 
   await page.keyboard.press("ArrowDown");
   await expect(list.getByRole("radio", { name: /^Try 2/ })).toBeChecked();
   await tries(page).getByRole("button", { name: "Done" }).click();
-  await expect(field).toHaveValue("First draft. The middle, again. Last one.");
+  await hasWords(field, "First draft. The middle, again. Last one.");
   await saved(page, "Show the draft");
   await page.reload();
-  await expect(field).toHaveValue("First draft. The middle, again. Last one.");
+  await hasWords(field, "First draft. The middle, again. Last one.");
   const history = ["The middle sentence.", "The middle, again.", "A middle, once more."];
   expect((await writingOf(pieceId)).find((one) => one.under === "Show the draft")!.sentences[1]).toEqual({
     text: "The middle, again.",
@@ -109,9 +114,9 @@ test("A14 a writer types under each point in the board's order, keeps every try 
   });
 
   // A sentence deleted from the text waits under Taken out, through a reload, and comes back with its tries.
-  await field.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(13, 32));
+  await selectIn(field, 13, 32);
   await field.press("Backspace");
-  await expect(field).toHaveValue("First draft. Last one.");
+  await hasWords(field, "First draft. Last one.");
   await expect(point(page, "Show the draft").getByText("Taken out (1)")).toBeVisible();
   await saved(page, "Show the draft");
   await page.reload();
@@ -120,11 +125,47 @@ test("A14 a writer types under each point in the board's order, keeps every try 
   await expect(taken).toContainText("The middle, again.");
   await expect(taken).toContainText("3 tries");
   await taken.getByRole("button", { name: "Put back" }).click();
-  await expect(field).toHaveValue("First draft. Last one. The middle, again.");
+  await hasWords(field, "First draft. Last one. The middle, again.");
   await saved(page, "Show the draft");
   const stored = (await writingOf(pieceId)).find((one) => one.under === "Show the draft")!;
   expect(stored.sentences.map((one) => one.tries)).toEqual([["First draft."], ["Last one."], history]);
   expect(stored.taken).toEqual([]);
+
+  // Markdown reads as it is typed, as in a note (decision 0023): a mark by its
+  // key, one from the toolbar, a quote from the slash list. What is kept is the
+  // plain Markdown, in sentences, each with its tries.
+  const paper = paragraph(page, "Paper beats screens");
+  await paper.click();
+  await expect.poll(() => isLiveEditor(paper)).toBe(true);
+  await page.keyboard.type("Paper holds it. Screens scatter.");
+  await selectIn(paper, "Paper ".length, "Paper holds".length);
+  await page.keyboard.press("ControlOrMeta+b");
+  await selectIn(paper, "Paper **holds** ".length, "Paper **holds** it".length);
+  await page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: "Italic" }).click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/qu");
+  await expect(page.getByRole("listbox", { name: "Blocks" }).getByRole("option")).toHaveText(["Quote>"]);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Think on paper.");
+  const formatted = "Paper **holds** *it*. Screens scatter.\n> Think on paper.";
+  await hasWords(paper, formatted);
+  // Off the cursor the marks are hidden; on it, they show again.
+  const firstLine = paper.locator(".cm-line").first();
+  await expect(firstLine.locator(".cm-strong")).toHaveText("holds");
+  await expect(firstLine).toHaveText("Paper holds it. Screens scatter.");
+  await expect(paper.locator(".cm-quote")).toHaveText("> Think on paper.");
+  await selectIn(paper, "Paper **ho".length);
+  await expect(firstLine).toHaveText("Paper **holds** it. Screens scatter.");
+  await expect(paper.locator(".cm-quote")).toHaveText("Think on paper.");
+  await saved(page, "Paper beats screens");
+  expect((await writingOf(pieceId)).find((one) => one.under === "Paper beats screens")!.sentences.map((one) => one.text)).toEqual([
+    "Paper **holds** *it*.",
+    "Screens scatter.",
+    "> Think on paper.",
+  ]);
+  await page.reload();
+  await hasWords(paragraph(page, "Paper beats screens"), formatted);
 
   // The claim's card goes back to the tray: its words go with it, out of the order.
   const admin = adminClient();
@@ -134,13 +175,13 @@ test("A14 a writer types under each point in the board's order, keeps every try 
     /1.*Paper beats screens/,
     /2.*Show the draft/,
   ]);
-  await expect(paragraph(page, "Name the claim")).toHaveValue("Writing is thinking. Drafts stall without a claim.\nPaper first.");
+  await hasWords(paragraph(page, "Name the claim"), "Writing is thinking. Drafts stall without a claim.\nPaper first.");
 
   // The idea is deleted: its words stay, under a card that's gone.
   await admin.from("piece_ideas").delete().eq("piece_id", pieceId).eq("body", "Name the claim");
   await page.reload();
   const gone = page.getByRole("region", { name: "Written under a card that's gone" });
-  await expect(gone.getByRole("textbox")).toHaveValue("Writing is thinking. Drafts stall without a claim.\nPaper first.");
+  await hasWords(gone.getByRole("textbox"), "Writing is thinking. Drafts stall without a claim.\nPaper first.");
 });
 
 test("A15 a page left open elsewhere cannot overwrite newer words, and says to reload", async ({ page, signedIn }) => {
@@ -156,7 +197,7 @@ test("A15 a page left open elsewhere cannot overwrite newer words, and says to r
   await expect(point(older, "Name the claim").getByText(/changed in another tab or window/)).toBeVisible();
 
   await point(older, "Name the claim").getByRole("button", { name: "Reload" }).click();
-  await expect(paragraph(older, "Name the claim")).toHaveValue("Newer words.");
+  await hasWords(paragraph(older, "Name the claim"), "Newer words.");
   const stored = await writingOf(pieceId);
   expect(stored.find((one) => one.under === "Name the claim")?.sentences.map((one) => one.text)).toEqual(["Newer words."]);
 });

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Paragraph } from "@/lib/pieces/sentences";
+import { type Paragraph, paragraphText } from "@/lib/pieces/sentences";
 
 const saveParagraph = vi.fn();
 vi.mock("@/lib/pieces/write-actions", () => ({
@@ -76,8 +76,10 @@ describe("ParagraphEditor", () => {
   it("draws the marks behind the page with see-through words, so the text is never painted twice", () => {
     const { field } = setup();
     cursorAt(field, 6);
-    const backdrop = document.querySelector('[data-sentence="current"]')?.closest('[aria-hidden="true"]');
-    expect(backdrop?.classList.contains("text-transparent")).toBe(true);
+    const mark = document.querySelector('[data-sentence="current"]');
+    const backdrop = mark?.closest('[aria-hidden="true"]');
+    expect(backdrop?.contains(field)).toBe(false);
+    expect(mark?.closest(".text-transparent")).toBeTruthy();
   });
 
   it("saves typing after a pause, and at once when the writer leaves the paragraph", async () => {
@@ -207,6 +209,41 @@ describe("ParagraphEditor", () => {
     const back = screen.getByRole("textbox", { name: "1: The claim" }) as HTMLTextAreaElement;
     expect(back.value).toBe("One. Deux. Three.");
     expect(back.selectionStart).toBe("One. Deux.".length);
+  });
+
+  it("leaves a paragraph stored with the old sentence cut as it is on opening, and cuts it anew for its tries", async () => {
+    vi.useFakeTimers();
+    const stored: Paragraph = {
+      placed: [sentence("s1", ["This is **important."], ""), sentence("s2", ["** And this follows on."], "")],
+      taken: [],
+    };
+    const { field } = setup(stored);
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(saveParagraph).not.toHaveBeenCalled();
+    vi.useRealTimers();
+
+    cursorAt(field, 0);
+    fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
+    expect(document.querySelector("mark")?.textContent).toBe("This is **important.**");
+    const another = screen.getByRole("textbox", { name: "Write another try" });
+    fireEvent.change(another, { target: { value: "This is **vital.**" } });
+    fireEvent.keyDown(another, { key: "Enter" });
+    fireEvent.click(screen.getByRole("radio", { name: "Try 2: This is **vital.**" }));
+    await waitFor(() => expect(paragraphText(lastSaved().placed)).toBe("This is **vital.** And this follows on."));
+  });
+
+  it("cuts a paragraph stored with the old sentence cut anew when the writer types in it", async () => {
+    const stored: Paragraph = {
+      placed: [sentence("s1", ["It *ends.", "It *stops."], ""), sentence("s2", ["* Then more."], "")],
+      taken: [],
+    };
+    const { field } = setup(stored);
+    cursorAt(field, field.value.length);
+    fireEvent.change(field, { target: { value: "It *ends.* Then more!" } });
+    fireEvent.blur(field);
+    await waitFor(() => expect(lastSaved().placed.map((one) => one.tries[0].body)).toEqual(["It *ends.*", "Then more!"]));
+    expect(lastSaved().placed[0].id).toBe("s1");
+    expect(lastSaved().placed[0].tries[1].body).toBe("It *stops.");
   });
 
   it("keeps a paragraph break after the sentence while its tries are open", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import type { EditorView } from "@codemirror/view";
+import { EditorView } from "@codemirror/view";
 import {
   BoldIcon,
   Heading2Icon,
@@ -12,7 +12,7 @@ import {
   TextQuoteIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { memo, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerTitle, usePhoneWhileOpen } from "@/components/ui/drawer";
@@ -75,6 +75,15 @@ function useEditor(editor: LiveEditor) {
   return editor.view;
 }
 
+/**
+ * The foot of a header pinned to the top of the page, such as the essay's
+ * claim, which the toolbar keeps below and the cursor is kept out from under;
+ * 0 without one.
+ */
+export function pinnedFoot(document: Document): number {
+  return document.querySelector("[data-pinned-header]")?.getBoundingClientRect().bottom ?? 0;
+}
+
 /** Where a box floats in its field: the field's corner is 0, 0. */
 function place(element: HTMLElement, left: number, top: number) {
   const field = element.parentElement!.getBoundingClientRect();
@@ -119,13 +128,30 @@ function FormatToolbar({ editor, phoneBar }: { editor: LiveEditor; phoneBar: "fi
     const end = view.coordsAtPos(range.to, -1);
     if (!element || !start || !end) return;
     // Over the selection when the field has room above it; under it otherwise,
-    // so it never covers what sits over the field or leaves a dialog.
+    // so it never covers what sits over the field, a pinned header included,
+    // or leaves a dialog. With the whole selection under the header, it waits.
+    const ceiling = Math.max(pinnedFoot(view.dom.ownerDocument) + gap, gap);
+    if (end.bottom + gap < ceiling) {
+      element.style.visibility = "hidden";
+      return;
+    }
     const fieldTop = element.parentElement!.getBoundingClientRect().top;
-    const above = start.top - element.offsetHeight - gap >= Math.max(fieldTop, gap);
+    const above = start.top - element.offsetHeight - gap >= Math.max(fieldTop, ceiling);
     const top = above ? start.top - element.offsetHeight - gap : end.bottom + gap;
     const left = start.top === end.top ? (start.left + end.right - element.offsetWidth) / 2 : start.left;
     place(element, left, top);
   });
+
+  // Over the keyboard, the bar covers the words' last lines: the editor counts
+  // it as covered, and brings the selection out from under it as it shows.
+  const docked = shown && phone && phoneBar === "fixed";
+  useLayoutEffect(() => {
+    if (!docked) return;
+    const frame = requestAnimationFrame(() => {
+      if (view.hasFocus) view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: "nearest" }) });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [docked, view, keyboard]);
 
   if (!shown) return null;
   const mac = isMac();
@@ -281,12 +307,24 @@ function SlashMenu({ editor, uid }: { editor: LiveEditor; uid: string }) {
   );
 }
 
-/** The toolbar and the slash menu, floating in the field they belong to. */
-export function EditorChrome({ editor, uid, phoneBar }: { editor: LiveEditor; uid: string; phoneBar: "fixed" | "inline" }) {
+/**
+ * The toolbar and the slash menu, floating in the field they belong to. Drawn
+ * again when the editor says what they show has changed, not each time the
+ * page around the field draws.
+ */
+export const EditorChrome = memo(function EditorChrome({
+  editor,
+  uid,
+  phoneBar,
+}: {
+  editor: LiveEditor;
+  uid: string;
+  phoneBar: "fixed" | "inline";
+}) {
   return (
     <>
       <FormatToolbar editor={editor} phoneBar={phoneBar} />
       <SlashMenu editor={editor} uid={uid} />
     </>
   );
-}
+});
