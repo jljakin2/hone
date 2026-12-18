@@ -63,12 +63,28 @@ function split(segment: string): Piece {
   return { text, gap: segment.slice(text.length) };
 }
 
+// The marks that close emphasis, strikethrough or code, as Markdown writes them, and the spaces after them.
+const closing = /[*_~`]+(?=[ \t\r\n]|$)[ \t\r\n]*/y;
+
+/**
+ * Where sentences start in the text. One ends after the marks that close it,
+ * so "**so.**" is one sentence, not "**so." and "**". A mark at the start of
+ * a line, such as a list's star, belongs to that line.
+ */
+function sentenceStarts(text: string): number[] {
+  return [...segmenter.segment(text)].map(({ index }) => {
+    if (index === 0 || /[ \t\r\n]/.test(text[index - 1])) return index;
+    closing.lastIndex = index;
+    return closing.test(text) ? closing.lastIndex : index;
+  });
+}
+
 /**
  * Text cut into sentences, each with the spaces after it. A run of only
  * spaces joins the sentence before it, or the one after if it comes first.
  */
 export function segment(text: string): Piece[] {
-  return piecesOf(text, [...segmenter.segment(text)].map((one) => one.index).slice(1));
+  return piecesOf(text, sentenceStarts(text).slice(1));
 }
 
 /** The text cut at the given places. */
@@ -187,7 +203,7 @@ export function reflow(paragraph: Paragraph, next: string, newId: () => string, 
       .filter((b) => b <= p || b >= oldEnd)
       .map(toNewPlace),
   );
-  const found = new Set([...segmenter.segment(region)].map((one) => from + one.index));
+  const found = new Set(sentenceStarts(region).map((start) => from + start));
   // A boundary touches the edit when only spaces lie between them.
   const near = (b: number) =>
     (b >= p && b <= newEnd) || (b > newEnd && isBlank(next.slice(newEnd, b))) || (b < p && isBlank(next.slice(b, p)));
@@ -234,6 +250,36 @@ export function reflow(paragraph: Paragraph, next: string, newId: () => string, 
     placed = placed.map((sentence, i) => (i === first - 1 ? { ...sentence, gap: sentence.gap + lead } : sentence));
   }
   return { placed, taken };
+}
+
+// Marks at the start of a sentence that close the one before, and the spaces after them.
+const strayClosing = /^([*_~`]+)(?=[ \t\r\n]|$)([ \t\r\n]*)/;
+
+/**
+ * The paragraph with each sentence ending after the marks that close it, for
+ * one stored before Hone found sentences that way: "This is **so." and "**
+ * Then." become "This is **so.**" and "Then.". The text, the ids and every
+ * other try stay; a sentence left with no words goes as a deleted one does.
+ * The same paragraph when nothing moves.
+ */
+export function recut(paragraph: Paragraph): Paragraph {
+  const placed: Sentence[] = [];
+  let taken = paragraph.taken;
+  let moved = false;
+  for (const sentence of paragraph.placed) {
+    const before = placed[placed.length - 1];
+    const stray = before && !before.gap ? strayClosing.exec(textOf(sentence)) : null;
+    if (!stray) {
+      placed.push(sentence);
+      continue;
+    }
+    moved = true;
+    const rest = textOf(sentence).slice(stray[0].length);
+    placed[placed.length - 1] = withText(before, textOf(before) + stray[1], rest ? stray[2] : stray[2] + sentence.gap);
+    if (rest) placed.push(withText(sentence, rest, sentence.gap));
+    else taken = leave(taken, sentence);
+  }
+  return moved ? { placed, taken } : paragraph;
 }
 
 /** Joins a sentence with the one after it: the writer says Hone split them wrongly. */

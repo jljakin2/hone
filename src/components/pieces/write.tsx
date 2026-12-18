@@ -111,7 +111,10 @@ export function Write({ pieceId, items, cards, arrows, paragraphs, gone, noteBod
                     className="flex items-baseline gap-2 rounded-md px-2 py-1 text-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=true]:bg-accent aria-[current=true]:text-foreground"
                     onClick={(event) => {
                       // Going to a point puts the cursor in its paragraph.
-                      const field = document.querySelector<HTMLTextAreaElement>(`#point-${id} textarea`);
+                      // The paragraph's textarea, or the editor once it has taken its place.
+                      const field = document.querySelector<HTMLElement>(
+                        `#point-${id} [data-slot="markdown-field"] :is(textarea, [contenteditable="true"])`,
+                      );
                       if (!field) return;
                       event.preventDefault();
                       field.focus();

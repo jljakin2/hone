@@ -200,14 +200,21 @@ async function noteLayoutFailures(page: Page, screen: string): Promise<string[]>
 }
 
 /**
- * The formatting toolbar and the block list in a note's words (decision 0022):
- * labelled in order, at the sizes written down there (a 36px bar of 28px
- * buttons and a 224px list of 32px rows on a computer; 44px to a finger on a
- * phone, the bar above the keyboard) and readable. What is typed to open them
- * is undone, so the note is left as it was.
+ * The formatting toolbar and the block list in a note's words or a paragraph
+ * of the write page (decisions 0022 and 0023): labelled in order, at the sizes
+ * written down there (a 36px bar of 28px buttons and a 224px list of 32px rows
+ * on a computer; 44px to a finger on a phone, the bar above the keyboard) and
+ * readable. On a computer, a selection on the first line puts the bar under
+ * it, off what sits over the field (`over`, named `overName`). What is typed
+ * to open them is undone, so the words are left as they were.
  */
-async function formattingFailures(page: Page, screen: string): Promise<string[]> {
-  const words = page.getByRole("textbox", { name: "Body" });
+async function formattingFailures(
+  page: Page,
+  screen: string,
+  words = page.getByRole("textbox", { name: "Body" }),
+  over = page.getByRole("group", { name: "About this note" }),
+  overName = "the kind and source row",
+): Promise<string[]> {
   await expect.poll(() => isLiveEditor(words)).toBe(true);
   const phone = page.viewportSize()!.width < 768;
   const keyboardLine = page.viewportSize()!.height - 336;
@@ -241,10 +248,10 @@ async function formattingFailures(page: Page, screen: string): Promise<string[]>
   }
   if (!phone) {
     // A selection on the first line has no room above it in the field: the bar goes under it, off the kind and source row.
-    const [about] = await size(page.getByRole("group", { name: "About this note" }));
+    const [about] = await size(over);
     const first = await page.evaluate(() => window.getSelection()!.getRangeAt(0).getBoundingClientRect().toJSON() as DOMRect);
     if (barBox.top < first.bottom) failures.push(`${screen}: the toolbar is not under a selection on the first line`);
-    if (barBox.top < about.bottom && barBox.bottom > about.top) failures.push(`${screen}: the toolbar covers the kind and source row`);
+    if (barBox.top < about.bottom && barBox.bottom > about.top) failures.push(`${screen}: the toolbar covers ${overName}`);
   }
   failures.push(...(await contrastFailures(page, `${screen}, the formatting toolbar`)));
 
@@ -434,6 +441,7 @@ signedInTest("A18 every screen keeps its text readable, paints in the stored the
     await check("write", pageText.first());
     failures.push(
       ...(await readingFailures({ screen: "write", name: "the page", element: pageText.first(), measured: true })),
+      ...(await formattingFailures(page, "write", pageText.first(), page.getByRole("region", { name: "The page" }).getByRole("heading").first(), "the point's heading")),
     );
     const card = page.getByRole("complementary", { name: "This point" });
     await pageText.nth(1).focus();
@@ -704,6 +712,7 @@ signedInTest("A18 every screen keeps its text readable, paints in the stored the
     const phoneText = page.getByRole("region", { name: "The page" }).getByRole("textbox").first();
     await phoneText.fill("Naming the claim turns a feeling into a sentence I can test.");
     failures.push(...(await readingFailures({ screen: "write on a phone", name: "the page", element: phoneText })));
+    failures.push(...(await formattingFailures(page, "write on a phone", phoneText)));
     await noSideways("write on a phone");
 
     await touch.send("Emulation.setTouchEmulationEnabled", { enabled: false });

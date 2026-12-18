@@ -7,6 +7,7 @@ import {
   joinWithNext,
   paragraphText,
   putBack,
+  recut,
   reflow,
   segment,
   sentenceAt,
@@ -46,6 +47,26 @@ describe("segment", () => {
     ]);
     expect(segment("   ")).toEqual([]);
     expect(segment("\n\nHello")).toEqual([{ text: "\n\nHello", gap: "" }]);
+  });
+
+  it("ends a sentence after the Markdown marks that close it, so a bold, italic or code ending stays whole", () => {
+    expect(segment("This is **important.** Then more. Is it *so?* Yes. `Code.` Done.")).toEqual([
+      { text: "This is **important.**", gap: " " },
+      { text: "Then more.", gap: " " },
+      { text: "Is it *so?*", gap: " " },
+      { text: "Yes.", gap: " " },
+      { text: "`Code.`", gap: " " },
+      { text: "Done.", gap: "" },
+    ]);
+    // A list's star at the start of a line is its own mark, not the end of the line before.
+    expect(segment("- One.\n* Two.")).toEqual([
+      { text: "- One.", gap: "\n" },
+      { text: "* Two.", gap: "" },
+    ]);
+    const newId = ids();
+    let paragraph = typed("Keep it **short.", newId);
+    paragraph = reflow(paragraph, "Keep it **short.** Then go.", newId);
+    expect(texts(paragraph)).toEqual(["Keep it **short.**", "Then go."]);
   });
 
   it("keeps a non-breaking space with the sentence, since only plain spaces and line breaks sit between", () => {
@@ -221,6 +242,49 @@ describe("fixing a split", () => {
     const paragraph = typed("Whole.");
     expect(splitAt(paragraph, 0, 0, ids())).toBe(paragraph);
     expect(splitAt(paragraph, 0, 6, ids())).toBe(paragraph);
+  });
+});
+
+describe("recut", () => {
+  /** A paragraph as it was stored before sentences ended after their closing marks. */
+  function oldCut(): Paragraph {
+    const one = (id: string, body: string, gap: string, more: string[] = []): Sentence => ({
+      id,
+      tries: [body, ...more].map((text, i) => ({ id: `${id}-t${i}`, body: text })),
+      chosen: `${id}-t0`,
+      gap,
+    });
+    return {
+      placed: [
+        one("s1", "This is **important.", "", ["This is **key."]),
+        one("s2", "** And this follows on.", " "),
+        one("s3", "It *ends.", ""),
+        one("s4", "*", ""),
+      ],
+      taken: [],
+    };
+  }
+
+  it("moves closing marks cut off by the old sentence finder back to the sentence they close, keeping ids and tries", () => {
+    const before = oldCut();
+    const after = recut(before);
+    expect(texts(after)).toEqual(["This is **important.**", "And this follows on.", "It *ends.*"]);
+    expect(after.placed.map((one) => one.id)).toEqual(["s1", "s2", "s3"]);
+    expect(after.placed[0].tries.map((one) => one.body)).toEqual(["This is **important.**", "This is **key."]);
+    expect(after.placed[0].gap).toBe(" ");
+    expect(paragraphText(after.placed)).toBe(paragraphText(before.placed));
+  });
+
+  it("returns the same paragraph when every sentence is already cut as the finder cuts it", () => {
+    const paragraph = typed("This is **important.** And this follows on.");
+    expect(recut(paragraph)).toBe(paragraph);
+  });
+
+  it("gives a well-formed try for a sentence stored with the old cut", () => {
+    const fixed = recut(oldCut());
+    const tried = chooseTry(addTry(fixed.placed[0], "This is **vital.**", ids()), "id1");
+    const placed = [tried, ...fixed.placed.slice(1)];
+    expect(paragraphText(placed)).toBe("This is **vital.** And this follows on. It *ends.*");
   });
 });
 
