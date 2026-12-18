@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { expect, signedInTest, test } from "./support/accounts";
 import { readingStyle, textContrast } from "./support/contrast";
+import { isLiveEditor, markdownOf } from "./support/editor";
 import { seedLinks, seedNotes } from "./support/notes";
 import { seedBoard, seedPiece } from "./support/pieces";
 
@@ -198,6 +199,140 @@ async function noteLayoutFailures(page: Page, screen: string): Promise<string[]>
   return failures;
 }
 
+/**
+ * The formatting toolbar and the block list in a note's words (decision 0022):
+ * labelled in order, at the sizes written down there (a 36px bar of 28px
+ * buttons and a 224px list of 32px rows on a computer; 44px to a finger on a
+ * phone, the bar above the keyboard) and readable. What is typed to open them
+ * is undone, so the note is left as it was.
+ */
+async function formattingFailures(page: Page, screen: string): Promise<string[]> {
+  const words = page.getByRole("textbox", { name: "Body" });
+  await expect.poll(() => isLiveEditor(words)).toBe(true);
+  const phone = page.viewportSize()!.width < 768;
+  const keyboardLine = page.viewportSize()!.height - 336;
+  const failures: string[] = [];
+  const before = await markdownOf(words);
+  const size = (part: Locator) => part.evaluateAll((all) => all.map((element) => element.getBoundingClientRect().toJSON() as DOMRect));
+
+  await words.focus();
+  if (phone) {
+    // A phone's keyboard, 336px tall, as the browser reports it: a shorter visual viewport.
+    await page.evaluate((height) => {
+      Object.defineProperty(window.visualViewport, "height", { configurable: true, get: () => height });
+      window.visualViewport!.dispatchEvent(new Event("resize"));
+    }, keyboardLine);
+  }
+  await page.keyboard.press("ControlOrMeta+Home");
+  for (let key = 0; key < "Screens".length; key++) await page.keyboard.press("Shift+ArrowRight");
+  const bar = page.getByRole("toolbar", { name: "Formatting" });
+  await expect(bar).toBeVisible();
+  await settled(page);
+  const labels = await bar.getByRole("button").evaluateAll((all) => all.map((button) => button.getAttribute("aria-label")));
+  if (labels.join(", ") !== "Bold, Italic, Link, Heading, List, Quote") failures.push(`${screen}: the toolbar offers ${labels.join(", ")}`);
+  const button = phone ? 44 : 28;
+  for (const box of await size(bar.getByRole("button"))) {
+    if (box.width !== button || box.height !== button) failures.push(`${screen}: a toolbar button is ${box.width}x${box.height}px, not ${button}`);
+  }
+  const [barBox] = await size(bar);
+  if (!phone && barBox.height !== 36) failures.push(`${screen}: the toolbar is ${barBox.height}px tall, not 36`);
+  if (phone && (barBox.bottom > keyboardLine + 1 || barBox.bottom < keyboardLine - 1)) {
+    failures.push(`${screen}: the toolbar ends at ${barBox.bottom}px, not on the keyboard at ${keyboardLine}`);
+  }
+  if (!phone) {
+    // A selection on the first line has no room above it in the field: the bar goes under it, off the kind and source row.
+    const [about] = await size(page.getByRole("group", { name: "About this note" }));
+    const first = await page.evaluate(() => window.getSelection()!.getRangeAt(0).getBoundingClientRect().toJSON() as DOMRect);
+    if (barBox.top < first.bottom) failures.push(`${screen}: the toolbar is not under a selection on the first line`);
+    if (barBox.top < about.bottom && barBox.bottom > about.top) failures.push(`${screen}: the toolbar covers the kind and source row`);
+  }
+  failures.push(...(await contrastFailures(page, `${screen}, the formatting toolbar`)));
+
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/");
+  const blocks = phone ? page.getByRole("dialog", { name: "Blocks" }) : page.getByRole("listbox", { name: "Blocks" });
+  await expect(blocks).toBeVisible();
+  await settled(page);
+  const rows = phone ? blocks.getByRole("button") : blocks.getByRole("option");
+  const names = (await rows.allInnerTexts()).map((row) => row.split("\n")[0].trim());
+  if (names.join(", ") !== "Heading, List, Checklist, Quote, Code") failures.push(`${screen}: the block list offers ${names.join(", ")}`);
+  for (const box of await size(rows)) {
+    if (box.height !== (phone ? 44 : 32)) failures.push(`${screen}: a block row is ${box.height}px tall, not ${phone ? 44 : 32}`);
+  }
+  if (!phone && (await size(blocks))[0].width !== 224) failures.push(`${screen}: the block list is not 224px wide`);
+  failures.push(...(await contrastFailures(page, `${screen}, the block list`)));
+  await page.keyboard.press("Escape");
+  await expect(blocks).toBeHidden();
+
+  // Lists: a wrapped item's lines hang under its words, each level sits in by
+  // a clear step, and a task's box, named by its words, takes a 44px tap on a phone.
+  const long = "a list item long enough to wrap onto a second line and a third, so its wrapped lines show where they start";
+  await page.keyboard.insertText(`\n\n- ${long}\n  - ${long}\n\n1. ${long}\n\n- [ ] Name the claim ${long}\n- Under the task`);
+  await page.keyboard.press("ControlOrMeta+Home");
+  const lists = await words.evaluate((element) =>
+    [...element.querySelectorAll<HTMLElement>(".cm-list-line")].map((line) => {
+      const marker = line.querySelector(".cm-list-marker")!.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      const rects = [...range.getClientRects()].filter((rect) => rect.width > 0);
+      const wrapped = rects.filter((rect) => rect.top >= rects[0].bottom - 1);
+      // Where the bullet, the number's point or the box ends, for the gap before the words.
+      const mark = line.querySelector(".cm-list-marker")!;
+      const box = mark.querySelector("input");
+      let inkRight = box?.getBoundingClientRect().right ?? 0;
+      if (!box) {
+        const glyphs = document.createRange();
+        const text = mark.firstChild!;
+        glyphs.setStart(text, 0);
+        glyphs.setEnd(text, text.textContent!.trimEnd().length);
+        inkRight = glyphs.getBoundingClientRect().right;
+      }
+      return {
+        markerLeft: marker.left,
+        textStart: marker.right,
+        gap: marker.right - inkRight,
+        top: line.getBoundingClientRect().top,
+        wrapLeft: wrapped.length ? Math.min(...wrapped.map((rect) => rect.left)) : null,
+      };
+    }),
+  );
+  if (lists.length !== 5) failures.push(`${screen}: ${lists.length} list lines drawn, not 5`);
+  const gaps = lists.map((item) => Math.round(item.gap));
+  if (Math.max(...gaps) - Math.min(...gaps) > 2) failures.push(`${screen}: the gaps after a bullet, a number and a box are ${gaps.join(", ")}px, not alike`);
+  for (const [index, item] of lists.slice(0, 4).entries()) {
+    if (item.wrapLeft === null) failures.push(`${screen}: list item ${index + 1} did not wrap`);
+    else if (Math.abs(item.wrapLeft - item.textStart) > 1) failures.push(`${screen}: list item ${index + 1} wraps to ${item.wrapLeft}px, not under its words at ${item.textStart}px`);
+  }
+  if (lists.length > 1 && lists[1].markerLeft - lists[0].markerLeft < 20) {
+    failures.push(`${screen}: a nested item sits in ${lists[1].markerLeft - lists[0].markerLeft}px, under 20`);
+  }
+  const task = words.getByRole("checkbox", { name: `Name the claim ${long}` });
+  if ((await task.count()) !== 1) failures.push(`${screen}: the task's box is not named by its words`);
+  else if (phone) {
+    const hit = await task.evaluate((box) => {
+      const area = getComputedStyle(box.parentElement!, "::after");
+      return [area.width, area.height, getComputedStyle(box.parentElement!).lineHeight];
+    });
+    if (hit[0] !== "44px" || hit[1] !== hit[2]) failures.push(`${screen}: the task's tap area is ${hit[0]} by ${hit[1]}, not 44px by its row's ${hit[2]}`);
+    // A tap on the top of the first letter of the line under the task is that line's, not the task's.
+    const under = lists[4];
+    await page.mouse.click(under.textStart + 2, under.top + 2);
+    if (!(await markdownOf(words)).includes("- [ ] Name the claim")) failures.push(`${screen}: a tap on the line under a task ticked the task`);
+  }
+
+  for (let undo = 0; undo < 10 && (await markdownOf(words)) !== before; undo++) await page.keyboard.press("ControlOrMeta+z");
+  if ((await markdownOf(words)) !== before) failures.push(`${screen}: undo did not bring the words back as they were`);
+  if (phone) {
+    await page.evaluate(() => {
+      delete (window.visualViewport as { height?: number }).height;
+      window.visualViewport!.dispatchEvent(new Event("resize"));
+    });
+  }
+  await words.blur();
+  return failures;
+}
+
 signedInTest("A18 every screen keeps its text readable, paints in the stored theme from the first frame and logs no hydration or console error, in light and dark, on a laptop and a phone", async ({
   page,
   signedIn,
@@ -252,6 +387,18 @@ signedInTest("A18 every screen keeps its text readable, paints in the stored the
       ...(await readingFailures({ screen: "inbox", name: "capture", element: page.getByRole("textbox", { name: "New capture" }) })),
     );
     failures.push(...(await captureFitFailures(page, "inbox, the capture open")));
+    // A selection at the capture's top: the formatting bar stays inside the dialog.
+    const captureWords = page.getByRole("textbox", { name: "New capture" });
+    await expect.poll(() => isLiveEditor(captureWords)).toBe(true);
+    await captureWords.fill("A first line to select");
+    await page.keyboard.press("ControlOrMeta+a");
+    const captureBar = page.getByRole("toolbar", { name: "Formatting" });
+    await expect(captureBar).toHaveCSS("visibility", "visible");
+    const [dialogBox, barInCapture] = await Promise.all([page.getByRole("dialog").boundingBox(), captureBar.boundingBox()]);
+    if (!dialogBox || !barInCapture || barInCapture.y < dialogBox.y || barInCapture.y + barInCapture.height > dialogBox.y + dialogBox.height) {
+      failures.push("inbox, the capture open: the formatting toolbar leaves the dialog");
+    }
+    await captureWords.fill("");
     await page.keyboard.press("Escape");
     await inbox.getByRole("link", { name: "Heard on the train" }).click();
     await page.getByRole("textbox", { name: "Capture", exact: true }).click();
@@ -267,6 +414,7 @@ signedInTest("A18 every screen keeps its text readable, paints in the stored the
       ...(await readingFailures({ screen: "note", name: "body", element: page.getByLabel("Body"), measured: true })),
     );
     failures.push(...(await noteLayoutFailures(page, "note")));
+    failures.push(...(await formattingFailures(page, "note")));
     await page.getByRole("button", { name: "Note actions" }).click();
     await check("note actions menu", page.getByRole("menu"));
     await page.keyboard.press("Escape");
@@ -508,6 +656,7 @@ signedInTest("A18 every screen keeps its text readable, paints in the stored the
     const phoneWords = await page.getByLabel("Body").boundingBox();
     if (!phoneWords || phoneWords.y >= 844 - 48) failures.push("note on a phone: the words start below the first screen");
     await noSideways("note on a phone");
+    failures.push(...(await formattingFailures(page, "note on a phone")));
 
     // The tag picker by touch, the note's tags far down its list: the handle
     // and search field stay at the drawer's top, and a drag from there closes it.

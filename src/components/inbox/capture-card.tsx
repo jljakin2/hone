@@ -4,9 +4,9 @@ import { ImageIcon, XIcon } from "lucide-react";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { MarkdownField, type MarkdownFieldHandle } from "@/components/editor/markdown-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { urlsIn } from "@/lib/links/preview-text";
 import { firstLine } from "@/lib/notes/label";
 import { previewLinks, signImage, type LinkPreview } from "@/lib/notes/capture-actions";
@@ -55,7 +55,7 @@ export function CaptureCard({
   const saved = useRef(!composer);
   const previewed = useRef(new Set(card.previews.map((preview) => preview.url)));
   const resigned = useRef(new Set<string>());
-  const textRef = useRef<HTMLTextAreaElement>(null);
+  const textRef = useRef<MarkdownFieldHandle>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const idRef = useRef(card.id);
@@ -65,7 +65,7 @@ export function CaptureCard({
   useEffect(() => {
     if (!composer) return;
     const frame = requestAnimationFrame(() => {
-      if (document.activeElement !== textRef.current) textRef.current?.focus();
+      if (!textRef.current?.hasFocus()) textRef.current?.focus();
     });
     return () => cancelAnimationFrame(frame);
   }, [composer]);
@@ -197,29 +197,24 @@ export function CaptureCard({
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       }}
       onClick={(event) => {
-        if (!(event.target as HTMLElement).closest("a, button, input, textarea")) textRef.current?.focus();
+        if (!(event.target as HTMLElement).closest("a, button, input, textarea, .cm-editor")) textRef.current?.focus();
       }}
     >
       {card.title.trim() && <p className="text-sm font-medium text-pretty">{card.title}</p>}
 
       {/* In the capture, the words leave room for its close button. */}
       <div className={composer ? "flex min-h-0 flex-1 flex-col pe-8 text-reading max-md:pe-10" : "flex flex-col text-reading"}>
-        <Textarea
+        <MarkdownField
           ref={textRef}
           id={composer ? "capture" : undefined}
-          aria-label={composer ? "New capture" : "Capture"}
+          label={composer ? "New capture" : "Capture"}
           value={body}
-          onChange={(event) => change(event.target.value)}
-          onPaste={(event) => {
-            const files = imageFiles(event.clipboardData.files);
-            if (!files.length) return;
-            event.preventDefault();
-            addFiles(files);
-          }}
+          onChange={change}
+          onPasteFiles={addFiles}
           placeholder={composer ? "Start typing, paste a link or drop an image" : undefined}
-          spellCheck
-          data-quiet={quiet}
+          quiet={quiet}
           variant={composer ? "sheet" : "card"}
+          phoneBar={composer ? "inline" : "fixed"}
         />
       </div>
 

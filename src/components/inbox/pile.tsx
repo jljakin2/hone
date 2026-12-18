@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 
 import { PlusIcon } from "lucide-react";
 
+import { warmEditor } from "@/components/editor/load";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
@@ -116,6 +117,8 @@ export function InboxCapture({ workspaceId, children }: { workspaceId?: string; 
   const inboxCount = useServedInboxCount();
   const inbox = useInboxState({ workspaceId, inboxCount });
   useEffect(warmImages, []);
+  // The capture opens straight into the Markdown editor once it has loaded.
+  useEffect(warmEditor, []);
   const { actions, open, openComposer, closeComposer, composer, composerKey, endWith, active, removedImages, error } =
     inbox;
   return (

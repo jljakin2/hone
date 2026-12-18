@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { adminClient, expect, test } from "./support/accounts";
+import { markdownOf } from "./support/editor";
 import { imageFilesUnder, onePixelPng } from "./support/images";
 import { capture, imagesIn, notesOf, openCapture, openInbox, pickPhoto, rows } from "./support/inbox";
 import { workspaceIdOf } from "./support/notes";
@@ -9,13 +10,14 @@ import { workspaceIdOf } from "./support/notes";
 // save step, any form of thing, and nothing typed or picked lost to a reload,
 // leaving the page or the server being slow.
 
-async function pasteImage(target: Locator, name: string) {
+/** An image pasted as the browser pastes it: into whatever has focus at that moment. */
+async function pasteImage(page: Page, name: string) {
   const bytes = [...onePixelPng()];
-  await target.evaluate(
-    (element, { bytes, name }) => {
+  await page.evaluate(
+    ({ bytes, name }) => {
       const transfer = new DataTransfer();
       transfer.items.add(new File([new Uint8Array(bytes)], name, { type: "image/png" }));
-      element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
+      document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
     },
     { bytes, name },
   );
@@ -45,7 +47,8 @@ test("A2 Add opens a multi-line capture with the cursor in it and no save step, 
   await openInbox(page);
   await page.getByRole("main").getByRole("button", { name: "Add", exact: true }).click();
   await expect(capture(page)).toBeFocused();
-  expect(await capture(page).evaluate((element) => element.tagName)).toBe("TEXTAREA");
+  // Multi-line: the textarea it opens as, or the editor that takes its place.
+  expect(await capture(page).evaluate((element) => element.tagName === "TEXTAREA" || element.ariaMultiLine === "true")).toBe(true);
   await expect(page.getByRole("dialog").getByRole("button", { name: /^(save|add|add to inbox|create|done|submit)$/i })).toHaveCount(0);
 
   await page.keyboard.type("A loose thought");
@@ -92,7 +95,7 @@ test("A2 Add opens a multi-line capture with the cursor in it and no save step, 
     }
     await page.waitForTimeout(75);
     await page.keyboard.type(`nThen after ${way}`);
-    await expect(capture(page)).toHaveValue(`Then after ${way}`);
+    await expect.poll(() => markdownOf(capture(page))).toBe(`Then after ${way}`);
     await expect(capture(page)).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(titleOf(rows(page).first())).toHaveText(`Then after ${way}`);
@@ -115,7 +118,8 @@ test("A3 words, a link and pasted, picked and dropped images go in one capture, 
   await openCapture(page);
   await page.keyboard.type("Seen on the walk https://example.com/hone-e2e/walk");
 
-  await pasteImage(capture(page), "pasted.png");
+  await expect(capture(page)).toBeFocused();
+  await pasteImage(page, "pasted.png");
   await pickPhoto(page);
   await expect(imagesIn(page.getByRole("dialog"))).toHaveCount(2);
   await page.keyboard.press("Escape");
