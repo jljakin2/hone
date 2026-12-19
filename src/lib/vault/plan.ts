@@ -1,15 +1,17 @@
+import { fileKind, fileLimits, tooLarge, type PlannedFile } from "./files";
 import { parseNoteFile, type VaultNote } from "./parse";
 
 // Works out, in the browser, what a folder will bring in before anything is
 // saved: which files become notes, which tags are new, which links are made,
-// which links point at files that are not there, and which files are left out.
+// which links point at files that are not there, which images come in, and
+// which files are left out.
 
-export type VaultFile = { path: string; text: () => Promise<string> };
+export type VaultFile = { path: string; size: number; text: () => Promise<string>; blob: () => Promise<Blob> };
 export type Skipped = { path: string; reason: string };
-export type Vault = { notes: VaultNote[]; skipped: Skipped[] };
+export type Vault = { notes: VaultNote[]; files: PlannedFile[]; skipped: Skipped[] };
 
-/** What is in the workspace already: imported paths and tag names. */
-export type AlreadyHere = { paths: string[]; tags: string[] };
+/** What is in the workspace already: imported note paths, tag names and vault file paths. */
+export type AlreadyHere = { paths: string[]; tags: string[]; files: string[] };
 
 export type Unresolved = { path: string; title: string; target: string };
 
@@ -21,6 +23,12 @@ export type ImportPlan = {
   newTags: string[];
   /** Pairs of vault paths to link. Each pair touches at least one new note. */
   links: [string, string][];
+  /** Images to send, each with its path in the vault. */
+  files: PlannedFile[];
+  /** Their bytes, all together. */
+  fileBytes: number;
+  /** Images whose path, in any case, is already in the workspace. They are left as they are. */
+  filesAlreadyHere: number;
   unresolved: Unresolved[];
   skipped: Skipped[];
 };
@@ -40,12 +48,11 @@ export function stripCommonRoot(paths: string[]): string[] {
   return split.map((parts) => (shared ? parts.slice(1) : parts).join("/"));
 }
 
-const image = /\.(png|jpe?g|gif|bmp|svg|webp|avif|heic|tiff?)$/i;
-
 /** Reads every file in the folder. Nothing is left out without a line saying why. */
 export async function readVault(files: VaultFile[]): Promise<Vault> {
   const paths = stripCommonRoot(files.map((file) => file.path));
   const notes: VaultNote[] = [];
+  const kept: PlannedFile[] = [];
   const skipped: Skipped[] = [];
   const hiddenFolders = new Map<string, number>();
 
@@ -59,7 +66,12 @@ export async function readVault(files: VaultFile[]): Promise<Vault> {
         const folder = `${parts.slice(0, hidden + 1).join("/")}/`;
         return hiddenFolders.set(folder, (hiddenFolders.get(folder) ?? 0) + 1);
       }
-      if (image.test(path)) return skipped.push({ path, reason: "Image. Images are not brought in yet." });
+      const kind = fileKind(path);
+      if (kind && "reason" in kind) return skipped.push({ path, reason: kind.reason });
+      if (kind) {
+        if (file.size > fileLimits.bytes) return skipped.push({ path, reason: tooLarge(file.size) });
+        return kept.push({ path, size: file.size, blob: file.blob });
+      }
       if (!/\.md$/i.test(path)) return skipped.push({ path, reason: "Not a Markdown note." });
 
       let text: string;
@@ -81,8 +93,15 @@ export async function readVault(files: VaultFile[]): Promise<Vault> {
     skipped.push({ path, reason: `Hidden folder, ${files} ${files === 1 ? "file" : "files"}.` });
   }
   notes.sort((a, b) => byPath(a.path, b.path));
+  // Paths that differ only in case are one file on most computers: the first one comes in.
+  kept.sort((a, b) => byPath(a.path, b.path));
+  const images = kept.filter((file, index) => {
+    const twin = index > 0 && kept[index - 1].path.toLowerCase() === file.path.toLowerCase();
+    if (twin) skipped.push({ path: file.path, reason: "Another file’s path differs from this one only in case." });
+    return !twin;
+  });
   skipped.sort((a, b) => byPath(a.path, b.path) || (a.reason < b.reason ? -1 : 1));
-  return { notes, skipped };
+  return { notes, files: images, skipped };
 }
 
 function folderOf(path: string): string {
@@ -156,9 +175,15 @@ export function planImport(vault: Vault, here: AlreadyHere): ImportPlan {
     }
   }
 
+  const hereFiles = new Set(here.files.map((path) => path.toLowerCase()));
+  const files = vault.files.filter((file) => !hereFiles.has(file.path.toLowerCase()));
+
   return {
     notes,
     alreadyHere: vault.notes.length - notes.length,
+    files,
+    fileBytes: files.reduce((sum, file) => sum + file.size, 0),
+    filesAlreadyHere: vault.files.length - files.length,
     newTags: [...newTags.values()].sort(byPath),
     links: [...links.values()].sort((a, b) => byPath(a[0], b[0]) || byPath(a[1], b[1])),
     unresolved: [...unresolved.values()].sort((a, b) => byPath(a.path, b.path) || byPath(a.target, b.target)),

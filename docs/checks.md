@@ -106,9 +106,9 @@ Playwright, with tests in `e2e/`, in Chromium. Each run builds the app and start
 
 ### What the suite holds
 
-37 tests: 22 that drive the app and 15 that talk only to the database. A browser test is kept only for what a unit test cannot show: real row-level security and Storage, words that must survive reloads, tabs and sign-outs, one walk through each step against the production build, and real paint timing. Everything else is a unit test beside its code.
+38 tests: 22 that drive the app and 16 that talk only to the database. A browser test is kept only for what a unit test cannot show: real row-level security and Storage, words that must survive reloads, tabs and sign-outs, one walk through each step against the production build, and real paint timing. Everything else is a unit test beside its code.
 
-- `e2e/rls.spec.ts` holds the 15 database tests, R1 to R15: what a second account and a signed-out visitor cannot read or change, and the database's own rules. It runs in order in one worker with one pair of accounts, seeded once with a row of every kind, and checks at the end that none of their rows or files are left.
+- `e2e/rls.spec.ts` holds the 16 database tests, R1 to R16: what a second account and a signed-out visitor cannot read or change, and the database's own rules. It runs in order in one worker with one pair of accounts, seeded once with a row of every kind, and checks at the end that none of their rows or files are left.
 - `e2e/shared-browser.spec.ts` holds the two tests with two writers on one browser. Its second writer is made once for the file.
 - `e2e/speed.spec.ts` holds the 3 speed tests, S1 to S3, which run only in CI or by name (see Speed budgets below).
 - Every other test uses the worker's signed-in account, and `e2e/auth.spec.ts` makes the one account that signs up through the page.

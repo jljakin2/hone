@@ -8,6 +8,7 @@ import {
 } from "@/lib/notes/images";
 import { recordImage, removeCapture, type ShownImage } from "@/lib/notes/capture-actions";
 import { createClient } from "@/lib/supabase/client";
+import { alreadyThere, refused, retryWaits } from "@/lib/storage-errors";
 
 export type Prepared = { blob: Blob; type: ImageType; width: number; height: number };
 
@@ -152,20 +153,4 @@ export async function uploadImage(
   // Refused because someone else is signed in now: they could not take it back.
   if (!recorded.image && !recorded.refused) await files().remove([path]).catch(() => undefined);
   return recorded;
-}
-
-/** How long to wait before each further try at sending a file. */
-const retryWaits = [500, 1500];
-
-function statusOf(error: Error): number | null {
-  return "statusCode" in error ? Number(error.statusCode) : null;
-}
-
-function alreadyThere(error: Error): boolean {
-  return statusOf(error) === 409;
-}
-
-function refused(error: Error): boolean {
-  const status = statusOf(error);
-  return status !== null && status >= 400 && status < 500;
 }

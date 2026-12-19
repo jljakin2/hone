@@ -7,21 +7,28 @@ import { useEffect, useId, useState } from "react";
 import { Listing, number, SummaryList } from "@/components/import/import-summary";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { exportLinks, exportNotes, exportTags } from "@/lib/vault/actions";
-import { buildExport, type Export, type ExportNote } from "@/lib/vault/export";
+import { exportFiles, exportLinks, exportNotes, exportTags } from "@/lib/vault/actions";
+import {
+  buildExport,
+  fetchImages,
+  type Export,
+  type ExportNote,
+  type ExportVaultFile,
+  type Missing,
+} from "@/lib/vault/export";
 
 const zipName = "hone-notes.zip";
 
 type Step =
   | { name: "reading"; read: number }
   | { name: "failed" }
-  | { name: "ready"; exported: Export; images: Images; downloaded: boolean };
+  | { name: "ready"; exported: Export; images: Images; missing: Missing[]; downloaded: boolean };
 
 /** Each image's bytes, by its path in the folder. */
 type Images = Record<string, Uint8Array>;
 
-/** Reads every note, a page at a time, and works out the files in the browser, images included. */
-async function readWorkspace(onPage: (read: number) => void): Promise<{ exported: Export; images: Images }> {
+/** Reads every note and vault image, a page at a time, and works out the files in the browser, images included. */
+async function readWorkspace(onPage: (read: number) => void) {
   const notes: ExportNote[] = [];
   let after: string | null = null;
   do {
@@ -30,15 +37,16 @@ async function readWorkspace(onPage: (read: number) => void): Promise<{ exported
     onPage(notes.length);
     after = page.last;
   } while (after);
+  const vaultFiles: ExportVaultFile[] = [];
+  do {
+    const page = await exportFiles(after);
+    vaultFiles.push(...page.files);
+    after = page.last;
+  } while (after);
   const [links, tags] = await Promise.all([exportLinks(), exportTags()]);
-  const exported = await buildExport({ notes, links, tags });
-  const images: Images = {};
-  for (const { path, url } of exported.attachments) {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Image ${path} could not be read.`);
-    images[path] = new Uint8Array(await response.arrayBuffer());
-  }
-  return { exported, images };
+  const exported = await buildExport({ notes, links, tags, vaultFiles });
+  const { bytes, missing } = await fetchImages(exported);
+  return { exported, images: bytes, missing };
 }
 
 /** One .zip of Markdown files and their images: unzipped, it is the folder. */
@@ -65,7 +73,8 @@ export function VaultExport() {
   useEffect(() => {
     let current = true;
     readWorkspace((count) => current && setStep({ name: "reading", read: count })).then(
-      ({ exported, images }) => current && setStep({ name: "ready", exported, images, downloaded: false }),
+      ({ exported, images, missing }) =>
+        current && setStep({ name: "ready", exported, images, missing, downloaded: false }),
       () => current && setStep({ name: "failed" }),
     );
     return () => {
@@ -108,6 +117,7 @@ export function VaultExport() {
 
   const madeInHone = counts.madeInHone ? `, ${number(counts.madeInHone)} made in Hone` : "";
   const tagsLeftOut = counts.tagsLeftOut ? `, ${number(counts.tagsLeftOut)} on no note left out` : "";
+  const imagesLeftOut = step.missing.length ? `, ${number(step.missing.length)} left out` : "";
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
@@ -120,6 +130,9 @@ export function VaultExport() {
             { label: "Tags", value: `${number(counts.tags)}${tagsLeftOut}` },
             { label: "Links", value: number(counts.links) },
             ...(counts.images ? [{ label: "Images", value: number(counts.images) }] : []),
+            ...(counts.vaultFiles
+              ? [{ label: "Vault images", value: `${number(counts.vaultFiles - step.missing.length)}${imagesLeftOut}` }]
+              : []),
             { label: "Different from the vault", value: number(counts.differences) },
           ]}
         />
@@ -144,9 +157,20 @@ export function VaultExport() {
         </div>
         <p className="text-sm text-muted-foreground text-pretty">
           A .zip file: unzipped, it is a folder you can open as an Obsidian vault. Line breaks are written as LF.
-          Images in your notes go in an attachments folder. Other files from a vault you imported stay where they were.
+          Images in your captures go in an attachments folder; images from a vault you imported go back to their own paths.
         </p>
       </div>
+
+      {step.missing.length > 0 && (
+        <Listing title="Left out of the download" hint="These vault images could not go out. Everything else did.">
+          {step.missing.map(({ path, reason }) => (
+            <li key={path} className="flex flex-col gap-0.5 px-4 py-2">
+              <span className="break-all font-mono text-xs">{path}</span>
+              <span className="break-words text-muted-foreground">{reason}</span>
+            </li>
+          ))}
+        </Listing>
+      )}
 
       {counts.differences > 0 && (
         <Listing
