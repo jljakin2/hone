@@ -149,4 +149,30 @@ describe("live preview", () => {
   it("hides a carriage return at a line's end, so a note from Windows reads as typed", () => {
     expect(seen("one\r\ntwo", 0).text).toBe("one\ntwo");
   });
+
+  it("never hides a line break, which the editor cannot draw from what is on screen", () => {
+    const doc = "[see](\nhttps://example.com) and [more](https://example.com\n\"A title\")";
+    const state = editorState({ doc, selection: EditorSelection.cursor(0) });
+    previewDecorations(state, false).between(0, doc.length, (from, to, value) => {
+      if (value.point) expect(doc.slice(from, to)).not.toContain("\n");
+    });
+    expect(seen(doc, 0, false).text).toBe("see\n and more\n");
+  });
+
+  it("draws only the part of a long note on screen, so typing in 500,000 characters stays quick", () => {
+    const block = "## Point\n\n**Bold** words and a [link](https://example.com).\r\n\n```\ncode\n```\n\n";
+    const doc = block.repeat(Math.ceil(500_000 / block.length));
+    const state = editorState({ doc, selection: EditorSelection.cursor(0) });
+    const screen = { from: 250_000, to: 252_000 };
+    const ends: number[] = [];
+    previewDecorations(state, true, screen).between(0, doc.length, (from, to) => {
+      ends.push(from, to);
+    });
+    expect(ends.length).toBeGreaterThan(0);
+    const lines = { from: state.doc.lineAt(screen.from).from, to: state.doc.lineAt(screen.to).to };
+    for (const end of ends) {
+      expect(end).toBeGreaterThanOrEqual(lines.from);
+      expect(end).toBeLessThanOrEqual(lines.to);
+    }
+  });
 });

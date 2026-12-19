@@ -6,6 +6,10 @@ const nextConfig: NextConfig = {
   agentRules: false,
   experimental: {
     agentUpgrade: false,
+    // A note of 500,000 characters is up to 2MB, more than the 1MB a server
+    // action takes by default, and the import and the inbox send one whole.
+    // Under the 4.5MB a request to a Vercel function may carry.
+    serverActions: { bodySizeLimit: "4mb" },
   },
   cacheComponents: true,
   partialPrefetching: true,

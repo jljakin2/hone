@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import nextConfig from "../../../next.config";
+
 import { linkBatches, noteBatches, parseLinkPairs, parseNoteRows, type NoteRow } from "./batches";
 import type { VaultNote } from "./parse";
 
@@ -22,6 +24,15 @@ describe("noteBatches", () => {
     expect(batches.map((batch) => batch.length)).toEqual([2, 1]);
     for (const batch of batches) expect(new TextEncoder().encode(JSON.stringify(batch)).length).toBeLessThan(600_000);
   });
+
+  it("sends a note of 500,000 characters in a batch of its own that a server action accepts", () => {
+    const limit = nextConfig.experimental?.serverActions?.bodySizeLimit;
+    expect(limit).toBe("4mb");
+    const long = { ...note("long.md", "😀".repeat(500_000)), frontmatter: "é".repeat(500_000) };
+    const batches = noteBatches([note("a.md"), long, note("b.md")]);
+    expect(batches.map((batch) => batch.map((row) => row.path))).toEqual([["a.md"], ["long.md"], ["b.md"]]);
+    expect(new TextEncoder().encode(JSON.stringify(batches[1])).length).toBeLessThan(4 * 1024 * 1024);
+  });
 });
 
 describe("linkBatches", () => {
@@ -34,6 +45,7 @@ describe("linkBatches", () => {
 describe("parseNoteRows", () => {
   it("accepts a batch the browser built", () => {
     expect(parseNoteRows([row, { ...row, path: "b.md", kind: "quote", frontmatter: "a: 1" }])).toHaveLength(2);
+    expect(parseNoteRows([{ ...row, body: "😀".repeat(500_000), frontmatter: "f".repeat(500_000) }])).toHaveLength(1);
   });
 
   it("refuses anything the database would refuse", () => {
@@ -45,8 +57,8 @@ describe("parseNoteRows", () => {
       [{ ...row, path: "p".repeat(1001) }],
       [{ ...row, title: " " }],
       [{ ...row, title: "t".repeat(301) }],
-      [{ ...row, body: "b".repeat(100_001) }],
-      [{ ...row, frontmatter: "f".repeat(100_001) }],
+      [{ ...row, body: "b".repeat(500_001) }],
+      [{ ...row, frontmatter: "f".repeat(500_001) }],
       [{ ...row, frontmatter: 1 }],
       [{ ...row, kind: "essay" }],
       [{ ...row, tags: "t" }],

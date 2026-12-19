@@ -43,7 +43,8 @@ export async function saveCapture(
 ): Promise<{ error?: string; refused?: true }> {
   if (!isUuid(id) || typeof body !== "string") return { error: unexpected };
   // Trying again would not change this one, so the page stops and says why.
-  if (body.length > bodyMax) return { error: "Too long to keep as one note. Split it.", refused: true };
+  // Counted in characters, as Postgres counts them.
+  if ([...body].length > bodyMax) return { error: "Too long to keep as one note. Split it.", refused: true };
 
   const supabase = await signedInAs(writer);
   if (!supabase) return someoneElse;

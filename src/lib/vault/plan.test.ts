@@ -3,10 +3,20 @@ import { describe, expect, it } from "vitest";
 import { planImport, readVault, stripCommonRoot, type VaultFile } from "./plan";
 
 function files(contents: Record<string, string>): VaultFile[] {
-  return Object.entries(contents).map(([path, text]) => ({ path, text: async () => text }));
+  return Object.entries(contents).map(([path, text]) => ({
+    path,
+    size: new TextEncoder().encode(text).length,
+    text: async () => text,
+    blob: async () => new Blob([text]),
+  }));
 }
 
-const nothingHere = { paths: [], tags: [] };
+/** A file of this many bytes, as the picker hands it over: its size known before anything is read. */
+function sized(path: string, bytes: number): VaultFile {
+  return { path, size: bytes, text: async () => "", blob: async () => new Blob([new Uint8Array(bytes)]) };
+}
+
+const nothingHere = { paths: [], tags: [], files: [] };
 
 describe("stripCommonRoot", () => {
   it("drops the picked folder's own name when every file sits in it", () => {
@@ -27,18 +37,19 @@ describe("readVault", () => {
         "Vault/.obsidian/app.json": "{}",
         "Vault/.obsidian/plugins/x.js": "",
         "Vault/ideas/.DS_Store": "",
-        "Vault/Big.md": "x".repeat(100_001),
+        "Vault/Big.md": "x".repeat(500_001),
+        "Vault/Long.md": "x".repeat(500_000),
         "Vault/Tagged.md": `#${"t".repeat(61)}`,
       }),
     );
 
-    expect(vault.notes.map((note) => note.path)).toEqual(["A.md", "Tagged.md"]);
+    expect(vault.notes.map((note) => note.path)).toEqual(["A.md", "Long.md", "Tagged.md"]);
+    expect(vault.files.map((file) => file.path)).toEqual(["ideas/pic.PNG"]);
     expect(vault.skipped).toEqual([
       { path: ".obsidian/", reason: "Hidden folder, 2 files." },
-      { path: "Big.md", reason: "Longer than 100,000 characters." },
+      { path: "Big.md", reason: "Longer than 500,000 characters." },
       { path: "data.csv", reason: "Not a Markdown note." },
       { path: "ideas/.DS_Store", reason: "Hidden file." },
-      { path: "ideas/pic.PNG", reason: "Image. Images are not brought in yet." },
       { path: "Tagged.md", reason: `Tag #${"t".repeat(61)} is over 60 characters, so it was left off.` },
     ]);
   });
@@ -46,7 +57,7 @@ describe("readVault", () => {
   it("says when a file cannot be read", async () => {
     const vault = await readVault([
       {
-        path: "broken.md",
+        ...sized("broken.md", 1),
         text: async () => {
           throw new Error("gone");
         },
@@ -64,7 +75,68 @@ const sample = {
   "Vault/ideas/diagram.png": "",
 };
 
+describe("readVault, for images", () => {
+  it("keeps every image Hone shows, embedded or not, with its size, and lists every other kind with why", async () => {
+    const vault = await readVault([
+      sized("V/a.jpg", 10),
+      sized("V/b.JPEG", 20),
+      sized("V/c.png", 30),
+      sized("V/d.webp", 40),
+      sized("V/e.gif", 50),
+      sized("V/f.avif", 60),
+      sized("V/photo.heic", 1),
+      sized("V/scan.tiff", 1),
+      sized("V/old.bmp", 1),
+      sized("V/logo.svg", 1),
+      sized("V/paper.pdf", 1),
+      sized("V/voice.m4a", 1),
+      sized("V/clip.mp4", 1),
+      sized("V/clip.mov", 1),
+      sized("V/big.png", 20 * 1024 * 1024 + 1),
+      sized("V/edge.png", 20 * 1024 * 1024),
+    ]);
+
+    expect(vault.files.map((file) => [file.path, file.size])).toEqual([
+      ["a.jpg", 10],
+      ["b.JPEG", 20],
+      ["c.png", 30],
+      ["d.webp", 40],
+      ["e.gif", 50],
+      ["edge.png", 20 * 1024 * 1024],
+      ["f.avif", 60],
+    ]);
+    expect(vault.skipped).toEqual([
+      { path: "big.png", reason: "Larger than 20 MB (21.0 MB)." },
+      { path: "clip.mov", reason: "Video. Videos don’t come in yet." },
+      { path: "clip.mp4", reason: "Video. Videos don’t come in yet." },
+      { path: "logo.svg", reason: "SVG image. Hone doesn’t show this kind of image yet." },
+      { path: "old.bmp", reason: "BMP image. Hone doesn’t show this kind of image yet." },
+      { path: "paper.pdf", reason: "PDF. Hone doesn’t show PDFs yet." },
+      { path: "photo.heic", reason: "HEIC image. Hone doesn’t show this kind of image yet." },
+      { path: "scan.tiff", reason: "TIFF image. Hone doesn’t show this kind of image yet." },
+      { path: "voice.m4a", reason: "Audio. Hone doesn’t play audio yet." },
+    ]);
+  });
+
+  it("brings in one of two images whose paths differ only in case, and lists the other", async () => {
+    const vault = await readVault([sized("V/img/Pic.png", 1), sized("V/img/pic.png", 2)]);
+    expect(vault.files.map((file) => file.path)).toEqual(["img/Pic.png"]);
+    expect(vault.skipped).toEqual([
+      { path: "img/pic.png", reason: "Another file’s path differs from this one only in case." },
+    ]);
+  });
+});
+
 describe("planImport", () => {
+  it("counts the images to send and their total size, and leaves an image already here alone, whatever its case", async () => {
+    const vault = await readVault([sized("V/a.png", 1500), sized("V/b.jpg", 2500), sized("V/c.gif", 7)]);
+    const plan = planImport(vault, { ...nothingHere, files: ["C.GIF"] });
+
+    expect(plan.files.map((file) => file.path)).toEqual(["a.png", "b.jpg"]);
+    expect(plan.fileBytes).toBe(4000);
+    expect(plan.filesAlreadyHere).toBe(1);
+  });
+
   it("counts the notes, tags and links a vault will bring in", async () => {
     const plan = planImport(await readVault(files(sample)), nothingHere);
 
@@ -81,7 +153,8 @@ describe("planImport", () => {
       { path: "ideas/Deep work.md", title: "Deep work", target: "Gone" },
       { path: "Welcome.md", title: "Welcome", target: "Missing note" },
     ]);
-    expect(plan.skipped).toEqual([{ path: "ideas/diagram.png", reason: "Image. Images are not brought in yet." }]);
+    expect(plan.skipped).toEqual([]);
+    expect(plan.files.map((file) => file.path)).toEqual(["ideas/diagram.png"]);
   });
 
   it("brings in only what is not here yet, and never touches a note that is", async () => {
@@ -89,6 +162,7 @@ describe("planImport", () => {
     const plan = planImport(vault, {
       paths: ["Habits.md", "Welcome.md", "ideas/Compounding.md"],
       tags: ["HABITS", "start", "growth", "writing", "area/money"],
+      files: [],
     });
 
     expect(plan.notes.map((note) => note.path)).toEqual(["ideas/Deep work.md"]);
@@ -100,7 +174,7 @@ describe("planImport", () => {
       ["ideas/Deep work.md", "Welcome.md"],
     ]);
 
-    const again = planImport(vault, { paths: vault.notes.map((note) => note.path), tags: [] });
+    const again = planImport(vault, { paths: vault.notes.map((note) => note.path), tags: [], files: [] });
     expect(again).toMatchObject({ notes: [], alreadyHere: 4, newTags: [], links: [] });
   });
 

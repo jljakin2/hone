@@ -1,5 +1,6 @@
 import { useId } from "react";
 
+import { size } from "@/lib/vault/files";
 import type { Skipped, Unresolved } from "@/lib/vault/plan";
 
 export const number = (n: number) => n.toLocaleString("en-GB");
@@ -27,13 +28,25 @@ export type Counts = {
   links: number;
   unresolved: number;
   skipped: number;
+  files: number;
+  fileBytes: number;
+  filesAlreadyHere: number;
 };
 
 /** The same rows before and after an import: what will come in, then what came in. */
 export function summaryRows(counts: Counts, done: boolean): SummaryRow[] {
-  const alreadyHere = counts.alreadyHere ? `, ${number(counts.alreadyHere)} already here` : "";
+  const alreadyHere = (n: number) => (n ? `, ${number(n)} already here` : "");
+  const images = counts.files || counts.filesAlreadyHere;
   return [
-    { label: "Notes", value: `${number(counts.notes)} ${done ? "brought in" : "new"}${alreadyHere}` },
+    { label: "Notes", value: `${number(counts.notes)} ${done ? "brought in" : "new"}${alreadyHere(counts.alreadyHere)}` },
+    ...(images
+      ? [
+          {
+            label: "Images",
+            value: `${number(counts.files)} ${done ? "brought in" : "new"}${counts.files ? `, ${size(counts.fileBytes)}` : ""}${alreadyHere(counts.filesAlreadyHere)}`,
+          },
+        ]
+      : []),
     { label: "Tags", value: `${number(counts.tags)} ${done ? "created" : "new"}` },
     { label: "Links", value: `${number(counts.links)} ${done ? "made" : "new"}` },
     { label: "Links to missing files", value: number(counts.unresolved) },
@@ -79,7 +92,10 @@ export function LeftOut({ unresolved, skipped }: { unresolved: Unresolved[]; ski
         </Listing>
       )}
       {skipped.length > 0 && (
-        <Listing title="Not brought in" hint="Only Markdown notes come in. Everything else is listed here.">
+        <Listing
+          title="Not brought in"
+          hint="Markdown notes and JPEG, PNG, WebP, GIF and AVIF images up to 20 MB come in. Everything else is listed here."
+        >
           {skipped.map(({ path, reason }) => (
             <li key={`${path}\n${reason}`} className="flex flex-col px-4 py-2">
               <span className="break-all font-mono text-xs">{path}</span>

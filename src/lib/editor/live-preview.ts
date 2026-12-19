@@ -1,6 +1,6 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { StateEffect, StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
-import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
+import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 
 import { toggleTaskAt } from "./format";
@@ -89,10 +89,19 @@ const inline: Record<string, [cls: string, mark: string]> = {
  * the cursor is on its line; a span's, a link's or a list's while the cursor
  * is in it. Away from the editor, every mark is hidden. Only how it looks
  * changes: the text is the writer's, as typed.
+ *
+ * Only the lines from `shown.from` to `shown.to` are drawn: a note can hold
+ * 500,000 characters, and drawing all of them on every key is too slow.
  */
-export function previewDecorations(state: EditorState, focused: boolean): DecorationSet {
+export function previewDecorations(
+  state: EditorState,
+  focused: boolean,
+  shown: { from: number; to: number } = { from: 0, to: state.doc.length },
+): DecorationSet {
   const { doc } = state;
-  const tree = ensureSyntaxTree(state, doc.length, 50) ?? syntaxTree(state);
+  const first = doc.lineAt(shown.from);
+  const last = doc.lineAt(shown.to);
+  const tree = ensureSyntaxTree(state, last.to, 50) ?? syntaxTree(state);
   const ranges = state.selection.ranges;
   const touches = (from: number, to: number) => focused && ranges.some((range) => range.from <= to && range.to >= from);
   const onLine = (pos: number) => {
@@ -100,11 +109,19 @@ export function previewDecorations(state: EditorState, focused: boolean): Decora
     return touches(at.from, at.to);
   };
   const out: Range<Decoration>[] = [];
-  const hide = (from: number, to: number) => to > from && out.push(hidden.range(from, to));
+  // Line by line: the editor draws only what is on screen, and refuses to hide a line break that way.
+  const hide = (from: number, to: number) => {
+    for (let at = from; at < to; ) {
+      const end = Math.min(to, doc.lineAt(at).to);
+      if (end > at) out.push(hidden.range(at, end));
+      at = end + 1;
+    }
+  };
   const mark = (from: number, to: number, cls: string) => to > from && out.push(span(cls).range(from, to));
   const muted = (node: SyntaxNode) => mark(node.from, node.to, "cm-md-mark");
   const lineClass = (from: number, to: number, cls: string) => {
-    for (let at = doc.lineAt(from); ; at = doc.line(at.number + 1)) {
+    to = Math.min(to, last.to);
+    for (let at = doc.lineAt(Math.max(from, first.from)); ; at = doc.line(at.number + 1)) {
       out.push(line(cls).range(at.from));
       if (at.to >= to || at.number === doc.lines) break;
     }
@@ -119,6 +136,8 @@ export function previewDecorations(state: EditorState, focused: boolean): Decora
   };
 
   tree.iterate({
+    from: first.from,
+    to: last.to,
     enter(ref) {
       const node = ref.node;
       const heading = /^(ATX|Setext)Heading(\d)$/.exec(node.name);
@@ -205,7 +224,7 @@ export function previewDecorations(state: EditorState, focused: boolean): Decora
   });
 
   // A note written on Windows keeps its line endings; their carriage returns are not drawn.
-  for (let number = 1; number <= doc.lines; number++) {
+  for (let number = first.number; number <= last.number; number++) {
     const { to, text } = doc.line(number);
     if (text.endsWith("\r")) hide(to - 1, to);
   }
@@ -222,21 +241,33 @@ const editorFocused = StateField.define<boolean>({
   },
 });
 
-/** The live preview, redrawn as the words, the cursor, the focus or the parse change. */
-const previewField = StateField.define<DecorationSet>({
-  create: (state) => previewDecorations(state, state.field(editorFocused)),
-  update(value, tr) {
-    const focusChanged = tr.state.field(editorFocused) !== tr.startState.field(editorFocused);
-    if (tr.docChanged || tr.selection || focusChanged || syntaxTree(tr.state) !== syntaxTree(tr.startState)) {
-      return previewDecorations(tr.state, tr.state.field(editorFocused));
+const drawn = (view: EditorView) => previewDecorations(view.state, view.state.field(editorFocused), view.viewport);
+
+/** The live preview of the lines on screen, redrawn as the words, the cursor, the focus, the parse or the scroll change. */
+const previewPlugin = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = drawn(view);
     }
-    return value;
+    update(update: ViewUpdate) {
+      const { state, startState } = update;
+      if (
+        update.docChanged ||
+        update.selectionSet ||
+        update.viewportChanged ||
+        state.field(editorFocused) !== startState.field(editorFocused) ||
+        syntaxTree(state) !== syntaxTree(startState)
+      ) {
+        this.decorations = drawn(update.view);
+      }
+    }
   },
-  provide: (field) => EditorView.decorations.from(field),
-});
+  { decorations: (plugin) => plugin.decorations },
+);
 
 export const livePreview: Extension = [
   editorFocused,
-  previewField,
+  previewPlugin,
   EditorView.focusChangeEffect.of((_state, focusing) => setFocused.of(focusing)),
 ];
