@@ -959,7 +959,7 @@ test.describe("row-level security and the database's rules", () => {
     await admin.from("notes").delete().eq("id", keptId);
   });
 
-  test("R15 the database keeps links, captures, ideas, gathered notes, imported paths and restored notes whole", async () => {
+  test("R15 the database keeps links, captures, ideas, gathered notes, imported paths, restored notes and notes of 500,000 characters whole", async () => {
     const admin = adminClient();
 
     // A link is stored once, one way round, never to the note itself.
@@ -1063,5 +1063,29 @@ test.describe("row-level security and the database's rules", () => {
     expect(duplicate.error?.code).toBe("23505");
     const move = await asFirst.from("notes").update({ source_path: "moved.md" }).eq("source_path", "a.md");
     expect(move.error).not.toBeNull();
+
+    // A note holds 500,000 characters of text and as many of frontmatter, two bytes each here, and not one more.
+    const long = "é".repeat(500_000);
+    const brought = await asFirst.rpc("import_vault_notes", {
+      p_workspace_id: firstWorkspaceId,
+      p_notes: [{ path: "Long.md", title: "Long", body: long, kind: "idea", tags: [], frontmatter: long }],
+    });
+    expect(brought.error).toBeNull();
+    const longNote = await asFirst.from("notes").select("id, body, frontmatter").eq("source_path", "Long.md").single();
+    expect(longNote.data).toMatchObject({ body: long, frontmatter: long });
+    const longId = longNote.data!.id;
+    // Edited to 500,000 characters of distinct words, more than search can index whole.
+    const glyphs = "語文字書道山川日月火水木金土人心";
+    const word = (i: number) => [...i.toString(16).padStart(5, "0").repeat(6)].map((digit) => glyphs[parseInt(digit, 16)]).join("");
+    const edited = Array.from({ length: 16_129 }, (_, i) => word(i)).join("、").padEnd(500_000, "。");
+    expect((await asFirst.from("notes").update({ body: edited }).eq("id", longId)).error).toBeNull();
+    expect((await asFirst.from("notes").select("body").eq("id", longId).single()).data).toEqual({ body: edited });
+    expect((await asFirst.from("notes").update({ body: `${long}!` }).eq("id", longId)).error?.code).toBe("23514");
+    const tooMuchFront = await asFirst.rpc("import_vault_notes", {
+      p_workspace_id: firstWorkspaceId,
+      p_notes: [{ path: "Longer.md", title: "Longer", body: "", kind: "idea", tags: [], frontmatter: `${long}!` }],
+    });
+    expect(tooMuchFront.error?.code).toBe("23514");
+    await admin.from("notes").delete().eq("id", longId);
   });
 });

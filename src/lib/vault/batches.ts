@@ -4,8 +4,9 @@ import { bodyMax, parseTagName, titleMax } from "@/lib/notes/note-input";
 import { pathMax, type VaultNote } from "./parse";
 
 // A vault can hold thousands of notes, more than one server action accepts
-// (1MB by default). The browser sends them in batches; the server checks each
-// batch as if it came from anyone, because it can.
+// (4MB, set in next.config.ts). The browser sends them in batches of about
+// 512KB, a note larger than that alone; the server checks each batch as if it
+// came from anyone, because it can.
 
 export type NoteRow = {
   path: string;

@@ -21,6 +21,8 @@ describe("isNoteFields", () => {
 describe("refusalFor", () => {
   it("refuses only what the server would never keep", () => {
     expect(refusalFor(fields)).toBeUndefined();
+    expect(refusalFor({ ...fields, body: "😀".repeat(500_000) })).toBeUndefined();
+    expect(refusalFor({ ...fields, body: "x".repeat(500_001) })).toBe("Too long to keep as one note. Split it.");
     expect(refusalFor({ ...fields, title: "" })).toBeUndefined();
     expect(refusalFor({ ...fields, title: "x".repeat(titleMax + 1) })).toBe(
       `Keep the title under ${titleMax} characters.`,

@@ -346,7 +346,7 @@ describe("buildExport", () => {
   it("says when a note, or a link to it, does not come back, and when a title or text does not", async () => {
     const exported = await exportOf({
       notes: [
-        note("long", { title: "Long", sourcePath: "Long.md", body: "x".repeat(100_000) }),
+        note("long", { title: "Long", sourcePath: "Long.md", body: "x".repeat(500_000) }),
         note("s", { title: "Short", sourcePath: "Short.md" }),
         note("p", { title: " Padded " }),
         note("b", { title: "Bom", sourcePath: "Bom.md", body: "\uFEFFText" }),
@@ -355,7 +355,7 @@ describe("buildExport", () => {
     });
     expect(changesOf(exported, "Long.md")).toEqual([
       "1 link made in Hone added under “## Links”.",
-      "It does not come back on import: Longer than 100,000 characters.",
+      "It does not come back on import: Longer than 500,000 characters.",
       "The link to Short does not come back on import.",
     ]);
     expect(changesOf(exported, "Short.md")).toEqual(["The link to Long does not come back on import."]);
@@ -365,6 +365,19 @@ describe("buildExport", () => {
       "It comes back titled “Padded”.",
     ]);
     expect(changesOf(exported, "Bom.md")).toEqual(["Its text comes back changed."]);
+  });
+
+  it("writes a note of 500,000 characters back as it came in, and the import reads it back whole", async () => {
+    const frontmatter = "title: Long\naliases: [long]";
+    const body = "Words, é and 😀. ".repeat(31_250);
+    const exported = await exportOf({
+      notes: [note("l", { title: "Long", sourcePath: "Long.md", frontmatter, body })],
+      links: [],
+    });
+    expect([...body]).toHaveLength(500_000);
+    expect(fileText(exported, "Long.md")).toBe(`---\n${frontmatter}\n---\n${body}`);
+    expect(exported.differences).toEqual([]);
+    expect((await reimport(exported)).notes).toEqual([{ path: "Long.md", title: "Long", kind: "idea", tags: [], body }]);
   });
 
   it("gives back the same notes, tags and links when the export is imported again", async () => {

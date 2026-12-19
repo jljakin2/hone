@@ -151,21 +151,34 @@ describe("parseNoteFile", () => {
     expect(parseNoteFile("a.md", "---\nkind: essay\n---\n")).toMatchObject({ note: { kind: "idea" } });
   });
 
-  it("refuses what the database would refuse, saying why", () => {
-    expect(parseNoteFile("a.md", "x".repeat(100_001))).toEqual({
-      ok: false,
-      reason: "Longer than 100,000 characters.",
+  it("brings in a note of 500,000 characters whole, in any script, with as much frontmatter", () => {
+    for (const letter of ["x", "é", "語", "😀"]) {
+      const body = letter.repeat(500_000);
+      expect(parseNoteFile("a.md", body)).toMatchObject({ ok: true, note: { body } });
+    }
+    const front = `note: ${"é".repeat(499_994)}`;
+    const body = "é".repeat(500_000);
+    expect(parseNoteFile("a.md", `---\n${front}\n---\n${body}`)).toMatchObject({
+      ok: true,
+      note: { frontmatter: front, body },
     });
-    expect(parseNoteFile("a.md", `---\nnote: ${"x".repeat(100_001)}\n---\n`)).toEqual({
+  });
+
+  it("refuses what the database would refuse, saying why", () => {
+    expect(parseNoteFile("a.md", "x".repeat(500_001))).toEqual({
       ok: false,
-      reason: "Longer than 100,000 characters.",
+      reason: "Longer than 500,000 characters.",
+    });
+    expect(parseNoteFile("a.md", `---\nnote: ${"x".repeat(500_001)}\n---\n`)).toEqual({
+      ok: false,
+      reason: "Longer than 500,000 characters.",
     });
     expect(parseNoteFile(`${"t".repeat(301)}.md`, "")).toEqual({
       ok: false,
       reason: "Title longer than 300 characters.",
     });
     expect(parseNoteFile("folder/ .md", "")).toEqual({ ok: false, reason: "No title." });
-    const escaped = "\u0001".repeat(99_000);
+    const escaped = "\u0001".repeat(300_000);
     expect(parseNoteFile("a.md", `---\nx: ${escaped}\n---\n${escaped}`)).toEqual({
       ok: false,
       reason: "Too large to bring in.",
