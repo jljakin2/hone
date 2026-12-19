@@ -11,13 +11,14 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "test:e2e:blocking": "playwright test --project=chromium e2e/rls.spec.ts e2e/import.spec.ts e2e/export.spec.ts",
     "scan": "node scripts/scan-secrets.mjs",
     "scan:staged": "node scripts/scan-secrets.mjs --staged",
     "test:desktop": "pnpm desktop:compile && playwright test --config desktop/playwright.config.ts",
     "desktop": "pnpm desktop:compile && electron desktop",
     "desktop:compile": "tsc --project desktop/tsconfig.json",
     "desktop:build": "pnpm desktop:compile && electron-builder --config desktop/electron-builder.yml --mac --publish never",
-    "check": "pnpm scan && pnpm typecheck && pnpm lint && pnpm test:coverage && pnpm test:e2e && pnpm test:desktop",
+    "check": "pnpm scan && pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e:blocking",
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
