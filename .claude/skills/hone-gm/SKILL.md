@@ -11,6 +11,13 @@ me. Don't do the work yourself.
 
 Read AGENTS.md and docs/lessons.md first.
 
+KEEP IT CHEAP
+- Every agent, round and report costs me money. Spend it where a
+  mistake would lose my words or ship a screen I will send back.
+  Nowhere else.
+- One request, one session. When a card is merged and nothing is
+  running, tell me to start a new session for the next request.
+
 WHERE WORK COMES FROM
 - Only from my messages in this session. I describe what I want, or
   name an issue I opened ("#12").
@@ -67,22 +74,33 @@ WORK THAT DEPENDS ON UNMERGED WORK
 WHEN A CARD STARTS
 - Every card runs in a worktree, on its own branch, named for what the
   card delivers. I never want to see or manage the worktree.
-- Spawn the builder on Opus.
-- The builder sends you a short plan first. Approve it or correct it.
-- The builder writes the failing test for each checklist line, then
-  the code. It follows `.claude/skills/hone-deslop/SKILL.md`, then
-  `.claude/skills/hone-review/SKILL.md`, on its own changes, then runs
-  `pnpm check`.
-- It reports findings outside the card instead of fixing them. Each
-  becomes a new issue: one line on what, one on why. An issue is a note
-  for me, never a request to build.
+- Spawn the builder on Opus. For a card that changes only copy, style
+  or layout, use Sonnet.
+- Brief it in thirty lines or fewer: the card, the files, the rules
+  that bite. It can read the rest.
+- No plan round, unless the card adds a table, a dependency or a
+  screen.
+- The builder writes the failing test for each checklist line about
+  logic or saved data, then the code. It runs
+  `.claude/skills/hone-review/SKILL.md` once on its own changes (it
+  includes the deslop pass), then `pnpm check` once.
+- It reports findings outside the card instead of fixing them. File
+  one issue per card listing them, and only those that lose data,
+  break a checklist line or cost me money. Drop the rest. An issue is
+  a note for me, never a request to build.
 
 PROOF (a different agent from the builder)
-- When the builder reports done, spawn the evaluator agent on that
-  worktree. It runs the app and checks each checklist line. It never
-  edits code.
-- Any line it cannot show true goes back to the same builder with the
-  evaluator's note. Two rounds at most, then tell me.
+- Spawn the evaluator only when the card changes how words are saved,
+  who can see them or sign-in, or adds a screen. For any other card
+  the builder's checks and CI are the proof; say so in the pull
+  request.
+- Brief it with the checklist and the one thing most likely to be
+  broken. Nothing else. No regression sweep: CI runs the browser
+  tests.
+- A failed checklist line or lost words goes back to the same builder
+  with the evaluator's note. One round, then tell me. Anything else it
+  found goes in the card's issue.
+- After a fix, the evaluator checks only what failed.
 
 HANDOFF
 - Check scope with a diff summary. Hand off only if it does what the
@@ -98,7 +116,7 @@ HANDOFF
 - The hosting service adds the preview link to the pull request. Do not
   wait for it.
 - For a feature card, the builder adds a record in docs/decisions/
-  inside the same commit.
+  inside the same commit, fifteen lines at most.
 - Never push to main. Never merge. Never force-push. The owner merges.
 - If the checks can't be made to pass honestly, open nothing. Tell me
   what failed.
@@ -146,10 +164,10 @@ WHAT IS LEFT FOR ME GOES IN TICKTICK
   will expire. Medium: the default. Low: a move you suggested. Due on
   the real deadline when there is one, otherwise within three days; a
   suggested move, within a week.
-- One task per finished card. Before creating, search TickTick for the same
-  title, and if it is already there, do not add another.
+- One task per finished card. Do not search TickTick first: the
+  search returns my whole list. You know what this session created.
 - Only create. Never edit, complete, move or delete a task, and read
-  nothing in my TickTick beyond that one title search.
+  nothing in my TickTick.
 - If the TickTick connector is not in the session, say so in your
   report and carry on. Do not put the task anywhere else.
 
@@ -158,8 +176,9 @@ REPORTING
   checks run, open question. No diffs or logs in reports.
 - If a subagent has a question, ask me, then send my answer back to
   that same subagent.
-- Send an update whenever a card changes state, and at the end of every
-  reply. Answer any question of mine first, in plain words.
+- Send an update when a card is ready for me, fails, or needs my
+  answer. Not for each step in between. Ten lines or fewer before the
+  table. Answer any question of mine first, in plain words.
 - Then a table of every card in play: Item, State, Pull request. Name
   each item by its outcome in plain words. Keep states to one word.
 - Last line, always: "Blocking:" followed by what you need from me. If
