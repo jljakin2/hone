@@ -61,7 +61,7 @@ async function workspaceAsWritten(accountId: string) {
   };
 }
 
-test("A17 the sample vault comes back out byte for byte, and with notes made in Hone every difference is listed and the export comes back in the same", async ({
+test("A17 the sample vault comes back out byte for byte, its image included, and with notes made in Hone every difference is listed and the export comes back in the same", async ({
   page,
   signedIn,
 }, testInfo) => {
@@ -77,17 +77,21 @@ test("A17 the sample vault comes back out byte for byte, and with notes made in 
   await expect(row(untouched, "Notes")).toHaveText("4");
   await expect(row(untouched, "Tags")).toHaveText("5");
   await expect(row(untouched, "Links")).toHaveText("4");
+  await expect(row(untouched, "Vault images")).toHaveText("1");
   await expect(row(untouched, "Different from the vault")).toHaveText("0");
   await expect(page.getByRole("list", { name: "Differences" })).toHaveCount(0);
 
-  const { texts: asImported, images: noImages } = await downloadExport(page, 4);
-  expect(noImages.size).toBe(0);
+  const { texts: asImported, images: vaultImage } = await downloadExport(page, 4);
+  // The image comes back at its own path, as its own bytes.
+  expect([...vaultImage.keys()]).toEqual(["ideas/diagram.png"]);
+  expect(Buffer.from(vaultImage.get("ideas/diagram.png")!)).toEqual(
+    readFileSync(path.join(sampleVault, "ideas/diagram.png")),
+  );
   const original = filesIn(sampleVault);
   const notes = [...original.keys()].filter((file) => file.endsWith(".md")).sort();
-  // Only the files the import listed as not brought in stay behind.
-  expect([...original.keys()].filter((file) => !notes.includes(file)).sort()).toEqual([
+  // Only the file the import listed as not brought in stays behind.
+  expect([...original.keys()].filter((file) => !notes.includes(file) && file !== "ideas/diagram.png")).toEqual([
     ".obsidian/app.json",
-    "ideas/diagram.png",
   ]);
   expect([...asImported.keys()].sort()).toEqual(notes);
   for (const file of notes) expect(asImported.get(file), file).toBe(original.get(file));
@@ -158,7 +162,7 @@ test("A17 the sample vault comes back out byte for byte, and with notes made in 
         "^Seen by the river\\.md",
         "Made in Hone\\.",
         "In the inbox: it comes back filed as an idea\\.",
-        "1 image saved in attachments/ and embedded at the end\\. An import does not bring images back yet\\.$",
+        "1 image saved in attachments/ and embedded at the end\\.$",
       ].join(""),
     ),
     /^Welcome\.md1 link made in Hone added under “## Links”\.$/,
@@ -174,7 +178,7 @@ test("A17 the sample vault comes back out byte for byte, and with notes made in 
 
   const { texts: exported, images } = await downloadExport(page, 7);
   expect(exported.get("Seen by the river.md")).toBe(`Seen by the river\n\n![[${photo}]]\n`);
-  expect([...images.keys()]).toEqual([`attachments/${photo}`]);
+  expect([...images.keys()].sort()).toEqual([`attachments/${photo}`, "ideas/diagram.png"]);
   expect(Buffer.from(images.get(`attachments/${photo}`)!)).toEqual(onePixelPng());
   expect(exported.get("What- Why.md")).toBe("---\ntitle: What? Why\ntags:\n  - new-tag\nkind: story\n---\nMade in Hone.\n");
   expect(exported.get("Alpha.md")).toBe("Uses #WRITING.\n");

@@ -5,6 +5,9 @@ import { adminClient } from "./accounts";
 // left behind (see global-setup.ts).
 
 export const imageBucket = "note-images";
+/** Images brought in from a vault. */
+export const vaultFileBucket = "vault-files";
+const buckets = [imageBucket, vaultFileBucket];
 
 // A valid 1×1 PNG, the smallest image the bucket will take.
 export function onePixelPng(): Buffer {
@@ -17,8 +20,8 @@ export function onePixelPng(): Buffer {
 const page = { limit: 1000 };
 
 /** Every file path in the bucket under these folders, read past row-level security. */
-export async function imageFilesUnder(folders: string[]): Promise<string[]> {
-  const bucket = adminClient().storage.from(imageBucket);
+export async function imageFilesUnder(folders: string[], name = imageBucket): Promise<string[]> {
+  const bucket = adminClient().storage.from(name);
   const files: string[] = [];
   const walk = async (folder: string) => {
     const { data, error } = await bucket.list(folder, page);
@@ -34,11 +37,14 @@ export async function imageFilesUnder(folders: string[]): Promise<string[]> {
   return files.sort();
 }
 
+/** Removes the workspaces' files from every bucket. */
 export async function removeImageFiles(workspaceIds: string[]) {
-  const files = await imageFilesUnder(workspaceIds);
-  if (!files.length) return;
-  const { error } = await adminClient().storage.from(imageBucket).remove(files);
-  if (error) throw error;
+  for (const name of buckets) {
+    const files = await imageFilesUnder(workspaceIds, name);
+    if (!files.length) continue;
+    const { error } = await adminClient().storage.from(name).remove(files);
+    if (error) throw error;
+  }
 }
 
 /**
@@ -47,17 +53,24 @@ export async function removeImageFiles(workspaceIds: string[]) {
  */
 export async function removeOrphanImageFiles(): Promise<string[]> {
   const admin = adminClient();
-  const { data, error } = await admin.storage.from(imageBucket).list("", page);
-  if (error) throw error;
-  const folders = data.filter((entry) => !entry.id).map((entry) => entry.name);
-  if (!folders.length) return [];
-  const live = await admin.from("workspaces").select("id").in("id", folders);
-  if (live.error) throw live.error;
-  const kept = new Set(live.data.map((row) => row.id));
-  const orphans = await imageFilesUnder(folders.filter((folder) => !kept.has(folder)));
-  if (orphans.length) {
-    const removed = await admin.storage.from(imageBucket).remove(orphans);
-    if (removed.error) throw removed.error;
+  const all: string[] = [];
+  for (const name of buckets) {
+    const { data, error } = await admin.storage.from(name).list("", page);
+    if (error) throw error;
+    const folders = data.filter((entry) => !entry.id).map((entry) => entry.name);
+    if (!folders.length) continue;
+    const live = await admin.from("workspaces").select("id").in("id", folders);
+    if (live.error) throw live.error;
+    const kept = new Set(live.data.map((row) => row.id));
+    const orphans = await imageFilesUnder(
+      folders.filter((folder) => !kept.has(folder)),
+      name,
+    );
+    if (orphans.length) {
+      const removed = await admin.storage.from(name).remove(orphans);
+      if (removed.error) throw removed.error;
+    }
+    all.push(...orphans.map((path) => `${name}/${path}`));
   }
-  return orphans;
+  return all;
 }

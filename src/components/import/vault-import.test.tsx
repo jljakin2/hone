@@ -1,14 +1,24 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getImportState = vi.fn();
 const importNotes = vi.fn();
 const importLinks = vi.fn();
+const importFiles = vi.fn();
 vi.mock("@/lib/vault/actions", () => ({
   getImportState: () => getImportState(),
   importNotes: (batch: unknown) => importNotes(batch),
   importLinks: (batch: unknown) => importLinks(batch),
+  importFiles: (batch: unknown) => importFiles(batch),
 }));
+
+// Files are sent straight to Storage from the browser; a test stands in for the sending.
+const sendFile = vi.fn();
+vi.mock("@/lib/vault/files", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/vault/files")>()),
+  sendFile: (_bucket: unknown, workspace: string, file: { path: string }) => sendFile(workspace, file),
+}));
+vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ storage: { from: () => ({}) } }) }));
 
 // The real device unless a test stands in a phone.
 const phone = vi.hoisted(() => ({ device: null as import("./device").Device | null }));
@@ -19,8 +29,8 @@ vi.mock("./device", async (importOriginal) => {
 
 const { VaultImport } = await import("./vault-import");
 
-function file(path: string, text: string) {
-  const made = new File([text], path.split("/").pop()!);
+function file(path: string, text: string | Uint8Array) {
+  const made = new File([text as BlobPart], path.split("/").pop()!);
   Object.defineProperty(made, "webkitRelativePath", { value: path });
   return made;
 }
@@ -28,7 +38,7 @@ function file(path: string, text: string) {
 const vault = [
   file("Vault/A.md", "#one [[B]] [[Missing]]"),
   file("Vault/B.md", "B"),
-  file("Vault/pic.png", ""),
+  file("Vault/pic.heic", ""),
 ];
 
 function choose(files: File[]) {
@@ -40,8 +50,16 @@ function row(label: string) {
   return term.nextElementSibling?.textContent;
 }
 
+const sentRow = (path: string, bytes: number) => ({
+  row: { path, storagePath: `w1/${path}`, type: "image/png", bytes, width: 1, height: 1 },
+});
+
 beforeEach(() => {
-  getImportState.mockResolvedValue({ paths: [], tags: [] });
+  getImportState.mockResolvedValue({ workspace: "w1", paths: [], tags: [], files: [] });
+  importFiles.mockImplementation(async (rows: unknown[]) => ({ files: rows.length }));
+  sendFile.mockImplementation(async (_workspace: string, planned: { path: string; size: number }) =>
+    sentRow(planned.path, planned.size),
+  );
   importNotes.mockResolvedValue({ notes: 2, tags: 1 });
   importLinks.mockResolvedValue({ links: 1 });
 });
@@ -105,7 +123,7 @@ describe("VaultImport", () => {
   });
 
   it("says when everything is already here, and offers nothing to import", async () => {
-    getImportState.mockResolvedValue({ paths: ["A.md", "B.md"], tags: ["one"] });
+    getImportState.mockResolvedValue({ workspace: "w1", paths: ["A.md", "B.md"], tags: ["one"], files: [] });
     render(<VaultImport />);
     choose(vault);
 
@@ -299,5 +317,102 @@ describe("VaultImport", () => {
     fireEvent.drop(zone, { dataTransfer: { types: ["Files"], items: [{ webkitGetAsEntry: () => entry }] } });
 
     await screen.findByText("That folder could not be read. Try again.");
+  });
+});
+
+describe("VaultImport, for images", () => {
+  const bytes = (n: number) => new Uint8Array(n);
+  const images = (count: number, each = 1_500_000) =>
+    [
+      file("Vault/A.md", "A"),
+      ...Array.from({ length: count }, (_, i) => file(`Vault/img/${String(i).padStart(2, "0")}.png`, bytes(each))),
+    ];
+
+  it("counts the images and their total size before anything is sent", async () => {
+    getImportState.mockResolvedValue({ workspace: "w1", paths: [], tags: [], files: ["img/02.png"] });
+    render(<VaultImport />);
+    choose([...vault, ...images(3).slice(1)]);
+
+    await screen.findByRole("heading", { name: "What will come in" });
+    expect(row("Images")).toBe("2 new, 3.0 MB, 1 already here");
+    expect(screen.getByRole("button", { name: "Import 2 notes and 2 images" })).toBeTruthy();
+    expect(sendFile).not.toHaveBeenCalled();
+  });
+
+  it("shows how many files and how much of their size has gone while it works, and asks before the page is left", async () => {
+    const waiting: Array<() => void> = [];
+    sendFile.mockImplementation(
+      (_workspace: string, planned: { path: string; size: number }) =>
+        new Promise((resolve) => waiting.push(() => resolve(sentRow(planned.path, planned.size)))),
+    );
+    render(<VaultImport />);
+    choose(images(6));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Import 1 note and 6 images" }));
+    await screen.findByText("Files 0 of 6, 0 bytes of 9.0 MB");
+    expect(screen.getByText("Keep this page open until it finishes.")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Images sent" })).toBeTruthy();
+    const leaving = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(true);
+
+    await act(async () => waiting.shift()!());
+    expect(screen.getByRole("status").textContent).toBe("Files 1 of 6, 1.5 MB of 9.0 MB");
+    await act(async () => waiting.splice(0).forEach((send) => send()));
+    await screen.findByText("Files 4 of 6, 6.0 MB of 9.0 MB");
+    await act(async () => waiting.splice(0).forEach((send) => send()));
+
+    await screen.findByRole("heading", { name: "Import finished" });
+    expect(row("Images")).toBe("6 brought in, 9.0 MB");
+    const after = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(after);
+    expect(after.defaultPrevented).toBe(false);
+  });
+
+  it("carries on from the files that failed when the writer tries again, recording none twice", async () => {
+    importFiles.mockResolvedValueOnce({ files: 4 }).mockResolvedValueOnce({ error: "That didn't save. Try again." });
+    render(<VaultImport />);
+    choose(images(6));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Import 1 note and 6 images" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await screen.findByRole("heading", { name: "Import finished" });
+
+    const recorded = importFiles.mock.calls.map(([rows]) => (rows as { path: string }[]).map((row) => row.path));
+    expect(recorded).toEqual([
+      ["img/00.png", "img/01.png", "img/02.png", "img/03.png"],
+      ["img/04.png", "img/05.png"],
+      ["img/04.png", "img/05.png"],
+    ]);
+    // The first four were not sent again.
+    expect(sendFile.mock.calls.map(([, planned]) => planned.path)).toEqual([
+      "img/00.png",
+      "img/01.png",
+      "img/02.png",
+      "img/03.png",
+      "img/04.png",
+      "img/05.png",
+      "img/04.png",
+      "img/05.png",
+    ]);
+    expect(row("Images")).toBe("6 brought in, 9.0 MB");
+  });
+
+  it("lists by name, with why, an image found unreadable on the way", async () => {
+    sendFile.mockImplementation(async (_workspace: string, planned: { path: string; size: number }) =>
+      planned.path === "img/01.png" ? { skipped: "Could not be read." } : sentRow(planned.path, planned.size),
+    );
+    render(<VaultImport />);
+    choose([...images(2), file("Vault/clip.mp4", "")]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Import 1 note and 2 images" }));
+    await screen.findByRole("heading", { name: "Import finished" });
+    expect(row("Images")).toBe("1 brought in, 1.5 MB");
+    expect(row("Not brought in")).toBe("2");
+    const list = screen.getByRole("list", { name: "Not brought in" });
+    expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "clip.mp4Video. Videos don’t come in yet.",
+      "img/01.pngCould not be read.",
+    ]);
   });
 });

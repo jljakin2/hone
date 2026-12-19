@@ -601,6 +601,55 @@ export type Database = {
           },
         ];
       };
+      vault_files: {
+        Row: {
+          byte_size: number;
+          content_type: string;
+          created_at: string;
+          created_by: string;
+          height: number | null;
+          id: string;
+          name_key: string;
+          source_path: string;
+          storage_path: string;
+          width: number | null;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          byte_size: number;
+          content_type: string;
+          created_at?: string;
+          created_by?: string;
+          height?: number | null;
+          id?: string;
+          source_path: string;
+          storage_path: string;
+          width?: number | null;
+          workspace_id: string;
+        };
+        Update: {
+          byte_size?: number;
+          content_type?: string;
+          created_at?: string;
+          created_by?: string;
+          height?: number | null;
+          id?: string;
+          source_path?: string;
+          storage_path?: string;
+          width?: number | null;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "vault_files_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       workspace_members: {
         Row: {
           created_at: string;
@@ -659,6 +708,10 @@ export type Database = {
     };
     Functions: {
       delete_note: { Args: { note: string }; Returns: Json };
+      import_vault_files: {
+        Args: { p_files: Json; p_workspace_id: string };
+        Returns: number;
+      };
       import_vault_links: {
         Args: { p_links: Json; p_workspace_id: string };
         Returns: number;

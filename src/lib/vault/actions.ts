@@ -8,11 +8,16 @@ import { noteLabel } from "@/lib/notes/label";
 import { signedInClient, workspaceId } from "@/lib/supabase/signed-in";
 
 import { parseLinkPairs, parseNoteRows } from "./batches";
-import { exportPageSize, type ExportNote } from "./export";
+import { exportPageSize, type ExportNote, type ExportVaultFile } from "./export";
+import { fileBucket, fileLimits, parseFileRows } from "./files";
 import type { AlreadyHere } from "./plan";
 
 export type NotesResult = { notes: number; tags: number } | { error: string };
 export type LinksResult = { links: number } | { error: string };
+export type FilesResult = { files: number } | { error: string };
+
+/** What is here already, and the workspace a folder's images are sent to. */
+export type ImportState = AlreadyHere & { workspace: string };
 
 const unexpected = "That didn't save. Try again.";
 
@@ -29,8 +34,8 @@ async function everyPage<T>(read: (from: number, to: number) => PromiseLike<{ da
   }
 }
 
-/** The vault paths and tag names already in the writer's workspace. */
-export async function getImportState(): Promise<AlreadyHere> {
+/** The vault paths, tag names and vault file paths already in the writer's workspace. */
+export async function getImportState(): Promise<ImportState> {
   const supabase = await signedInClient();
   const workspace = await workspaceId(supabase);
 
@@ -47,9 +52,15 @@ export async function getImportState(): Promise<AlreadyHere> {
     supabase.from("tags").select("name").eq("workspace_id", workspace).order("id").range(from, to),
   );
 
+  const files = await everyPage((from, to) =>
+    supabase.from("vault_files").select("source_path").eq("workspace_id", workspace).order("id").range(from, to),
+  );
+
   return {
+    workspace,
     paths: notes.flatMap((note) => (note.source_path ? [note.source_path] : [])),
     tags: tags.map((tag) => tag.name),
+    files: files.map((file) => file.source_path),
   };
 }
 
@@ -84,6 +95,18 @@ export async function importLinks(batch: unknown): Promise<LinksResult> {
 
   revalidatePath("/", "layout");
   return { links: data };
+}
+
+/** Records one batch of images already in the bucket. A path already here, in any case, is left alone. */
+export async function importFiles(batch: unknown): Promise<FilesResult> {
+  const supabase = await signedInClient();
+  const workspace = await workspaceId(supabase);
+  const rows = parseFileRows(batch, workspace);
+  if (!rows) return { error: "Those files could not be read." };
+
+  const { data, error } = await supabase.rpc("import_vault_files", { p_workspace_id: workspace, p_files: rows });
+  if (error) return { error: unexpected };
+  return { files: data };
 }
 
 const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
@@ -165,4 +188,37 @@ export async function exportTags(): Promise<string[]> {
     supabase.from("tags").select("name").eq("workspace_id", workspace).order("id").range(from, to),
   );
   return tags.map((tag) => tag.name);
+}
+
+/**
+ * One page of the images brought in from a vault, each with its path in the
+ * vault and a signed address the browser reads its bytes from. A file that
+ * could not be signed comes with no address, so the export can list it.
+ */
+export async function exportFiles(after: string | null): Promise<{ files: ExportVaultFile[]; last: string | null }> {
+  const supabase = await signedInClient();
+  if (after !== null && !(typeof after === "string" && uuid.test(after))) return { files: [], last: null };
+
+  let query = supabase
+    .from("vault_files")
+    .select("id, source_path, storage_path")
+    .eq("workspace_id", await workspaceId(supabase));
+  if (after) query = query.gt("id", after);
+  const { data, error } = await query.order("id").limit(exportPageSize);
+  if (error) throw error;
+
+  const signed = new Map<string, string>();
+  if (data.length) {
+    const result = await supabase.storage.from(fileBucket).createSignedUrls(
+      data.map((file) => file.storage_path),
+      fileLimits.signedSeconds,
+    );
+    if (result.error) throw result.error;
+    for (const item of result.data) if (item.path && item.signedUrl) signed.set(item.path, item.signedUrl);
+  }
+
+  return {
+    files: data.map((file) => ({ path: file.source_path, url: signed.get(file.storage_path) ?? null })),
+    last: data.length === exportPageSize ? data[data.length - 1].id : null,
+  };
 }

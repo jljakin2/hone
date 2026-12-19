@@ -62,19 +62,21 @@ test("A16 the import page shows where to find a vault and names a folder picked 
   await expect(row(preview, "Tags")).toHaveText("5 new");
   await expect(row(preview, "Links")).toHaveText("4 new");
   await expect(row(preview, "Links to missing files")).toHaveText("2");
-  await expect(row(preview, "Not brought in")).toHaveText("2");
-  await expect(page.getByRole("button", { name: "Import 4 notes" })).toBeEnabled();
+  await expect(row(preview, "Images")).toHaveText("1 new, 67 bytes");
+  await expect(row(preview, "Not brought in")).toHaveText("1");
+  await expect(page.getByRole("button", { name: "Import 4 notes and 1 image" })).toBeEnabled();
   await expect(page.getByRole("region", { name: "Import notes" }).getByRole("alert")).toHaveCount(0);
   await expect(page.getByText("may be a folder inside your vault")).toHaveCount(0);
 
   expect(await counts(signedIn.id)).toEqual({ notes: 0, tags: 0, links: 0 });
 
-  await page.getByRole("button", { name: "Import 4 notes" }).click();
+  await page.getByRole("button", { name: "Import 4 notes and 1 image" }).click();
   await expect(page.getByRole("heading", { name: "Import finished" })).toBeVisible();
   const result = page.getByRole("region", { name: "Import finished" });
   await expect(row(result, "Notes")).toHaveText("4 brought in");
   await expect(row(result, "Tags")).toHaveText("5 created");
   await expect(row(result, "Links")).toHaveText("4 made");
+  await expect(row(result, "Images")).toHaveText("1 brought in, 67 bytes");
   expect(await counts(signedIn.id)).toEqual({ notes: 4, tags: 5, links: 4 });
 
   const notes = await importedNotes(signedIn.id);
@@ -109,8 +111,9 @@ test("A16 the import page shows where to find a vault and names a folder picked 
   await expect(row(again, "Notes")).toHaveText("0 new, 4 already here");
   await expect(row(again, "Tags")).toHaveText("0 new");
   await expect(row(again, "Links")).toHaveText("0 new");
+  await expect(row(again, "Images")).toHaveText("0 new, 1 already here");
   await expect(page.getByText("Everything in this folder is already here.")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Import \d+ notes?$/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Import \d+/ })).toHaveCount(0);
 
   expect(await counts(signedIn.id)).toEqual(before);
   const after = (await importedNotes(signedIn.id))[0];
