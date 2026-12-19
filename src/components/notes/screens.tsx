@@ -26,6 +26,8 @@ import {
 import { layoutStones, nearMax } from "@/lib/notes/stones";
 import { getPieceClaim } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
+import { workspaceId } from "@/lib/supabase/signed-in";
+import { embedsOnOpen, embedTargetsIn } from "@/lib/vault/embeds";
 import { cn } from "@/lib/utils";
 
 // The data-reading parts of the note screens. Each page wraps one in Suspense.
@@ -119,10 +121,18 @@ export async function NoteScreen({
     getLinkedNotes(supabase, id),
   ]);
   if (!note) notFound();
-  const farLinks = await getLinksFrom(
-    supabase,
-    linked.slice(0, nearMax).map((other) => other.id),
-  );
+  const [farLinks, opened] = await Promise.all([
+    getLinksFrom(
+      supabase,
+      linked.slice(0, nearMax).map((other) => other.id),
+    ),
+    // A filed note's images come with it, so the editor draws them from its first paint. A capture's come with its card.
+    !note.inInbox && embedTargetsIn(note.body).length
+      ? workspaceId(supabase)
+          .then((workspace) => embedsOnOpen(supabase, workspace, note.sourcePath, note.body))
+          .catch(() => null)
+      : null,
+  ]);
   const stones = layoutStones(
     { id: note.id, title: noteLabel(note) },
     linked,
@@ -170,7 +180,9 @@ export async function NoteScreen({
                 source: note.source ?? "",
                 body: note.body,
                 createdAt: note.createdAt,
+                sourcePath: note.sourcePath,
               }}
+              opened={opened}
             />
             {tie}
           </div>

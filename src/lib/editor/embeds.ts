@@ -1,0 +1,322 @@
+import { syntaxTree } from "@codemirror/language";
+import { Facet, StateEffect, StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
+import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import type { SyntaxNode, Tree } from "@lezer/common";
+
+import { embedsMax, readImageLink, readWikiEmbed, type Embed, type EmbedFile, type OpenedEmbeds } from "@/lib/vault/embeds";
+
+import { knownEmbeds, rememberEmbeds, signedBy } from "./embed-cache";
+import { editorFocused } from "./live-preview";
+
+/**
+ * Where a field's embedded images come from: `scope` names the note they are
+ * found from, `resolve` finds the targets given, leaving out those not in
+ * Hone, and `opened` is what the page found as it opened the note.
+ */
+export type EmbedSource = { scope: string; resolve(targets: string[]): Promise<EmbedFile[]>; opened?: OpenedEmbeds | null };
+
+/** An embed in the text, and the line it sits on. */
+export type PlacedEmbed = Embed & { from: number; to: number; lineFrom: number; lineTo: number };
+
+/** How long after the last key a new embed is looked for. */
+export const lookPause = 400;
+/** Addresses are signed for an hour; they are renewed before then. */
+export const renewAfter = 50 * 60 * 1000;
+
+const source = Facet.define<EmbedSource, EmbedSource | null>({ combine: (values) => values[0] ?? null });
+
+/** What each target turned out to be: a file, or null for one not in Hone. */
+type Found = Map<string, EmbedFile | null>;
+
+export const foundEffect = StateEffect.define<Map<string, EmbedFile | null>>();
+
+const code = new Set(["FencedCode", "CodeBlock", "InlineCode", "CodeText", "HTMLBlock", "CommentBlock"]);
+
+function inside(node: SyntaxNode | null, names: Set<string>): boolean {
+  for (let at = node; at; at = at.parent) if (names.has(at.name)) return true;
+  return false;
+}
+
+function imageAt(tree: Tree, pos: number): SyntaxNode | null {
+  for (let at: SyntaxNode | null = tree.resolveInner(pos, 1); at; at = at.parent) {
+    if (at.name === "Image") return at.from === pos ? at : null;
+  }
+  return null;
+}
+
+/**
+ * Every image embed in the parsed part of the text, outside code. The parser
+ * reaches the rest of a long note in the background, and the embeds there
+ * are found as it does; they are off the screen until then.
+ */
+export function findEmbeds(state: EditorState): PlacedEmbed[] {
+  const tree = syntaxTree(state);
+  const text = state.doc.sliceString(0, Math.min(tree.length, state.doc.length));
+  const wiki = /!\[\[([^[\]\n]+?)\]\]/y;
+  const found: PlacedEmbed[] = [];
+  // Each search goes on from the end of the embed before it.
+  for (let pos = text.indexOf("!["), next = pos + 2; pos >= 0; pos = text.indexOf("![", next), next = pos + 2) {
+    if (inside(tree.resolveInner(pos, 1), code)) continue;
+    let embed: Embed | null = null;
+    let to = pos;
+    wiki.lastIndex = pos;
+    const link = wiki.exec(text);
+    if (link) {
+      embed = readWikiEmbed(link[1]);
+      to = pos + link[0].length;
+    } else {
+      const image = imageAt(tree, pos);
+      const url = image?.getChild("URL");
+      const close = image?.getChildren("LinkMark")[1];
+      if (image && url && close && !text.slice(image.from, image.to).includes("\n")) {
+        embed = readImageLink(text.slice(pos + 2, close.from), text.slice(url.from, url.to));
+        to = image.to;
+      }
+    }
+    if (!embed) continue;
+    const line = state.doc.lineAt(pos);
+    found.push({ ...embed, from: pos, to, lineFrom: line.from, lineTo: line.to });
+    next = to;
+  }
+  return found;
+}
+
+const nameOf = (target: string) => target.slice(target.lastIndexOf("/") + 1);
+
+/** Puts the cursor at the end of the embed's line, where its text shows. */
+function revealOnPress(element: HTMLElement, view: EditorView) {
+  element.addEventListener("mousedown", (event) => {
+    event.preventDefault();
+    const at = view.posAtDOM(element);
+    const embed = view.state.field(embedField).embeds.find((one) => placeOf(one, view.state.doc.length).at === at);
+    view.dispatch({ selection: { anchor: embed?.lineTo ?? view.state.doc.lineAt(Math.max(0, at - 1)).to } });
+    view.focus();
+  });
+}
+
+// The reading column is at most this wide; a guess for the height of an image not yet drawn.
+const columnGuess = 640;
+
+/** An image, at the width it asks for or its own, never wider than the words, its room kept before it loads. */
+export class ImageWidget extends WidgetType {
+  constructor(
+    readonly file: EmbedFile,
+    readonly width: number | null,
+    readonly alt: string,
+  ) {
+    super();
+  }
+  /** A renewed address is the same image: it is not loaded again. */
+  eq(other: ImageWidget) {
+    return other.file.id === this.file.id && other.width === this.width && other.alt === this.alt;
+  }
+  /** How wide it is drawn, in CSS pixels, before the column narrows it. */
+  get drawnWidth(): number | null {
+    return this.width ?? this.file.width;
+  }
+  get estimatedHeight() {
+    const { width, height } = this.file;
+    const drawn = this.drawnWidth;
+    if (!width || !height || !drawn) return -1;
+    return Math.round((Math.min(drawn, columnGuess) * height) / width);
+  }
+  toDOM(view: EditorView) {
+    const wrap = document.createElement("div");
+    wrap.className = "cm-embed";
+    const image = document.createElement("img");
+    image.className = "cm-embed-image";
+    image.alt = this.alt;
+    image.decoding = "async";
+    const { width, height } = this.file;
+    if (width && height) {
+      image.width = width;
+      image.height = height;
+      image.style.aspectRatio = `${width} / ${height}`;
+    }
+    if (this.drawnWidth) image.style.width = `${this.drawnWidth}px`;
+    image.src = this.file.url;
+    wrap.append(image);
+    revealOnPress(wrap, view);
+    return wrap;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+/** A file the embed names that Hone does not have, said quietly in its place. */
+export class MissingWidget extends WidgetType {
+  constructor(readonly name: string) {
+    super();
+  }
+  eq(other: MissingWidget) {
+    return other.name === this.name;
+  }
+  toDOM(view: EditorView) {
+    const line = document.createElement("div");
+    line.className = "cm-embed-missing";
+    line.textContent = `${this.name} isn’t in Hone`;
+    revealOnPress(line, view);
+    return line;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+const hidden = Decoration.replace({});
+
+/**
+ * Where an embed's image is drawn: before the next line rather than after
+ * its own. CodeMirror 6.44, reading back a key typed on a line that ends in a
+ * block widget, loses the line break after it. The last line has no break to lose.
+ */
+function placeOf(embed: PlacedEmbed, length: number): { at: number; side: number } {
+  return embed.lineTo === length ? { at: embed.lineTo, side: 1 } : { at: embed.lineTo + 1, side: -1 };
+}
+
+/**
+ * Each found embed's image under its line, or a line saying it is not in
+ * Hone. Its text is hidden while the cursor is off its line, and shows again
+ * with the cursor on it, the image staying where it is under it. An embed not
+ * yet looked for shows as typed.
+ */
+export function embedDecorations(state: EditorState, embeds: PlacedEmbed[], found: Found): DecorationSet {
+  const focused = state.field(editorFocused, false) ?? false;
+  const ranges = state.selection.ranges;
+  const out: Range<Decoration>[] = [];
+  for (const embed of embeds) {
+    const file = found.get(embed.target);
+    if (file === undefined) continue;
+    const onLine = focused && ranges.some((range) => range.from <= embed.lineTo && range.to >= embed.lineFrom);
+    if (!onLine) out.push(hidden.range(embed.from, embed.to));
+    const widget = file ? new ImageWidget(file, embed.width, embed.alt ?? nameOf(embed.target)) : new MissingWidget(nameOf(embed.target));
+    const { at, side } = placeOf(embed, state.doc.length);
+    out.push(Decoration.widget({ widget, block: true, side }).range(at));
+  }
+  return Decoration.set(out, true);
+}
+
+const kept = new WeakSet<OpenedEmbeds>();
+
+type EmbedState = { embeds: PlacedEmbed[]; found: Found; decorations: DecorationSet };
+
+/**
+ * What is already known of this scope's embeds, from the page or an earlier
+ * field: files signed recently enough to show, and those not in Hone; and
+ * when the first of those files was signed.
+ */
+function known(scope: string | undefined): { found: Found; oldest: number } {
+  const found: Found = new Map();
+  const now = Date.now();
+  let oldest = now;
+  for (const [target, { file, at }] of scope === undefined ? [] : knownEmbeds(scope)) {
+    if (!file) found.set(target, null);
+    else if (now - at < renewAfter) {
+      found.set(target, file);
+      oldest = Math.min(oldest, at);
+    }
+  }
+  return { found, oldest };
+}
+
+export const embedField = StateField.define<EmbedState>({
+  create(state) {
+    const embeds = findEmbeds(state);
+    const from = state.facet(source);
+    // What the page found as it opened the note is kept with the rest, once.
+    if (from?.opened && !kept.has(from.opened)) {
+      kept.add(from.opened);
+      rememberEmbeds(from.scope, from.opened.targets, from.opened.files, signedBy(from.opened.signedAt));
+    }
+    const { found } = known(from?.scope);
+    return { embeds, found, decorations: embedDecorations(state, embeds, found) };
+  },
+  update(value, tr) {
+    let { embeds, found } = value;
+    const reparsed = tr.docChanged || syntaxTree(tr.state) !== syntaxTree(tr.startState);
+    if (reparsed) embeds = findEmbeds(tr.state);
+    const news = tr.effects.filter((effect) => effect.is(foundEffect));
+    if (news.length) {
+      found = new Map(found);
+      for (const effect of news) for (const [target, file] of effect.value as Found) found.set(target, file);
+    }
+    const focusChanged = tr.state.field(editorFocused, false) !== tr.startState.field(editorFocused, false);
+    if (!reparsed && !news.length && !tr.selection && !focusChanged) return value;
+    return { embeds, found, decorations: embedDecorations(tr.state, embeds, found) };
+  },
+  provide: (field) => EditorView.decorations.from(field, (value) => value.decorations),
+});
+
+/** Looks for embeds as they are typed, after a pause, and renews their addresses before they run out. */
+const lookup = ViewPlugin.fromClass(
+  class {
+    asked = new Set<string>();
+    typing: ReturnType<typeof setTimeout> | undefined;
+    renewing: ReturnType<typeof setTimeout> | undefined;
+    gone = false;
+    constructor(readonly view: EditorView) {
+      // A file said not to be in Hone is asked for again as the field opens, in case it has been brought in since.
+      const { embeds, found } = view.state.field(embedField);
+      this.look([...new Set(embeds.map((embed) => embed.target))].filter((target) => found.get(target) === null));
+      this.look();
+      // Addresses known already are renewed when the first of them is due.
+      this.renewLater(known(view.state.facet(source)?.scope).oldest + renewAfter - Date.now());
+    }
+    update(update: ViewUpdate) {
+      if (!update.docChanged && syntaxTree(update.state) === syntaxTree(update.startState)) return;
+      clearTimeout(this.typing);
+      this.typing = setTimeout(() => this.look(), lookPause);
+    }
+    look(again?: string[]) {
+      const from = this.view.state.facet(source);
+      if (!from || this.gone) return;
+      const { embeds, found } = this.view.state.field(embedField);
+      const targets =
+        again ?? [...new Set(embeds.map((embed) => embed.target))].filter((target) => !found.has(target) && !this.asked.has(target));
+      for (let start = 0; start < targets.length; start += embedsMax) {
+        const batch = targets.slice(start, start + embedsMax);
+        for (const target of batch) this.asked.add(target);
+        from.resolve(batch).then(
+          (files) => {
+            rememberEmbeds(from.scope, batch, files, Date.now());
+            const answer: Found = new Map(batch.map((target) => [target, null]));
+            for (const file of files) answer.set(file.target, file);
+            for (const target of batch) this.asked.delete(target);
+            if (!this.gone) this.view.dispatch({ effects: foundEffect.of(answer) });
+          },
+          // Looked for again after the next key.
+          () => batch.forEach((target) => this.asked.delete(target)),
+        );
+      }
+    }
+    renewLater(wait: number) {
+      this.renewing = setTimeout(() => {
+        const { found } = this.view.state.field(embedField);
+        this.look([...found].flatMap(([target, file]) => (file ? [target] : [])));
+        this.renewLater(renewAfter);
+      }, wait);
+    }
+    destroy() {
+      this.gone = true;
+      clearTimeout(this.typing);
+      clearTimeout(this.renewing);
+    }
+  },
+);
+
+const theme = EditorView.baseTheme({
+  ".cm-embed": { paddingBlock: "0.25em", cursor: "text" },
+  ".cm-embed-image": { display: "block", maxWidth: "100%", height: "auto" },
+  ".cm-embed-missing": {
+    color: "var(--muted-foreground)",
+    fontSize: "var(--text-sm)",
+    paddingBlock: "0.125em",
+    cursor: "text",
+  },
+});
+
+/** Shows the images a note embeds in place, found through `from`. */
+export function embeddedImages(from: EmbedSource): Extension {
+  return [source.of(from), embedField, lookup, theme];
+}

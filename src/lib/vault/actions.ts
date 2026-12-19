@@ -8,6 +8,7 @@ import { noteLabel } from "@/lib/notes/label";
 import { signedInClient, workspaceId } from "@/lib/supabase/signed-in";
 
 import { parseLinkPairs, parseNoteRows } from "./batches";
+import { parseEmbedRequest, signEmbeds, type EmbedFile } from "./embeds";
 import { exportPageSize, type ExportNote, type ExportVaultFile } from "./export";
 import { fileBucket, fileLimits, parseFileRows } from "./files";
 import type { AlreadyHere } from "./plan";
@@ -221,4 +222,17 @@ export async function exportFiles(after: string | null): Promise<{ files: Export
     files: data.map((file) => ({ path: file.source_path, url: signed.get(file.storage_path) ?? null })),
     last: data.length === exportPageSize ? data[data.length - 1].id : null,
   };
+}
+
+/**
+ * Addresses for the images a note embeds, found as Obsidian finds them from
+ * the note's path in the vault, or from the top of the vault for a note that
+ * has none. A target not found is left out.
+ */
+export async function resolveEmbeds(notePath: string | null, targets: string[]): Promise<{ files: EmbedFile[] }> {
+  const supabase = await signedInClient();
+  const request = parseEmbedRequest(notePath, targets);
+  if (!request?.targets.length) return { files: [] };
+  const files = await signEmbeds(supabase, await workspaceId(supabase), request.notePath, request.targets);
+  return { files };
 }

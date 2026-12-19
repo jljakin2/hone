@@ -1,5 +1,6 @@
 import { adminClient, expect, test } from "./support/accounts";
 import { workspaceIdOf } from "./support/notes";
+import { markdownOf, selectIn } from "./support/editor";
 import { aboveAVault, chooseFolder, row } from "./support/vault";
 
 async function counts(accountId: string) {
@@ -30,7 +31,7 @@ async function importedNotes(accountId: string) {
   }));
 }
 
-test("A16 the import page shows where to find a vault and names a folder picked above it; a vault is previewed with nothing saved, brought in as notes with their tags and links, and brought in again adds nothing and keeps the writer's edits", async ({ page, signedIn }) => {
+test("A16 the import page shows where to find a vault and names a folder picked above it; a vault is previewed with nothing saved, brought in as notes with their tags, links and images, each image shown where a note embeds it, and brought in again adds nothing and keeps the writer's edits", async ({ page, signedIn }) => {
   await page.goto("/notecards");
   await page.getByRole("button", { name: /workspace menu/ }).click();
   await page.getByRole("menuitem", { name: "Import notes" }).click();
@@ -101,6 +102,63 @@ test("A16 the import page shows where to find a vault and names a folder picked 
   await page.getByRole("list", { name: "Notes" }).getByRole("link", { name: /Small habits/ }).click();
   const linked = page.getByRole("region", { name: "Tie it back" }).getByRole("list", { name: "Linked notes" });
   await expect(linked.getByRole("link")).toHaveText(["Compounding", "Deep work", "Welcome"]);
+
+  // An image a note embeds shows where the embed sits, on a phone too, its text kept as written.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await linked.getByRole("link", { name: "Deep work" }).click();
+  const body = page.getByRole("textbox", { name: "Body" });
+  const images = page.locator(".cm-embed-image");
+  await expect(images).toHaveCount(1);
+  await expect(images.first()).toHaveAttribute("alt", "diagram.png");
+  await expect(images.first()).toHaveJSProperty("complete", true);
+  expect(await images.first().evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1);
+  await expect(body).not.toContainText("![[diagram.png]]");
+  // Typed: one that asks to be wider than the screen, and one Hone does not have.
+  const typedAfter = await markdownOf(body);
+  await body.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("\n![[diagram.png|2000]]\n![[nothere.png]]\nLast");
+  await expect(images).toHaveCount(2);
+  await expect(page.getByText("nothere.png isn’t in Hone")).toBeVisible();
+  await expect(body).not.toContainText("![[diagram.png|2000]]");
+  const column = (await body.boundingBox())!;
+  const wide = (await images.nth(1).boundingBox())!;
+  expect(wide.x + wide.width).toBeLessThanOrEqual(column.x + column.width + 0.5);
+  expect(wide.width).toBeGreaterThan(300);
+  const typedText = `${typedAfter}\n![[diagram.png|2000]]\n![[nothere.png]]\nLast`;
+  expect(await markdownOf(body)).toBe(typedText);
+  await expect
+    .poll(async () => (await adminClient().from("notes").select("body").eq("source_path", "ideas/Deep work.md").single()).data?.body)
+    .toBe(typedText);
+
+  // Opened again, the images have their room from the editor's first paint: the line under them never moves.
+  await page.addInitScript(() => {
+    const tops: number[] = [];
+    Object.assign(window, { lastLineTops: tops });
+    const watch = () => {
+      const line = [...document.querySelectorAll(".cm-content .cm-line")].find((one) => one.textContent === "Last");
+      if (line) tops.push(Math.round(line.getBoundingClientRect().top + window.scrollY));
+      if (performance.now() < 6000) requestAnimationFrame(watch);
+      else Object.assign(window, { lastLineDone: true });
+    };
+    requestAnimationFrame(watch);
+  });
+  await page.reload();
+  await expect(images).toHaveCount(2);
+  await expect(images.nth(1)).toHaveJSProperty("complete", true);
+  await page.waitForFunction(() => "lastLineDone" in window);
+  const tops = await page.evaluate(() => (window as unknown as { lastLineTops: number[] }).lastLineTops);
+  expect(tops.length).toBeGreaterThan(0);
+  expect(new Set(tops)).toEqual(new Set([tops[0]]));
+
+  // Typed on an embed's line with its image drawn, every line break stays.
+  const embedLine = typedText.indexOf("![[diagram.png|2000]]");
+  await selectIn(body, embedLine);
+  await page.keyboard.type("ab");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.type("Z");
+  expect(await markdownOf(body)).toBe(`${typedText.slice(0, embedLine)}ab!Z${typedText.slice(embedLine + 1)}`);
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   // The same folder again, after the writer edited one of its notes.
   await adminClient().from("notes").update({ title: "Habits, edited", body: "Rewritten." }).eq("id", habits.id);

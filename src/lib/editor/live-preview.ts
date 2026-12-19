@@ -233,7 +233,7 @@ export function previewDecorations(
 
 /** Whether the editor has focus: away from it, every mark is hidden. */
 const setFocused = StateEffect.define<boolean>();
-const editorFocused = StateField.define<boolean>({
+export const editorFocused = StateField.define<boolean>({
   create: () => false,
   update(value, tr) {
     for (const effect of tr.effects) if (effect.is(setFocused)) value = effect.value;
