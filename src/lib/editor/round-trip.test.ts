@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { embeddedImages, foundEffect } from "./embeds";
 import { editorState } from "./setup";
 
 /**
@@ -36,6 +37,7 @@ const notes: [string, string][] = [
   ["a table", "| a | b |\n|---|---|\n| 1 | 2 |\n"],
   ["escapes and entities", "\\*not em\\* &copy; &#169; \\# not a heading\n"],
   ["a slash at the start of a line", "/ not a command\n/usr/bin\n"],
+  ["image embeds of every shape", "![[a.png]]\n![[img/b.png|300]]\n![[c.jpg|300x200]] beside words\n![A chart](<d e.png>)\n![](f%20g.webp)\n![](https://example.com/h.png)\n![[gone.png]]\r\n"],
 ];
 
 describe("the editor, not the save, keeps every note byte for byte", () => {
@@ -51,5 +53,25 @@ describe("the editor, not the save, keeps every note byte for byte", () => {
     expect(back.doc.toString()).toBe(note);
     const end = state.update({ changes: { from: note.length, insert: "!" } }).state;
     expect(end.doc.toString()).toBe(`${note}!`);
+  });
+});
+
+describe("with images shown in place, the editor still keeps every note byte for byte", () => {
+  const files = new Map(
+    ["a.png", "img/b.png", "c.jpg", "d e.png", "f g.webp"].map((target) => [
+      target,
+      { target, id: target, url: `https://signed/${target}`, width: 10, height: 10 },
+    ]),
+  );
+  const shown = (doc: string) =>
+    editorState({ doc, extensions: embeddedImages({ scope: "round-trip", resolve: () => new Promise(() => {}) }) }).update({
+      effects: foundEffect.of(new Map([...files, ["gone.png", null]])),
+    }).state;
+
+  it.each(notes)("%s: opened, edited elsewhere and back", (_, note) => {
+    const state = shown(note);
+    expect(state.doc.toString()).toBe(note);
+    const added = state.update({ changes: { from: 0, insert: "Hello " } }).state;
+    expect(added.update({ changes: { from: 0, to: 6 } }).state.doc.toString()).toBe(note);
   });
 });

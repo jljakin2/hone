@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { MarkdownField, type MarkdownFieldHandle } from "@/components/editor/markdown-field";
+import { vaultImages } from "@/components/editor/vault-images";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { urlsIn } from "@/lib/links/preview-text";
@@ -17,6 +18,9 @@ import { FileControl } from "./file-control";
 import { usePile, type Card, type CardImage } from "./pile-context";
 
 const pause = 300;
+
+// A capture did not come from the vault: what it embeds is found from the vault's top.
+const captureImages = vaultImages(null);
 
 function onlyLinks(body: string): boolean {
   const urls = urlsIn(body);
@@ -215,6 +219,7 @@ export function CaptureCard({
           quiet={quiet}
           variant={composer ? "sheet" : "card"}
           phoneBar={composer ? "inline" : "fixed"}
+          images={captureImages}
         />
       </div>
 

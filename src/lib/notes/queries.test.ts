@@ -128,15 +128,16 @@ describe("getNoteTitle", () => {
 });
 
 describe("getNote", () => {
-  it("reads one note", async () => {
+  it("reads one note, with its path in the vault it came from", async () => {
     const { client } = fakeSupabase({
-      notes: { data: { ...row, source: null, body: "# Body", in_inbox: false } },
+      notes: { data: { ...row, source: null, source_path: "ideas/A.md", body: "# Body", in_inbox: false } },
     });
 
     expect(await getNote(client, "n1")).toMatchObject({
       id: "n1",
       body: "# Body",
       source: null,
+      sourcePath: "ideas/A.md",
       inInbox: false,
       tags: [{ name: "paper" }, { name: "writing" }],
     });

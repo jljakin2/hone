@@ -1,6 +1,6 @@
 export const titleMax = 300;
 export const sourceMax = 2000;
-export const bodyMax = 100_000;
+export const bodyMax = 500_000;
 export const tagNameMax = 60;
 
 export function parseTagName(value: unknown): string | null {

@@ -197,8 +197,10 @@ function uniqueIgnoringCase(values: string[]): string[] {
 
 const characters = (text: string) => [...text].length;
 
-// A note travels to the server as JSON in one request, which may not pass 1MB.
-const bytesMax = 800_000;
+// A note travels to the server as JSON in one request, which may not pass the
+// 4MB next.config.ts lets a server action take. 500,000 characters of text
+// fit even at four bytes each; only a note with as much frontmatter can not.
+const bytesMax = 3_500_000;
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 
 /** Makes a note from one Markdown file, or says why it cannot be one. */

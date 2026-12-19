@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { MarkdownField, type MarkdownFieldHandle } from "@/components/editor/markdown-field";
+import { vaultImages } from "@/components/editor/vault-images";
+import type { OpenedEmbeds } from "@/lib/vault/embeds";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -47,10 +49,14 @@ function saveStatus(id: string): string | null {
  */
 export function NoteEditor({
   note,
+  opened = null,
 }: {
-  note: NoteFields & { id: string; createdAt: string };
+  note: NoteFields & { id: string; createdAt: string; sourcePath: string | null };
+  /** The images the note embeds, signed as the page opened it. */
+  opened?: OpenedEmbeds | null;
 }) {
   const { id } = note;
+  const [images] = useState(() => vaultImages(note.sourcePath, opened));
   const [fields, setFields] = useState<NoteFields>({
     title: note.title,
     kind: note.kind,
@@ -225,6 +231,7 @@ export function NoteEditor({
         placeholder="Write in Markdown"
         variant="bare"
         className="mt-3 min-h-40"
+        images={images}
       />
     </div>
   );

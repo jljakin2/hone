@@ -1,13 +1,14 @@
 import type { VaultFile } from "./plan";
 
 // Turns what the browser hands over, a picked folder or a dropped one, into
-// files with their paths. Only the files' text is read, and only later.
+// files with their paths and sizes. Their contents are read only later.
+
+function fromFile(path: string, file: File): VaultFile {
+  return { path, size: file.size, text: () => file.text(), blob: async () => file };
+}
 
 export function filesFromList(list: ArrayLike<File>): VaultFile[] {
-  return Array.from(list, (file) => ({
-    path: file.webkitRelativePath || file.name,
-    text: () => file.text(),
-  }));
+  return Array.from(list, (file) => fromFile(file.webkitRelativePath || file.name, file));
 }
 
 function entriesOf(folder: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
@@ -31,7 +32,7 @@ async function walk(entry: FileSystemEntry): Promise<VaultFile[]> {
     return (await Promise.all(children.map(walk))).flat();
   }
   const file = await new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject));
-  return [{ path: entry.fullPath, text: () => file.text() }];
+  return [fromFile(entry.fullPath, file)];
 }
 
 export async function filesFromDrop(items: DataTransferItemList): Promise<VaultFile[]> {
