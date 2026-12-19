@@ -19,6 +19,8 @@ export type NoteSummary = {
 export type Note = NoteSummary & {
   body: string;
   source: string | null;
+  /** Where the note sat in the vault it was brought in from, if it was. */
+  sourcePath: string | null;
   inInbox: boolean;
 };
 
@@ -111,7 +113,7 @@ export async function getNoteTitle(supabase: Client, id: string): Promise<string
 export async function getNote(supabase: Client, id: string): Promise<Note | null> {
   const { data, error } = await supabase
     .from("notes")
-    .select("id, title, kind, source, body, in_inbox, created_at, tags:note_tags(tags(id, name))")
+    .select("id, title, kind, source, source_path, body, in_inbox, created_at, tags:note_tags(tags(id, name))")
     .eq("id", id)
     .maybeSingle();
   if (error) throw error;
@@ -122,6 +124,7 @@ export async function getNote(supabase: Client, id: string): Promise<Note | null
     title: data.title,
     kind: isKind(data.kind) ? data.kind : null,
     source: data.source,
+    sourcePath: data.source_path,
     body: data.body,
     inInbox: data.in_inbox,
     createdAt: data.created_at,

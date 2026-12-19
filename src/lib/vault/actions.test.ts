@@ -14,7 +14,9 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const { exportLinks, exportNotes, exportTags, getImportState, importLinks, importNotes } = await import("./actions");
+const { exportFiles, exportLinks, exportNotes, exportTags, getImportState, importFiles, importLinks, importNotes, resolveEmbeds } =
+  await import("./actions");
+const { storagePathFor } = await import("./files");
 const { exportPageSize } = await import("./export");
 
 const workspace = { data: { id: "w1" } };
@@ -33,6 +35,30 @@ describe("every vault action", () => {
     await expect(exportNotes(null)).rejects.toThrow("redirect /sign-in");
     await expect(exportLinks()).rejects.toThrow("redirect /sign-in");
     await expect(exportTags()).rejects.toThrow("redirect /sign-in");
+    await expect(importFiles([])).rejects.toThrow("redirect /sign-in");
+    await expect(exportFiles(null)).rejects.toThrow("redirect /sign-in");
+    await expect(resolveEmbeds(null, ["a.png"])).rejects.toThrow("redirect /sign-in");
+  });
+});
+
+describe("resolveEmbeds", () => {
+  it("signs the embedded images found in the writer's own workspace", async () => {
+    fake = fakeSupabase({
+      workspaces: workspace,
+      vault_files: { data: [{ id: "f1", source_path: "img/a.png", storage_path: "w1/a.png", width: 4, height: 3 }] },
+      "storage:vault-files": { data: [{ path: "w1/a.png", signedUrl: "https://signed/a" }] },
+    });
+    expect(await resolveEmbeds("Note.md", ["a.png", "a.png"])).toEqual({
+      files: [{ target: "a.png", id: "f1", url: "https://signed/a", width: 4, height: 3 }],
+    });
+    expect(fake.callsTo("vault_files", "eq")[0].args).toEqual(["workspace_id", "w1"]);
+  });
+
+  it("asks nothing for a request the page would never send, or for no targets", async () => {
+    fake = fakeSupabase({ workspaces: workspace });
+    expect(await resolveEmbeds(null, "a.png" as unknown as string[])).toEqual({ files: [] });
+    expect(await resolveEmbeds(null, [])).toEqual({ files: [] });
+    expect(fake.callsTo("vault_files")).toEqual([]);
   });
 });
 
@@ -43,9 +69,13 @@ describe("getImportState", () => {
       workspaces: workspace,
       notes: [{ data: page }, { data: [{ source_path: "last.md" }] }],
       tags: { data: [{ name: "Habits" }] },
+      vault_files: { data: [{ source_path: "img/a.png" }] },
     });
 
     const state = await getImportState();
+    expect(state.workspace).toBe("w1");
+    expect(state.files).toEqual(["img/a.png"]);
+    expect(fake.callsTo("vault_files", "eq")[0].args).toEqual(["workspace_id", "w1"]);
     expect(state.paths).toHaveLength(1001);
     expect(state.paths.at(-1)).toBe("last.md");
     expect(state.tags).toEqual(["Habits"]);
@@ -95,6 +125,64 @@ describe("importLinks", () => {
     fake = fakeSupabase({ workspaces: workspace, import_vault_links: { error: { code: "500" } } });
     expect(await importLinks([["a.md"]])).toEqual({ error: "Those links could not be read." });
     expect(await importLinks([["a.md", "b.md"]])).toEqual({ error: "That didn't save. Try again." });
+  });
+});
+
+describe("importFiles", () => {
+  const ws = "00000000-0000-4000-8000-000000000001";
+  const fileRow = async () => ({
+    path: "img/a.png",
+    storagePath: await storagePathFor(ws, "img/a.png", "image/png"),
+    type: "image/png",
+    bytes: 10,
+    width: 1,
+    height: 1,
+  });
+
+  it("records a checked batch of files already sent, in the writer's workspace", async () => {
+    fake = fakeSupabase({ workspaces: { data: { id: ws } }, import_vault_files: { data: 1 } });
+    const rows = [await fileRow()];
+    expect(await importFiles(rows)).toEqual({ files: 1 });
+    expect(fake.callsTo("import_vault_files", "rpc")[0].args[0]).toEqual({ p_workspace_id: ws, p_files: rows });
+  });
+
+  it("refuses a file kept in another workspace's folder, and says when saving fails", async () => {
+    fake = fakeSupabase({ workspaces: { data: { id: "00000000-0000-4000-8000-000000000002" } }, import_vault_files: { error: { code: "500" } } });
+    expect(await importFiles([await fileRow()])).toEqual({ error: "Those files could not be read." });
+    expect(fake.callsTo("import_vault_files")).toEqual([]);
+
+    fake = fakeSupabase({ workspaces: { data: { id: ws } }, import_vault_files: { error: { code: "500" } } });
+    expect(await importFiles([await fileRow()])).toEqual({ error: "That didn't save. Try again." });
+  });
+});
+
+describe("exportFiles", () => {
+  it("reads a page of vault images with their paths, signed, and one that could not be signed without an address", async () => {
+    fake = fakeSupabase({
+      workspaces: workspace,
+      vault_files: {
+        data: [
+          { id: "f1", source_path: "img/a.png", storage_path: "w1/aa.png" },
+          { id: "f2", source_path: "b.gif", storage_path: "w1/bb.gif" },
+        ],
+      },
+      "storage:vault-files": {
+        data: [
+          { path: "w1/aa.png", signedUrl: "https://files.test/aa" },
+          { path: "w1/bb.gif", signedUrl: null },
+        ],
+      },
+    });
+
+    expect(await exportFiles(null)).toEqual({
+      files: [
+        { path: "img/a.png", url: "https://files.test/aa" },
+        { path: "b.gif", url: null },
+      ],
+      last: null,
+    });
+    expect(fake.callsTo("vault_files", "eq")[0].args).toEqual(["workspace_id", "w1"]);
+    expect(await exportFiles("1 or 1=1")).toEqual({ files: [], last: null });
   });
 });
 

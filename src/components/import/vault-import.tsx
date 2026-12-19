@@ -6,11 +6,14 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { getImportState, importLinks, importNotes } from "@/lib/vault/actions";
+import { Progress } from "@/components/ui/progress";
+import { createClient } from "@/lib/supabase/client";
+import { getImportState, importFiles, importLinks, importNotes } from "@/lib/vault/actions";
 import { linkBatches, linksPerBatch, noteBatches, type NoteRow } from "@/lib/vault/batches";
 import { checkFolder, countLinks, looksLikePartOfAVault, narrowToVault, type FolderCheck } from "@/lib/vault/check";
+import { fileBucket, sendFile, size, type FileRow, type PlannedFile } from "@/lib/vault/files";
 import { filesFromDrop, filesFromList } from "@/lib/vault/folder";
-import { planImport, readVault, type ImportPlan, type VaultFile } from "@/lib/vault/plan";
+import { byPath, planImport, readVault, type ImportPlan, type Skipped, type VaultFile } from "@/lib/vault/plan";
 import { cn } from "@/lib/utils";
 
 import { useDevice } from "./device";
@@ -18,15 +21,24 @@ import { LeftOut, number, SummaryList, summaryRows } from "./import-summary";
 import { NeedsAComputer, QuickSteps, WhereIsMyVault } from "./vault-guide";
 import { partOfAVaultNotice, WrongPickAlert } from "./wrong-pick";
 
-type Added = { notes: number; tags: number; links: number };
+type Added = { notes: number; tags: number; links: number; files: number; fileBytes: number };
+
+/** Files sent at once. Each group is recorded before the next is sent. */
+const filesAtOnce = 4;
 
 /** Where a run got to, so Try again carries on from the batch that failed. */
 type Run = {
   notes: NoteRow[][];
   links: [string, string][][];
-  next: { notes: number; links: number };
+  files: PlannedFile[];
+  next: { notes: number; links: number; files: number };
   added: Added;
+  /** Images found unreadable on the way, each with why. */
+  leftOut: Skipped[];
 };
+
+/** How far an import has got, said in words and, for images, as a share of their bytes. */
+type Progressed = { text: string; share?: number };
 
 type Load = () => VaultFile[] | Promise<VaultFile[]>;
 
@@ -35,9 +47,9 @@ type Step =
   | { name: "reading" }
   | { name: "wrong"; check: Extract<FolderCheck, { ok: false }>; files: VaultFile[] }
   | { name: "preview"; plan: ImportPlan; notice?: string }
-  | { name: "importing"; plan: ImportPlan; notice?: string; progress: string }
+  | { name: "importing"; plan: ImportPlan; notice?: string; progress: Progressed }
   | { name: "failed"; plan: ImportPlan; notice?: string }
-  | { name: "done"; plan: ImportPlan; added: Added };
+  | { name: "done"; plan: ImportPlan; added: Added; leftOut: Skipped[] };
 
 function countsOf(plan: ImportPlan) {
   return {
@@ -47,6 +59,27 @@ function countsOf(plan: ImportPlan) {
     links: plan.links.length,
     unresolved: plan.unresolved.length,
     skipped: plan.skipped.length,
+    files: plan.files.length,
+    fileBytes: plan.fileBytes,
+    filesAlreadyHere: plan.filesAlreadyHere,
+  };
+}
+
+function plural(n: number, one: string, many: string) {
+  return `${number(n)} ${n === 1 ? one : many}`;
+}
+
+/** "Import 4 notes", "Import 12 images" or "Import 4 notes and 12 images". */
+function importLabel(notes: number, files: number): string {
+  const parts = [notes ? plural(notes, "note", "notes") : "", files ? plural(files, "image", "images") : ""];
+  return `Import ${parts.filter(Boolean).join(" and ")}`;
+}
+
+/** "Files 34 of 120, 12.3 MB of 80.1 MB". */
+function filesProgress(files: number, of: number, bytes: number, ofBytes: number): Progressed {
+  return {
+    text: `Files ${number(files)} of ${number(of)}, ${size(bytes)} of ${size(ofBytes)}`,
+    share: ofBytes ? bytes / ofBytes : files / of,
   };
 }
 
@@ -58,6 +91,7 @@ function countsOf(plan: ImportPlan) {
 export function VaultImport() {
   const [step, setStep] = useState<Step>({ name: "pick" });
   const run = useRef<Run | null>(null);
+  const workspace = useRef("");
   const headingId = useId();
   const device = useDevice();
 
@@ -69,6 +103,7 @@ export function VaultImport() {
       const check = checkFolder(files.map((file) => file.path));
       if (!check.ok) return setStep({ name: "wrong", check, files });
       const [vault, here] = await Promise.all([readVault(files), getImportState()]);
+      workspace.current = here.workspace;
       const plan = planImport(vault, here);
       const links = { links: countLinks(vault.notes), missing: plan.unresolved.length };
       const notice = looksLikePartOfAVault({ vaultAtTop: check.vaultAtTop, ...links })
@@ -84,8 +119,10 @@ export function VaultImport() {
     run.current ??= {
       notes: noteBatches(plan.notes),
       links: linkBatches(plan.links),
-      next: { notes: 0, links: 0 },
-      added: { notes: 0, tags: 0, links: 0 },
+      files: plan.files,
+      next: { notes: 0, links: 0, files: 0 },
+      added: { notes: 0, tags: 0, links: 0, files: 0, fileBytes: 0 },
+      leftOut: [],
     };
     const current = run.current;
     const failed = () => setStep({ name: "failed", plan, notice });
@@ -93,7 +130,8 @@ export function VaultImport() {
     try {
       for (; current.next.notes < current.notes.length; current.next.notes++) {
         const sent = current.notes.slice(0, current.next.notes).flat().length;
-        setStep({ name: "importing", plan, notice, progress: `Bringing in notes… ${number(sent)} of ${number(plan.notes.length)}` });
+        const text = `Bringing in notes… ${number(sent)} of ${number(plan.notes.length)}`;
+        setStep({ name: "importing", plan, notice, progress: { text } });
         const result = await importNotes(current.notes[current.next.notes]);
         if ("error" in result) return failed();
         current.added.notes += result.notes;
@@ -101,17 +139,52 @@ export function VaultImport() {
       }
       for (; current.next.links < current.links.length; current.next.links++) {
         const sent = current.next.links * linksPerBatch;
-        setStep({ name: "importing", plan, notice, progress: `Linking notes… ${number(sent)} of ${number(plan.links.length)}` });
+        const text = `Linking notes… ${number(sent)} of ${number(plan.links.length)}`;
+        setStep({ name: "importing", plan, notice, progress: { text } });
         const result = await importLinks(current.links[current.next.links]);
         if ("error" in result) return failed();
         current.added.links += result.links;
+      }
+      if (current.files.length) {
+        const bucket = createClient().storage.from(fileBucket);
+        const total = plan.fileBytes;
+        const bytesBefore = (index: number) => current.files.slice(0, index).reduce((sum, file) => sum + file.size, 0);
+        for (; current.next.files < current.files.length; current.next.files += filesAtOnce) {
+          const start = current.next.files;
+          const group = current.files.slice(start, start + filesAtOnce);
+          let done = 0;
+          let bytes = bytesBefore(start);
+          const show = () =>
+            setStep({ name: "importing", plan, notice, progress: filesProgress(start + done, current.files.length, bytes, total) });
+          show();
+          const sent = await Promise.all(
+            group.map(async (file) => {
+              const result = await sendFile(bucket, workspace.current, file);
+              done++;
+              bytes += file.size;
+              show();
+              return { file, result };
+            }),
+          );
+          if (sent.some(({ result }) => "failed" in result)) return failed();
+          const rows: FileRow[] = sent.flatMap(({ result }) => ("row" in result ? [result.row] : []));
+          if (rows.length) {
+            const recorded = await importFiles(rows);
+            if ("error" in recorded) return failed();
+            current.added.files += recorded.files;
+            current.added.fileBytes += rows.reduce((sum, row) => sum + row.bytes, 0);
+          }
+          for (const { file, result } of sent) {
+            if ("skipped" in result) current.leftOut.push({ path: file.path, reason: result.skipped });
+          }
+        }
       }
     } catch {
       return failed();
     }
 
     run.current = null;
-    setStep({ name: "done", plan, added: current.added });
+    setStep({ name: "done", plan, added: current.added, leftOut: current.leftOut });
   }
 
   function again() {
@@ -145,9 +218,18 @@ export function VaultImport() {
       case "failed":
         return <Preview step={step} onConfirm={() => start(step.plan, step.notice)} onCancel={again} />;
       case "done":
-        return <Finished plan={step.plan} added={step.added} onAgain={again} />;
+        return <Finished plan={step.plan} added={step.added} leftOut={step.leftOut} onAgain={again} />;
     }
   }
+
+  // Leaving the page stops an import part way; the browser asks first.
+  const importing = step.name === "importing";
+  useEffect(() => {
+    if (!importing) return;
+    const stay = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", stay);
+    return () => window.removeEventListener("beforeunload", stay);
+  }, [importing]);
 
   // The whole page takes a dropped folder, sidebar and margins included, not only the box.
   const picking = step.name === "pick" || step.name === "wrong";
@@ -257,8 +339,8 @@ function Preview({
 }) {
   const headingId = useId();
   const { plan } = step;
-  const nothingNew = plan.notes.length === 0;
-  const noNotes = nothingNew && plan.alreadyHere === 0;
+  const nothingNew = plan.notes.length === 0 && plan.files.length === 0;
+  const noNotes = nothingNew && plan.alreadyHere === 0 && plan.filesAlreadyHere === 0;
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-6">
@@ -289,9 +371,15 @@ function Preview({
           </div>
         </div>
       ) : step.name === "importing" ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          {step.progress}
-        </p>
+        <div className="flex flex-col gap-2">
+          <p role="status" className="text-sm text-muted-foreground tabular-nums">
+            {step.progress.text}
+          </p>
+          {step.progress.share !== undefined && (
+            <Progress value={Math.round(step.progress.share * 100)} aria-label="Images sent" />
+          )}
+          <p className="text-sm text-muted-foreground text-pretty">Keep this page open until it finishes.</p>
+        </div>
       ) : nothingNew ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground text-pretty">
@@ -303,9 +391,7 @@ function Preview({
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={onConfirm}>
-            Import {number(plan.notes.length)} {plan.notes.length === 1 ? "note" : "notes"}
-          </Button>
+          <Button onClick={onConfirm}>{importLabel(plan.notes.length, plan.files.length)}</Button>
           <Button variant="ghost" onClick={onCancel}>
             Choose another folder
           </Button>
@@ -317,13 +403,26 @@ function Preview({
   );
 }
 
-function Finished({ plan, added, onAgain }: { plan: ImportPlan; added: Added; onAgain: () => void }) {
+function Finished({
+  plan,
+  added,
+  leftOut,
+  onAgain,
+}: {
+  plan: ImportPlan;
+  added: Added;
+  leftOut: Skipped[];
+  onAgain: () => void;
+}) {
   const headingId = useId();
+  const skipped = [...plan.skipped, ...leftOut].sort((a, b) => byPath(a.path, b.path));
   const counts = {
     ...countsOf(plan),
     ...added,
-    // A note another tab brought in meanwhile was left alone, like one already here.
+    // A note or image another tab brought in meanwhile was left alone, like one already here.
     alreadyHere: plan.alreadyHere + plan.notes.length - added.notes,
+    filesAlreadyHere: plan.filesAlreadyHere + plan.files.length - leftOut.length - added.files,
+    skipped: skipped.length,
   };
 
   return (
@@ -342,7 +441,7 @@ function Finished({ plan, added, onAgain }: { plan: ImportPlan; added: Added; on
           Import another folder
         </Button>
       </div>
-      <LeftOut unresolved={plan.unresolved} skipped={plan.skipped} />
+      <LeftOut unresolved={plan.unresolved} skipped={skipped} />
     </section>
   );
 }

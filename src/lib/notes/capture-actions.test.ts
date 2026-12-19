@@ -130,10 +130,15 @@ describe("saveCapture", () => {
     expect(fake.callsTo("notes", "update")).toHaveLength(2);
   });
 
+  it("keeps a capture of 500,000 characters, counted as the database counts them", async () => {
+    fake = fakeSupabase({ notes: { data: [{ id: noteId }] } });
+    expect(await saveCapture(writer, noteId, "😀".repeat(500_000))).toEqual({});
+  });
+
   it("refuses words longer than a note holds", async () => {
     fake = fakeSupabase();
     // Final, not a failure to try again: the card says so and stops.
-    expect(await saveCapture(writer, noteId, "a".repeat(100_001))).toEqual({
+    expect(await saveCapture(writer, noteId, "a".repeat(500_001))).toEqual({
       error: "Too long to keep as one note. Split it.",
       refused: true,
     });

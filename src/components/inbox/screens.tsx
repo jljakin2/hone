@@ -1,6 +1,8 @@
+import { RememberEmbeds } from "@/components/editor/remember-embeds";
 import { listPile } from "@/lib/notes/pile";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceId } from "@/lib/supabase/signed-in";
+import { embedsOnOpen } from "@/lib/vault/embeds";
 
 import { Pile, PileFromServer } from "./pile";
 
@@ -13,9 +15,15 @@ export async function InboxPile() {
   return <PileFromServer initial={cards} workspaceId={workspace} />;
 }
 
-/** One capture on its own note's page. */
+/** One capture on its own note's page, with the images its words embed, so they are drawn from the first paint. */
 export async function InboxCard({ id }: { id: string }) {
   const supabase = await createClient();
   const [cards, workspace] = await Promise.all([listPile(supabase, { id }), workspaceId(supabase)]);
-  return <Pile initial={cards} workspaceId={workspace} alone />;
+  const opened = cards[0] ? await embedsOnOpen(supabase, workspace, null, cards[0].body) : null;
+  return (
+    <>
+      {opened && <RememberEmbeds scope="" opened={opened} />}
+      <Pile initial={cards} workspaceId={workspace} alone />
+    </>
+  );
 }

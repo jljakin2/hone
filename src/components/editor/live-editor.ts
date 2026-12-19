@@ -4,6 +4,7 @@ import { Decoration, EditorView, keymap, placeholder as placeholderText, type De
 
 import { imageFiles } from "@/components/inbox/editable";
 import { isPhone } from "@/hooks/use-mobile";
+import { embeddedImages, type EmbedSource } from "@/lib/editor/embeds";
 import { continueMarkup } from "@/lib/editor/format";
 import { editorState } from "@/lib/editor/setup";
 import { closeSlash, matchingBlocks, moveSlash, pickBlock, slashIds, slashOf } from "@/lib/editor/slash";
@@ -223,6 +224,8 @@ export type EditorOptions = {
   onSelect?(caret: number): void;
   /** Images pasted into the field, which a capture keeps beside its words. */
   onPasteFiles?(files: File[]): void;
+  /** Where the images the words embed are found, to show them in place. */
+  images?: EmbedSource;
 };
 
 /** The editor in a field, and what the toolbar and the slash menu read of it. */
@@ -272,6 +275,7 @@ export function createEditor(options: EditorOptions): LiveEditor {
       theme,
       options.inPage ? [EditorView.editorAttributes.of({ class: "cm-in-page" }), pageScroll] : [],
       pageMarks,
+      options.images ? embeddedImages(options.images) : [],
       // What covers the words: a header pinned over the page, and the phone's toolbar over the keyboard.
       EditorView.coveredMargins.of((view) => {
         const top = pinnedFoot(view.dom.ownerDocument);

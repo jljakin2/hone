@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildExport, fileName, type Export, type ExportData, type ExportNote } from "./export";
+import { buildExport, fetchImages, fileName, type Export, type ExportData, type ExportNote } from "./export";
 import { planImport, readVault, type VaultFile } from "./plan";
 
 function note(id: string, fields: Partial<ExportNote>): ExportNote {
@@ -20,7 +20,8 @@ function note(id: string, fields: Partial<ExportNote>): ExportNote {
   };
 }
 
-const exportOf = (data: Omit<ExportData, "tags"> & { tags?: string[] }) => buildExport({ tags: [], ...data });
+const exportOf = (data: Omit<ExportData, "tags" | "vaultFiles"> & Partial<Pick<ExportData, "tags" | "vaultFiles">>) =>
+  buildExport({ tags: [], vaultFiles: [], ...data });
 
 function fileText(exported: Export, path: string) {
   return exported.files.find((file) => file.path === path)?.text;
@@ -32,8 +33,13 @@ function changesOf(exported: Export, path: string) {
 
 /** Reads exported files back the way card 6's import does, into an empty workspace. */
 async function reimport(exported: Export) {
-  const files: VaultFile[] = exported.files.map(({ path, text }) => ({ path, text: async () => text }));
-  const plan = planImport(await readVault(files), { paths: [], tags: [] });
+  const files: VaultFile[] = exported.files.map(({ path, text }) => ({
+    path,
+    size: text.length,
+    text: async () => text,
+    blob: async () => new Blob([text]),
+  }));
+  const plan = planImport(await readVault(files), { paths: [], tags: [], files: [] });
   return {
     notes: plan.notes.map(({ path, title, kind, tags, body }) => ({ path, title, kind, tags: [...tags].sort((a, b) => a.localeCompare(b)), body })),
     links: plan.links,
@@ -147,7 +153,7 @@ describe("buildExport", () => {
     ]);
     // The file name is lower case, so the title goes in the frontmatter to come back as written.
     expect(changesOf(exported, "habits.md")).toEqual(["Frontmatter added for title."]);
-    expect(exported.counts).toEqual({ notes: 4, madeInHone: 3, tags: 1, tagsLeftOut: 0, links: 0, images: 0, differences: 4 });
+    expect(exported.counts).toEqual({ notes: 4, madeInHone: 3, tags: 1, tagsLeftOut: 0, links: 0, images: 0, vaultFiles: 0, differences: 4 });
   });
 
   it("never writes a note outside the folder, whatever path it came in with", async () => {
@@ -259,8 +265,69 @@ describe("buildExport", () => {
     expect(changesOf(exported, "Seen by the river.md")).toEqual([
       "Made in Hone.",
       "In the inbox: it comes back filed as an idea.",
-      "2 images saved in attachments/ and embedded at the end. An import does not bring images back yet.",
+      "2 images saved in attachments/ and embedded at the end.",
     ]);
+  });
+
+  it("writes each vault image back to its own path, and lists one it cannot write with why", async () => {
+    const exported = await exportOf({
+      notes: [
+        note("h", { title: "Habits", sourcePath: "Habits.md", body: "![[diagram.png]]" }),
+        note("c", { title: "Capture", images: [{ name: "a1.png", url: "https://files.test/a1" }] }),
+      ],
+      links: [],
+      vaultFiles: [
+        { path: "ideas/diagram.png", url: "https://files.test/diagram" },
+        { path: "never embedded.jpg", url: "https://files.test/loose" },
+        { path: "unsigned.gif", url: null },
+        { path: "attachments/A1.png", url: "https://files.test/clash" },
+        { path: "../outside.png", url: "https://files.test/outside" },
+      ],
+    });
+
+    // The embed is written as it came in.
+    expect(fileText(exported, "Habits.md")).toBe("![[diagram.png]]");
+    expect(exported.vaultImages).toEqual([
+      { path: "ideas/diagram.png", url: "https://files.test/diagram" },
+      { path: "never embedded.jpg", url: "https://files.test/loose" },
+    ]);
+    expect(exported.missing).toEqual([
+      { path: "../outside.png", reason: "Its path is not a path inside the folder." },
+      { path: "attachments/A1.png", reason: "Another file in the export has this path." },
+      { path: "unsigned.gif", reason: "It could not be read from storage." },
+    ]);
+    expect(exported.counts.vaultFiles).toBe(5);
+    expect(changesOf(exported, "Habits.md")).toEqual([]);
+  });
+
+  it("reads every image's bytes, and lists a vault image it cannot fetch rather than leave it out", async () => {
+    const exported = await exportOf({
+      notes: [note("c", { title: "Capture", images: [{ name: "a1.png", url: "https://files.test/a1" }] })],
+      links: [],
+      vaultFiles: [
+        { path: "b.png", url: "https://files.test/b" },
+        { path: "gone.png", url: "https://files.test/gone" },
+        { path: "offline.png", url: "https://files.test/offline" },
+        { path: "unsigned.png", url: null },
+      ],
+    });
+    const read = async (url: string) => {
+      if (url.endsWith("offline")) throw new Error("offline");
+      if (url.endsWith("gone")) return new Response(null, { status: 404 });
+      return new Response(new Uint8Array([1, 2, url.length]));
+    };
+
+    const { bytes, missing } = await fetchImages(exported, read);
+    expect(Object.keys(bytes)).toEqual(["attachments/a1.png", "b.png"]);
+    expect(bytes["b.png"]).toEqual(new Uint8Array([1, 2, "https://files.test/b".length]));
+    expect(missing).toEqual([
+      { path: "gone.png", reason: "It could not be read from storage." },
+      { path: "offline.png", reason: "It could not be read from storage." },
+      { path: "unsigned.png", reason: "It could not be read from storage." },
+    ]);
+
+    // A capture's image that cannot be read still stops the export, as before.
+    await expect(fetchImages(exported, async () => new Response(null, { status: 500 }))).rejects.toThrow();
   });
 
   it("names notes made in Hone in the order they were made, and writes a tag once", async () => {
@@ -346,7 +413,7 @@ describe("buildExport", () => {
   it("says when a note, or a link to it, does not come back, and when a title or text does not", async () => {
     const exported = await exportOf({
       notes: [
-        note("long", { title: "Long", sourcePath: "Long.md", body: "x".repeat(100_000) }),
+        note("long", { title: "Long", sourcePath: "Long.md", body: "x".repeat(500_000) }),
         note("s", { title: "Short", sourcePath: "Short.md" }),
         note("p", { title: " Padded " }),
         note("b", { title: "Bom", sourcePath: "Bom.md", body: "\uFEFFText" }),
@@ -355,7 +422,7 @@ describe("buildExport", () => {
     });
     expect(changesOf(exported, "Long.md")).toEqual([
       "1 link made in Hone added under “## Links”.",
-      "It does not come back on import: Longer than 100,000 characters.",
+      "It does not come back on import: Longer than 500,000 characters.",
       "The link to Short does not come back on import.",
     ]);
     expect(changesOf(exported, "Short.md")).toEqual(["The link to Long does not come back on import."]);
@@ -365,6 +432,19 @@ describe("buildExport", () => {
       "It comes back titled “Padded”.",
     ]);
     expect(changesOf(exported, "Bom.md")).toEqual(["Its text comes back changed."]);
+  });
+
+  it("writes a note of 500,000 characters back as it came in, and the import reads it back whole", async () => {
+    const frontmatter = "title: Long\naliases: [long]";
+    const body = "Words, é and 😀. ".repeat(31_250);
+    const exported = await exportOf({
+      notes: [note("l", { title: "Long", sourcePath: "Long.md", frontmatter, body })],
+      links: [],
+    });
+    expect([...body]).toHaveLength(500_000);
+    expect(fileText(exported, "Long.md")).toBe(`---\n${frontmatter}\n---\n${body}`);
+    expect(exported.differences).toEqual([]);
+    expect((await reimport(exported)).notes).toEqual([{ path: "Long.md", title: "Long", kind: "idea", tags: [], body }]);
   });
 
   it("gives back the same notes, tags and links when the export is imported again", async () => {

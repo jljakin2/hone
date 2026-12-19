@@ -1,6 +1,7 @@
 import { isKind, kindLabels, type Kind } from "@/lib/notes/kinds";
 import { parseTagName } from "@/lib/notes/note-input";
 
+import { insideFolder as fileInsideFolder } from "./files";
 import { findInlineTags, findLinks, readFrontmatter, splitFrontmatter } from "./parse";
 import { byPath, planImport, readVault, resolver } from "./plan";
 
@@ -31,6 +32,9 @@ export type ExportNote = {
 /** An image's file name in the attachments folder, and where its bytes are read from. */
 export type ExportImage = { name: string; url: string };
 
+/** An image brought in from a vault: its path there, and where its bytes are read from, if it could be signed. */
+export type ExportVaultFile = { path: string; url: string | null };
+
 /** Where an export puts images, beside the notes. */
 export const attachmentsFolder = "attachments";
 
@@ -40,15 +44,24 @@ export type ExportData = {
   links: [string, string][];
   /** Every tag in the workspace, on a note or not. */
   tags: string[];
+  /** Images brought in from a vault. */
+  vaultFiles: ExportVaultFile[];
 };
 
 export type ExportFile = { id: string; path: string; text: string };
 export type ExportAttachment = { path: string; url: string };
+/** A file that goes out without its bytes: the reason says why. */
+export type Missing = { path: string; reason: string };
 export type Difference = { path: string; title: string; changes: string[] };
 
 export type Export = {
   files: ExportFile[];
+  /** Captures' images, in the attachments folder. */
   attachments: ExportAttachment[];
+  /** Images brought in from a vault, each at its own path. */
+  vaultImages: ExportAttachment[];
+  /** Vault images that cannot go out, each with why. */
+  missing: Missing[];
   /** What differs for the whole workspace rather than one note. */
   notices: string[];
   differences: Difference[];
@@ -59,6 +72,7 @@ export type Export = {
     tagsLeftOut: number;
     links: number;
     images: number;
+    vaultFiles: number;
     differences: number;
   };
 };
@@ -168,8 +182,7 @@ function frontmatterOf(note: ExportNote, path: string, tags: string[], inline: s
 }
 
 /** A path inside the folder: no absolute paths, no "..", nothing an unzip could put elsewhere. */
-const insideFolder = (path: string) =>
-  /\.md$/i.test(path) && !path.includes("\\") && path.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+const insideFolder = (path: string) => /\.md$/i.test(path) && fileInsideFolder(path);
 
 type Placed = { path: string; renamed?: "clash" | "name" | "path" | "case"; caseOf?: string };
 
@@ -284,7 +297,7 @@ function writeFiles(notes: ExportNote[], paths: Map<string, Placed>, links: [str
       const embeds = note.images.map((image) => `![[${image.name}]]\n`).join("");
       body += `${body === "" ? "" : body.endsWith("\n") ? "\n" : "\n\n"}${embeds}`;
       changes.push(
-        `${plural(note.images.length, "image", "images")} saved in ${attachmentsFolder}/ and embedded at the end. An import does not bring images back yet.`,
+        `${plural(note.images.length, "image", "images")} saved in ${attachmentsFolder}/ and embedded at the end.`,
       );
     }
 
@@ -309,8 +322,15 @@ export async function buildExport(data: ExportData): Promise<Export> {
 
   // Card 6's import, run over the files into an empty workspace.
   // In the folder the zip unzips to, as the writer would pick it.
-  const vault = await readVault(written.map(({ path, text }) => ({ path: `hone-notes/${path}`, text: async () => text })));
-  const plan = planImport(vault, { paths: [], tags: [] });
+  const vault = await readVault(
+    written.map(({ path, text }) => ({
+      path: `hone-notes/${path}`,
+      size: text.length,
+      text: async () => text,
+      blob: async () => new Blob([text]),
+    })),
+  );
+  const plan = planImport(vault, { paths: [], tags: [], files: [] });
   const back = new Map(vault.notes.map((note) => [note.path, note]));
   const spelling = new Map(plan.newTags.map((tag) => [lower(tag), tag]));
   const resolve = resolver(vault.notes);
@@ -387,11 +407,29 @@ export async function buildExport(data: ExportData): Promise<Export> {
   }
 
   differences.sort((a, b) => byPath(a.path, b.path));
+
+  // Each vault image goes back to its own path, unless something else is written there.
+  const captureImages = notes.flatMap((note) =>
+    note.images.map((image) => ({ path: `${attachmentsFolder}/${image.name}`, url: image.url })),
+  );
+  const taken = new Set([...written.map(({ path }) => path), ...captureImages.map(({ path }) => path)].map(lower));
+  const missing: Missing[] = [];
+  const vaultImages: ExportAttachment[] = [];
+  for (const { path, url } of [...data.vaultFiles].sort((a, b) => byPath(a.path, b.path))) {
+    if (!fileInsideFolder(path)) missing.push({ path, reason: "Its path is not a path inside the folder." });
+    else if (taken.has(lower(path))) missing.push({ path, reason: "Another file in the export has this path." });
+    else if (url === null) missing.push({ path, reason: "It could not be read from storage." });
+    else {
+      taken.add(lower(path));
+      vaultImages.push({ path, url });
+    }
+  }
+
   return {
     files: written.map(({ note, path, text }) => ({ id: note.id, path, text })).sort((a, b) => byPath(a.path, b.path)),
-    attachments: notes.flatMap((note) =>
-      note.images.map((image) => ({ path: `${attachmentsFolder}/${image.name}`, url: image.url })),
-    ),
+    attachments: captureImages,
+    vaultImages,
+    missing,
     notices,
     differences,
     counts: {
@@ -401,7 +439,41 @@ export async function buildExport(data: ExportData): Promise<Export> {
       tagsLeftOut: leftOut.length,
       links: links.length,
       images: notes.reduce((sum, note) => sum + note.images.length, 0),
+      vaultFiles: data.vaultFiles.length,
       differences: differences.length + notices.length,
     },
   };
+}
+
+/**
+ * Reads each image's bytes. A capture's image that cannot be read stops the
+ * export, as before; a vault image that cannot be read is listed with why,
+ * and the rest go out.
+ */
+export async function fetchImages(
+  exported: Export,
+  read: (url: string) => Promise<Response> = (url) => fetch(url),
+  onRead?: (done: number) => void,
+): Promise<{ bytes: Record<string, Uint8Array>; missing: Missing[] }> {
+  const bytes: Record<string, Uint8Array> = {};
+  const missing: Missing[] = [...exported.missing];
+  let done = 0;
+  for (const { path, url } of exported.attachments) {
+    const response = await read(url);
+    if (!response.ok) throw new Error(`Image ${path} could not be read.`);
+    bytes[path] = new Uint8Array(await response.arrayBuffer());
+    onRead?.(++done);
+  }
+  for (const { path, url } of exported.vaultImages) {
+    try {
+      const response = await read(url);
+      if (!response.ok) throw new Error(String(response.status));
+      bytes[path] = new Uint8Array(await response.arrayBuffer());
+    } catch {
+      missing.push({ path, reason: "It could not be read from storage." });
+    }
+    onRead?.(++done);
+  }
+  missing.sort((a, b) => byPath(a.path, b.path));
+  return { bytes, missing };
 }

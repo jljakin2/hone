@@ -77,7 +77,7 @@ describe("checkFolder", () => {
 });
 
 describe("narrowToVault", () => {
-  const file = (path: string): VaultFile => ({ path, text: async () => path });
+  const file = (path: string): VaultFile => ({ path, size: 0, text: async () => path, blob: async () => new Blob() });
 
   it("keeps only the vault's files, with paths as if the vault itself had been picked", () => {
     const files = [

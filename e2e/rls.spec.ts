@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -12,7 +12,9 @@ import {
   test,
   type Account,
 } from "./support/accounts";
-import { imageBucket, imageFilesUnder, onePixelPng, removeImageFiles } from "./support/images";
+import { signEmbeds } from "../src/lib/vault/embeds";
+
+import { imageBucket, imageFilesUnder, onePixelPng, removeImageFiles, vaultFileBucket } from "./support/images";
 import { seedNotes, workspaceIdOf } from "./support/notes";
 
 // Row-level security and the database's own rules, with no browser. One pair
@@ -28,6 +30,7 @@ const tables = [
   "note_links",
   "note_images",
   "link_previews",
+  "vault_files",
   "pieces",
   "piece_ideas",
   "piece_notes",
@@ -37,6 +40,11 @@ const tables = [
   "paragraph_sentences",
   "sentence_tries",
 ] as const;
+
+/** Where the app keeps a vault image: fixed by its lower-case path in the vault. */
+function vaultFilePath(workspaceId: string, sourcePath: string) {
+  return `${workspaceId}/${createHash("sha256").update(sourcePath.toLowerCase()).digest("hex")}.png`;
+}
 
 // A link is stored once, with the smaller note id first.
 function pair(one: string, other: string) {
@@ -109,6 +117,7 @@ test.describe("row-level security and the database's rules", () => {
   let secondNotes: string[];
   let captureId: string;
   let imagePath: string;
+  let vaultImagePath: string;
   const url = "https://example.com/private-reading";
   let pieceId: string;
   let ideaId: string;
@@ -219,6 +228,28 @@ test.describe("row-level security and the database's rules", () => {
     const imported = await asFirst.rpc("import_vault_notes", { p_workspace_id: firstWorkspaceId, p_notes: vault });
     if (imported.error) throw imported.error;
     expect(imported.data).toEqual({ notes: 2, tags: 1 });
+
+    // An image from the vault, sent and recorded as the import does.
+    vaultImagePath = vaultFilePath(firstWorkspaceId, "img/Diagram.png");
+    const sent = await asFirst.storage
+      .from(vaultFileBucket)
+      .upload(vaultImagePath, onePixelPng(), { contentType: "image/png", upsert: false });
+    if (sent.error) throw sent.error;
+    const recorded = await asFirst.rpc("import_vault_files", {
+      p_workspace_id: firstWorkspaceId,
+      p_files: [vaultFile(vaultImagePath)],
+    });
+    if (recorded.error) throw recorded.error;
+    expect(recorded.data).toBe(1);
+  });
+
+  const vaultFile = (storagePath: string, path = "img/Diagram.png") => ({
+    path,
+    storagePath,
+    type: "image/png",
+    bytes: onePixelPng().byteLength,
+    width: 1,
+    height: 1,
   });
 
   test.afterAll(async () => {
@@ -334,6 +365,10 @@ test.describe("row-level security and the database's rules", () => {
     const calls = [
       client.rpc("import_vault_notes", { p_workspace_id: firstWorkspaceId, p_notes: vault }),
       client.rpc("import_vault_links", { p_workspace_id: firstWorkspaceId, p_links: [["a.md", "b.md"]] }),
+      client.rpc("import_vault_files", {
+        p_workspace_id: firstWorkspaceId,
+        p_files: [vaultFile(vaultFilePath(firstWorkspaceId, "planted.png"), "planted.png")],
+      }),
       client.rpc("start_piece_from_notes", { note_ids: firstNotes.slice(0, 2) }),
       client.rpc("reorder_piece_ideas", { piece: pieceId, idea_ids: [ideaId] }),
       client.rpc("save_paragraph", written.save([], 1)),
@@ -959,7 +994,7 @@ test.describe("row-level security and the database's rules", () => {
     await admin.from("notes").delete().eq("id", keptId);
   });
 
-  test("R15 the database keeps links, captures, ideas, gathered notes, imported paths and restored notes whole", async () => {
+  test("R15 the database keeps links, captures, ideas, gathered notes, imported paths, restored notes and notes of 500,000 characters whole", async () => {
     const admin = adminClient();
 
     // A link is stored once, one way round, never to the note itself.
@@ -1063,5 +1098,87 @@ test.describe("row-level security and the database's rules", () => {
     expect(duplicate.error?.code).toBe("23505");
     const move = await asFirst.from("notes").update({ source_path: "moved.md" }).eq("source_path", "a.md");
     expect(move.error).not.toBeNull();
+
+    // A note holds 500,000 characters of text and as many of frontmatter, two bytes each here, and not one more.
+    const long = "é".repeat(500_000);
+    const brought = await asFirst.rpc("import_vault_notes", {
+      p_workspace_id: firstWorkspaceId,
+      p_notes: [{ path: "Long.md", title: "Long", body: long, kind: "idea", tags: [], frontmatter: long }],
+    });
+    expect(brought.error).toBeNull();
+    const longNote = await asFirst.from("notes").select("id, body, frontmatter").eq("source_path", "Long.md").single();
+    expect(longNote.data).toMatchObject({ body: long, frontmatter: long });
+    const longId = longNote.data!.id;
+    // Edited to 500,000 characters of distinct words, more than search can index whole.
+    const glyphs = "語文字書道山川日月火水木金土人心";
+    const word = (i: number) => [...i.toString(16).padStart(5, "0").repeat(6)].map((digit) => glyphs[parseInt(digit, 16)]).join("");
+    const edited = Array.from({ length: 16_129 }, (_, i) => word(i)).join("、").padEnd(500_000, "。");
+    expect((await asFirst.from("notes").update({ body: edited }).eq("id", longId)).error).toBeNull();
+    expect((await asFirst.from("notes").select("body").eq("id", longId).single()).data).toEqual({ body: edited });
+    expect((await asFirst.from("notes").update({ body: `${long}!` }).eq("id", longId)).error?.code).toBe("23514");
+    const tooMuchFront = await asFirst.rpc("import_vault_notes", {
+      p_workspace_id: firstWorkspaceId,
+      p_notes: [{ path: "Longer.md", title: "Longer", body: "", kind: "idea", tags: [], frontmatter: `${long}!` }],
+    });
+    expect(tooMuchFront.error?.code).toBe("23514");
+    await admin.from("notes").delete().eq("id", longId);
+  });
+
+  test("R16 a second account cannot list, sign, fetch, add, record or delete the first account's vault images, nor get an address for one by embedding it; sent again, one is recorded once", async () => {
+    // The first account reads its own, and a second try at the same file, in any case, adds nothing.
+    const own = asFirst.storage.from(vaultFileBucket);
+    expect((await asFirst.from("vault_files").select("source_path, name_key")).data).toEqual([
+      { source_path: "img/Diagram.png", name_key: "diagram.png" },
+    ]);
+    expect((await own.createSignedUrl(vaultImagePath, 60)).error).toBeNull();
+    const fetched = await own.download(vaultImagePath);
+    expect(Buffer.from(await fetched.data!.arrayBuffer())).toEqual(onePixelPng());
+    const again = await own.upload(vaultImagePath, onePixelPng(), { contentType: "image/png", upsert: false });
+    expect(again.error).not.toBeNull();
+    const recordedAgain = await asFirst.rpc("import_vault_files", {
+      p_workspace_id: firstWorkspaceId,
+      p_files: [vaultFile(vaultImagePath), vaultFile(vaultImagePath, "IMG/diagram.PNG")],
+    });
+    expect(recordedAgain.data).toBe(0);
+    // Once in, a file is never changed.
+    const changed = await asFirst.from("vault_files").update({ byte_size: 2 }).eq("storage_path", vaultImagePath).select("id");
+    expect(changed.error).not.toBeNull();
+
+    // List, sign or fetch, directly or through the lookup that shows a note's embedded images.
+    expect((await asSecond.from("vault_files").select("id")).data).toEqual([]);
+    const targets = ["Diagram.png", "img/Diagram.png", "/img/Diagram.png"];
+    expect((await signEmbeds(asFirst, firstWorkspaceId, "img/Note.md", targets)).map((file) => file.target)).toEqual(targets);
+    expect(await signEmbeds(asSecond, secondWorkspaceId, null, targets)).toEqual([]);
+    expect(await signEmbeds(asSecond, firstWorkspaceId, "img/Note.md", targets)).toEqual([]);
+    const theirs = asSecond.storage.from(vaultFileBucket);
+    expect((await theirs.list(firstWorkspaceId)).data ?? []).toEqual([]);
+    expect((await theirs.createSignedUrl(vaultImagePath, 60)).error).not.toBeNull();
+    expect((await theirs.download(vaultImagePath)).error).not.toBeNull();
+
+    // Add a file to the first account's folder, or record one in its workspace.
+    const planted = vaultFilePath(firstWorkspaceId, "planted.png");
+    const upload = await theirs.upload(planted, onePixelPng(), { contentType: "image/png" });
+    expect(upload.error).not.toBeNull();
+    const intoFirst = await asSecond.rpc("import_vault_files", {
+      p_workspace_id: firstWorkspaceId,
+      p_files: [vaultFile(planted, "planted.png")],
+    });
+    expect(intoFirst.error).not.toBeNull();
+    // Nor point a row in its own workspace at the first account's file.
+    const pointed = await asSecond.rpc("import_vault_files", {
+      p_workspace_id: secondWorkspaceId,
+      p_files: [vaultFile(vaultImagePath, "stolen.png")],
+    });
+    expect(pointed.error).not.toBeNull();
+
+    // Delete.
+    const removedRow = await asSecond.from("vault_files").delete().eq("storage_path", vaultImagePath).select("id");
+    expect(removedRow.data).toEqual([]);
+    await theirs.remove([vaultImagePath]);
+
+    const admin = adminClient();
+    const rows = await admin.from("vault_files").select("source_path, byte_size").in("workspace_id", [firstWorkspaceId, secondWorkspaceId]);
+    expect(rows.data).toEqual([{ source_path: "img/Diagram.png", byte_size: onePixelPng().byteLength }]);
+    expect(await imageFilesUnder([firstWorkspaceId, secondWorkspaceId], vaultFileBucket)).toEqual([vaultImagePath]);
   });
 });
