@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const { exportFiles, exportLinks, exportNotes, exportTags, getImportState, importFiles, importLinks, importNotes } =
+const { exportFiles, exportLinks, exportNotes, exportTags, getImportState, importFiles, importLinks, importNotes, resolveEmbeds } =
   await import("./actions");
 const { storagePathFor } = await import("./files");
 const { exportPageSize } = await import("./export");
@@ -37,6 +37,28 @@ describe("every vault action", () => {
     await expect(exportTags()).rejects.toThrow("redirect /sign-in");
     await expect(importFiles([])).rejects.toThrow("redirect /sign-in");
     await expect(exportFiles(null)).rejects.toThrow("redirect /sign-in");
+    await expect(resolveEmbeds(null, ["a.png"])).rejects.toThrow("redirect /sign-in");
+  });
+});
+
+describe("resolveEmbeds", () => {
+  it("signs the embedded images found in the writer's own workspace", async () => {
+    fake = fakeSupabase({
+      workspaces: workspace,
+      vault_files: { data: [{ id: "f1", source_path: "img/a.png", storage_path: "w1/a.png", width: 4, height: 3 }] },
+      "storage:vault-files": { data: [{ path: "w1/a.png", signedUrl: "https://signed/a" }] },
+    });
+    expect(await resolveEmbeds("Note.md", ["a.png", "a.png"])).toEqual({
+      files: [{ target: "a.png", id: "f1", url: "https://signed/a", width: 4, height: 3 }],
+    });
+    expect(fake.callsTo("vault_files", "eq")[0].args).toEqual(["workspace_id", "w1"]);
+  });
+
+  it("asks nothing for a request the page would never send, or for no targets", async () => {
+    fake = fakeSupabase({ workspaces: workspace });
+    expect(await resolveEmbeds(null, "a.png" as unknown as string[])).toEqual({ files: [] });
+    expect(await resolveEmbeds(null, [])).toEqual({ files: [] });
+    expect(fake.callsTo("vault_files")).toEqual([]);
   });
 });
 

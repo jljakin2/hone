@@ -18,6 +18,7 @@ const note = {
   source: "A talk",
   body: "# Heading\n\n- point",
   createdAt: "2026-12-16T09:00:00Z",
+  sourcePath: null,
 };
 const key = `hone:note:u1:w1:${note.id}`;
 const fetchMock = vi.fn();

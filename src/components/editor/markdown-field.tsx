@@ -17,6 +17,8 @@ import { imageFiles } from "@/components/inbox/editable";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
+import type { EmbedSource } from "@/lib/editor/embeds";
+
 import type { FieldMark, LiveEditor } from "./live-editor";
 import { loadEditor, loadedEditor, onEditorLoaded } from "./load";
 
@@ -204,6 +206,7 @@ export function MarkdownField({
   backdrop,
   oneOfMany = false,
   phoneBar = "fixed",
+  images,
 }: {
   ref?: Ref<MarkdownFieldHandle>;
   value: string;
@@ -233,6 +236,8 @@ export function MarkdownField({
   oneOfMany?: boolean;
   /** On a phone, the toolbar sits over the keyboard (`fixed`), or at the field's foot where the field already does (`inline`). */
   phoneBar?: "fixed" | "inline";
+  /** Where the images the words embed are found, to show them where they sit. Fixed for the field's life. */
+  images?: EmbedSource;
 }) {
   const uid = useId();
   const editorModule = useSyncExternalStore(onEditorLoaded, loadedEditor, () => null);
@@ -327,6 +332,7 @@ export function MarkdownField({
           tellSoon();
         },
         onPasteFiles: (files) => latest.current.onPasteFiles?.(files),
+        images,
       });
       sent.current = doc;
       if (focused) live.view.focus();
@@ -343,7 +349,7 @@ export function MarkdownField({
       swap.editor()?.destroy();
       swap.set(null);
     };
-    // The field's name, label and placeholder are fixed for its life.
+    // The field's name, label, placeholder and images are fixed for its life.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editorModule, swap]);
 

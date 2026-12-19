@@ -12,6 +12,8 @@ import {
   test,
   type Account,
 } from "./support/accounts";
+import { signEmbeds } from "../src/lib/vault/embeds";
+
 import { imageBucket, imageFilesUnder, onePixelPng, removeImageFiles, vaultFileBucket } from "./support/images";
 import { seedNotes, workspaceIdOf } from "./support/notes";
 
@@ -1122,7 +1124,7 @@ test.describe("row-level security and the database's rules", () => {
     await admin.from("notes").delete().eq("id", longId);
   });
 
-  test("R16 a second account cannot list, sign, fetch, add, record or delete the first account's vault images; sent again, one is recorded once", async () => {
+  test("R16 a second account cannot list, sign, fetch, add, record or delete the first account's vault images, nor get an address for one by embedding it; sent again, one is recorded once", async () => {
     // The first account reads its own, and a second try at the same file, in any case, adds nothing.
     const own = asFirst.storage.from(vaultFileBucket);
     expect((await asFirst.from("vault_files").select("source_path, name_key")).data).toEqual([
@@ -1142,8 +1144,12 @@ test.describe("row-level security and the database's rules", () => {
     const changed = await asFirst.from("vault_files").update({ byte_size: 2 }).eq("storage_path", vaultImagePath).select("id");
     expect(changed.error).not.toBeNull();
 
-    // List, sign or fetch.
+    // List, sign or fetch, directly or through the lookup that shows a note's embedded images.
     expect((await asSecond.from("vault_files").select("id")).data).toEqual([]);
+    const targets = ["Diagram.png", "img/Diagram.png", "/img/Diagram.png"];
+    expect((await signEmbeds(asFirst, firstWorkspaceId, "img/Note.md", targets)).map((file) => file.target)).toEqual(targets);
+    expect(await signEmbeds(asSecond, secondWorkspaceId, null, targets)).toEqual([]);
+    expect(await signEmbeds(asSecond, firstWorkspaceId, "img/Note.md", targets)).toEqual([]);
     const theirs = asSecond.storage.from(vaultFileBucket);
     expect((await theirs.list(firstWorkspaceId)).data ?? []).toEqual([]);
     expect((await theirs.createSignedUrl(vaultImagePath, 60)).error).not.toBeNull();
