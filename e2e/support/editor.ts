@@ -20,20 +20,29 @@ export function markdownOf(field: Locator) {
 /** True once the field is the live editor rather than the textarea it starts as. */
 export const isLiveEditor = (field: Locator) => field.evaluate((element) => element.classList.contains("cm-content"));
 
-/** Selects from `anchor` to `head` in the field, a textarea or the editor, as a mouse would. */
+/**
+ * Selects from `anchor` to `head` in the field, a textarea or the editor, as a mouse would.
+ * The field is found inside its `markdown-field` box when the selection is made: the editor
+ * can take the textarea's place between finding the textarea and selecting in it, and a
+ * selection in a textarea that has gone is lost. While both are there, the editor is the field.
+ * A textarea is selected before it is focused, as the field's own `focusAt` does.
+ */
 export function selectIn(field: Locator, anchor: number, head = anchor) {
-  return field.evaluate(
-    (element, [from, to]) => {
-      if (element instanceof HTMLTextAreaElement) {
-        element.focus();
-        element.setSelectionRange(Math.min(from, to), Math.max(from, to), from > to ? "backward" : "forward");
+  return field.locator('xpath=ancestor-or-self::*[@data-slot="markdown-field"][1]').evaluate(
+    (box, [from, to]) => {
+      type View = { focus(): void; dispatch(spec: { selection: { anchor: number; head: number } }): void };
+      const content = box.querySelector(".cm-content") as (HTMLElement & { cmTile?: { root?: { view?: View } } }) | null;
+      const view = content?.cmTile?.root?.view;
+      if (view) {
+        view.focus();
+        view.dispatch({ selection: { anchor: from, head: to } });
         return;
       }
-      type View = { focus(): void; dispatch(spec: { selection: { anchor: number; head: number } }): void };
-      const view = (element as HTMLElement & { cmTile?: { root?: { view?: View } } }).cmTile?.root?.view;
-      if (!view) throw new Error("Neither a textarea nor a loaded editor");
-      view.focus();
-      view.dispatch({ selection: { anchor: from, head: to } });
+      const element = box.querySelector("textarea");
+      if (!element) throw new Error("Neither a textarea nor a loaded editor");
+      // Selected before the focus, which can make the editor take its place with the selection it finds.
+      element.setSelectionRange(Math.min(from, to), Math.max(from, to), from > to ? "backward" : "forward");
+      element.focus();
     },
     [anchor, head],
   );
