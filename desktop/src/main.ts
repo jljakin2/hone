@@ -1,6 +1,6 @@
 import { app, BrowserWindow, shell } from "electron";
 
-import { appUrl, userDataFolder, whereTo, windowOptions } from "./shell";
+import { appUrl, firstPage, userDataFolder, whereTo, windowOptions } from "./shell";
 
 const userData = userDataFolder(app.isPackaged, process.env);
 if (userData) app.setPath("userData", userData);
@@ -32,7 +32,7 @@ function openWindow() {
   window.webContents.on("will-navigate", keepInApp);
   window.webContents.on("will-redirect", keepInApp);
 
-  void window.loadURL(start);
+  void window.loadURL(firstPage(start));
 }
 
 app.whenReady().then(() => {

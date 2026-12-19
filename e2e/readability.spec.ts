@@ -728,12 +728,24 @@ signedInTest("A18 every screen keeps its text readable, paints in the stored the
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("A19 the sign-in and sign-up pages keep their text readable in both themes, and paint in the stored one from the first frame", async ({
+test("A19 the landing, sign-in and sign-up pages keep their text readable in both themes, and paint in the stored one from the first frame", async ({
   page,
 }) => {
   const failures: string[] = [];
   for (const theme of themes) {
     await page.emulateMedia({ colorScheme: theme });
+    // The landing page, at the home address, on a laptop and a phone.
+    for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      await page.goto("/");
+      await expect(page).toHaveURL(/\/$/);
+      await expect(page.getByRole("heading", { level: 1, name: "Do your own thinking." })).toBeVisible();
+      await expect(page.locator("html")).toHaveClass(theme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+      failures.push(...(await contrastFailures(page, `landing ${size.width}px (${theme})`)));
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      if (overflow > 0) failures.push(`landing ${size.width}px (${theme}): ${overflow}px wider than the screen`);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
     for (const screen of ["sign-in", "sign-up"]) {
       await page.goto(`/${screen}`);
       await expect(page.getByLabel("Email")).toBeVisible();

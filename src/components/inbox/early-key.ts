@@ -10,8 +10,10 @@ import type { HeldKey } from "./editable";
 export const earlyKeyScript = `(function () {
   var early = { pressed: null, at: 0, keys: [], stop: function () { removeEventListener("keydown", press, true); } };
   function press(event) {
-    // The sign-in pages have no capture to give an N or the keys after it to.
-    if (event.isComposing || ["sign-in", "sign-up", "auth"].indexOf(location.pathname.split("/")[1]) >= 0) return;
+    // The sign-in pages and the landing page have no capture to give an N or
+    // the keys after it to. The landing page can be at the home address.
+    if (event.isComposing || ["sign-in", "sign-up", "auth", "welcome"].indexOf(location.pathname.split("/")[1]) >= 0) return;
+    if (document.querySelector("[data-landing]")) return;
     var target = event.target;
     if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || ""))) return;
     // Held for a few seconds at most, on a page with no capture to give them to.

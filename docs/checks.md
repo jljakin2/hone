@@ -177,7 +177,7 @@ What is timed, all in the page, from the click or key to the frame that shows th
 - **Actions.** Adding an idea, ticking a tag and adding a note in Gather, placing a card from Arrange's tray, and starting a piece, with every request other than a GET held back a second. The result has to be on screen, and no button in the page may be disabled while it waits on the server.
 - **Keystrokes.** The 90th percentile of 60 keystrokes, each the longest event of one key press (keydown, input and keyup share an `interactionId`), from the browser's Event Timing (`PerformanceObserver`, type `event`), typed into the Write page with 2,100 words under one point, a new idea, and the notecards search, with the CPU slowed four times. Event Timing reports only events of 16 ms or more, so a key it does not report counts as 0. It rounds to 8 ms, so one frame at 60 Hz reads as 16 to 24. A percentile, not the single worst key, so one slow frame from the machine does not fail the run and a field that lags on most keys does.
 
-Each run notes what it measured in the report, as annotations on each test (`pnpm exec playwright show-report`). That a signed-out request for any app page is sent to sign in before anything renders is a unit test of the proxy, `src/lib/supabase/proxy.test.ts`.
+Each run notes what it measured in the report, as annotations on each test (`pnpm exec playwright show-report`). That a signed-out request for any app page is sent to sign in, or at the home address shown the landing page, before anything renders is a unit test of the proxy, `src/lib/supabase/proxy.test.ts`.
 
 ## The desktop shell
 

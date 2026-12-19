@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { getRewrittenUrl, isRewrite } from "next/experimental/testing/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getClaims = vi.fn();
@@ -30,7 +31,8 @@ beforeEach(() => {
 });
 
 describe("isPublicPath", () => {
-  it("lets the sign-in pages and the confirm link through", () => {
+  it("lets the sign-in pages, the landing page and the confirm link through", () => {
+    expect(isPublicPath("/welcome")).toBe(true);
     expect(isPublicPath("/sign-in")).toBe(true);
     expect(isPublicPath("/sign-up")).toBe(true);
     expect(isPublicPath("/auth/confirm")).toBe(true);
@@ -54,6 +56,36 @@ describe("updateSession", () => {
     expect(response.headers.get("location")).toBe("https://hone.test/sign-in");
   });
 
+  it("shows a signed-out visitor at the home address the landing page, at that address", async () => {
+    getClaims.mockResolvedValue({ data: null });
+
+    const response = await updateSession(request("/"));
+
+    expect(response.headers.get("location")).toBeNull();
+    expect(isRewrite(response)).toBe(true);
+    expect(getRewrittenUrl(response)).toBe("https://hone.test/welcome");
+  });
+
+  it("keeps the home address and the landing page out of every cache, signed in or out", async () => {
+    getClaims.mockResolvedValue({ data: null });
+    const signedOut = await updateSession(request("/"));
+    const landing = await updateSession(request("/welcome"));
+    getClaims.mockResolvedValue({ data: { claims: { sub: "user" } } });
+    const signedIn = await updateSession(request("/"));
+
+    for (const response of [signedOut, landing, signedIn]) {
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+    }
+  });
+
+  it("sends a signed-in writer who opens the landing page to Home", async () => {
+    getClaims.mockResolvedValue({ data: { claims: { sub: "user" } } });
+
+    const response = await updateSession(request("/welcome"));
+
+    expect(response.headers.get("location")).toBe("https://hone.test/");
+  });
+
   it("lets a signed-out visitor open sign-in", async () => {
     getClaims.mockResolvedValue({ data: null });
 
@@ -70,12 +102,27 @@ describe("updateSession", () => {
     expect(response.headers.get("location")).toBe("https://hone.test/");
   });
 
-  it("lets a signed-in person open an app page", async () => {
+  it("lets a signed-in writer at the home address into Home, not the landing page", async () => {
     getClaims.mockResolvedValue({ data: { claims: { sub: "user" } } });
 
     const response = await updateSession(request("/"));
 
     expect(response.headers.get("location")).toBeNull();
+    expect(isRewrite(response)).toBe(false);
+  });
+
+  it("keeps refreshed cookies on the landing page", async () => {
+    getClaims.mockImplementation(async () => {
+      setAllFromClient?.([{ name: "sb-session", value: "", options: { path: "/" } }], {
+        "Cache-Control": "private, no-store",
+      });
+      return { data: null };
+    });
+
+    const response = await updateSession(request("/"));
+
+    expect(isRewrite(response)).toBe(true);
+    expect(response.cookies.get("sb-session")?.value).toBe("");
   });
 
   it("keeps refreshed cookies and cache headers, including on a redirect", async () => {
@@ -87,7 +134,7 @@ describe("updateSession", () => {
       return { data: null };
     });
 
-    const response = await updateSession(request("/"));
+    const response = await updateSession(request("/inbox"));
 
     expect(response.cookies.get("sb-session")?.value).toBe("fresh");
     expect(response.headers.get("cache-control")).toBe("private, no-store");
