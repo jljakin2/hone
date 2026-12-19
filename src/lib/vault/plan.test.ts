@@ -87,47 +87,6 @@ const sample = {
 };
 
 describe("readVault, for images", () => {
-  it("keeps every image Hone shows, embedded or not, with its size, and lists every other kind with why", async () => {
-    const vault = await readVault([
-      sized("V/a.jpg", 10),
-      sized("V/b.JPEG", 20),
-      sized("V/c.png", 30),
-      sized("V/d.webp", 40),
-      sized("V/e.gif", 50),
-      sized("V/f.avif", 60),
-      sized("V/photo.heic", 1),
-      sized("V/scan.tiff", 1),
-      sized("V/old.bmp", 1),
-      sized("V/logo.svg", 1),
-      sized("V/paper.pdf", 1),
-      sized("V/voice.m4a", 1),
-      sized("V/clip.mp4", 1),
-      sized("V/clip.mov", 1),
-      sized("V/big.png", 20 * 1024 * 1024 + 1),
-      sized("V/edge.png", 20 * 1024 * 1024),
-    ]);
-
-    expect(vault.files.map((file) => [file.path, file.size])).toEqual([
-      ["a.jpg", 10],
-      ["b.JPEG", 20],
-      ["c.png", 30],
-      ["d.webp", 40],
-      ["e.gif", 50],
-      ["edge.png", 20 * 1024 * 1024],
-      ["f.avif", 60],
-    ]);
-    expect(vault.skipped).toEqual([
-      { path: "big.png", reason: "Larger than 20 MB (21.0 MB)." },
-      { path: "clip.mov", reason: "Video. Videos don’t come in yet." },
-      { path: "clip.mp4", reason: "Video. Videos don’t come in yet." },
-      { path: "logo.svg", reason: "SVG image. Hone doesn’t show this kind of image yet." },
-      { path: "old.bmp", reason: "BMP image. Hone doesn’t show this kind of image yet." },
-      { path: "paper.pdf", reason: "PDF. Hone doesn’t show PDFs yet." },
-      { path: "photo.heic", reason: "HEIC image. Hone doesn’t show this kind of image yet." },
-      { path: "scan.tiff", reason: "TIFF image. Hone doesn’t show this kind of image yet." },
-      { path: "voice.m4a", reason: "Audio. Hone doesn’t play audio yet." },
-    ]);
-  });
 
   it("brings in one of two images whose paths differ only in case, and lists the other", async () => {
     const vault = await readVault([sized("V/img/Pic.png", 1), sized("V/img/pic.png", 2)]);

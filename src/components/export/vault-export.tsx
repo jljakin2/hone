@@ -131,7 +131,7 @@ export function VaultExport() {
             { label: "Links", value: number(counts.links) },
             ...(counts.images ? [{ label: "Images", value: number(counts.images) }] : []),
             ...(counts.vaultFiles
-              ? [{ label: "Vault images", value: `${number(counts.vaultFiles - step.missing.length)}${imagesLeftOut}` }]
+              ? [{ label: "Vault images and videos", value: `${number(counts.vaultFiles - step.missing.length)}${imagesLeftOut}` }]
               : []),
             { label: "Different from the vault", value: number(counts.differences) },
           ]}
@@ -162,7 +162,7 @@ export function VaultExport() {
       </div>
 
       {step.missing.length > 0 && (
-        <Listing title="Left out of the download" hint="These vault images could not go out. Everything else did.">
+        <Listing title="Left out of the download" hint="These vault images and videos could not go out. Everything else did.">
           {step.missing.map(({ path, reason }) => (
             <li key={path} className="flex flex-col gap-0.5 px-4 py-2">
               <span className="break-all font-mono text-xs">{path}</span>

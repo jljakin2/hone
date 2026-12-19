@@ -86,6 +86,8 @@ const nameOf = (target: string) => target.slice(target.lastIndexOf("/") + 1);
 /** Puts the cursor at the end of the embed's line, where its text shows. */
 function revealOnPress(element: HTMLElement, view: EditorView) {
   element.addEventListener("mousedown", (event) => {
+    // A video's controls are the video's own: a press on them plays it and leaves the cursor where it was.
+    if (event.target instanceof HTMLVideoElement) return;
     event.preventDefault();
     const at = view.posAtDOM(element);
     const embed = view.state.field(embedField).embeds.find((one) => placeOf(one, view.state.doc.length).at === at);
@@ -144,6 +146,90 @@ export class ImageWidget extends WidgetType {
   }
 }
 
+/**
+ * Swaps a video's address for the renewed one, where it is in the video and
+ * playing or not as it was, so a video paused past its address's hour still plays.
+ */
+function renewSource(video: HTMLVideoElement) {
+  const next = video.dataset.next;
+  if (!next || next === video.src) return;
+  delete video.dataset.next;
+  const at = video.currentTime;
+  const playing = !video.paused && !video.ended;
+  video.src = next;
+  if (at) video.addEventListener("loadedmetadata", () => (video.currentTime = at), { once: true });
+  if (playing) void video.play().catch(() => {});
+}
+
+/** Where each video was, by file id, when its element was taken off the page, so scrolling back finds it there. */
+const videoPlace = new Map<string, number>();
+
+/**
+ * A video, played in place with the browser's own controls, at the width it
+ * asks for or its own, never wider than the words; its room kept before it
+ * loads, 16:9 where its size is not known.
+ */
+export class VideoWidget extends WidgetType {
+  constructor(
+    readonly file: EmbedFile,
+    readonly width: number | null,
+    readonly alt: string,
+  ) {
+    super();
+  }
+  eq(other: VideoWidget) {
+    return other.file.id === this.file.id && other.file.url === this.file.url && other.width === this.width && other.alt === this.alt;
+  }
+  /** A renewed address is the same video: it is swapped in without drawing the video again. */
+  updateDOM(dom: HTMLElement, _view: EditorView, from: VideoWidget) {
+    const video = dom.querySelector("video");
+    if (!(from instanceof VideoWidget) || !video || from.file.id !== this.file.id || from.width !== this.width || from.alt !== this.alt) {
+      return false;
+    }
+    video.dataset.next = this.file.url;
+    // Playing, it carries on; it takes the new address when it pauses or its old one is turned away.
+    if (video.paused || video.error) renewSource(video);
+    return true;
+  }
+  get ratio(): [number, number] {
+    const { width, height } = this.file;
+    return width && height ? [width, height] : [16, 9];
+  }
+  get estimatedHeight() {
+    const [width, height] = this.ratio;
+    return Math.round((Math.min(this.width ?? this.file.width ?? columnGuess, columnGuess) * height) / width);
+  }
+  toDOM(view: EditorView) {
+    const wrap = document.createElement("div");
+    wrap.className = "cm-embed";
+    const video = document.createElement("video");
+    video.className = "cm-embed-video";
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = "metadata";
+    video.setAttribute("aria-label", this.alt);
+    const [width, height] = this.ratio;
+    video.style.aspectRatio = `${width} / ${height}`;
+    const drawn = this.width ?? this.file.width;
+    video.style.width = drawn ? `${drawn}px` : "100%";
+    video.addEventListener("pause", () => renewSource(video));
+    video.addEventListener("error", () => renewSource(video));
+    video.src = this.file.url;
+    const at = videoPlace.get(this.file.id);
+    if (at) video.addEventListener("loadedmetadata", () => (video.currentTime = at), { once: true });
+    wrap.append(video);
+    revealOnPress(wrap, view);
+    return wrap;
+  }
+  destroy(dom: HTMLElement) {
+    const video = dom.querySelector("video");
+    if (video?.currentTime) videoPlace.set(this.file.id, video.currentTime);
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
 /** A file the embed names that Hone does not have, said quietly in its place. */
 export class MissingWidget extends WidgetType {
   constructor(readonly name: string) {
@@ -190,7 +276,12 @@ export function embedDecorations(state: EditorState, embeds: PlacedEmbed[], foun
     if (file === undefined) continue;
     const onLine = focused && ranges.some((range) => range.from <= embed.lineTo && range.to >= embed.lineFrom);
     if (!onLine) out.push(hidden.range(embed.from, embed.to));
-    const widget = file ? new ImageWidget(file, embed.width, embed.alt ?? nameOf(embed.target)) : new MissingWidget(nameOf(embed.target));
+    const alt = embed.alt ?? nameOf(embed.target);
+    const widget = !file
+      ? new MissingWidget(nameOf(embed.target))
+      : file.video
+        ? new VideoWidget(file, embed.width, alt)
+        : new ImageWidget(file, embed.width, alt);
     const { at, side } = placeOf(embed, state.doc.length);
     out.push(Decoration.widget({ widget, block: true, side }).range(at));
   }
@@ -308,6 +399,7 @@ const lookup = ViewPlugin.fromClass(
 const theme = EditorView.baseTheme({
   ".cm-embed": { paddingBlock: "0.25em", cursor: "text" },
   ".cm-embed-image": { display: "block", maxWidth: "100%", height: "auto" },
+  ".cm-embed-video": { display: "block", maxWidth: "100%", height: "auto", cursor: "default" },
   ".cm-embed-missing": {
     color: "var(--muted-foreground)",
     fontSize: "var(--text-sm)",
@@ -316,7 +408,7 @@ const theme = EditorView.baseTheme({
   },
 });
 
-/** Shows the images a note embeds in place, found through `from`. */
+/** Shows the images and videos a note embeds in place, found through `from`. */
 export function embeddedImages(from: EmbedSource): Extension {
   return [source.of(from), embedField, lookup, theme];
 }
