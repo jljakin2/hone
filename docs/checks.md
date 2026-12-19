@@ -10,7 +10,7 @@ Every check runs by hand and in CI on every pull request. Four of them also run 
 | Type-check | Any TypeScript error, in app code, tests or config | `pnpm typecheck` |
 | Lint | Any ESLint error or warning | `pnpm lint` |
 | Unit tests | A failing unit test | `pnpm test` |
-| Coverage floor | Unit tests covering less than 85% of `src/` | `pnpm test:coverage` |
+| Coverage floor | Unit tests covering less than 85% of `src/lib/`, or less than 75% of `src/` | `pnpm test:coverage` |
 | Browser and database tests | A failing test against the production build and a throwaway Supabase, or a run with more sign-ins than the budget | `pnpm test:e2e`, with a throwaway Supabase running (see below). The speed budgets run only in CI, or by name |
 | Desktop shell test | The desktop window failing to open the production build, sign in, stay signed in after a relaunch, or keep outside links out of the window | `pnpm test:desktop`, with a throwaway Supabase running; on Linux, `xvfb-run -a pnpm test:desktop` |
 | macOS build | A Mac app that does not package, carries no signature, or quits within 15 seconds of starting | CI only, on a Mac runner; `pnpm desktop:build` on a Mac packages it |
@@ -98,7 +98,7 @@ Vitest, with tests beside the code they cover as `*.test.ts` or `*.test.tsx`. Th
 
 `src/test/setup.ts` runs before every test file. It keeps a note's body, the inbox capture and the Write step's paragraphs on the textarea they start as, so tests of the pages around them type into a textarea. The editor's own tests in `src/components/editor/`, and `paragraph-editor.live.test.tsx`, load the real editor (decisions 0022 and 0023).
 
-The floor is 85% of lines, functions, branches and statements across `src/`. It is set in `vitest.config.mts`. Two things are not counted: test files, and `src/components/ui/`, which holds shadcn components as its CLI generated them.
+The floor is 85% of lines, functions, branches and statements across `src/lib/`, where the logic is, and 75% across `src/` as a whole. It is set in `vitest.config.mts`. Screens are not held to 85, so that no test is written only to feed the number. Two things are not counted: test files, and `src/components/ui/`, which holds shadcn components as its CLI generated them.
 
 ## Browser tests
 
