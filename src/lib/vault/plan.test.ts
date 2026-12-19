@@ -27,15 +27,16 @@ describe("readVault", () => {
         "Vault/.obsidian/app.json": "{}",
         "Vault/.obsidian/plugins/x.js": "",
         "Vault/ideas/.DS_Store": "",
-        "Vault/Big.md": "x".repeat(100_001),
+        "Vault/Big.md": "x".repeat(500_001),
+        "Vault/Long.md": "x".repeat(500_000),
         "Vault/Tagged.md": `#${"t".repeat(61)}`,
       }),
     );
 
-    expect(vault.notes.map((note) => note.path)).toEqual(["A.md", "Tagged.md"]);
+    expect(vault.notes.map((note) => note.path)).toEqual(["A.md", "Long.md", "Tagged.md"]);
     expect(vault.skipped).toEqual([
       { path: ".obsidian/", reason: "Hidden folder, 2 files." },
-      { path: "Big.md", reason: "Longer than 100,000 characters." },
+      { path: "Big.md", reason: "Longer than 500,000 characters." },
       { path: "data.csv", reason: "Not a Markdown note." },
       { path: "ideas/.DS_Store", reason: "Hidden file." },
       { path: "ideas/pic.PNG", reason: "Image. Images are not brought in yet." },
