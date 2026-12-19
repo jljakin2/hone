@@ -1,0 +1,17 @@
+{
+  // Compiles the shell for Electron. The root tsconfig type-checks the same files.
+  "compilerOptions": {
+    "target": "ES2023",
+    // CommonJS, because desktop/package.json does not say "type": "module".
+    "module": "node16",
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.test.ts"]
+}

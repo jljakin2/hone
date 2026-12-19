@@ -7,9 +7,9 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["src/test/setup.ts"],
-    // e2e/ specs are Playwright's; the unit tests of their helpers run here.
+    // The specs in e2e/ and desktop/e2e/ are Playwright's; the unit tests of their helpers run here.
     // .claude/ holds card worktrees, each a full copy of the repo with its own tests.
-    exclude: [...configDefaults.exclude, "e2e/**/*.spec.ts", ".claude/**"],
+    exclude: [...configDefaults.exclude, "e2e/**/*.spec.ts", "desktop/e2e/**/*.spec.ts", ".claude/**"],
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],

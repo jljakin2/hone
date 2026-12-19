@@ -1,0 +1,8 @@
+{
+  "name": "hone-desktop",
+  "productName": "Hone",
+  "version": "0.1.0",
+  "description": "Hone in a desktop window.",
+  "private": true,
+  "main": "dist/main.js"
+}
