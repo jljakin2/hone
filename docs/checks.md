@@ -12,7 +12,7 @@ A check either blocks or reports. A blocking check that fails refuses the commit
 | Type-check | Any TypeScript error, in app code, tests or config | `pnpm typecheck` |
 | Lint | Any ESLint error or warning | `pnpm lint` |
 | Unit tests | A failing unit test | `pnpm test` |
-| Second-account and vault round-trip tests | A failing test in `e2e/rls.spec.ts`, `e2e/import.spec.ts` or `e2e/export.spec.ts` | `pnpm test:e2e:blocking`, with a throwaway Supabase running (see below) |
+| Second-account and vault round-trip tests | A failing test in `e2e/rls.spec.ts`, `e2e/import.spec.ts` or `e2e/export.spec.ts` | `pnpm test:e2e:blocking`, with a throwaway Supabase running (see below). One worker: the import and export tests bring in the same vault |
 | Browser and database tests (reports) | A failing test against the production build and a throwaway Supabase, or a run with more sign-ins than the budget | `pnpm test:e2e`, with a throwaway Supabase running (see below). The speed budgets run only in CI, or by name |
 | Desktop shell test (reports) | The desktop window failing to open the production build, sign in, stay signed in after a relaunch, or keep outside links out of the window | `pnpm test:desktop`, with a throwaway Supabase running; on Linux, `xvfb-run -a pnpm test:desktop` |
 | macOS build | A Mac app that does not package, carries no signature, or quits within 15 seconds of starting | CI only, on a Mac runner; `pnpm desktop:build` on a Mac packages it |
