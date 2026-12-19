@@ -1,5 +1,6 @@
 import { cn } from "cn";
 
+import { Logo } from "@/components/brand/logo";
 import { ListSkeleton } from "@/components/notes/list-skeleton";
 import {
   Sidebar,
@@ -43,6 +44,20 @@ export const frameColumnClass = "mx-auto flex w-full max-w-3xl flex-1 flex-col g
 // For a page with a side column on a wide screen. See FrameColumn.
 export const wideColumnClass = `${frameColumnClass} lg:max-w-6xl`;
 
+/**
+ * The logo at the top of the sidebar: the wordmark when it is open, the h when
+ * it is an icon rail. Drawn the same in the skeleton, so nothing moves when the
+ * sidebar's data arrives.
+ */
+export function SidebarLogo() {
+  return (
+    <div className="flex h-8 items-center px-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+      <Logo variant="wordmark-small" className="h-5.5 group-data-[collapsible=icon]:hidden" />
+      <Logo variant="mark" className="hidden h-6 group-data-[collapsible=icon]:block" />
+    </div>
+  );
+}
+
 // One sidebar row: an icon, and a label the icon rail hides. Fixed widths, so
 // the server and the browser draw the same thing.
 function Row({ label }: { label: string }) {
@@ -63,6 +78,7 @@ export function SidebarSkeleton() {
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader aria-hidden="true">
+        <SidebarLogo />
         <SidebarMenu>
           <Row label="w-28" />
           <Row label="w-20" />

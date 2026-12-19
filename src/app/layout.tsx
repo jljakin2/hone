@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { EB_Garamond, Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "next-themes";
 import { earlyKeyScript } from "@/components/inbox/early-key";
 import { themeScript, themeStorageKey } from "@/lib/theme";
@@ -14,6 +14,13 @@ const geistSans = Geist({
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
+  subsets: ["latin"],
+});
+
+// The brand serif, for brand moments only (docs/brand.md). The logo's letters
+// are outlines and need no font.
+const ebGaramond = EB_Garamond({
+  variable: "--font-brand",
   subsets: ["latin"],
 });
 
@@ -37,7 +44,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     // React finds it changed.
     <html
       lang="en"
-      className={cn(geistSans.variable, geistMono.variable, "h-full antialiased")}
+      className={cn(geistSans.variable, geistMono.variable, ebGaramond.variable, "h-full antialiased")}
       suppressHydrationWarning
     >
       <head>

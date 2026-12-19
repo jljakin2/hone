@@ -4,6 +4,7 @@ import { HouseIcon, InboxIcon, NotebookTextIcon, PenLineIcon, SearchIcon, Square
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { SidebarLogo } from "@/components/app-frame/frame-skeleton";
 import { type Place, useCurrentPlace } from "@/components/app-frame/place";
 import { WorkspaceMenu } from "@/components/app-frame/workspace-menu";
 import { openCapture } from "@/components/inbox/editable";
@@ -35,8 +36,8 @@ const places = [
 ] as const satisfies readonly { place: Place; href: string; label: string; icon: unknown }[];
 
 /**
- * The frame's sidebar (decisions 0002 and 0014), in three tiers. At the top the
- * workspace menu, holding everything about the workspace and the account. Under
+ * The frame's sidebar (decisions 0002 and 0014), under the logo, in three
+ * tiers. At the top the workspace menu, holding everything about the workspace and the account. Under
  * it the two things the writer does from anywhere, quiet: a new note and
  * search. Then, set apart, the places they work, with the inbox's count and
  * the essays in progress under Essays. It collapses to an icon rail in the same
@@ -70,6 +71,7 @@ export function AppSidebar({
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
+        <SidebarLogo />
         <SidebarMenu>
           <SidebarMenuItem>
             <WorkspaceMenu
