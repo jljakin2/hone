@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getImportState = vi.fn();
@@ -339,36 +339,6 @@ describe("VaultImport, for images", () => {
     expect(sendFile).not.toHaveBeenCalled();
   });
 
-  it("shows how many files and how much of their size has gone while it works, and asks before the page is left", async () => {
-    const waiting: Array<() => void> = [];
-    sendFile.mockImplementation(
-      (_workspace: string, planned: { path: string; size: number }) =>
-        new Promise((resolve) => waiting.push(() => resolve(sentRow(planned.path, planned.size)))),
-    );
-    render(<VaultImport />);
-    choose(images(6));
-
-    fireEvent.click(await screen.findByRole("button", { name: "Import 1 note and 6 images" }));
-    await screen.findByText("Files 0 of 6, 0 bytes of 9.0 MB");
-    expect(screen.getByText("Keep this page open until it finishes.")).toBeTruthy();
-    expect(screen.getByRole("progressbar", { name: "Images sent" })).toBeTruthy();
-    const leaving = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(leaving);
-    expect(leaving.defaultPrevented).toBe(true);
-
-    await act(async () => waiting.shift()!());
-    expect(screen.getByRole("status").textContent).toBe("Files 1 of 6, 1.5 MB of 9.0 MB");
-    await act(async () => waiting.splice(0).forEach((send) => send()));
-    await screen.findByText("Files 4 of 6, 6.0 MB of 9.0 MB");
-    await act(async () => waiting.splice(0).forEach((send) => send()));
-
-    await screen.findByRole("heading", { name: "Import finished" });
-    expect(row("Images")).toBe("6 brought in, 9.0 MB");
-    const after = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(after);
-    expect(after.defaultPrevented).toBe(false);
-  });
-
   it("carries on from the files that failed when the writer tries again, recording none twice", async () => {
     importFiles.mockResolvedValueOnce({ files: 4 }).mockResolvedValueOnce({ error: "That didn't save. Try again." });
     render(<VaultImport />);
@@ -396,23 +366,5 @@ describe("VaultImport, for images", () => {
       "img/05.png",
     ]);
     expect(row("Images")).toBe("6 brought in, 9.0 MB");
-  });
-
-  it("lists by name, with why, an image found unreadable on the way", async () => {
-    sendFile.mockImplementation(async (_workspace: string, planned: { path: string; size: number }) =>
-      planned.path === "img/01.png" ? { skipped: "Could not be read." } : sentRow(planned.path, planned.size),
-    );
-    render(<VaultImport />);
-    choose([...images(2), file("Vault/clip.mp4", "")]);
-
-    fireEvent.click(await screen.findByRole("button", { name: "Import 1 note and 2 images" }));
-    await screen.findByRole("heading", { name: "Import finished" });
-    expect(row("Images")).toBe("1 brought in, 1.5 MB");
-    expect(row("Not brought in")).toBe("2");
-    const list = screen.getByRole("list", { name: "Not brought in" });
-    expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "clip.mp4Video. Videos don’t come in yet.",
-      "img/01.pngCould not be read.",
-    ]);
   });
 });

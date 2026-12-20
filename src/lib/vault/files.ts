@@ -1,6 +1,6 @@
 import { alreadyThere, retryWaits, statusOf } from "@/lib/storage-errors";
 
-// Images from a vault: which files come in, where each is kept, and how one is
+// Images and videos from a vault: which files come in, where each is kept, and how one is
 // sent. A file comes in as its original bytes, never redrawn or made smaller,
 // so an export can write it back exactly. Shared by the browser, which sends,
 // and the server, which records and signs.
@@ -8,8 +8,10 @@ import { alreadyThere, retryWaits, statusOf } from "@/lib/storage-errors";
 export const fileBucket = "vault-files";
 
 export const fileLimits = {
-  /** The bucket refuses anything larger. */
+  /** The largest image that comes in. */
   bytes: 20 * 1024 * 1024,
+  /** The largest video that comes in; the bucket refuses anything larger. */
+  videoBytes: 50 * 1024 * 1024,
   /** How long a signed address reads a file for. */
   signedSeconds: 60 * 60,
 };
@@ -20,6 +22,9 @@ const extensions = {
   "image/webp": "webp",
   "image/gif": "gif",
   "image/avif": "avif",
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "video/quicktime": "mov",
 } as const;
 
 export type FileType = keyof typeof extensions;
@@ -28,6 +33,11 @@ export function isFileType(type: unknown): type is FileType {
   return typeof type === "string" && Object.hasOwn(extensions, type);
 }
 
+export const isVideo = (type: FileType) => type.startsWith("video/");
+
+/** The most bytes a file of this kind may have. */
+export const limitFor = (type: FileType) => (isVideo(type) ? fileLimits.videoBytes : fileLimits.bytes);
+
 const byExtension: Record<string, FileType> = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
@@ -35,6 +45,9 @@ const byExtension: Record<string, FileType> = {
   webp: "image/webp",
   gif: "image/gif",
   avif: "image/avif",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
 };
 
 const notShown: Record<string, string> = {
@@ -49,7 +62,7 @@ const notShown: Record<string, string> = {
     ["mp3", "m4a", "wav", "ogg", "oga", "flac", "aac", "opus", "3gp"].map((ext) => [ext, "Audio. Hone doesn’t play audio yet."]),
   ),
   ...Object.fromEntries(
-    ["mp4", "m4v", "mov", "webm", "mkv", "ogv", "avi"].map((ext) => [ext, "Video. Videos don’t come in yet."]),
+    ["m4v", "mkv", "ogv", "avi"].map((ext) => [ext, "Video. Hone plays MP4, WebM and MOV videos."]),
   ),
 };
 
@@ -74,7 +87,8 @@ export function size(bytes: number): string {
   return `${(bytes / 1000 / 1000 / 1000).toFixed(1)} GB`;
 }
 
-export const tooLarge = (bytes: number) => `Larger than 20 MB (${size(bytes)}).`;
+export const tooLarge = (bytes: number, type: FileType) =>
+  `Larger than ${limitFor(type) / 1024 / 1024} MB (${size(bytes)}).`;
 
 /** What the first bytes say the file is, whatever its name says. */
 export function sniff(bytes: Uint8Array): FileType | null {
@@ -85,6 +99,10 @@ export function sniff(bytes: Uint8Array): FileType | null {
   if (text(0, "GIF87a") || text(0, "GIF89a")) return "image/gif";
   if (text(0, "RIFF") && text(8, "WEBP")) return "image/webp";
   if (text(4, "ftypavif") || text(4, "ftypavis")) return "image/avif";
+  if (text(4, "ftypqt  ") || ["moov", "mdat", "wide", "free", "skip"].some((box) => text(4, box))) return "video/quicktime";
+  // Audio, raw photos and HEIC are boxes of the same kind: only the video brands are videos.
+  if (["isom", "iso2", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V ", "dash"].some((brand) => text(4, `ftyp${brand}`))) return "video/mp4";
+  if (at(0, 0x1a, 0x45, 0xdf, 0xa3)) return "video/webm";
   return null;
 }
 
@@ -119,7 +137,30 @@ export type Bucket = {
 
 export type Sent = { row: FileRow } | { skipped: string } | { failed: true };
 
-async function dimensions(blob: Blob): Promise<{ width: number; height: number } | null> {
+/** A video's frame size, read by the browser from the start of the file. */
+function videoDimensions(blob: Blob): Promise<{ width: number; height: number } | null> {
+  if (typeof document === "undefined" || typeof URL.createObjectURL !== "function") return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const video = document.createElement("video");
+    const url = URL.createObjectURL(blob);
+    const done = (read: { width: number; height: number } | null) => {
+      clearTimeout(timer);
+      video.removeAttribute("src");
+      video.load();
+      URL.revokeObjectURL(url);
+      resolve(read);
+    };
+    const timer = setTimeout(() => done(null), 5000);
+    video.preload = "metadata";
+    video.muted = true;
+    video.onloadedmetadata = () => done(video.videoWidth && video.videoHeight ? { width: video.videoWidth, height: video.videoHeight } : null);
+    video.onerror = () => done(null);
+    video.src = url;
+  });
+}
+
+async function dimensions(blob: Blob, type: FileType): Promise<{ width: number; height: number } | null> {
+  if (isVideo(type)) return videoDimensions(blob);
   if (typeof createImageBitmap !== "function") return null;
   try {
     const bitmap = await createImageBitmap(blob);
@@ -149,10 +190,15 @@ export async function sendFile(bucket: Bucket, workspaceId: string, file: Planne
   } catch {
     return { skipped: "Could not be read." };
   }
-  if (blob.size > fileLimits.bytes) return { skipped: tooLarge(blob.size) };
   if (blob.size === 0) return { skipped: "Empty file." };
+  const named = fileKind(file.path);
+  const video = named !== null && "type" in named && isVideo(named.type);
   const type = sniff(head);
-  if (!type) return { skipped: "Not a readable JPEG, PNG, WebP, GIF or AVIF image." };
+  // A file is what its bytes say, as long as that is the family its name says.
+  if (!type || isVideo(type) !== video) {
+    return { skipped: video ? "Not a readable MP4, WebM or MOV video." : "Not a readable JPEG, PNG, WebP, GIF or AVIF image." };
+  }
+  if (blob.size > limitFor(type)) return { skipped: tooLarge(blob.size, type) };
 
   const storagePath = await storagePathFor(workspaceId, file.path, type);
   // Storage takes a Blob's own type, which the browser guessed from the name.
@@ -173,7 +219,7 @@ export async function sendFile(bucket: Bucket, workspaceId: string, file: Planne
     await wait(retryWaits[attempt]);
   }
 
-  const read = await dimensions(blob);
+  const read = await dimensions(blob, type);
   return {
     row: {
       path: file.path,
@@ -187,7 +233,7 @@ export async function sendFile(bucket: Bucket, workspaceId: string, file: Planne
 }
 
 const uuid = "[\\da-f]{8}-[\\da-f]{4}-[\\da-f]{4}-[\\da-f]{4}-[\\da-f]{12}";
-const storagePathPattern = new RegExp(`^${uuid}/[\\da-f]{64}\\.(jpg|png|webp|gif|avif)$`);
+const storagePathPattern = new RegExp(`^${uuid}/[\\da-f]{64}\\.(jpg|png|webp|gif|avif|mp4|webm|mov)$`);
 
 /** A vault path inside the folder: no absolute path, no "..", nothing an unzip could put elsewhere. */
 export const insideFolder = (path: string) =>
@@ -215,7 +261,7 @@ export function parseFileRows(value: unknown, workspaceId: string): FileRow[] | 
       r.storagePath.endsWith(`.${extensions[r.type]}`) &&
       Number.isInteger(r.bytes) &&
       (r.bytes as number) >= 1 &&
-      (r.bytes as number) <= fileLimits.bytes &&
+      (r.bytes as number) <= limitFor(r.type) &&
       dimension(r.width) &&
       dimension(r.height)
     );

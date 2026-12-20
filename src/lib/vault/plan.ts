@@ -1,4 +1,4 @@
-import { fileKind, fileLimits, tooLarge, type PlannedFile } from "./files";
+import { fileKind, limitFor, tooLarge, type PlannedFile } from "./files";
 import { parseNoteFile, type VaultNote } from "./parse";
 
 // Works out, in the browser, what a folder will bring in before anything is
@@ -69,7 +69,7 @@ export async function readVault(files: VaultFile[]): Promise<Vault> {
       const kind = fileKind(path);
       if (kind && "reason" in kind) return skipped.push({ path, reason: kind.reason });
       if (kind) {
-        if (file.size > fileLimits.bytes) return skipped.push({ path, reason: tooLarge(file.size) });
+        if (file.size > limitFor(kind.type)) return skipped.push({ path, reason: tooLarge(file.size, kind.type) });
         return kept.push({ path, size: file.size, blob: file.blob });
       }
       if (!/\.md$/i.test(path)) return skipped.push({ path, reason: "Not a Markdown note." });

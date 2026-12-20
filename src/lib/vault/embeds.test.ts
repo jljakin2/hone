@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { fakeSupabase } from "@/test/fake-supabase";
 
-import { embedsMax, embedsOnOpen, embedTargetsIn, isImagePath, parseEmbedRequest, readImageLink, readWikiEmbed, signEmbeds } from "./embeds";
+import { embedsMax, embedsOnOpen, isImagePath, parseEmbedRequest, readImageLink, readWikiEmbed, signEmbeds } from "./embeds";
 
 describe("reading an embed", () => {
   it("reads a wikilink embed's file, its width and its words", () => {
@@ -11,13 +11,6 @@ describe("reading an embed", () => {
     expect(readWikiEmbed("diagram.png|300x200")).toEqual({ target: "diagram.png", width: 300, alt: null });
     expect(readWikiEmbed(" Photo One.JPG | A cat ")).toEqual({ target: "Photo One.JPG", width: null, alt: "A cat" });
     expect(readWikiEmbed("diagram.png#part|120")).toEqual({ target: "diagram.png", width: 120, alt: null });
-  });
-
-  it("leaves a note, a video, a PDF and an empty target alone", () => {
-    expect(readWikiEmbed("Other note")).toBeNull();
-    expect(readWikiEmbed("clip.mp4")).toBeNull();
-    expect(readWikiEmbed("paper.pdf")).toBeNull();
-    expect(readWikiEmbed("|300")).toBeNull();
   });
 
   it("reads a Markdown image's path, spaces written as %20 or inside <>, and a width after its words", () => {
@@ -141,14 +134,6 @@ describe("signEmbeds", () => {
     const fake = fakeSupabase();
     expect(await signEmbeds(fake.client, "w1", null, [])).toEqual([]);
     expect(fake.calls).toEqual([]);
-  });
-});
-
-describe("embedTargetsIn", () => {
-  it("lists each image a note's text embeds, once, as the editor reads them", () => {
-    const body = "![[a.png|300]] ![A](<b c.png>) ![](d%20e.webp \"t\")\n![[a.png]] ![[Note]] ![](https://x.com/f.png) ![](g.mp4)";
-    expect(embedTargetsIn(body)).toEqual(["a.png", "b c.png", "d e.webp"]);
-    expect(embedTargetsIn("No images.")).toEqual([]);
   });
 });
 

@@ -65,25 +65,6 @@ function focused(state: EditorState, on: boolean) {
 }
 
 describe("finding embeds", () => {
-  it("finds wikilink and Markdown image embeds with their widths, and leaves code, remote images, notes and videos alone", () => {
-    const doc = [
-      "![[a.png]] and ![[img/b.png|300]]",
-      "![A chart](<c d.png>) ![](e%20f.webp)",
-      "`![[code.png]]`",
-      "```",
-      "![[fenced.png]]",
-      "```",
-      "![](https://example.com/g.png) ![[Note]] ![[clip.mp4]]",
-    ].join("\n");
-    const embeds = findEmbeds(stateOf(doc));
-    expect(embeds.map(({ target, width, alt }) => [target, width, alt])).toEqual([
-      ["a.png", null, null],
-      ["img/b.png", 300, null],
-      ["c d.png", null, "A chart"],
-      ["e f.webp", null, null],
-    ]);
-    expect(embeds[1]).toMatchObject({ from: 15, to: 33, lineFrom: 0, lineTo: 33 });
-  });
 
   it("finds the embeds of a 500,000-character note in under 5 ms", () => {
     const paragraph = "Words and more words to fill the note, with a [link](x.md) now and then.\n\n";

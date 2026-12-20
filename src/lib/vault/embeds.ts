@@ -1,9 +1,9 @@
 import type { Client } from "@/lib/supabase/signed-in";
 
-import { fileBucket, fileKind, fileLimits, insideFolder } from "./files";
+import { fileBucket, fileKind, fileLimits, insideFolder, isFileType, isVideo } from "./files";
 import { resolver } from "./plan";
 
-// Images a note embeds, `![[a.png|300]]` or `![words](a.png)`, and where each
+// Images and videos a note embeds, `![[a.png|300]]` or `![words](a.png)`, and where each
 // is kept. The embed's text is never changed: these only read it, and find
 // the file it names among the images brought in from the vault.
 
@@ -11,7 +11,7 @@ import { resolver } from "./plan";
 export type Embed = { target: string; width: number | null; alt: string | null };
 
 /** A file an embed names, found in Hone: a short-lived address to read it at, and its size. */
-export type EmbedFile = { target: string; id: string; url: string; width: number | null; height: number | null };
+export type EmbedFile = { target: string; id: string; url: string; width: number | null; height: number | null; video?: boolean };
 
 // File names go to the database in the address of one request, which must stay short.
 export const embedsMax = 50;
@@ -24,9 +24,17 @@ const imageKinds = /^(jpe?g|png|webp|gif|avif|heic|heif|tiff?|bmp|svg)$/;
 export function isImagePath(path: string): boolean {
   const kind = fileKind(path);
   if (!kind) return false;
-  if ("type" in kind) return true;
+  if ("type" in kind) return !isVideo(kind.type);
   return imageKinds.test(/\.([^./]+)$/.exec(path)![1].toLowerCase());
 }
+
+/** Whether a path names a video Hone keeps. */
+export function isVideoPath(path: string): boolean {
+  const kind = fileKind(path);
+  return kind !== null && "type" in kind && isVideo(kind.type);
+}
+
+const embeddable = (path: string) => isImagePath(path) || isVideoPath(path);
 
 /** Obsidian's size after a `|`: `300`, or `300x200`, of which the width is used. */
 function widthOf(part: string): number | null {
@@ -38,7 +46,7 @@ function widthOf(part: string): number | null {
 export function readWikiEmbed(inner: string): Embed | null {
   const [name, ...rest] = inner.split("|");
   const target = name.split("#")[0].trim();
-  if (!target || !isImagePath(target)) return null;
+  if (!target || !embeddable(target)) return null;
   let width: number | null = null;
   const words: string[] = [];
   for (const part of rest) {
@@ -63,7 +71,7 @@ export function readImageLink(words: string, url: string): Embed | null {
   const href = (bracketed ? bracketed[1] : url).split(/[#?]/)[0];
   if (!href || /^[a-z][\w+.-]*:/i.test(href)) return null;
   const target = decode(href);
-  if (!isImagePath(target)) return null;
+  if (!embeddable(target)) return null;
   const [alt, ...sizes] = words.split("|");
   const width = sizes.length ? widthOf(sizes[sizes.length - 1]) : null;
   return { target, width, alt: alt.trim() || null };
@@ -89,7 +97,7 @@ export async function signEmbeds(supabase: Client, workspace: string, notePath: 
   if (!targets.length) return [];
   const { data: rows, error } = await supabase
     .from("vault_files")
-    .select("id, source_path, storage_path, width, height")
+    .select("id, source_path, storage_path, content_type, width, height")
     .eq("workspace_id", workspace)
     .in("name_key", [...new Set(targets.map(nameOf))]);
   if (error) throw error;
@@ -112,7 +120,8 @@ export async function signEmbeds(supabase: Client, workspace: string, notePath: 
   return found.map(({ target, row }) => {
     const url = urls.get(row.storage_path);
     if (!url) throw new Error(`Storage did not sign ${row.storage_path}`);
-    return { target, id: row.id, url, width: row.width, height: row.height };
+    const video = isFileType(row.content_type) && isVideo(row.content_type);
+    return { target, id: row.id, url, width: row.width, height: row.height, ...(video && { video }) };
   });
 }
 
