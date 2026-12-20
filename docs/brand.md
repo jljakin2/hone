@@ -51,3 +51,18 @@ Plain words. Short sentences. Second person: "your notes", "you". Say what happe
 Never: "AI-powered", a sparkle icon, exclamation marks.
 
 At the door: "Join the rebellion." Inside: quiet, plain labels.
+
+## Logo files
+
+The full set is in `docs/brand/logo/`, as SVG. The app draws its own logo from `src/components/brand/`; these are for everything outside it.
+
+| File | Use |
+|---|---|
+| `hone-wordmark.svg`, `hone-wordmark-dark.svg` | The logo, on light and on dark grounds. |
+| `hone-wordmark-small.svg`, `hone-wordmark-dark-small.svg` | The logo under about 120px wide: the marker's end is simpler. |
+| `hone-mark.svg`, `hone-mark-dark.svg` | The small "h", where the word does not fit. |
+| `hone-app-icon.svg`, `hone-app-icon-dark.svg`, `hone-app-icon-tinted.svg` | App icons: light, dark, and tinted for a themed home screen. |
+| `hone-avatar.svg` | A circle crop, for social accounts. |
+| `hone-favicon.svg`, `hone-favicon-16.svg`, `hone-favicon-16-dark.svg` | Browser tab; the 16px ones are drawn on the pixel grid. |
+| `hone-wordmark-one-colour-hatched.svg` | One ink, for print. |
+| `hone-wordmark-one-colour-solid.svg`, `hone-mark-one-colour.svg` | One ink, for cloth, engraving and anything under 24px. |
