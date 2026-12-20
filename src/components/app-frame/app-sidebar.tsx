@@ -1,6 +1,6 @@
 "use client";
 
-import { HouseIcon, InboxIcon, NotebookTextIcon, PenLineIcon, SearchIcon, SquarePenIcon } from "lucide-react";
+import { HouseIcon, InboxIcon, NotebookTextIcon, PenLineIcon, SquarePenIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -9,10 +9,10 @@ import { type Place, useCurrentPlace } from "@/components/app-frame/place";
 import { WorkspaceMenu } from "@/components/app-frame/workspace-menu";
 import { openCapture } from "@/components/inbox/editable";
 import { useInboxCount } from "@/components/inbox/inbox-count";
-import { focusNoteSearch } from "@/components/notes/note-filters";
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarHeader,
   SidebarMenu,
@@ -36,11 +36,11 @@ const places = [
 ] as const satisfies readonly { place: Place; href: string; label: string; icon: unknown }[];
 
 /**
- * The frame's sidebar (decisions 0002 and 0014), under the logo, in three
- * tiers. At the top the workspace menu, holding everything about the workspace and the account. Under
- * it the two things the writer does from anywhere, quiet: a new note and
- * search. Then, set apart, the places they work, with the inbox's count and
- * the essays in progress under Essays. It collapses to an icon rail in the same
+ * The frame's sidebar (decisions 0002, 0014 and 0030): the logo, then the
+ * places the writer works, with the inbox's count and the essays in progress
+ * under Essays. At its foot, New note, then the workspace menu, which holds
+ * everything about the workspace and the account and opens upward. Search is
+ * the command menu, from the top bar. It collapses to an icon rail in the same
  * order, and on a phone it opens as a sheet.
  */
 export function AppSidebar({
@@ -72,56 +72,6 @@ export function AppSidebar({
     <Sidebar collapsible="icon">
       <SidebarHeader>
         <SidebarLogo />
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <WorkspaceMenu
-              workspaceName={workspaceName}
-              memberEmail={memberEmail}
-              isActive={current === "workspace"}
-            />
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              render={
-                <Link
-                  href="/inbox?new"
-                  onClick={(event) => {
-                    // A new tab or window follows the link as it is.
-                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                    closeSheet();
-                    // The capture opens in place, on any page.
-                    event.preventDefault();
-                    openCapture();
-                  }}
-                />
-              }
-              tooltip="New note"
-              variant="muted"
-            >
-              <SquarePenIcon aria-hidden="true" strokeWidth={1.5} />
-              <span>New note</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              render={
-                <Link
-                  href="/notecards?search"
-                  onClick={(event) => {
-                    closeSheet();
-                    // Already on Notecards: there is nowhere to go, only the field to type in.
-                    if (pathname === "/notecards" && focusNoteSearch()) event.preventDefault();
-                  }}
-                />
-              }
-              tooltip="Search notes"
-              variant="muted"
-            >
-              <SearchIcon aria-hidden="true" strokeWidth={1.5} />
-              <span>Search notes</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
       </SidebarHeader>
 
       <SidebarContent>
@@ -182,6 +132,39 @@ export function AppSidebar({
           </nav>
         </SidebarGroup>
       </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              render={
+                <Link
+                  href="/inbox?new"
+                  onClick={(event) => {
+                    // A new tab or window follows the link as it is.
+                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    closeSheet();
+                    // The capture opens in place, on any page.
+                    event.preventDefault();
+                    openCapture();
+                  }}
+                />
+              }
+              tooltip="New note"
+              variant="muted"
+            >
+              <SquarePenIcon aria-hidden="true" strokeWidth={1.5} />
+              <span>New note</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <WorkspaceMenu
+              workspaceName={workspaceName}
+              memberEmail={memberEmail}
+              isActive={current === "workspace"}
+            />
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   );

@@ -41,7 +41,7 @@ const themes = [
 ] as const;
 
 /**
- * The workspace's name at the top of the sidebar, opening everything about the
+ * The workspace's name at the foot of the sidebar, opening everything about the
  * workspace and the account: who is in it, bringing notes in and out, the
  * theme on this device, and signing out. As in Linear, none of it takes a row
  * of its own in the sidebar.
@@ -82,7 +82,12 @@ export function WorkspaceMenu({
         <span className="min-w-0 flex-1 truncate font-medium">{workspaceName}</span>
         <ChevronsUpDownIcon aria-hidden="true" strokeWidth={1.5} className="text-muted-foreground" />
       </SidebarMenuButton>
-      <DropdownMenuContent side={isMobile || state === "expanded" ? "bottom" : "right"} align="start" className="w-60">
+      {/* At the sidebar's foot it opens upward; from the rail, to its right, along the foot. */}
+      <DropdownMenuContent
+        side={isMobile || state === "expanded" ? "top" : "right"}
+        align={isMobile || state === "expanded" ? "start" : "end"}
+        className="w-60"
+      >
         <DropdownMenuGroup>
           <DropdownMenuLabel className="truncate">{memberEmail}</DropdownMenuLabel>
           <DropdownMenuSub>

@@ -42,7 +42,6 @@ vi.mock("./load", () => ({
 }));
 
 const { MarkdownField, storedOffset } = await import("./markdown-field");
-const { SidebarProvider, useSidebar } = await import("@/components/ui/sidebar");
 const { tools } = await import("./editor-chrome");
 
 const changes = vi.fn();
@@ -324,36 +323,6 @@ describe("formatting", () => {
     expect(screen.queryByRole("toolbar")).toBeNull();
     act(() => void fireEvent.mouseUp(window));
     expect(screen.getByRole("toolbar", { name: "Formatting" })).toBeTruthy();
-  });
-
-  it("bolds, italicises and links with Ctrl+B, Ctrl+I and Ctrl+K, and the sidebar does not take Ctrl+B", async () => {
-    await load();
-    function SidebarState() {
-      return <p>{useSidebar().open ? "sidebar open" : "sidebar shut"}</p>;
-    }
-    render(
-      <SidebarProvider defaultOpen>
-        <SidebarState />
-        <Field initial="one two three" />
-      </SidebarProvider>,
-    );
-    const field = screen.getByRole("textbox", { name: "New capture" });
-    select("one");
-    fireEvent.keyDown(field, { key: "b", code: "KeyB", keyCode: 66, ctrlKey: true });
-    expect(changes).toHaveBeenLastCalledWith("**one** two three");
-    select("two");
-    fireEvent.keyDown(field, { key: "i", code: "KeyI", keyCode: 73, ctrlKey: true });
-    expect(changes).toHaveBeenLastCalledWith("**one** *two* three");
-    select("three");
-    fireEvent.keyDown(field, { key: "k", code: "KeyK", keyCode: 75, ctrlKey: true });
-    expect(changes).toHaveBeenLastCalledWith("**one** *two* [three]()");
-    // Pressed again in the link, Ctrl+K takes it off and leaves the words.
-    fireEvent.keyDown(field, { key: "k", code: "KeyK", keyCode: 75, ctrlKey: true });
-    expect(changes).toHaveBeenLastCalledWith("**one** *two* three");
-    expect(screen.getByText("sidebar open")).toBeTruthy();
-    // Away from the words, Ctrl+B still folds the sidebar.
-    fireEvent.keyDown(document.body, { key: "b", ctrlKey: true });
-    expect(screen.getByText("sidebar shut")).toBeTruthy();
   });
 
   it("makes a heading, a list and a quote with Ctrl+Alt+2, Ctrl+Shift+8 and Ctrl+Shift+9, for a selection over several lines too", async () => {

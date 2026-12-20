@@ -1,0 +1,343 @@
+"use client";
+
+import { defaultFilter } from "cmdk";
+import {
+  FileTextIcon,
+  FolderInputIcon,
+  FolderOutputIcon,
+  HouseIcon,
+  InboxIcon,
+  LogOutIcon,
+  type LucideIcon,
+  NotebookTextIcon,
+  PanelLeftIcon,
+  PenLineIcon,
+  SearchIcon,
+  SquarePenIcon,
+  SunMoonIcon,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useTheme } from "next-themes";
+import { useEffect, useRef, useState } from "react";
+
+import { Keys, withMod } from "@/components/command-menu/keys";
+import { isEditable, openCapture } from "@/components/inbox/editable";
+import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
+import {
+  Command,
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandShortcut,
+} from "@/components/ui/command";
+import { useSidebar } from "@/components/ui/sidebar";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { leave } from "@/lib/auth/leave";
+import { type FoundNote, type FoundPiece, recentNotes, searchMenu } from "@/lib/search/menu-search";
+import { createClient } from "@/lib/supabase/client";
+
+// How long typing rests before the notes are searched.
+const searchAfter = 150;
+
+let opener: (() => void) | null = null;
+
+/** Opens the command menu, from the search button. */
+export function openCommandMenu() {
+  opener?.();
+}
+
+type Action = {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  keys?: string;
+  run: () => void;
+};
+
+/** The search icon in the top bar, beside the sidebar's toggle. */
+export function SearchButton({ className }: { className?: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Search and commands"
+            className={className}
+            onClick={openCommandMenu}
+          />}
+      >
+        <SearchIcon />
+      </TooltipTrigger>
+      <TooltipContent side="bottom">
+        Search
+        <Keys keys="Mod-P" />
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** Whether a menu, or a dialog other than the capture, is open over the page. */
+function overlayOpen() {
+  return document.querySelector('[role="dialog"]:not([data-capture-dialog]), [role="alertdialog"], [role="menu"]') !== null;
+}
+
+/**
+ * Notion's command menu (decision 0030): Cmd or Ctrl+P or K, from anywhere,
+ * even mid-sentence, opens one field that finds notes and essays and runs
+ * commands. Escape puts the cursor back where it was. Here too are the app's
+ * other keys: the sidebar, the theme, and back and forward.
+ */
+export function CommandMenu() {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [recent, setRecent] = useState<FoundNote[]>([]);
+  const [found, setFound] = useState<{ search: string; notes: FoundNote[]; pieces: FoundPiece[] } | null>(null);
+  const [failed, setFailed] = useState(false);
+  // The row the arrows are on.
+  const [selected, setSelected] = useState("");
+  // Whether the writer has moved with the arrows since they last typed:
+  // results arriving late do not take the row they chose.
+  const chosen = useRef(false);
+  // Whether there is a search, so the recent notes, arriving late, are not what is shown.
+  const searching = useRef(false);
+  // What runs once the menu has closed and given the cursor back, so a capture it opens keeps it.
+  const [afterClose, setAfterClose] = useState<(() => void) | null>(null);
+  const later = (run: () => void) => setAfterClose(() => run);
+  const router = useRouter();
+  const { resolvedTheme, setTheme } = useTheme();
+  const { toggleSidebar, state, isMobile, openMobile } = useSidebar();
+  const sidebarShown = isMobile ? openMobile : state === "expanded";
+  const nextTheme = resolvedTheme === "dark" ? "light" : "dark";
+
+  const commands: { heading: string; items: Action[] }[] = [
+    {
+      heading: "Go to",
+      items: [
+        { id: "home", label: "Home", icon: HouseIcon, run: () => router.push("/") },
+        { id: "inbox", label: "Inbox", icon: InboxIcon, run: () => router.push("/inbox") },
+        { id: "notecards", label: "Notecards", icon: NotebookTextIcon, run: () => router.push("/notecards") },
+        { id: "essays", label: "Essays", icon: PenLineIcon, run: () => router.push("/essays") },
+      ],
+    },
+    {
+      heading: "Commands",
+      items: [
+        { id: "new-note", label: "New note", icon: SquarePenIcon, keys: "N", run: () => later(openCapture) },
+        { id: "new-piece", label: "Start a piece", icon: PenLineIcon, run: () => router.push("/pieces/new") },
+        { id: "import", label: "Import notes", icon: FolderInputIcon, run: () => router.push("/import") },
+        { id: "export", label: "Export notes", icon: FolderOutputIcon, run: () => router.push("/export") },
+        {
+          id: "theme",
+          label: nextTheme === "dark" ? "Switch to dark theme" : "Switch to light theme",
+          icon: SunMoonIcon,
+          keys: "Mod-Shift-L",
+          run: () => later(() => setTheme(nextTheme)),
+        },
+        {
+          id: "sidebar",
+          label: sidebarShown ? "Hide sidebar" : "Show sidebar",
+          icon: PanelLeftIcon,
+          keys: "Mod-\\",
+          run: () => later(toggleSidebar),
+        },
+        { id: "sign-out", label: "Sign out", icon: LogOutIcon, run: () => void leave() },
+      ],
+    },
+  ];
+
+  // The keys, from anywhere in the app.
+  const keys = useRef({ toggleSidebar, setTheme, nextTheme, router });
+  useEffect(() => {
+    keys.current = { toggleSidebar, setTheme, nextTheme, router };
+  });
+  useEffect(() => {
+    opener = () => setOpen(true);
+    const press = (event: KeyboardEvent) => {
+      // Mid-word in another language's input, the keys are the writer's.
+      if (event.isComposing || event.keyCode === 229) return;
+      const key = event.key.toLowerCase();
+      if (withMod(event) && (key === "p" || key === "k")) {
+        // Cmd or Ctrl+K on selected words is a link, which the editor has made.
+        if (event.defaultPrevented) return;
+        event.preventDefault();
+        setOpen((now) => !now);
+      } else if (withMod(event) && (event.code === "Backslash" || key === "\\")) {
+        event.preventDefault();
+        keys.current.toggleSidebar();
+      } else if (withMod(event, { shift: true }) && (event.code === "KeyL" || key === "l")) {
+        event.preventDefault();
+        keys.current.setTheme(keys.current.nextTheme);
+      } else if (withMod(event) && (event.code === "BracketLeft" || event.code === "BracketRight")) {
+        // In a field, Cmd or Ctrl+[ and ] indent, as the editor has them.
+        if (event.defaultPrevented || isEditable(event.target) || isEditable(document.activeElement) || overlayOpen()) return;
+        event.preventDefault();
+        if (event.code === "BracketLeft") keys.current.router.back();
+        else keys.current.router.forward();
+      }
+    };
+    window.addEventListener("keydown", press);
+    return () => {
+      opener = null;
+      window.removeEventListener("keydown", press);
+    };
+  }, []);
+
+  // The notes changed last, read each time the menu opens.
+  useEffect(() => {
+    if (!open) return;
+    const stop = new AbortController();
+    recentNotes(createClient(), stop.signal).then((notes) => {
+      setRecent(notes);
+      // The note changed last is the one Enter opens, as in Todoist.
+      if (notes[0] && !chosen.current && !searching.current) setSelected(`note-${notes[0].id}`);
+    }, () => {});
+    return () => stop.abort();
+  }, [open]);
+
+  // The search, once typing rests. Commands are matched at once and never wait for it.
+  const query = search.trim();
+  useEffect(() => {
+    if (!query) return;
+    const stop = new AbortController();
+    const timer = setTimeout(() => {
+      searchMenu(createClient(), query, stop.signal).then(
+        (result) => {
+          setFound({ search: query, ...result });
+          setFailed(false);
+          // The best match is the one Enter opens, as soon as it is there.
+          const first = result.notes[0] ? `note-${result.notes[0].id}` : result.pieces[0] && `piece-${result.pieces[0].id}`;
+          if (first && !chosen.current) setSelected(first);
+        },
+        () => {
+          if (!stop.signal.aborted) setFailed(true);
+        },
+      );
+    }, searchAfter);
+    return () => {
+      clearTimeout(timer);
+      stop.abort();
+    };
+  }, [query]);
+
+  const choose = (run: () => void) => {
+    run();
+    setOpen(false);
+  };
+  const goTo = (href: string) => choose(() => router.push(href));
+
+  const matching = commands
+    .map(({ heading, items }) => ({
+      heading,
+      items: query ? items.filter((item) => defaultFilter(item.label, query) > 0) : items,
+    }))
+    .filter(({ items }) => items.length > 0);
+  // Results for an earlier search stay until the new ones come, so the list does not jump.
+  const notes = query ? (found?.notes ?? []) : recent;
+  const pieces = query ? (found?.pieces ?? []) : [];
+
+  return (
+    <CommandDialog
+      open={open}
+      onOpenChange={setOpen}
+      onOpenChangeComplete={(now) => {
+        if (now) return;
+        // Each time it opens, it starts empty.
+        chosen.current = false;
+        searching.current = false;
+        setSearch("");
+        setSelected("");
+        setFound(null);
+        setFailed(false);
+        setAfterClose(null);
+        afterClose?.();
+      }}
+      title="Search and commands"
+      description="Find a note or an essay, or run a command."
+    >
+      <Command
+        shouldFilter={false}
+        vimBindings={false}
+        loop
+        value={selected}
+        onValueChange={setSelected}
+        onKeyDown={(event) => {
+          if (["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) chosen.current = true;
+        }}
+      >
+        <CommandInput
+          value={search}
+          onValueChange={(next) => {
+            chosen.current = false;
+            searching.current = next.trim() !== "";
+            setSearch(next);
+          }}
+          placeholder="Search or type a command"
+          aria-label="Search notes and essays, or type a command"
+        />
+        <CommandList className="max-h-[min(24rem,50dvh)]">
+        <CommandEmpty>{query && found?.search === query ? `Nothing found for “${query}”` : null}</CommandEmpty>
+        {notes.length > 0 && (
+          <CommandGroup heading={query ? "Notes" : "Recent"}>
+            {notes.map((note) => (
+              <CommandItem key={note.id} value={`note-${note.id}`} onSelect={() => goTo(`/notes/${note.id}`)}>
+                <FileTextIcon aria-hidden="true" strokeWidth={1.5} />
+                <span className="truncate">{note.label}</span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+        {pieces.length > 0 && (
+          <CommandGroup heading="Essays">
+            {pieces.map((piece) => (
+              <CommandItem key={piece.id} value={`piece-${piece.id}`} onSelect={() => goTo(`/pieces/${piece.id}`)}>
+                <PenLineIcon aria-hidden="true" strokeWidth={1.5} />
+                {piece.claim ? (
+                  <span className="truncate">{piece.claim}</span>
+                ) : (
+                  <span className="truncate italic">No claim yet</span>
+                )}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+        {failed && query && <p className="px-3 py-2 text-sm text-pretty text-muted-foreground">Notes could not be searched just now.</p>}
+        {matching.map(({ heading, items }) => (
+          <CommandGroup key={heading} heading={heading}>
+            {items.map((item) => (
+              <CommandItem key={item.id} value={item.id} onSelect={() => choose(item.run)}>
+                <item.icon aria-hidden="true" strokeWidth={1.5} />
+                <span className="truncate">{item.label}</span>
+                {item.keys && (
+                  <CommandShortcut>
+                    <Keys keys={item.keys} />
+                  </CommandShortcut>
+                )}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ))}
+        </CommandList>
+        <div aria-hidden="true" className="flex items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground max-md:hidden">
+          <span className="flex items-center gap-1.5">
+            <Kbd>↑</Kbd>
+            <Kbd>↓</Kbd>
+            Move
+          </span>
+          <span className="flex items-center gap-1.5">
+            <Kbd>↵</Kbd>
+            Open
+          </span>
+          <span className="flex items-center gap-1.5">
+            <Kbd>esc</Kbd>
+            Close
+          </span>
+        </div>
+      </Command>
+    </CommandDialog>
+  );
+}

@@ -5,6 +5,7 @@ import { ListSkeleton } from "@/components/notes/list-skeleton";
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarHeader,
   SidebarMenu,
@@ -79,11 +80,6 @@ export function SidebarSkeleton() {
     <Sidebar collapsible="icon">
       <SidebarHeader aria-hidden="true">
         <SidebarLogo />
-        <SidebarMenu>
-          <Row label="w-28" />
-          <Row label="w-20" />
-          <Row label="w-24" />
-        </SidebarMenu>
       </SidebarHeader>
       <SidebarContent aria-hidden="true">
         <SidebarGroup>
@@ -95,6 +91,12 @@ export function SidebarSkeleton() {
           </SidebarMenu>
         </SidebarGroup>
       </SidebarContent>
+      <SidebarFooter aria-hidden="true">
+        <SidebarMenu>
+          <Row label="w-20" />
+          <Row label="w-28" />
+        </SidebarMenu>
+      </SidebarFooter>
     </Sidebar>
   );
 }

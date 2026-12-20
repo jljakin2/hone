@@ -5,12 +5,14 @@ import { AppSidebar } from "@/components/app-frame/app-sidebar";
 import { Logo } from "@/components/brand/logo";
 import { FrameColumn } from "@/components/app-frame/frame-column";
 import { FrameProvider } from "@/components/app-frame/frame-provider";
+import { SidebarToggle } from "@/components/app-frame/sidebar-toggle";
+import { CommandMenu, SearchButton } from "@/components/command-menu/command-menu";
 import { FoldIfCollapsed, frameHeaderClass, PageSkeleton, SidebarSkeleton } from "@/components/app-frame/frame-skeleton";
 import { CaptureKey } from "@/components/inbox/capture-key";
 import { CaptureScope } from "@/components/inbox/capture-scope";
 import { InboxCapture } from "@/components/inbox/pile";
 import { SendKeptNotes } from "@/components/notes/send-kept-notes";
-import { SidebarInset, SidebarTrigger } from "@/components/ui/sidebar";
+import { SidebarInset } from "@/components/ui/sidebar";
 import { countInbox } from "@/lib/notes/queries";
 import { listPieces } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
@@ -52,9 +54,11 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
       {/* SidebarInset is the page's <main>. */}
       <SidebarInset>
         <header className={frameHeaderClass}>
-          <SidebarTrigger aria-label="Toggle sidebar" title="Toggle sidebar (Ctrl+B or ⌘B)" />
+          <SidebarToggle />
           {/* On a phone the sidebar is a sheet, out of sight; the h stays. */}
           <Logo variant="mark" className="h-6 md:hidden" />
+          {/* Beside the toggle on a computer; at the right edge on a phone, by the thumb. */}
+          <SearchButton className="max-md:ms-auto" />
         </header>
         <Suspense fallback={<PageSkeleton />}>
           <FrameCapture>
@@ -62,6 +66,7 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
           </FrameCapture>
         </Suspense>
       </SidebarInset>
+      <CommandMenu />
     </FrameProvider>
   );
 }
