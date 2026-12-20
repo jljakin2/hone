@@ -24,13 +24,15 @@ export function withMod(event: KeyboardEvent, { shift = false } = {}) {
 }
 
 /**
- * A shortcut, written `Mod-Shift-L`, as this computer's keys: ⌘ ⇧ L on a Mac,
- * Ctrl Shift L elsewhere; Alt is ⌥ on a Mac. `joined`, where room is short,
+ * A shortcut, written `Mod-Shift-L` or as CodeMirror does (`Mod-b`), as this
+ * computer's keys: ⌘ ⇧ L on a Mac, Ctrl Shift L elsewhere; Alt is ⌥ on a Mac. `joined`, where room is short,
  * puts them in one key as each system writes them: ⌘⇧L, or Ctrl+Shift+L.
  */
 export function Keys({ keys, className, joined = false }: { keys: string; className?: string; joined?: boolean }) {
   const mac = useMac();
-  const parts = keys.split("-").map((part) => ({ Mod: mac ? "⌘" : "Ctrl", Alt: mac ? "⌥" : "Alt", Shift: mac ? "⇧" : "Shift" })[part] ?? part);
+  const parts = keys
+    .split("-")
+    .map((part) => ({ Mod: mac ? "⌘" : "Ctrl", Alt: mac ? "⌥" : "Alt", Shift: mac ? "⇧" : "Shift" })[part] ?? (part.length === 1 ? part.toUpperCase() : part));
   const spoken = keys
     .split("-")
     .map((part) => ({ Mod: mac ? "Command" : "Control", Alt: mac ? "Option" : "Alt", "\\": "Backslash" })[part] ?? part)

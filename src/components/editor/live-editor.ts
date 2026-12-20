@@ -7,6 +7,7 @@ import { imageFiles } from "@/components/inbox/editable";
 import { isPhone } from "@/hooks/use-mobile";
 import { embeddedImages, type EmbedSource } from "@/lib/editor/embeds";
 import { continueMarkup, linkKey, onListLines, toggleBlock, toggleInline, type StateCommand } from "@/lib/editor/format";
+import { lineKeys as lineKindKeys, noteKeys } from "@/lib/editor/keys";
 import { editorState } from "@/lib/editor/setup";
 import { closeSlash, matchingBlocks, moveSlash, pickBlock, slashIds, slashOf } from "@/lib/editor/slash";
 import { registerTextHandle } from "@/lib/editor/text-handle";
@@ -92,21 +93,14 @@ const formatKeys: KeyBinding[] = [
     .map((tool) =>
       tool.format === "link" ? { key: tool.key, run: linkKey } : { key: tool.key, run: tool.run, preventDefault: true },
     ),
-  { key: "Mod-Shift-s", run: toggleInline("~~"), preventDefault: true },
-  { key: "Mod-e", run: toggleInline("`"), preventDefault: true },
+  { key: noteKeys.strike.keys, run: toggleInline("~~"), preventDefault: true },
+  { key: noteKeys.code.keys, run: toggleInline("`"), preventDefault: true },
 ];
 
 /** Notion's Cmd or Ctrl+Alt and a number: the line becomes text, a heading, a to-do, a bullet, a number or code. */
-const lineKinds = new Map<string, StateCommand>([
-  ["Digit0", toggleBlock("text")],
-  ["Digit1", toggleBlock("heading", 1)],
-  ["Digit2", toggleBlock("heading", 2)],
-  ["Digit3", toggleBlock("heading", 3)],
-  ["Digit4", toggleBlock("checklist")],
-  ["Digit5", toggleBlock("list")],
-  ["Digit6", toggleBlock("numbered")],
-  ["Digit8", toggleBlock("code")],
-]);
+const lineKinds = new Map<string, StateCommand>(
+  lineKindKeys.map((line) => [`Digit${line.digit}`, toggleBlock(line.kind, line.level)]),
+);
 
 /**
  * Read by the key's place: on a Mac, Option changes the character a key types,
@@ -129,8 +123,8 @@ const lineKeys: KeyBinding = {
 const theirs = new Set(["Enter", "Escape", "Mod-Enter", "Mod-i", "Mod-[", "Mod-]"]);
 const baseKeys: KeyBinding[] = [
   { key: "Enter", run: continueMarkup },
-  { key: "Tab", run: onListLines(indentMore) },
-  { key: "Shift-Tab", run: onListLines(indentLess, { outdent: true }) },
+  { key: noteKeys.indent.keys, run: onListLines(indentMore) },
+  { key: noteKeys.outdent.keys, run: onListLines(indentLess, { outdent: true }) },
   ...historyKeymap,
   ...defaultKeymap.filter((binding) => !theirs.has(binding.key ?? "")),
 ];

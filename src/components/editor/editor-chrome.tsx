@@ -24,6 +24,7 @@ import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { activeFormats, insertLink, toggleBlock, toggleInline, type Format, type StateCommand } from "@/lib/editor/format";
 import type { BlockKind } from "@/lib/editor/format";
+import { lineKey, noteKeys } from "@/lib/editor/keys";
 import { closeSlash, matchingBlocks, pickBlock, slashIds, slashOf } from "@/lib/editor/slash";
 import { cn } from "@/lib/utils";
 
@@ -39,14 +40,14 @@ type Tool = { format: Format; label: string; icon: LucideIcon; run: StateCommand
  */
 export const tools: Tool[][] = [
   [
-    { format: "bold", label: "Bold", icon: BoldIcon, run: toggleInline("**"), key: "Mod-b" },
-    { format: "italic", label: "Italic", icon: ItalicIcon, run: toggleInline("*"), key: "Mod-i" },
-    { format: "link", label: "Link", icon: LinkIcon, run: insertLink, key: "Mod-k" },
+    { format: "bold", label: "Bold", icon: BoldIcon, run: toggleInline("**"), key: noteKeys.bold.keys },
+    { format: "italic", label: "Italic", icon: ItalicIcon, run: toggleInline("*"), key: noteKeys.italic.keys },
+    { format: "link", label: "Link", icon: LinkIcon, run: insertLink, key: noteKeys.link.keys },
   ],
   [
-    { format: "heading", label: "Heading", icon: Heading2Icon, run: toggleBlock("heading"), key: "Mod-Alt-2" },
-    { format: "list", label: "List", icon: ListIcon, run: toggleBlock("list"), key: "Mod-Shift-8" },
-    { format: "quote", label: "Quote", icon: TextQuoteIcon, run: toggleBlock("quote"), key: "Mod-Shift-9" },
+    { format: "heading", label: "Heading", icon: Heading2Icon, run: toggleBlock("heading"), key: lineKey("heading", 2) },
+    { format: "list", label: "List", icon: ListIcon, run: toggleBlock("list"), key: noteKeys.list.keys },
+    { format: "quote", label: "Quote", icon: TextQuoteIcon, run: toggleBlock("quote"), key: noteKeys.quote.keys },
   ],
 ];
 

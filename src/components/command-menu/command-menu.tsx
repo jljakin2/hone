@@ -2,6 +2,7 @@
 
 import { defaultFilter } from "cmdk";
 import {
+  CircleHelpIcon,
   FileTextIcon,
   FolderInputIcon,
   FolderOutputIcon,
@@ -20,7 +21,9 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
 
+import { appKeys } from "@/components/command-menu/app-keys";
 import { Keys, withMod } from "@/components/command-menu/keys";
+import { openKeysPanel, touchOnly } from "@/components/command-menu/keys-panel";
 import { isEditable, openCapture } from "@/components/inbox/editable";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -45,6 +48,13 @@ import { createClient } from "@/lib/supabase/client";
 const searchAfter = 150;
 
 let opener: (() => void) | null = null;
+
+// What had the cursor when the menu opened, for a command that opens something
+// after it, such as the keys panel, to give the cursor back to.
+let before: Element | null = null;
+const remember = () => {
+  before = document.activeElement;
+};
 
 /** Opens the command menu, from the search button. */
 export function openCommandMenu() {
@@ -76,7 +86,7 @@ export function SearchButton({ className }: { className?: string }) {
       </TooltipTrigger>
       <TooltipContent side="bottom">
         Search
-        <Keys keys="Mod-P" />
+        <Keys keys={appKeys.menu.keys[0]} />
       </TooltipContent>
     </Tooltip>
   );
@@ -161,7 +171,7 @@ export function CommandMenu() {
     {
       heading: "Commands",
       items: [
-        { id: "new-note", label: "New note", icon: SquarePenIcon, keys: "N", run: () => later(openCapture) },
+        { id: "new-note", label: "New note", icon: SquarePenIcon, keys: appKeys.newNote.keys[0], run: () => later(openCapture) },
         { id: "new-piece", label: "Start a piece", icon: PenLineIcon, run: () => router.push("/pieces/new") },
         { id: "import", label: "Import notes", icon: FolderInputIcon, run: () => router.push("/import") },
         { id: "export", label: "Export notes", icon: FolderOutputIcon, run: () => router.push("/export") },
@@ -169,16 +179,28 @@ export function CommandMenu() {
           id: "theme",
           label: nextTheme === "dark" ? "Switch to dark theme" : "Switch to light theme",
           icon: SunMoonIcon,
-          keys: "Mod-Shift-L",
+          keys: appKeys.theme.keys[0],
           run: () => later(() => setTheme(nextTheme)),
         },
         {
           id: "sidebar",
           label: sidebarShown ? "Hide sidebar" : "Show sidebar",
           icon: PanelLeftIcon,
-          keys: "Mod-\\",
+          keys: appKeys.sidebar.keys[0],
           run: () => later(toggleSidebar),
         },
+        // The keys panel hangs under the "?" in the top bar, which a phone does not show.
+        ...(touchOnly()
+          ? []
+          : [
+              {
+                id: "shortcuts",
+                label: "Keyboard shortcuts",
+                icon: CircleHelpIcon,
+                keys: appKeys.shortcuts.keys[0],
+                run: () => later(() => openKeysPanel(before)),
+              },
+            ]),
         { id: "sign-out", label: "Sign out", icon: LogOutIcon, run: () => void leave() },
       ],
     },
@@ -190,7 +212,10 @@ export function CommandMenu() {
     keys.current = { toggleSidebar, setTheme, nextTheme, router };
   });
   useEffect(() => {
-    opener = () => setOpen(true);
+    opener = () => {
+      remember();
+      setOpen(true);
+    };
     const press = (event: KeyboardEvent) => {
       // Mid-word in another language's input, the keys are the writer's.
       if (event.isComposing || event.keyCode === 229) return;
@@ -199,6 +224,7 @@ export function CommandMenu() {
         // Cmd or Ctrl+K on selected words is a link, which the editor has made.
         if (event.defaultPrevented) return;
         event.preventDefault();
+        if (!document.activeElement?.closest("[cmdk-root]")) remember();
         setOpen((now) => !now);
       } else if (withMod(event) && (event.code === "Backslash" || key === "\\")) {
         event.preventDefault();
