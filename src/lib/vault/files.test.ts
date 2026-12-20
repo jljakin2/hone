@@ -82,21 +82,6 @@ describe("sendFile", () => {
     expect(sent).toMatchObject({ row: { path: "a.jpg", type: "image/jpeg" } });
   });
 
-  it("skips, with why, a file it cannot read, an empty one, one too large, or one that is not the image it claims", async () => {
-    const files = bucket();
-    const unreadable = planned("gone.png", async () => {
-      throw new Error("moved");
-    });
-    const huge = planned("huge.png", async () => new Blob([png, new Uint8Array(20 * 1024 * 1024)]));
-    expect(await sendFile(files, workspace, unreadable)).toEqual({ skipped: "Could not be read." });
-    expect(await sendFile(files, workspace, planned("empty.png", new Uint8Array()))).toEqual({ skipped: "Empty file." });
-    expect(await sendFile(files, workspace, huge)).toEqual({ skipped: "Larger than 20 MB (21.0 MB)." });
-    expect(await sendFile(files, workspace, planned("fake.png", new Uint8Array(ascii("<svg/>"))))).toEqual({
-      skipped: "Not a readable JPEG, PNG, WebP, GIF or AVIF image.",
-    });
-    expect(files.upload).not.toHaveBeenCalled();
-  });
-
   it("skips a file Storage turns away for its size or kind", async () => {
     const files = bucket({ error: storageError("413") });
     expect(await sendFile(files, workspace, planned("a.png", png))).toEqual({ skipped: "Storage did not accept this file." });

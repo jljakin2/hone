@@ -610,6 +610,7 @@ export type Database = {
           height: number | null;
           id: string;
           name_key: string;
+          preview_path: string | null;
           source_path: string;
           storage_path: string;
           width: number | null;
@@ -623,6 +624,7 @@ export type Database = {
           created_by?: string;
           height?: number | null;
           id?: string;
+          preview_path?: string | null;
           source_path: string;
           storage_path: string;
           width?: number | null;
@@ -635,6 +637,7 @@ export type Database = {
           created_by?: string;
           height?: number | null;
           id?: string;
+          preview_path?: string | null;
           source_path?: string;
           storage_path?: string;
           width?: number | null;

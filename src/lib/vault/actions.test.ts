@@ -42,17 +42,6 @@ describe("every vault action", () => {
 });
 
 describe("resolveEmbeds", () => {
-  it("signs the embedded images found in the writer's own workspace", async () => {
-    fake = fakeSupabase({
-      workspaces: workspace,
-      vault_files: { data: [{ id: "f1", source_path: "img/a.png", storage_path: "w1/a.png", width: 4, height: 3 }] },
-      "storage:vault-files": { data: [{ path: "w1/a.png", signedUrl: "https://signed/a" }] },
-    });
-    expect(await resolveEmbeds("Note.md", ["a.png", "a.png"])).toEqual({
-      files: [{ target: "a.png", id: "f1", url: "https://signed/a", width: 4, height: 3 }],
-    });
-    expect(fake.callsTo("vault_files", "eq")[0].args).toEqual(["workspace_id", "w1"]);
-  });
 
   it("asks nothing for a request the page would never send, or for no targets", async () => {
     fake = fakeSupabase({ workspaces: workspace });

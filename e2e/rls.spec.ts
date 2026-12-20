@@ -1124,7 +1124,7 @@ test.describe("row-level security and the database's rules", () => {
     await admin.from("notes").delete().eq("id", longId);
   });
 
-  test("R16 a second account cannot list, sign, fetch, add, record or delete the first account's vault images, nor list, sign or fetch its videos, nor get an address for one by embedding it; sent again, one is recorded once", async () => {
+  test("R16 a second account cannot list, sign, fetch, add, record or delete the first account's vault images, nor list, sign or fetch its videos or a HEIC photo's copy, nor get an address for one by embedding it; sent again, one is recorded once", async () => {
     // The first account reads its own, and a second try at the same file, in any case, adds nothing.
     const own = asFirst.storage.from(vaultFileBucket);
     expect((await asFirst.from("vault_files").select("source_path, name_key")).data).toEqual([
@@ -1193,7 +1193,7 @@ test.describe("row-level security and the database's rules", () => {
     });
     if (recorded.error) throw recorded.error;
     const [ownVideo] = await signEmbeds(asFirst, firstWorkspaceId, null, ["clip.webm"]);
-    expect(ownVideo).toMatchObject({ target: "clip.webm", video: true });
+    expect(ownVideo).toMatchObject({ target: "clip.webm", kind: "video" });
 
     expect((await asSecond.from("vault_files").select("id").eq("storage_path", videoPath)).data).toEqual([]);
     expect(await signEmbeds(asSecond, firstWorkspaceId, null, ["clip.webm"])).toEqual([]);
@@ -1201,5 +1201,34 @@ test.describe("row-level security and the database's rules", () => {
     expect((await theirs.list(firstWorkspaceId)).data ?? []).toEqual([]);
     expect((await theirs.createSignedUrl(videoPath, 60)).error).not.toBeNull();
     expect((await theirs.download(videoPath)).error).not.toBeNull();
+
+    // A HEIC photo and the JPEG copy it is shown by, the same.
+    const heic = Buffer.from("\0\0\0\x18ftypheic\0\0\0\0mif1heic", "latin1");
+    const photoPath = vaultFilePath(firstWorkspaceId, "media/photo.heic").replace(/\.png$/, ".heic");
+    const copyPath = `${photoPath}.jpg`;
+    for (const [at, body, contentType] of [
+      [photoPath, heic, "image/heic"],
+      [copyPath, onePixelPng(), "image/jpeg"],
+    ] as const) {
+      const put = await own.upload(at, body, { contentType, upsert: false });
+      if (put.error) throw put.error;
+    }
+    const photoRow = { path: "media/photo.heic", storagePath: photoPath, type: "image/heic", bytes: heic.byteLength, width: 1, height: 1 };
+    const recordedPhoto = await asFirst.rpc("import_vault_files", { p_workspace_id: firstWorkspaceId, p_files: [{ ...photoRow, previewPath: copyPath }] });
+    if (recordedPhoto.error) throw recordedPhoto.error;
+    const [ownPhoto] = await signEmbeds(asFirst, firstWorkspaceId, null, ["photo.heic"]);
+    expect(ownPhoto).toMatchObject({ target: "photo.heic", kind: "image" });
+    expect(ownPhoto.url).toContain(copyPath);
+
+    expect(await signEmbeds(asSecond, firstWorkspaceId, null, ["photo.heic"])).toEqual([]);
+    expect((await theirs.createSignedUrl(copyPath, 60)).error).not.toBeNull();
+    expect((await theirs.download(copyPath)).error).not.toBeNull();
+    // Nor record a photo of its own whose copy is the first account's.
+    const ownHeicPath = vaultFilePath(secondWorkspaceId, "mine.heic").replace(/\.png$/, ".heic");
+    const borrowed = await asSecond.rpc("import_vault_files", {
+      p_workspace_id: secondWorkspaceId,
+      p_files: [{ ...photoRow, path: "mine.heic", storagePath: ownHeicPath, previewPath: copyPath }],
+    });
+    expect(borrowed.error).not.toBeNull();
   });
 });

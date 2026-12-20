@@ -77,13 +77,15 @@ test("A17 the sample vault comes back out byte for byte, its image included, and
   await expect(row(untouched, "Notes")).toHaveText("4");
   await expect(row(untouched, "Tags")).toHaveText("5");
   await expect(row(untouched, "Links")).toHaveText("4");
-  await expect(row(untouched, "Vault images and videos")).toHaveText("2");
+  await expect(row(untouched, "Vault files")).toHaveText("5");
   await expect(row(untouched, "Different from the vault")).toHaveText("0");
   await expect(page.getByRole("list", { name: "Differences" })).toHaveCount(0);
 
   const { texts: asImported, images: vaultImage } = await downloadExport(page, 4);
-  // The image and the video come back at their own paths, as their own bytes.
-  expect([...vaultImage.keys()].sort()).toEqual(["ideas/clip.webm", "ideas/diagram.png"]);
+  // The images, the video, the PDF and the recording come back at their own paths, as their own bytes;
+  // the HEIC photo as itself, not the JPEG copy Hone shows.
+  const vaultFiles = ["ideas/clip.webm", "ideas/diagram.png", "ideas/outline.pdf", "ideas/photo.heic", "ideas/tone.mp3"];
+  expect([...vaultImage.keys()].sort()).toEqual(vaultFiles);
   for (const file of vaultImage.keys()) {
     expect(Buffer.from(vaultImage.get(file)!), file).toEqual(readFileSync(path.join(sampleVault, file)));
   }
@@ -178,7 +180,7 @@ test("A17 the sample vault comes back out byte for byte, its image included, and
 
   const { texts: exported, images } = await downloadExport(page, 7);
   expect(exported.get("Seen by the river.md")).toBe(`Seen by the river\n\n![[${photo}]]\n`);
-  expect([...images.keys()].sort()).toEqual([`attachments/${photo}`, "ideas/clip.webm", "ideas/diagram.png"]);
+  expect([...images.keys()].sort()).toEqual([`attachments/${photo}`, ...vaultFiles]);
   expect(Buffer.from(images.get(`attachments/${photo}`)!)).toEqual(onePixelPng());
   expect(exported.get("What- Why.md")).toBe("---\ntitle: What? Why\ntags:\n  - new-tag\nkind: story\n---\nMade in Hone.\n");
   expect(exported.get("Alpha.md")).toBe("Uses #WRITING.\n");

@@ -60,7 +60,7 @@ describe("with images shown in place, the editor still keeps every note byte for
   const files = new Map(
     ["a.png", "img/b.png", "c.jpg", "d e.png", "f g.webp"].map((target) => [
       target,
-      { target, id: target, url: `https://signed/${target}`, width: 10, height: 10 },
+      { target, id: target, url: `https://signed/${target}`, kind: "image" as const, width: 10, height: 10, bytes: 1 },
     ]),
   );
   const shown = (doc: string) =>

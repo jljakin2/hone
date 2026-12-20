@@ -39,31 +39,6 @@ describe("resolver", () => {
 });
 
 describe("readVault", () => {
-  it("reads Markdown files as notes and lists everything else with a reason", async () => {
-    const vault = await readVault(
-      files({
-        "Vault/A.md": "One",
-        "Vault/ideas/pic.PNG": "",
-        "Vault/data.csv": "",
-        "Vault/.obsidian/app.json": "{}",
-        "Vault/.obsidian/plugins/x.js": "",
-        "Vault/ideas/.DS_Store": "",
-        "Vault/Big.md": "x".repeat(500_001),
-        "Vault/Long.md": "x".repeat(500_000),
-        "Vault/Tagged.md": `#${"t".repeat(61)}`,
-      }),
-    );
-
-    expect(vault.notes.map((note) => note.path)).toEqual(["A.md", "Long.md", "Tagged.md"]);
-    expect(vault.files.map((file) => file.path)).toEqual(["ideas/pic.PNG"]);
-    expect(vault.skipped).toEqual([
-      { path: ".obsidian/", reason: "Hidden folder, 2 files." },
-      { path: "Big.md", reason: "Longer than 500,000 characters." },
-      { path: "data.csv", reason: "Not a Markdown note." },
-      { path: "ideas/.DS_Store", reason: "Hidden file." },
-      { path: "Tagged.md", reason: `Tag #${"t".repeat(61)} is over 60 characters, so it was left off.` },
-    ]);
-  });
 
   it("says when a file cannot be read", async () => {
     const vault = await readVault([

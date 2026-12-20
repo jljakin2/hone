@@ -1,17 +1,25 @@
 import type { Client } from "@/lib/supabase/signed-in";
 
-import { fileBucket, fileKind, fileLimits, insideFolder, isFileType, isVideo } from "./files";
+import { familyOf, fileBucket, fileKind, fileLimits, insideFolder, isFileType, isHeic, type Family } from "./files";
 import { resolver } from "./plan";
 
-// Images and videos a note embeds, `![[a.png|300]]` or `![words](a.png)`, and where each
-// is kept. The embed's text is never changed: these only read it, and find
-// the file it names among the images brought in from the vault.
+// Images, videos, PDFs and audio a note embeds, `![[a.png|300]]` or
+// `![words](a.png)`, and where each is kept. The embed's text is never
+// changed: these only read it, and find the file it names among the files
+// brought in from the vault.
 
 /** An embed as written: the file it names, the width it asks for, and its words. */
 export type Embed = { target: string; width: number | null; alt: string | null };
 
-/** A file an embed names, found in Hone: a short-lived address to read it at, and its size. */
-export type EmbedFile = { target: string; id: string; url: string; width: number | null; height: number | null; video?: boolean };
+/**
+ * A file an embed names, found in Hone: what it is, a short-lived address to
+ * read it at, and its size. A HEIC photo the import could not draw has no
+ * address: it is in Hone but cannot be shown.
+ */
+export type EmbedFile = { target: string; id: string; width: number | null; height: number | null; bytes: number } & (
+  | { kind: Family; url: string }
+  | { kind: "unshown"; url: null }
+);
 
 // File names go to the database in the address of one request, which must stay short.
 export const embedsMax = 50;
@@ -24,17 +32,17 @@ const imageKinds = /^(jpe?g|png|webp|gif|avif|heic|heif|tiff?|bmp|svg)$/;
 export function isImagePath(path: string): boolean {
   const kind = fileKind(path);
   if (!kind) return false;
-  if ("type" in kind) return !isVideo(kind.type);
+  if ("type" in kind) return familyOf(kind.type) === "image";
   return imageKinds.test(/\.([^./]+)$/.exec(path)![1].toLowerCase());
 }
 
-/** Whether a path names a video Hone keeps. */
-export function isVideoPath(path: string): boolean {
+/** Whether a path names a video, PDF or audio file Hone keeps. */
+function isMediaPath(path: string): boolean {
   const kind = fileKind(path);
-  return kind !== null && "type" in kind && isVideo(kind.type);
+  return kind !== null && "type" in kind && familyOf(kind.type) !== "image";
 }
 
-const embeddable = (path: string) => isImagePath(path) || isVideoPath(path);
+const embeddable = (path: string) => isImagePath(path) || isMediaPath(path);
 
 /** Obsidian's size after a `|`: `300`, or `300x200`, of which the width is used. */
 function widthOf(part: string): number | null {
@@ -88,7 +96,7 @@ export function parseEmbedRequest(notePath: unknown, targets: unknown): { notePa
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1).toLowerCase();
 
 /**
- * Finds each target among the workspace's vault images, as Obsidian would
+ * Finds each target among the workspace's vault files, as Obsidian would
  * from the note at `notePath` (from the top of the vault for a note that did
  * not come from one), and signs an address for each found. Only rows the
  * signed-in person can read are found, so only their own files are signed.
@@ -97,7 +105,7 @@ export async function signEmbeds(supabase: Client, workspace: string, notePath: 
   if (!targets.length) return [];
   const { data: rows, error } = await supabase
     .from("vault_files")
-    .select("id, source_path, storage_path, content_type, width, height")
+    .select("id, source_path, storage_path, content_type, byte_size, width, height, preview_path")
     .eq("workspace_id", workspace)
     .in("name_key", [...new Set(targets.map(nameOf))]);
   if (error) throw error;
@@ -111,22 +119,37 @@ export async function signEmbeds(supabase: Client, workspace: string, notePath: 
   });
   if (!found.length) return [];
 
-  const paths = [...new Set(found.map(({ row }) => row.storage_path))];
+  // A HEIC photo is shown by its JPEG copy; one with none is not signed.
+  const shown = (row: (typeof rows)[number]) => (isFileType(row.content_type) && isHeic(row.content_type) ? row.preview_path : row.storage_path);
+  const paths = [...new Set(found.flatMap(({ row }) => shown(row) ?? []))];
+  if (!paths.length) return found.map(({ target, row }) => unshown(target, row));
   const signed = await supabase.storage.from(fileBucket).createSignedUrls(paths, fileLimits.signedSeconds);
   if (signed.error) throw signed.error;
   const urls = new Map(signed.data.flatMap((item) => (item.path && item.signedUrl ? [[item.path, item.signedUrl]] : [])));
 
   // A file found but not signed is not said to be missing: the lookup fails, to be tried again.
-  return found.map(({ target, row }) => {
-    const url = urls.get(row.storage_path);
-    if (!url) throw new Error(`Storage did not sign ${row.storage_path}`);
-    const video = isFileType(row.content_type) && isVideo(row.content_type);
-    return { target, id: row.id, url, width: row.width, height: row.height, ...(video && { video }) };
+  return found.map(({ target, row }): EmbedFile => {
+    const path = shown(row);
+    if (!path) return unshown(target, row);
+    const url = urls.get(path);
+    if (!url) throw new Error(`Storage did not sign ${path}`);
+    const kind = isFileType(row.content_type) ? familyOf(row.content_type) : "image";
+    return { target, id: row.id, url, kind, width: row.width, height: row.height, bytes: row.byte_size };
   });
 }
 
+const unshown = (target: string, row: { id: string; byte_size: number }): EmbedFile => ({
+  target,
+  id: row.id,
+  url: null,
+  kind: "unshown",
+  width: null,
+  height: null,
+  bytes: row.byte_size,
+});
+
 /**
- * The images a note's text embeds, read without the editor: as it reads
+ * The files a note's text embeds, read without the editor: as it reads
  * them, except that one in code is listed too, which only costs a lookup.
  */
 export function embedTargetsIn(body: string): string[] {
@@ -141,7 +164,7 @@ export function embedTargetsIn(body: string): string[] {
 /** What a note's embeds are as the page opens it, so its images keep their room from the first paint. */
 export type OpenedEmbeds = { targets: string[]; files: EmbedFile[]; signedAt: number };
 
-/** Signs the images a note embeds, for the page to send with the note. Null if it embeds none, or the lookup failed. */
+/** Signs the files a note embeds, for the page to send with the note. Null if it embeds none, or the lookup failed. */
 export async function embedsOnOpen(supabase: Client, workspace: string, notePath: string | null, body: string): Promise<OpenedEmbeds | null> {
   const targets = embedTargetsIn(body);
   if (!targets.length) return null;
