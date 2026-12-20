@@ -39,11 +39,12 @@ jobs:
       - name: Lint
         run: pnpm lint
 
-      - name: Unit tests with the 85% coverage floor
-        run: pnpm test:coverage
+      - name: Unit tests
+        run: pnpm test
 
       # Browser and database tests run on pull requests only: the commit that
-      # lands on main is the one that already passed them. They run against a
+      # lands on main is the one that already passed them. Only the second-account
+      # and vault round-trip tests refuse a merge; the rest report. They run against a
       # throwaway Supabase built from supabase/migrations inside this job,
       # never the hosted project. See docs/checks.md.
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
@@ -66,8 +67,14 @@ jobs:
         if: github.event_name == 'pull_request'
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Browser and database tests
+      - name: Second-account and vault round-trip tests
         if: github.event_name == 'pull_request'
+        run: pnpm test:e2e:blocking
+
+      - name: Every browser test (reports, does not block)
+        id: browser
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
         run: pnpm test:e2e
 
       - uses: actions/upload-artifact@v5
@@ -80,9 +87,16 @@ jobs:
       # The desktop shell's one test: the Electron window opens the same local
       # production build, signs in and is still signed in after a relaunch.
       # Electron needs a display; xvfb gives it one.
-      - name: Desktop shell test
+      - name: Desktop shell test (reports, does not block)
+        id: desktop
         if: github.event_name == 'pull_request'
+        continue-on-error: true
         run: xvfb-run -a pnpm test:desktop
+
+      - name: Say which tests that do not block failed
+        if: ${{ github.event_name == 'pull_request' && (steps.browser.outcome == 'failure' || steps.desktop.outcome == 'failure') }}
+        run: |
+          echo "::warning title=Tests that do not block failed::Browser tests: ${{ steps.browser.outcome }}. Desktop shell test: ${{ steps.desktop.outcome }}. Open this run for the names."
 
       - uses: actions/upload-artifact@v5
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}

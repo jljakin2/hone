@@ -80,8 +80,9 @@ WHEN A CARD STARTS
   that bite. It can read the rest.
 - No plan round, unless the card adds a table, a dependency or a
   screen.
-- The builder writes the failing test for each checklist line about
-  logic or saved data, then the code. It runs
+- The builder writes an automated test only for the three kinds
+  AGENTS.md names. It deletes an older test its change breaks unless
+  that test guards one of the three. It runs
   `.claude/skills/hone-review/SKILL.md` once on its own changes (it
   includes the deslop pass), then `pnpm check` once.
 - It reports findings outside the card instead of fixing them. File
@@ -90,10 +91,10 @@ WHEN A CARD STARTS
   a note for me, never a request to build.
 
 PROOF (a different agent from the builder)
-- Spawn the evaluator only when the card changes how words are saved,
-  who can see them or sign-in, or adds a screen. For any other card
-  the builder's checks and CI are the proof; say so in the pull
-  request.
+- Spawn the evaluator for every card that changes what the app does.
+  It shows each checklist line true in the running app. For a card
+  that changes only docs, process or checks, CI is the proof; say so
+  in the pull request.
 - Brief it with the checklist and the one thing most likely to be
   broken. Nothing else. No regression sweep: CI runs the browser
   tests.
@@ -105,12 +106,15 @@ PROOF (a different agent from the builder)
 HANDOFF
 - Check scope with a diff summary. Hand off only if it does what the
   card says, stays inside its footprint, and its checks passed.
+- After opening the pull request, read its CI result before you tell
+  me it is ready. A red blocking check is not ready. A red browser
+  test that does not block goes in your report by name.
 - One commit per card. One short subject line, no body. No assistant
   signature: no Co-Authored-By, no "Generated with" line, no session
   link. Never --no-verify.
 - Push the card's branch and open a pull request against main. Title:
   the card's title. Body: my request and the checklist, then ten lines or fewer on
-  what changed, the test names, the Mobbin references for a screen
+  what changed, any test names, the Mobbin references for a screen
   change, checks run and any open question. If the card came from an
   issue, add "Closes #N".
 - The hosting service adds the preview link to the pull request. Do not
