@@ -1,21 +1,23 @@
 # Checks
 
-Every check runs by hand and in CI on every pull request. Four of them also run in a git hook on every commit. On every push to `main`, CI runs those four and the coverage floor, everything but the browser tests. Nothing runs on push from a machine. A failing check refuses the commit or the merge.
+Every check runs by hand and in CI on every pull request. Four of them also run in a git hook on every commit. On every push to `main`, CI runs those four. Nothing runs on push from a machine.
+
+A check either blocks or reports. A blocking check that fails refuses the commit or the merge. A reporting check that fails leaves the run green with a warning naming it; the proof for what a card does is a separate agent using the running app (see `AGENTS.md`). The owner chose this on 19 December 2026: the browser suite was costing more in flaky runs than it caught.
 
 ## The checks
 
-| Check | What it refuses | Run it by hand |
+| Check | What it refuses, or reports | Run it by hand |
 |---|---|---|
 | Secret scan | Secrets, keys, email addresses and paths from a personal machine | `pnpm scan` |
 | Type-check | Any TypeScript error, in app code, tests or config | `pnpm typecheck` |
 | Lint | Any ESLint error or warning | `pnpm lint` |
 | Unit tests | A failing unit test | `pnpm test` |
-| Coverage floor | Unit tests covering less than 85% of `src/lib/`, or less than 75% of `src/` | `pnpm test:coverage` |
-| Browser and database tests | A failing test against the production build and a throwaway Supabase, or a run with more sign-ins than the budget | `pnpm test:e2e`, with a throwaway Supabase running (see below). The speed budgets run only in CI, or by name |
-| Desktop shell test | The desktop window failing to open the production build, sign in, stay signed in after a relaunch, or keep outside links out of the window | `pnpm test:desktop`, with a throwaway Supabase running; on Linux, `xvfb-run -a pnpm test:desktop` |
+| Second-account and vault round-trip tests | A failing test in `e2e/rls.spec.ts`, `e2e/import.spec.ts` or `e2e/export.spec.ts` | `pnpm test:e2e:blocking`, with a throwaway Supabase running (see below). One worker: the import and export tests bring in the same vault |
+| Browser and database tests (reports) | A failing test against the production build and a throwaway Supabase, or a run with more sign-ins than the budget | `pnpm test:e2e`, with a throwaway Supabase running (see below). The speed budgets run only in CI, or by name |
+| Desktop shell test (reports) | The desktop window failing to open the production build, sign in, stay signed in after a relaunch, or keep outside links out of the window | `pnpm test:desktop`, with a throwaway Supabase running; on Linux, `xvfb-run -a pnpm test:desktop` |
 | macOS build | A Mac app that does not package, carries no signature, or quits within 15 seconds of starting | CI only, on a Mac runner; `pnpm desktop:build` on a Mac packages it |
 
-`pnpm check` runs the first seven in order.
+`pnpm check` runs the first five in order: the blocking ones a machine can run. `pnpm test:coverage` prints coverage; there is no floor.
 
 ## When each one runs
 
@@ -23,10 +25,10 @@ Every check runs by hand and in CI on every pull request. Four of them also run 
 |---|---|
 | On commit (`.githooks/pre-commit`) | Secret scan of what is staged, type-check, lint, unit tests |
 | On push | None |
-| In CI (`.github/workflows/checks.yml`), on a pull request | All eight. The browser, database and desktop shell tests run against a throwaway Supabase started inside the `checks` job. The macOS build runs in a job of its own, `desktop-mac`, and its app is attached to the run as `Hone-mac` |
-| In CI, on a push to `main` | Secret scan, type-check, lint, unit tests with the coverage floor. Not the browser, desktop shell or macOS checks: the commit that lands is the one that passed them on its pull request |
+| In CI (`.github/workflows/checks.yml`), on a pull request | All eight. The full browser suite and the desktop shell test report and do not block. The browser, database and desktop shell tests run against a throwaway Supabase started inside the `checks` job. The macOS build runs in a job of its own, `desktop-mac`, and its app is attached to the run as `Hone-mac` |
+| In CI, on a push to `main` | Secret scan, type-check, lint, unit tests. Not the browser, desktop shell or macOS checks: the commit that lands is the one that passed them on its pull request |
 
-The coverage floor, the browser tests and the desktop shell test run only in CI, or by hand. The test suite never uses the hosted Supabase project: in CI and on a machine it runs against a throwaway Supabase built from `supabase/migrations`.
+The browser tests and the desktop shell test run only in CI, or by hand. The test suite never uses the hosted Supabase project: in CI and on a machine it runs against a throwaway Supabase built from `supabase/migrations`.
 
 ## Set up
 
@@ -92,13 +94,13 @@ Rules turned off:
 
 A comment that switches a rule off is not used to get the lint green, and there is no baseline file.
 
-## Unit tests and the coverage floor
+## Unit tests
 
 Vitest, with tests beside the code they cover as `*.test.ts` or `*.test.tsx`. That includes the helpers in `e2e/support/`; the `*.spec.ts` files in `e2e/` are Playwright's.
 
 `src/test/setup.ts` runs before every test file. It keeps a note's body, the inbox capture and the Write step's paragraphs on the textarea they start as, so tests of the pages around them type into a textarea. The editor's own tests in `src/components/editor/`, and `paragraph-editor.live.test.tsx`, load the real editor (decisions 0022 and 0023).
 
-The floor is 85% of lines, functions, branches and statements across `src/lib/`, where the logic is, and 75% across `src/` as a whole. It is set in `vitest.config.mts`. Screens are not held to 85, so that no test is written only to feed the number. Two things are not counted: test files, and `src/components/ui/`, which holds shadcn components as its CLI generated them.
+There is no coverage floor. New unit tests are written only for the three kinds `AGENTS.md` names, and an older test a change breaks is deleted unless it guards one of them. `pnpm test:coverage` still prints coverage; it does not count test files or `src/components/ui/`.
 
 ## Browser tests
 
@@ -197,3 +199,4 @@ The `desktop-mac` job runs on a Mac runner on every pull request. `pnpm desktop:
 
 - Type-check, lint and unit tests read the working copy. If a file is half staged, the hook checks the whole file. CI checks exactly what was pushed.
 - A hook can be bypassed on one machine. CI cannot. Protect `main` so a pull request cannot merge while the `checks` job is failing.
+- The `checks` job stays green when only a reporting test fails. Look for the warning on the run.
