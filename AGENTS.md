@@ -64,7 +64,9 @@ The product must not look like a vibe-coded app. The owner's direction is in `do
 - Before proposing or building any screen, search Mobbin for the same kind of screen in shipped products. Judge your options against what you find.
 - Name the references in your report: which product, which screen, and what you took from it or chose not to.
 - When a card asks for design options, show each option beside its references.
-- If the Mobbin connector is not available in this session, say so and stop on any card that changes a screen. Do not design from memory.
+- A subagent in a cloud session often cannot reach Mobbin when the session that started it can. The coordinating session runs the searches and puts the references in the builder's brief.
+- If the Mobbin connector is not available to the coordinating session either, say so and stop on any card that changes a screen. Do not design from memory.
+- Show design work as images in the conversation, never as a file path for the owner to open. Show a logo or a screen in the real places it will be used (the site, a phone, the desktop app, the landing page, an ad), not on an abstract test board.
 
 ## Checks
 
