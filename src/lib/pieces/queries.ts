@@ -15,6 +15,8 @@ export type PieceSummary = {
   noteCount: number;
   /** Where the writer left off. */
   step: Step;
+  /** When the writer marked it done; null while it is in progress. */
+  doneAt: string | null;
 };
 
 export type Idea = { id: string; body: string };
@@ -32,6 +34,7 @@ export type Board = { cards: BoardCard[]; arrows: BoardArrow[] };
 export type Piece = {
   id: string;
   claim: string;
+  doneAt: string | null;
   ideas: Idea[];
   notes: GatheredNote[];
 };
@@ -41,18 +44,22 @@ export type Piece = {
 type Count = { count: number }[];
 const countOf = (rows: Count) => rows[0]?.count ?? 0;
 
-/** The writer's pieces, the one last changed first, each with the step it is on. */
-export async function listPieces(supabase: Client, { limit }: { limit?: number } = {}): Promise<PieceSummary[]> {
+/** The writer's pieces, the one last changed first, each with the step it is on. `inProgress` leaves out the done ones. */
+export async function listPieces(
+  supabase: Client,
+  { limit, inProgress }: { limit?: number; inProgress?: boolean } = {},
+): Promise<PieceSummary[]> {
   let query = supabase
     .from("pieces")
     .select(
-      "id, claim, updated_at, ideas:piece_ideas(count), notes:piece_notes(count), cards:board_cards!board_cards_piece_id_workspace_id_fkey(count), paragraphs:piece_paragraphs!piece_paragraphs_piece_id_workspace_id_fkey(count)",
+      "id, claim, updated_at, done_at, ideas:piece_ideas(count), notes:piece_notes(count), cards:board_cards!board_cards_piece_id_workspace_id_fkey(count), paragraphs:piece_paragraphs!piece_paragraphs_piece_id_workspace_id_fkey(count)",
     )
     .order("updated_at", { ascending: false });
+  if (inProgress) query = query.is("done_at", null);
   if (limit) query = query.limit(limit);
 
   const { data, error } = await query.overrideTypes<
-    { id: string; claim: string; updated_at: string; ideas: Count; notes: Count; cards: Count; paragraphs: Count }[],
+    { id: string; claim: string; updated_at: string; done_at: string | null; ideas: Count; notes: Count; cards: Count; paragraphs: Count }[],
     { merge: false }
   >();
   if (error) throw error;
@@ -64,7 +71,15 @@ export async function listPieces(supabase: Client, { limit }: { limit?: number }
     ideaCount: countOf(row.ideas),
     noteCount: countOf(row.notes),
     step: stepOf({ noteCount: countOf(row.notes), cardCount: countOf(row.cards), paragraphCount: countOf(row.paragraphs) }),
+    doneAt: row.done_at,
   }));
+}
+
+/** Whether the writer has any piece at all, done or not. */
+export async function hasPieces(supabase: Client): Promise<boolean> {
+  const { count, error } = await supabase.from("pieces").select("id", { count: "exact", head: true });
+  if (error) throw error;
+  return Boolean(count);
 }
 
 /** A piece with its ideas in the writer's order and the notes gathered for it. */
@@ -72,7 +87,7 @@ export async function getPiece(supabase: Client, id: string): Promise<Piece | nu
   const { data, error } = await supabase
     .from("pieces")
     .select(
-      "id, claim, ideas:piece_ideas(id, body, position, created_at), notes:piece_notes(created_at, note:notes(id, title, kind))",
+      "id, claim, done_at, ideas:piece_ideas(id, body, position, created_at), notes:piece_notes(created_at, note:notes(id, title, kind))",
     )
     .eq("id", id)
     .maybeSingle()
@@ -80,6 +95,7 @@ export async function getPiece(supabase: Client, id: string): Promise<Piece | nu
       {
         id: string;
         claim: string;
+        done_at: string | null;
         ideas: { id: string; body: string; position: number; created_at: string }[];
         notes: { created_at: string; note: { id: string; title: string; kind: string | null } | null }[];
       } | null,
@@ -91,6 +107,7 @@ export async function getPiece(supabase: Client, id: string): Promise<Piece | nu
   return {
     id: data.id,
     claim: data.claim,
+    doneAt: data.done_at,
     ideas: data.ideas
       .sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at))
       .map(({ id, body }) => ({ id, body })),
@@ -106,6 +123,25 @@ export async function getPieceClaim(supabase: Client, id: string): Promise<{ id:
   const { data, error } = await supabase.from("pieces").select("id, claim").eq("id", id).maybeSingle();
   if (error) throw error;
   return data;
+}
+
+export type EssayUsing = { id: string; claim: string; done: boolean };
+
+/** The essays that gathered this note, the one last changed first. */
+export async function listEssaysUsing(supabase: Client, noteId: string): Promise<EssayUsing[]> {
+  const { data, error } = await supabase
+    .from("piece_notes")
+    .select("piece:pieces(id, claim, updated_at, done_at)")
+    .eq("note_id", noteId)
+    .overrideTypes<
+      { piece: { id: string; claim: string; updated_at: string; done_at: string | null } | null }[],
+      { merge: false }
+    >();
+  if (error) throw error;
+  return data
+    .flatMap(({ piece }) => (piece ? [piece] : []))
+    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    .map((piece) => ({ id: piece.id, claim: piece.claim, done: piece.done_at !== null }));
 }
 
 /** The writer's tags, by name, each with how many notes are under it. */

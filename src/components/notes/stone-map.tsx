@@ -59,7 +59,8 @@ function centreOnOpen(canvas: HTMLDivElement | null) {
  * The map itself: this note in the middle, the notes linked to it on its two
  * sides, joined to it by solid lines, and the notes one step further out
  * beyond them, joined by dashed lines to the near stone that reaches them
- * first. Each title wraps to three lines; one longer than that is cut there
+ * first. Essays that use this note sit among the near stones as squared
+ * stones and open the essay. Each title wraps to three lines; one longer than that is cut there
  * and named in full on hover or focus. Size, outline and line tell the rings
  * apart, not colour. Each stone but this note opens its note, or while picking
  * is a toggle.
@@ -102,18 +103,15 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
     ...(side === "right" ? { left: box.x } : { right: placed.width - box.x - box.width }),
   });
 
-  const stone = (note: StoneNote, ring: "near" | "far", side: Side) => {
-    const toggle = stoneProps(note.id, pick);
+  const stone = (note: StoneNote, ring: "near" | "far" | "essay", side: Side) => {
+    const toggle = ring === "essay" ? null : stoneProps(note.id, pick);
+    // An essay opens the essay. It is not a note, so it cannot be picked.
+    const action =
+      ring === "essay" ? (pick ? { disabled: true } : { href: `/pieces/${note.id}` }) : toggle ? toggle.props : { href: hrefFor(note.id) };
     return (
       <Tooltip>
         <TooltipTrigger
-          render={
-            <Stone
-              ring={ring}
-              className={side === "left" ? "flex-row-reverse" : undefined}
-              {...(toggle ? toggle.props : { href: hrefFor(note.id) })}
-            />
-          }
+          render={<Stone ring={ring} className={side === "left" ? "flex-row-reverse" : undefined} {...action} />}
         >
           {ring === "far" ? (
             // Picked, the hollow stone fills and gains a ring.
@@ -205,6 +203,21 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
               </li>
             ))}
           </ul>
+          {placed.essays.length > 0 && (
+            <ul aria-label="Essays that use this note">
+              {placed.essays.map((essay) => (
+                <li
+                  key={essay.id}
+                  ref={measure}
+                  data-stone-id={essay.id}
+                  className={cn("absolute flex", essay.side === "left" && "justify-end text-end")}
+                  style={at(essay.side, essay.box)}
+                >
+                  {stone(essay, "essay", essay.side)}
+                </li>
+              ))}
+            </ul>
+          )}
           <ul aria-label="One step further out">
             {placed.far.map((note) => (
               <li
@@ -229,6 +242,12 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
           <span className="w-4 border-t border-dashed border-foreground/40" />
           One step further
         </span>
+        {placed.essays.length > 0 && (
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-3 rounded-xs border border-s-2 border-s-foreground/60" />
+            Essay
+          </span>
+        )}
       </div>
     </div>
   );

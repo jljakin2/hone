@@ -3,7 +3,7 @@ import Link from "next/link"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
-// A stone on the stepping-stones map. It opens its note as a link, or while
+// A stone on the stepping-stones map. It opens its note, or an essay, as a link, or while
 // picking is a toggle button. A picked stone has a heavy outline and a tick,
 // not only a change of colour.
 const stoneVariants = cva(
@@ -14,6 +14,8 @@ const stoneVariants = cva(
         centre:
           "flex w-fit max-w-full items-center gap-1 rounded-2xl border-2 border-foreground bg-background px-2.5 py-0.5 text-xs leading-4 font-medium hover:bg-accent aria-pressed:border-2 aria-pressed:border-foreground aria-pressed:font-medium",
         near: "flex w-fit max-w-full items-center gap-1 rounded-2xl border bg-background px-2.5 py-1 text-xs leading-4 hover:bg-accent aria-pressed:border-2 aria-pressed:border-foreground aria-pressed:font-medium",
+        // An essay that uses the note: square corners and a heavy left edge, like a page, where a note is a pill.
+        essay: "flex w-fit max-w-full items-center gap-1 rounded-sm border border-s-2 border-s-foreground/60 bg-background px-2.5 py-1 text-xs leading-4 hover:bg-accent",
         // The dot and its label; the label is the quieter text.
         far: "group/stone flex w-fit max-w-full items-center gap-1.5 rounded-md py-0.5 text-xs leading-4 text-muted-foreground hover:text-foreground",
       },

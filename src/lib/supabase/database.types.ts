@@ -504,6 +504,7 @@ export type Database = {
           claim: string;
           created_at: string;
           created_by: string;
+          done_at: string | null;
           id: string;
           updated_at: string;
           workspace_id: string;
@@ -513,6 +514,7 @@ export type Database = {
           claim?: string;
           created_at?: string;
           created_by?: string;
+          done_at?: string | null;
           id?: string;
           updated_at?: string;
           workspace_id: string;
@@ -521,6 +523,7 @@ export type Database = {
           claim?: string;
           created_at?: string;
           created_by?: string;
+          done_at?: string | null;
           id?: string;
           updated_at?: string;
           workspace_id?: string;

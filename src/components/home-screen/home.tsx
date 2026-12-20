@@ -1,7 +1,7 @@
 import { ListSkeleton } from "@/components/notes/list-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { countInbox, listNotes, listRecentNotes } from "@/lib/notes/queries";
-import { listPieces } from "@/lib/pieces/queries";
+import { hasPieces, listPieces } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
 
 import { FirstSteps, HomeView } from "./home-view";
@@ -10,13 +10,14 @@ import { FirstSteps, HomeView } from "./home-view";
 export async function Home() {
   const supabase = await createClient();
   const [pieces, inboxCount, inboxNotes, recent] = await Promise.all([
-    listPieces(supabase, { limit: 6 }),
+    listPieces(supabase, { limit: 6, inProgress: true }),
     countInbox(supabase),
     listNotes(supabase, { section: "inbox", limit: 3 }),
     listRecentNotes(supabase, 5),
   ]);
 
-  if (!pieces.length && !inboxCount && !recent.length) return <FirstSteps />;
+  // A writer whose pieces are all done is not new.
+  if (!pieces.length && !inboxCount && !recent.length && !(await hasPieces(supabase))) return <FirstSteps />;
   return <HomeView pieces={pieces} inbox={{ count: inboxCount, notes: inboxNotes }} recent={recent} />;
 }
 

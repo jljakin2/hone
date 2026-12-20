@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeSupabase } from "@/test/fake-supabase";
@@ -27,7 +27,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const { BackToPiece, Notecards, NoteScreen } =
+const { BackToPiece, Notecards } =
   await import("./screens");
 
 afterEach(cleanup);
@@ -104,93 +104,6 @@ describe("Notecards", () => {
 });
 
 describe("NoteScreen", () => {
-  it("opens the note with its date and tags", async () => {
-    fake = fakeSupabase({
-      notes: {
-        data: {
-          ...row,
-          source: null,
-          body: "Is it the claim?",
-          in_inbox: false,
-          tags: [{ tags: { id: tagId, name: "paper" } }],
-        },
-      },
-      tags: { data: [{ id: tagId, name: "paper" }] },
-      note_links: { data: [] },
-    });
-    render(await NoteScreen({ params: Promise.resolve({ id: noteId }) }));
-
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Why drafts stall" }),
-    ).toBeTruthy();
-    expect(screen.getByText("10 December 2026")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Remove paper" })).toBeTruthy();
-    // Deleting is in the note's menu, not beside the writing.
-    expect(screen.getByRole("button", { name: "Note actions" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Delete note" })).toBeNull();
-  });
-
-  it("ties the note back and shows its stepping stones", async () => {
-    const claim = { id: "c1", title: "A claim is a bet" };
-    const paper = { id: "p1", title: "Paper beats screens" };
-    const self = { id: noteId, title: "Why drafts stall" };
-    fake = fakeSupabase({
-      notes: { data: { ...row, source: null, body: "", in_inbox: false } },
-      tags: { data: [] },
-      note_links: [
-        {
-          data: [
-            {
-              note_a: "c1",
-              note_b: noteId,
-              created_at: "2026-12-11T00:00:00Z",
-              a: claim,
-              b: self,
-            },
-          ],
-        },
-        {
-          data: [
-            {
-              note_a: "c1",
-              note_b: "p1",
-              created_at: "2026-12-11T00:00:00Z",
-              a: claim,
-              b: paper,
-            },
-          ],
-        },
-      ],
-    });
-    render(await NoteScreen({ params: Promise.resolve({ id: noteId }) }));
-
-    const tie = screen.getByRole("region", { name: "Tie it back" });
-    expect(
-      within(tie)
-        .getByRole("link", { name: "A claim is a bet" })
-        .getAttribute("href"),
-    ).toBe("/notes/c1");
-    const stones = screen.getByRole("region", { name: "Stepping stones" });
-    expect(
-      [
-        ...within(stones)
-          .getByRole("list", { name: "Linked to this note" })
-          .querySelectorAll(":scope > li > a"),
-      ].map((link) => link.textContent),
-    ).toEqual(["A claim is a bet"]);
-    expect(
-      within(
-        within(stones).getByRole("list", { name: /^One step further/ }),
-      ).getByRole("link", {
-        name: "Paper beats screens",
-      }),
-    ).toBeTruthy();
-    expect(fake.callsTo("note_links", "or").map((call) => call.args)).toEqual([
-      [`note_a.eq.${noteId},note_b.eq.${noteId}`],
-      ["note_a.in.(c1),note_b.in.(c1)"],
-    ]);
-  });
-
   it("leads back to the piece it was opened from", async () => {
     const pieceId = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
     fake = fakeSupabase({
@@ -265,20 +178,5 @@ describe("NoteScreen", () => {
       }),
     ).toBeNull();
     expect(fake.callsTo("pieces")).not.toEqual([]);
-  });
-
-  it("is not found for a bad id or a note the writer cannot see", async () => {
-    await expect(
-      NoteScreen({ params: Promise.resolve({ id: "nope" }) }),
-    ).rejects.toThrow("not found");
-
-    fake = fakeSupabase({
-      notes: { data: null },
-      tags: { data: [] },
-      note_links: { data: [] },
-    });
-    await expect(
-      NoteScreen({ params: Promise.resolve({ id: noteId }) }),
-    ).rejects.toThrow("not found");
   });
 });

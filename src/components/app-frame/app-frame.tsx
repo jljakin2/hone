@@ -103,7 +103,7 @@ export async function FrameSidebar() {
   const [{ claims, workspace }, inboxCount, pieces] = await Promise.all([
     session(),
     countInbox(supabase).catch(() => 0),
-    listPieces(supabase, { limit: sidebarPieces }).catch(() => []),
+    listPieces(supabase, { limit: sidebarPieces, inProgress: true }).catch(() => []),
   ]);
 
   return (

@@ -13,7 +13,8 @@ import { pickCount, type Picking, StoneMap } from "./stone-map";
  * on solid lines, and their links one step further out on dashed ones. Every
  * stone carries its whole title; the far ones are small hollow stones with a
  * quieter label. Each stone but this note opens its note. Size, outline and
- * line tell them apart, not colour.
+ * line tell them apart, not colour. Essays that use this note sit among the
+ * linked notes as squared stones.
  *
  * The writer can also pick two stones, this note among them, and start a
  * piece from them. While picking, the stones are toggles instead of links.
@@ -21,7 +22,7 @@ import { pickCount, type Picking, StoneMap } from "./stone-map";
 export function SteppingStones({ stones }: { stones: Stones }) {
   const headingId = useId();
   const statusId = useId();
-  const { near, moreNear, moreFar } = stones;
+  const { near, essays, moreNear, moreFar, moreEssays } = stones;
 
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
@@ -78,7 +79,7 @@ export function SteppingStones({ stones }: { stones: Stones }) {
           </Button>
         )}
       </div>
-      {near.length === 0 ? (
+      {near.length === 0 && essays.length === 0 ? (
         <p className="text-sm text-muted-foreground text-pretty">
           No stepping stones yet. Tie this note to another and they appear here.
         </p>
@@ -117,10 +118,11 @@ export function SteppingStones({ stones }: { stones: Stones }) {
               )}
             </div>
           )}
-          {(moreNear > 0 || moreFar > 0) && (
+          {(moreNear > 0 || moreFar > 0 || moreEssays > 0) && (
             <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground text-pretty">
               {moreNear > 0 && <span>+{moreNear} more linked {moreNear === 1 ? "note" : "notes"}</span>}
               {moreFar > 0 && <span>+{moreFar} more one step further</span>}
+              {moreEssays > 0 && <span>+{moreEssays} more {moreEssays === 1 ? "essay" : "essays"}</span>}
             </p>
           )}
         </>
