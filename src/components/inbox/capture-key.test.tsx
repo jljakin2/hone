@@ -135,6 +135,19 @@ describe("CaptureKey", () => {
     }
   });
 
+  it("holds no key on the landing page, at its own address or at the home address", () => {
+    const landing = document.createElement("div");
+    landing.setAttribute("data-landing", "");
+    document.body.append(landing);
+    for (const page of ["/welcome", "/"]) {
+      window.history.replaceState(null, "", page);
+      loadEarly();
+      for (const key of ["n", "Enter", " ", "a"]) expect(fireEvent.keyDown(document.body, { key })).toBe(true);
+      (window as { honeEarlyKey?: { stop(): void } }).honeEarlyKey?.stop();
+    }
+    landing.remove();
+  });
+
   it("does not act later on an early key that was typing, held with another, or not N", () => {
     loadEarly();
     const field = document.createElement("input");

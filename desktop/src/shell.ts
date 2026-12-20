@@ -26,6 +26,15 @@ export function appUrl(isPackaged: boolean, env: Env): string {
   return local.href;
 }
 
+/**
+ * The page the window opens on: sign-in, which sends a signed-in writer on to
+ * Home. The home address shows a signed-out visitor the landing page, which is
+ * for the web, not the app.
+ */
+export function firstPage(start: string): string {
+  return new URL("/sign-in", start).href;
+}
+
 /** Tests keep each run's session in a folder of their own. The packaged app never does. */
 export function userDataFolder(isPackaged: boolean, env: Env): string | undefined {
   return isPackaged ? undefined : env.HONE_DESKTOP_USER_DATA || undefined;

@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { appUrl, productionUrl, userDataFolder, whereTo, windowOptions } from "./shell";
+import { appUrl, firstPage, productionUrl, userDataFolder, whereTo, windowOptions } from "./shell";
 
 describe("the address the window opens", () => {
   it("the packaged app loads the production site", () => {
@@ -17,6 +17,11 @@ describe("the address the window opens", () => {
     expect(appUrl(false, {})).toBe(productionUrl);
     expect(appUrl(false, { HONE_DESKTOP_URL: "http://127.0.0.1:3101" })).toBe("http://127.0.0.1:3101/");
     expect(appUrl(false, { HONE_DESKTOP_URL: "http://localhost:3101" })).toBe("http://localhost:3101/");
+  });
+
+  it("opens at sign-in, not the landing page the web shows a signed-out visitor at the home address", () => {
+    expect(firstPage(productionUrl)).toBe("https://hone-eta.vercel.app/sign-in");
+    expect(firstPage("http://127.0.0.1:3101/")).toBe("http://127.0.0.1:3101/sign-in");
   });
 
   it("an unpackaged app refuses any address but a local http server", () => {

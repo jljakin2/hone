@@ -38,12 +38,14 @@ test.describe("making an account", () => {
     await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page).toHaveURL("/sign-in");
 
-    // Signed out, every page sends them to sign-in.
-    for (const path of ["/", "/inbox"]) {
-      await page.goto(path);
-      await expect(page).toHaveURL("/sign-in");
-      await expect(page.getByRole("heading", { name: "Sign in to Hone" })).toBeVisible();
-    }
+    // Signed out, the home address is the landing page, and every app page sends them to sign-in.
+    await page.goto("/");
+    await expect(page).toHaveURL("/");
+    await expect(page.getByRole("heading", { level: 1, name: "Do your own thinking." })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Join the rebellion" }).first()).toHaveAttribute("href", "/sign-up");
+    await page.goto("/inbox");
+    await expect(page).toHaveURL("/sign-in");
+    await expect(page.getByRole("heading", { name: "Sign in to Hone" })).toBeVisible();
 
     // A wrong password says so and stays on sign-in.
     await page.getByLabel("Email").fill(credentials.email);
