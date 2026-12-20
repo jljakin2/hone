@@ -5,6 +5,8 @@
 // Six near and twelve far stones keep the map to a glance; the rest are counted.
 export const nearMax = 6;
 export const farMax = 12;
+// Of the six near places, essays that use the note keep up to two.
+const essaysKept = 2;
 
 export type StoneNote = { id: string; title: string };
 
@@ -14,22 +16,34 @@ export type FarLink = { from: string; to: StoneNote };
 export type Stones = {
   centre: StoneNote;
   near: StoneNote[];
+  /** Essays that gathered this note, sharing the near ring with the linked notes. */
+  essays: StoneNote[];
   /** Each with every near stone on the map that reaches it, the first one it hangs under. */
   far: (StoneNote & { from: string[] })[];
   /** Linked notes left off the map. */
   moreNear: number;
   /** Notes one step further left off the map. */
   moreFar: number;
+  /** Essays left off the map. */
+  moreEssays: number;
 };
 
 /**
  * Takes at most `nearMax` linked notes and `farMax` notes one step further.
  * `linked` comes in the order to keep. A note one step further is never the
  * centre or a near note, and is shown once however many near notes it touches,
- * in the order of the near note that reaches it first.
+ * in the order of the near note that reaches it first. Essays that use the
+ * note take the near places the linked notes leave, and keep up to two of
+ * them however many notes are linked.
  */
-export function layoutStones(centre: StoneNote, linked: StoneNote[], farLinks: FarLink[]): Stones {
-  const near = linked.slice(0, nearMax);
+export function layoutStones(
+  centre: StoneNote,
+  linked: StoneNote[],
+  farLinks: FarLink[],
+  essays: StoneNote[] = [],
+): Stones {
+  const near = linked.slice(0, nearMax - Math.min(essays.length, essaysKept));
+  const shownEssays = essays.slice(0, nearMax - near.length);
   const nearIds = new Set(linked.map((note) => note.id));
   const shownIds = new Set(near.map((note) => note.id));
 
@@ -51,7 +65,15 @@ export function layoutStones(centre: StoneNote, linked: StoneNote[], farLinks: F
     .slice(0, farMax)
     .map((entry) => ({ ...entry.note, from: entry.from.filter((id) => shownIds.has(id)) }));
 
-  return { centre, near, far, moreNear: linked.length - near.length, moreFar: all.length - far.length };
+  return {
+    centre,
+    near,
+    essays: shownEssays,
+    far,
+    moreNear: linked.length - near.length,
+    moreFar: all.length - far.length,
+    moreEssays: essays.length - shownEssays.length,
+  };
 }
 
 // The map's geometry, in CSS pixels. It is drawn at one width everywhere: in a
@@ -118,6 +140,7 @@ export type Placed = {
   height: number;
   centre: StoneNote & { x: number; y: number; box: Box };
   near: (StoneNote & { side: Side; box: Box })[];
+  essays: (StoneNote & { side: Side; box: Box })[];
   far: (StoneNote & { from: string[]; side: Side; box: Box })[];
   lines: Line[];
 };
@@ -132,10 +155,12 @@ const round = (n: number) => Math.round(n * 10) / 10;
  * below it on its side. Each side is centred on this note, so the map grows
  * taller, not wider, as stones are added. Lines run from this note to each
  * near stone and from a near stone to each far stone it reaches first.
+ * Essays come after the linked notes in the same turns, with nothing beyond them.
  */
-export function placeStones({ centre, near, far }: Stones, measured: Record<string, number> = {}): Placed {
-  const groups = near.map((stone, i) => ({
+export function placeStones({ centre, near, essays, far }: Stones, measured: Record<string, number> = {}): Placed {
+  const groups = [...near, ...essays].map((stone, i) => ({
     stone,
+    essay: i >= near.length,
     side: (i % 2 === 0 ? "right" : "left") as Side,
     far: far.filter((farStone) => farStone.from[0] === stone.id),
   }));
@@ -153,6 +178,7 @@ export function placeStones({ centre, near, far }: Stones, measured: Record<stri
   const centreY = height / 2;
 
   const placedNear: Placed["near"] = [];
+  const placedEssays: Placed["essays"] = [];
   const placedFar: Placed["far"] = [];
   const lines: Line[] = [];
   for (const side of ["right", "left"] as Side[]) {
@@ -166,7 +192,7 @@ export function placeStones({ centre, near, far }: Stones, measured: Record<stri
     for (const group of groups.filter((one) => one.side === side)) {
       const top = round(y);
       const nearBox = { x: nearX, y: top, width: nearWidth, height: nearHeight(group.stone) };
-      placedNear.push({ ...group.stone, side, box: nearBox });
+      (group.essay ? placedEssays : placedNear).push({ ...group.stone, side, box: nearBox });
       const anchorY = top + 13;
       const bend = round((centreX + inner) / 2);
       lines.push({
@@ -195,6 +221,7 @@ export function placeStones({ centre, near, far }: Stones, measured: Record<stri
 
   // Back in the order given, so the reading order is the writer's.
   const nearOrder = (id: string) => near.findIndex((stone) => stone.id === id);
+  const essayOrder = (id: string) => essays.findIndex((stone) => stone.id === id);
   const farOrder = (id: string) => far.findIndex((stone) => stone.id === id);
   return {
     width: mapWidth,
@@ -206,6 +233,7 @@ export function placeStones({ centre, near, far }: Stones, measured: Record<stri
       box: { x: centreX - centreHalf, y: centreY - centreHeight / 2, width: 2 * centreHalf, height: centreHeight },
     },
     near: placedNear.sort((a, b) => nearOrder(a.id) - nearOrder(b.id)),
+    essays: placedEssays.sort((a, b) => essayOrder(a.id) - essayOrder(b.id)),
     far: placedFar.sort((a, b) => farOrder(a.id) - farOrder(b.id)),
     lines,
   };

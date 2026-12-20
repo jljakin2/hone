@@ -11,14 +11,10 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** The writer's pieces: each claim, or a note that it has none yet, over a muted line of counts. */
-export function PieceList({ pieces }: { pieces: PieceSummary[] }) {
-  if (!pieces.length) {
-    return <p className="px-3 py-8 text-sm text-muted-foreground text-pretty">No pieces yet. Start one with a first guess at what it says.</p>;
-  }
-
+/** One group of pieces: each claim, or a note that it has none yet, over a muted line of counts. */
+function Rows({ pieces, labelledBy, label }: { pieces: PieceSummary[]; labelledBy?: string; label?: string }) {
   return (
-    <ul aria-label="Pieces" className="flex flex-col gap-px">
+    <ul aria-labelledby={labelledBy} aria-label={label} className="flex flex-col gap-px">
       {pieces.map((piece) => (
         <li key={piece.id}>
           <Link
@@ -41,5 +37,35 @@ export function PieceList({ pieces }: { pieces: PieceSummary[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function Group({ id, title, pieces }: { id: string; title: string; pieces: PieceSummary[] }) {
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-1">
+      <h2 id={id} className="flex items-baseline gap-2 px-3 text-sm font-medium">
+        {title}
+        <span className="text-xs font-normal text-muted-foreground tabular-nums">{pieces.length}</span>
+      </h2>
+      <Rows pieces={pieces} labelledBy={id} />
+    </section>
+  );
+}
+
+/** The writer's pieces. Once any is done, they sit under two plain headings: In progress, then Done. */
+export function PieceList({ pieces }: { pieces: PieceSummary[] }) {
+  if (!pieces.length) {
+    return <p className="px-3 py-8 text-sm text-muted-foreground text-pretty">No pieces yet. Start one with a first guess at what it says.</p>;
+  }
+
+  const done = pieces.filter((piece) => piece.doneAt !== null);
+  if (!done.length) return <Rows pieces={pieces} label="Pieces" />;
+  const inProgress = pieces.filter((piece) => piece.doneAt === null);
+
+  return (
+    <div className="flex flex-col gap-8">
+      {inProgress.length > 0 && <Group id="essays-in-progress" title="In progress" pieces={inProgress} />}
+      <Group id="essays-done" title="Done" pieces={done} />
+    </div>
   );
 }

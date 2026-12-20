@@ -558,6 +558,16 @@ test.describe("row-level security and the database's rules", () => {
     expect(start.error).not.toBeNull();
     const claim = await asSecond.from("pieces").update({ claim: "Changed" }).eq("id", pieceId).select();
     expect(claim.data ?? []).toEqual([]);
+    // Marking it done, or taking the mark off once the first account has set it.
+    const markDone = await asSecond.from("pieces").update({ done_at: new Date().toISOString() }).eq("id", pieceId).select();
+    expect(markDone.data ?? []).toEqual([]);
+    const doneAt = "2026-12-20T09:00:00+00:00";
+    await adminClient().from("pieces").update({ done_at: doneAt }).eq("id", pieceId).throwOnError();
+    const undo = await asSecond.from("pieces").update({ done_at: null }).eq("id", pieceId).select();
+    expect(undo.data ?? []).toEqual([]);
+    const marked = await adminClient().from("pieces").select("done_at").eq("id", pieceId).single();
+    expect(marked.data && new Date(marked.data.done_at!).toISOString()).toBe(new Date(doneAt).toISOString());
+    await adminClient().from("pieces").update({ done_at: null }).eq("id", pieceId).throwOnError();
 
     const addIdea = await asSecond
       .from("piece_ideas")

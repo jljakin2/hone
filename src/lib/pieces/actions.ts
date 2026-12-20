@@ -82,6 +82,22 @@ export async function saveClaim(pieceId: string, rawClaim: string): Promise<Piec
   return {};
 }
 
+/** Marks the piece done, or in progress again. Its place in the list by last change stays where it was. */
+export async function markPieceDone(pieceId: string, done: boolean): Promise<PieceResult> {
+  if (!isUuid(pieceId) || typeof done !== "boolean") return { error: unexpected };
+
+  const supabase = await signedInClient();
+  const { data, error } = await supabase
+    .from("pieces")
+    .update({ done_at: done ? new Date().toISOString() : null })
+    .eq("id", pieceId)
+    .select("id");
+  if (error || !data.length) return { error: unexpected };
+
+  refreshPieces();
+  return {};
+}
+
 function ideaError(rawBody: string) {
   return rawBody.trim() ? `Keep an idea under ${ideaMax} characters.` : "Write the idea first.";
 }

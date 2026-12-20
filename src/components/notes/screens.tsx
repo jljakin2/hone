@@ -12,6 +12,7 @@ import { nearbyColumn, nearbyGrid } from "@/components/notes/nearby-layout";
 import { SteppingStones } from "@/components/notes/stepping-stones";
 import { TagPicker } from "@/components/notes/tag-picker";
 import { TieItBack } from "@/components/notes/tie-it-back";
+import { UsedIn } from "@/components/notes/used-in";
 import { gatherHref } from "@/components/pieces/gathered-notes";
 import { isKind, kinds } from "@/lib/notes/kinds";
 import { noteLabel } from "@/lib/notes/label";
@@ -24,7 +25,7 @@ import {
   listTags,
 } from "@/lib/notes/queries";
 import { layoutStones, nearMax } from "@/lib/notes/stones";
-import { getPieceClaim } from "@/lib/pieces/queries";
+import { getPieceClaim, listEssaysUsing } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceId } from "@/lib/supabase/signed-in";
 import { embedsOnOpen, embedTargetsIn } from "@/lib/vault/embeds";
@@ -115,10 +116,11 @@ export async function NoteScreen({
   const id = raw.toLowerCase();
 
   const supabase = await createClient();
-  const [note, tags, linked] = await Promise.all([
+  const [note, tags, linked, essays] = await Promise.all([
     getNote(supabase, id),
     listTags(supabase),
     getLinkedNotes(supabase, id),
+    listEssaysUsing(supabase, id),
   ]);
   if (!note) notFound();
   const [farLinks, opened] = await Promise.all([
@@ -137,9 +139,15 @@ export async function NoteScreen({
     { id: note.id, title: noteLabel(note) },
     linked,
     farLinks,
+    essays.map((essay) => ({ id: essay.id, title: essay.claim || "No claim yet" })),
   );
 
-  const tie = <TieItBack key={note.id} noteId={note.id} linked={linked} />;
+  const tie = (
+    <div className="flex flex-col gap-6">
+      <TieItBack key={note.id} noteId={note.id} linked={linked} />
+      <UsedIn essays={essays} />
+    </div>
+  );
   const marked = <MarkPlace place={note.inInbox ? "inbox" : "notecards"} />;
 
   // A capture keeps the inbox's way of writing until it is filed.

@@ -16,6 +16,7 @@ import { Gather } from "./gather";
 import { GatheredNotes } from "./gathered-notes";
 import { IdeasList } from "./ideas-list";
 import { OpenNote } from "./open-note";
+import { PieceDone } from "./piece-done";
 import { PieceList } from "./piece-list";
 import { PieceSteps } from "./step-bar";
 
@@ -51,7 +52,10 @@ export async function PieceHeader({ params }: { params: Promise<{ id: string }> 
 
   return (
     <PinnedHeader>
-      <PieceSteps pieceId={piece.id} />
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <PieceSteps pieceId={piece.id} />
+        <PieceDone key={piece.id} pieceId={piece.id} done={piece.doneAt !== null} />
+      </div>
       {/* A piece with no claim yet asks for a first guess. */}
       <ClaimField key={piece.id} pieceId={piece.id} claim={piece.claim} autoFocus={!piece.claim} />
     </PinnedHeader>

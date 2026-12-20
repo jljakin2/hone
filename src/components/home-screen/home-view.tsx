@@ -81,7 +81,7 @@ function Continue({ piece }: { piece: PieceSummary | undefined }) {
       ) : (
         <>
           <p className="text-sm text-muted-foreground text-pretty">
-            No essays yet. Start one from a first guess at what it says.
+            No essay in progress. Start one from a first guess at what it says.
           </p>
           <Link href="/pieces/new" className={buttonVariants({ className: "w-full sm:w-auto sm:self-start" })}>
             Start a piece
