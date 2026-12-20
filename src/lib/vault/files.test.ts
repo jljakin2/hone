@@ -6,7 +6,7 @@ vi.mock("@/lib/storage-errors", async (importOriginal) => ({
   retryWaits: [0, 0],
 }));
 
-import { fileKind, parseFileRows, sendFile, size, sniff, storagePathFor, type Bucket, type FileRow } from "./files";
+import { parseFileRows, sendFile, size, sniff, storagePathFor, type Bucket, type FileRow } from "./files";
 
 const workspace = "00000000-0000-4000-8000-000000000001";
 
@@ -26,17 +26,6 @@ function bucket(...answers: Array<{ error: Error | null }>) {
 }
 
 const storageError = (statusCode: string) => Object.assign(new Error("storage"), { statusCode });
-
-describe("fileKind", () => {
-  it("keeps the five kinds Hone shows by extension, in any case, and names every kind it lists", () => {
-    expect(fileKind("a/b.JPG")).toEqual({ type: "image/jpeg" });
-    expect(fileKind("b.avif")).toEqual({ type: "image/avif" });
-    expect(fileKind("c.heic")).toEqual({ reason: "HEIC image. Hone doesn’t show this kind of image yet." });
-    expect(fileKind("d.webm")).toEqual({ reason: "Video. Videos don’t come in yet." });
-    expect(fileKind("e.csv")).toBeNull();
-    expect(fileKind("no-extension")).toBeNull();
-  });
-});
 
 describe("size", () => {
   it("says a size as a person reads it", () => {

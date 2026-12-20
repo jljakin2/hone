@@ -77,20 +77,20 @@ test("A17 the sample vault comes back out byte for byte, its image included, and
   await expect(row(untouched, "Notes")).toHaveText("4");
   await expect(row(untouched, "Tags")).toHaveText("5");
   await expect(row(untouched, "Links")).toHaveText("4");
-  await expect(row(untouched, "Vault images")).toHaveText("1");
+  await expect(row(untouched, "Vault images and videos")).toHaveText("2");
   await expect(row(untouched, "Different from the vault")).toHaveText("0");
   await expect(page.getByRole("list", { name: "Differences" })).toHaveCount(0);
 
   const { texts: asImported, images: vaultImage } = await downloadExport(page, 4);
-  // The image comes back at its own path, as its own bytes.
-  expect([...vaultImage.keys()]).toEqual(["ideas/diagram.png"]);
-  expect(Buffer.from(vaultImage.get("ideas/diagram.png")!)).toEqual(
-    readFileSync(path.join(sampleVault, "ideas/diagram.png")),
-  );
+  // The image and the video come back at their own paths, as their own bytes.
+  expect([...vaultImage.keys()].sort()).toEqual(["ideas/clip.webm", "ideas/diagram.png"]);
+  for (const file of vaultImage.keys()) {
+    expect(Buffer.from(vaultImage.get(file)!), file).toEqual(readFileSync(path.join(sampleVault, file)));
+  }
   const original = filesIn(sampleVault);
   const notes = [...original.keys()].filter((file) => file.endsWith(".md")).sort();
   // Only the file the import listed as not brought in stays behind.
-  expect([...original.keys()].filter((file) => !notes.includes(file) && file !== "ideas/diagram.png")).toEqual([
+  expect([...original.keys()].filter((file) => !notes.includes(file) && !vaultImage.has(file))).toEqual([
     ".obsidian/app.json",
   ]);
   expect([...asImported.keys()].sort()).toEqual(notes);
@@ -178,7 +178,7 @@ test("A17 the sample vault comes back out byte for byte, its image included, and
 
   const { texts: exported, images } = await downloadExport(page, 7);
   expect(exported.get("Seen by the river.md")).toBe(`Seen by the river\n\n![[${photo}]]\n`);
-  expect([...images.keys()].sort()).toEqual([`attachments/${photo}`, "ideas/diagram.png"]);
+  expect([...images.keys()].sort()).toEqual([`attachments/${photo}`, "ideas/clip.webm", "ideas/diagram.png"]);
   expect(Buffer.from(images.get(`attachments/${photo}`)!)).toEqual(onePixelPng());
   expect(exported.get("What- Why.md")).toBe("---\ntitle: What? Why\ntags:\n  - new-tag\nkind: story\n---\nMade in Hone.\n");
   expect(exported.get("Alpha.md")).toBe("Uses #WRITING.\n");
