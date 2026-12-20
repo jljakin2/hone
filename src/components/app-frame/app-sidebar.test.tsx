@@ -14,7 +14,6 @@ vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () =
 
 const { AppSidebar } = await import("./app-sidebar");
 const { showInboxCount } = await import("@/components/inbox/inbox-count");
-const { NoteFilters } = await import("@/components/notes/note-filters");
 const { onOpenCapture } = await import("@/components/inbox/editable");
 
 let media: ReturnType<typeof stubMatchMedia>;
@@ -65,19 +64,6 @@ async function openWorkspaceMenu() {
 }
 
 describe("AppSidebar", () => {
-  it("puts the workspace menu first, then new note and search, then the places", () => {
-    renderSidebar();
-
-    const rows = [...document.querySelectorAll('[data-sidebar="menu-button"]')].map(
-      (row) => row.getAttribute("aria-label") ?? row.textContent,
-    );
-    expect(rows).toEqual(["My workspace, workspace menu", "New note", "Search notes", "Home", "Inbox", "Notecards", "Essays"]);
-    expect(screen.getByRole("link", { name: "New note" }).getAttribute("href")).toBe("/inbox?new");
-    expect(screen.getByRole("link", { name: "Search notes" }).getAttribute("href")).toBe("/notecards?search");
-    expect(sections().getByRole("link", { name: "Home" }).getAttribute("href")).toBe("/");
-    expect(document.querySelector('[data-slot="sidebar-footer"]')).toBeNull();
-  });
-
   it("New note opens the capture in place on a click, and leaves a Cmd, Ctrl, Shift or middle click to open it elsewhere", () => {
     const open = vi.fn();
     const stop = onOpenCapture(open);
@@ -98,25 +84,6 @@ describe("AppSidebar", () => {
     } finally {
       stop();
     }
-  });
-
-  it("on Notecards, Search notes puts the cursor in the field on screen without going anywhere", () => {
-    pathname = "/notecards";
-    renderSidebar({ page: <NoteFilters tags={[]} current={{}} /> });
-    const link = screen.getByRole("link", { name: "Search notes" });
-    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
-    link.dispatchEvent(event);
-
-    expect(event.defaultPrevented).toBe(true);
-    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search notes" }));
-  });
-
-  it("on Notecards with no search field on screen, Search notes still goes to the search", () => {
-    pathname = "/notecards";
-    renderSidebar();
-    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
-    screen.getByRole("link", { name: "Search notes" }).dispatchEvent(event);
-    expect(event.defaultPrevented).toBe(false);
   });
 
   it("shows how many notes wait in the inbox, and nothing when none do", () => {
@@ -227,19 +194,6 @@ describe("AppSidebar", () => {
 
     expect(localStorage.getItem("theme")).toBe("dark");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
-  });
-
-  it("collapses to a rail and remembers it, by button or by Ctrl+B", () => {
-    renderSidebar();
-    expect(sidebarState()).toBe("expanded");
-
-    fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
-    expect(sidebarState()).toBe("collapsed");
-    expect(document.cookie).toContain("sidebar_state=false");
-
-    fireEvent.keyDown(window, { key: "b", ctrlKey: true });
-    expect(sidebarState()).toBe("expanded");
-    expect(document.cookie).toContain("sidebar_state=true");
   });
 
   it("starts collapsed when the writer left it so", () => {

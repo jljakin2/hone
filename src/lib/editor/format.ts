@@ -150,6 +150,17 @@ export const insertLink: StateCommand = ({ state, dispatch }) => {
   return true;
 };
 
+/**
+ * Cmd or Ctrl+K: a link when there are words to link or a link to take off,
+ * as in Notion. With only a cursor outside a link, the key is left for the
+ * app, which opens its command menu.
+ */
+export const linkKey: StateCommand = (target) => {
+  const { state } = target;
+  if (state.selection.ranges.every((range) => range.empty && !linksTouching(state, range.from, range.to).length)) return false;
+  return insertLink(target);
+};
+
 /** The kinds of line the writer can turn a line into. */
 export type BlockKind = "heading" | "list" | "checklist" | "quote" | "code";
 

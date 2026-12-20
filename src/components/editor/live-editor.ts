@@ -5,7 +5,7 @@ import { Decoration, EditorView, keymap, placeholder as placeholderText, type De
 import { imageFiles } from "@/components/inbox/editable";
 import { isPhone } from "@/hooks/use-mobile";
 import { embeddedImages, type EmbedSource } from "@/lib/editor/embeds";
-import { continueMarkup } from "@/lib/editor/format";
+import { continueMarkup, linkKey } from "@/lib/editor/format";
 import { editorState } from "@/lib/editor/setup";
 import { closeSlash, matchingBlocks, moveSlash, pickBlock, slashIds, slashOf } from "@/lib/editor/slash";
 import { registerTextHandle } from "@/lib/editor/text-handle";
@@ -79,8 +79,12 @@ const slashKeys: KeyBinding[] = [
   },
 ];
 
-/** The toolbar's six, by the keys its tooltips show. */
-const formatKeys: KeyBinding[] = tools.flat().map((tool) => ({ key: tool.key, run: tool.run, preventDefault: true }));
+/** The toolbar's six, by the keys its tooltips show. Cmd or Ctrl+K with nothing to link opens the command menu instead. */
+const formatKeys: KeyBinding[] = tools
+  .flat()
+  .map((tool) =>
+    tool.format === "link" ? { key: tool.key, run: linkKey } : { key: tool.key, run: tool.run, preventDefault: true },
+  );
 
 // Escape and Cmd or Ctrl+Enter belong to the capture, which they close; Enter
 // is the editor's own; Mod-i is italic here.
