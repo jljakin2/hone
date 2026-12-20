@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/client";
 import { getImportState, importFiles, importLinks, importNotes } from "@/lib/vault/actions";
 import { linkBatches, linksPerBatch, noteBatches, type NoteRow } from "@/lib/vault/batches";
 import { checkFolder, countLinks, looksLikePartOfAVault, narrowToVault, type FolderCheck } from "@/lib/vault/check";
-import { fileBucket, fileKind, isVideo, sendFile, size, type FileRow, type PlannedFile } from "@/lib/vault/files";
+import { familyOf, fileBucket, fileKind, sendFile, size, type Family, type FileRow, type PlannedFile } from "@/lib/vault/files";
 import { filesFromDrop, filesFromList } from "@/lib/vault/folder";
 import { byPath, planImport, readVault, type ImportPlan, type Skipped, type VaultFile } from "@/lib/vault/plan";
 import { cn } from "@/lib/utils";
@@ -62,29 +62,33 @@ function countsOf(plan: ImportPlan) {
     files: plan.files.length,
     fileBytes: plan.fileBytes,
     filesAlreadyHere: plan.filesAlreadyHere,
-    videos: videosIn(plan.files),
+    families: familiesIn(plan.files),
   };
 }
 
-function videosIn(files: PlannedFile[]): number {
-  return files.filter((file) => {
+/** How many of the files are images, videos, PDFs and audio, by their names. */
+function familiesIn(files: PlannedFile[]): Record<Family, number> {
+  const counts: Record<Family, number> = { image: 0, video: 0, pdf: 0, audio: 0 };
+  for (const file of files) {
     const kind = fileKind(file.path);
-    return kind !== null && "type" in kind && isVideo(kind.type);
-  }).length;
+    if (kind && "type" in kind) counts[familyOf(kind.type)]++;
+  }
+  return counts;
 }
 
 function plural(n: number, one: string, many: string) {
   return `${number(n)} ${n === 1 ? one : many}`;
 }
 
-/** "Import 4 notes", "Import 12 images" or "Import 4 notes, 12 images and 2 videos". */
+/** "Import 4 notes", "Import 12 images" or "Import 4 notes, 12 images, 2 videos and 1 PDF". */
 function importLabel(notes: number, files: PlannedFile[]): string {
-  const videos = videosIn(files);
-  const images = files.length - videos;
+  const { image, video, pdf, audio } = familiesIn(files);
   const parts = [
     notes ? plural(notes, "note", "notes") : "",
-    images ? plural(images, "image", "images") : "",
-    videos ? plural(videos, "video", "videos") : "",
+    image ? plural(image, "image", "images") : "",
+    video ? plural(video, "video", "videos") : "",
+    pdf ? plural(pdf, "PDF", "PDFs") : "",
+    audio ? plural(audio, "audio file", "audio files") : "",
   ].filter(Boolean);
   return `Import ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0]}`;
 }

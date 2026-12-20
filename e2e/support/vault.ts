@@ -5,8 +5,9 @@ import type { Locator, Page } from "@playwright/test";
 import { expect } from "./accounts";
 
 // A small Obsidian vault: frontmatter and none, tags in both places, nested
-// folders, aliases, a heading link, a Markdown link, an image, a hidden
-// settings folder and two links to files that are not there.
+// folders, aliases, a heading link, a Markdown link, an image, a video, a PDF,
+// a recording, a HEIC photo, a hidden settings folder and two links to files
+// that are not there.
 export const sampleVault = path.resolve("e2e/fixtures/vault");
 
 // A folder picked one level too high: "Documents" holds a receipt and, at

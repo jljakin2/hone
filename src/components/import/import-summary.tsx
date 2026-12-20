@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import { size } from "@/lib/vault/files";
+import { size, type Family } from "@/lib/vault/files";
 import type { Skipped, Unresolved } from "@/lib/vault/plan";
 
 export const number = (n: number) => n.toLocaleString("en-GB");
@@ -31,9 +31,25 @@ export type Counts = {
   files: number;
   fileBytes: number;
   filesAlreadyHere: number;
-  /** How many of the files are videos. */
-  videos: number;
+  /** How many of the files are images, videos, PDFs and audio. */
+  families: Record<Family, number>;
 };
+
+const familyNames: [Family, string][] = [
+  ["image", "Images"],
+  ["video", "videos"],
+  ["pdf", "PDFs"],
+  ["audio", "audio"],
+];
+
+/** "Images", "Images and videos" or "Images, PDFs and audio": what the files are. */
+function filesLabel(families: Record<Family, number>): string {
+  const names = familyNames.filter(([family]) => families[family]).map(([, name]) => name);
+  if (!names.length) return "Files";
+  const [first, ...rest] = names;
+  const all = [first[0].toUpperCase() + first.slice(1), ...rest];
+  return all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all[0];
+}
 
 /** The same rows before and after an import: what will come in, then what came in. */
 export function summaryRows(counts: Counts, done: boolean): SummaryRow[] {
@@ -44,7 +60,7 @@ export function summaryRows(counts: Counts, done: boolean): SummaryRow[] {
     ...(images
       ? [
           {
-            label: counts.videos ? "Images and videos" : "Images",
+            label: filesLabel(counts.families),
             value: `${number(counts.files)} ${done ? "brought in" : "new"}${counts.files ? `, ${size(counts.fileBytes)}` : ""}${alreadyHere(counts.filesAlreadyHere)}`,
           },
         ]
@@ -96,7 +112,7 @@ export function LeftOut({ unresolved, skipped }: { unresolved: Unresolved[]; ski
       {skipped.length > 0 && (
         <Listing
           title="Not brought in"
-          hint="Markdown notes, JPEG, PNG, WebP, GIF and AVIF images up to 20 MB, and MP4, WebM and MOV videos up to 50 MB come in. Everything else is listed here."
+          hint="Markdown notes, images up to 20 MB (JPEG, PNG, WebP, GIF, AVIF and HEIC), and videos, PDFs and audio up to 50 MB come in. Everything else is listed here."
         >
           {skipped.map(({ path, reason }) => (
             <li key={`${path}\n${reason}`} className="flex flex-col px-4 py-2">

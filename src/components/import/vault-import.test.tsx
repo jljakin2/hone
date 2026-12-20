@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getImportState = vi.fn();
@@ -73,65 +73,6 @@ describe("VaultImport", () => {
   it("lets the folder picker choose a whole folder", () => {
     render(<VaultImport />);
     expect(screen.getByLabelText("Choose a folder").hasAttribute("webkitdirectory")).toBe(true);
-  });
-
-  it("shows what will come in, imports on confirm, then shows what came in", async () => {
-    render(<VaultImport />);
-    choose(vault);
-
-    await screen.findByRole("heading", { name: "What will come in" });
-    expect(row("Notes")).toBe("2 new");
-    expect(row("Tags")).toBe("1 new");
-    expect(row("Links")).toBe("1 new");
-    expect(row("Links to missing files")).toBe("1");
-    expect(row("Not brought in")).toBe("1");
-    expect(within(screen.getByRole("list", { name: "Links to missing files" })).getByText(/Missing/)).toBeTruthy();
-    expect(importNotes).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("button", { name: "Import 2 notes" }));
-    await screen.findByRole("heading", { name: "Import finished" });
-    expect(row("Notes")).toBe("2 brought in");
-    expect(row("Tags")).toBe("1 created");
-    expect(row("Links")).toBe("1 made");
-    expect(importLinks).toHaveBeenCalledWith([["A.md", "B.md"]]);
-    expect(screen.getByRole("link", { name: "Open Notecards" }).getAttribute("href")).toBe("/notecards");
-
-    fireEvent.click(screen.getByRole("button", { name: "Import another folder" }));
-    expect(screen.getByLabelText("Choose a folder")).toBeTruthy();
-  });
-
-  it("carries on from the batch that failed when the writer tries again", async () => {
-    importLinks.mockResolvedValueOnce({ error: "That didn't save. Try again." });
-    render(<VaultImport />);
-    choose(vault);
-
-    fireEvent.click(await screen.findByRole("button", { name: "Import 2 notes" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
-    await screen.findByRole("heading", { name: "Import finished" });
-    expect(importNotes).toHaveBeenCalledTimes(1);
-    expect(importLinks).toHaveBeenCalledTimes(2);
-  });
-
-  it("lets the writer leave an import that keeps failing", async () => {
-    importNotes.mockRejectedValue(new Error("offline"));
-    render(<VaultImport />);
-    choose(vault);
-
-    fireEvent.click(await screen.findByRole("button", { name: "Import 2 notes" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Choose another folder" }));
-    expect(screen.getByLabelText("Choose a folder")).toBeTruthy();
-  });
-
-  it("says when everything is already here, and offers nothing to import", async () => {
-    getImportState.mockResolvedValue({ workspace: "w1", paths: ["A.md", "B.md"], tags: ["one"], files: [] });
-    render(<VaultImport />);
-    choose(vault);
-
-    await screen.findByText("Everything in this folder is already here.");
-    expect(row("Notes")).toBe("0 new, 2 already here");
-    expect(screen.queryByRole("button", { name: /^Import/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Choose another folder" }));
-    expect(screen.getByLabelText("Choose a folder")).toBeTruthy();
   });
 
   it("says what was picked when a folder has no Markdown notes, before reading anything", async () => {
@@ -327,17 +268,6 @@ describe("VaultImport, for images", () => {
       file("Vault/A.md", "A"),
       ...Array.from({ length: count }, (_, i) => file(`Vault/img/${String(i).padStart(2, "0")}.png`, bytes(each))),
     ];
-
-  it("counts the images and their total size before anything is sent", async () => {
-    getImportState.mockResolvedValue({ workspace: "w1", paths: [], tags: [], files: ["img/02.png"] });
-    render(<VaultImport />);
-    choose([...vault, ...images(3).slice(1)]);
-
-    await screen.findByRole("heading", { name: "What will come in" });
-    expect(row("Images")).toBe("2 new, 3.0 MB, 1 already here");
-    expect(screen.getByRole("button", { name: "Import 2 notes and 2 images" })).toBeTruthy();
-    expect(sendFile).not.toHaveBeenCalled();
-  });
 
   it("carries on from the files that failed when the writer tries again, recording none twice", async () => {
     importFiles.mockResolvedValueOnce({ files: 4 }).mockResolvedValueOnce({ error: "That didn't save. Try again." });

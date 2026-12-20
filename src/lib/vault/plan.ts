@@ -3,7 +3,7 @@ import { parseNoteFile, type VaultNote } from "./parse";
 
 // Works out, in the browser, what a folder will bring in before anything is
 // saved: which files become notes, which tags are new, which links are made,
-// which links point at files that are not there, which images come in, and
+// which links point at files that are not there, which files come in, and
 // which files are left out.
 
 export type VaultFile = { path: string; size: number; text: () => Promise<string>; blob: () => Promise<Blob> };
@@ -23,11 +23,11 @@ export type ImportPlan = {
   newTags: string[];
   /** Pairs of vault paths to link. Each pair touches at least one new note. */
   links: [string, string][];
-  /** Images to send, each with its path in the vault. */
+  /** Images, videos, PDFs and audio to send, each with its path in the vault. */
   files: PlannedFile[];
   /** Their bytes, all together. */
   fileBytes: number;
-  /** Images whose path, in any case, is already in the workspace. They are left as they are. */
+  /** Files whose path, in any case, is already in the workspace. They are left as they are. */
   filesAlreadyHere: number;
   unresolved: Unresolved[];
   skipped: Skipped[];
@@ -61,6 +61,8 @@ export async function readVault(files: VaultFile[]): Promise<Vault> {
       const path = paths[index];
       const parts = path.split("/");
       const hidden = parts.findIndex((part) => part.startsWith("."));
+      // The Finder leaves a .DS_Store in every folder it opens: not the writer's, so not listed.
+      if (parts.at(-1) === ".DS_Store") return;
       if (hidden === parts.length - 1) return skipped.push({ path, reason: "Hidden file." });
       if (hidden >= 0) {
         const folder = `${parts.slice(0, hidden + 1).join("/")}/`;

@@ -131,7 +131,7 @@ export function VaultExport() {
             { label: "Links", value: number(counts.links) },
             ...(counts.images ? [{ label: "Images", value: number(counts.images) }] : []),
             ...(counts.vaultFiles
-              ? [{ label: "Vault images and videos", value: `${number(counts.vaultFiles - step.missing.length)}${imagesLeftOut}` }]
+              ? [{ label: "Vault files", value: `${number(counts.vaultFiles - step.missing.length)}${imagesLeftOut}` }]
               : []),
             { label: "Different from the vault", value: number(counts.differences) },
           ]}
@@ -157,12 +157,12 @@ export function VaultExport() {
         </div>
         <p className="text-sm text-muted-foreground text-pretty">
           A .zip file: unzipped, it is a folder you can open as an Obsidian vault. Line breaks are written as LF.
-          Images in your captures go in an attachments folder; images from a vault you imported go back to their own paths.
+          Images in your captures go in an attachments folder; files from a vault you imported go back to their own paths.
         </p>
       </div>
 
       {step.missing.length > 0 && (
-        <Listing title="Left out of the download" hint="These vault images and videos could not go out. Everything else did.">
+        <Listing title="Left out of the download" hint="These vault files could not go out. Everything else did.">
           {step.missing.map(({ path, reason }) => (
             <li key={path} className="flex flex-col gap-0.5 px-4 py-2">
               <span className="break-all font-mono text-xs">{path}</span>

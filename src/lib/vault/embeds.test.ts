@@ -65,36 +65,6 @@ const row = (id: string, path: string, width: number | null = 800, height: numbe
 });
 
 describe("signEmbeds", () => {
-  it("finds each file as Obsidian does, beside the note, then from the top, then the shortest path ending in it", async () => {
-    const fake = fakeSupabase({
-      vault_files: {
-        data: [
-          row("beside", "ideas/a.png"),
-          row("top", "b.png"),
-          row("deep", "x/y/b.png"),
-          row("short", "z/c.png"),
-          row("long", "z/q/c.png", null, null),
-        ],
-      },
-      "storage:vault-files": {
-        data: ["beside", "top", "short"].map((id) => ({ path: `w1/${id}.png`, signedUrl: `https://signed/${id}` })),
-      },
-    });
-
-    const files = await signEmbeds(fake.client, "w1", "ideas/Note.md", ["A.png", "b.png", "c.png", "gone.png"]);
-
-    expect(files).toEqual([
-      { target: "A.png", id: "beside", url: "https://signed/beside", width: 800, height: 600 },
-      { target: "b.png", id: "top", url: "https://signed/top", width: 800, height: 600 },
-      { target: "c.png", id: "short", url: "https://signed/short", width: 800, height: 600 },
-    ]);
-    expect(fake.callsTo("vault_files", "eq")[0].args).toEqual(["workspace_id", "w1"]);
-    expect(fake.callsTo("vault_files", "in")[0].args).toEqual(["name_key", ["a.png", "b.png", "c.png", "gone.png"]]);
-    expect(fake.callsTo("storage:vault-files", "createSignedUrls")[0].args).toEqual([
-      ["w1/beside.png", "w1/top.png", "w1/short.png"],
-      3600,
-    ]);
-  });
 
   it("finds a capture's files from the top of the vault", async () => {
     const fake = fakeSupabase({

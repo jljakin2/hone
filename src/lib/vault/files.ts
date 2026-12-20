@@ -1,17 +1,18 @@
 import { alreadyThere, retryWaits, statusOf } from "@/lib/storage-errors";
 
-// Images and videos from a vault: which files come in, where each is kept, and how one is
-// sent. A file comes in as its original bytes, never redrawn or made smaller,
-// so an export can write it back exactly. Shared by the browser, which sends,
-// and the server, which records and signs.
+// Images, videos, PDFs and audio from a vault: which files come in, where each
+// is kept, and how one is sent. A file comes in as its original bytes, never
+// redrawn or made smaller, so an export can write it back exactly. A HEIC
+// photo also gets a JPEG copy, only for showing. Shared by the browser, which
+// sends, and the server, which records and signs.
 
 export const fileBucket = "vault-files";
 
 export const fileLimits = {
   /** The largest image that comes in. */
   bytes: 20 * 1024 * 1024,
-  /** The largest video that comes in; the bucket refuses anything larger. */
-  videoBytes: 50 * 1024 * 1024,
+  /** The largest video, PDF or audio file that comes in; the bucket refuses anything larger. */
+  largeBytes: 50 * 1024 * 1024,
   /** How long a signed address reads a file for. */
   signedSeconds: 60 * 60,
 };
@@ -22,9 +23,18 @@ const extensions = {
   "image/webp": "webp",
   "image/gif": "gif",
   "image/avif": "avif",
+  "image/heic": "heic",
+  "image/heif": "heif",
   "video/mp4": "mp4",
   "video/webm": "webm",
   "video/quicktime": "mov",
+  "application/pdf": "pdf",
+  "audio/mpeg": "mp3",
+  "audio/mp4": "m4a",
+  "audio/wav": "wav",
+  "audio/ogg": "ogg",
+  "audio/flac": "flac",
+  "audio/aac": "aac",
 } as const;
 
 export type FileType = keyof typeof extensions;
@@ -33,10 +43,17 @@ export function isFileType(type: unknown): type is FileType {
   return typeof type === "string" && Object.hasOwn(extensions, type);
 }
 
-export const isVideo = (type: FileType) => type.startsWith("video/");
+export type Family = "image" | "video" | "pdf" | "audio";
+
+export const familyOf = (type: FileType): Family => (type === "application/pdf" ? "pdf" : (type.split("/")[0] as Family));
+
+export const isVideo = (type: FileType) => familyOf(type) === "video";
+
+/** Browsers other than Safari cannot draw these, so a JPEG copy is shown in their place. */
+export const isHeic = (type: FileType) => type === "image/heic" || type === "image/heif";
 
 /** The most bytes a file of this kind may have. */
-export const limitFor = (type: FileType) => (isVideo(type) ? fileLimits.videoBytes : fileLimits.bytes);
+export const limitFor = (type: FileType) => (familyOf(type) === "image" ? fileLimits.bytes : fileLimits.largeBytes);
 
 const byExtension: Record<string, FileType> = {
   jpg: "image/jpeg",
@@ -45,22 +62,28 @@ const byExtension: Record<string, FileType> = {
   webp: "image/webp",
   gif: "image/gif",
   avif: "image/avif",
+  heic: "image/heic",
+  heif: "image/heif",
   mp4: "video/mp4",
   webm: "video/webm",
   mov: "video/quicktime",
+  pdf: "application/pdf",
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  oga: "audio/ogg",
+  opus: "audio/ogg",
+  flac: "audio/flac",
+  aac: "audio/aac",
 };
 
 const notShown: Record<string, string> = {
-  heic: "HEIC image. Hone doesn’t show this kind of image yet.",
-  heif: "HEIF image. Hone doesn’t show this kind of image yet.",
   tif: "TIFF image. Hone doesn’t show this kind of image yet.",
   tiff: "TIFF image. Hone doesn’t show this kind of image yet.",
   bmp: "BMP image. Hone doesn’t show this kind of image yet.",
   svg: "SVG image. Hone doesn’t show this kind of image yet.",
-  pdf: "PDF. Hone doesn’t show PDFs yet.",
-  ...Object.fromEntries(
-    ["mp3", "m4a", "wav", "ogg", "oga", "flac", "aac", "opus", "3gp"].map((ext) => [ext, "Audio. Hone doesn’t play audio yet."]),
-  ),
+  "3gp": "Audio. Hone plays MP3, M4A, WAV, Ogg, Opus, FLAC and AAC.",
   ...Object.fromEntries(
     ["m4v", "mkv", "ogv", "avi"].map((ext) => [ext, "Video. Hone plays MP4, WebM and MOV videos."]),
   ),
@@ -69,7 +92,7 @@ const notShown: Record<string, string> = {
 const extensionOf = (path: string) => /\.([^./]+)$/.exec(path)?.[1].toLowerCase() ?? "";
 
 /**
- * What becomes of a file that is not a note: an image Hone keeps, by its
+ * What becomes of a file that is not a note: a file Hone keeps, by its
  * extension; a kind it lists with a reason; or null, for anything else.
  */
 export function fileKind(path: string): { type: FileType } | { reason: string } | null {
@@ -90,19 +113,41 @@ export function size(bytes: number): string {
 export const tooLarge = (bytes: number, type: FileType) =>
   `Larger than ${limitFor(type) / 1024 / 1024} MB (${size(bytes)}).`;
 
+/** How many of a file's first bytes `sniff` reads: a PDF may start with other bytes before its `%PDF-`. */
+export const sniffBytes = 1024;
+
+const heicBrands = ["heic", "heix", "heim", "heis", "hevc", "hevx"];
+
 /** What the first bytes say the file is, whatever its name says. */
 export function sniff(bytes: Uint8Array): FileType | null {
   const at = (offset: number, ...values: number[]) => values.every((value, i) => bytes[offset + i] === value);
   const text = (offset: number, value: string) => at(offset, ...[...value].map((c) => c.charCodeAt(0)));
+  const brand = (...brands: string[]) => brands.some((one) => text(4, `ftyp${one}`));
   if (at(0, 0xff, 0xd8, 0xff)) return "image/jpeg";
   if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
   if (text(0, "GIF87a") || text(0, "GIF89a")) return "image/gif";
   if (text(0, "RIFF") && text(8, "WEBP")) return "image/webp";
-  if (text(4, "ftypavif") || text(4, "ftypavis")) return "image/avif";
+  if (text(0, "RIFF") && text(8, "WAVE")) return "audio/wav";
+  if (brand("avif", "avis")) return "image/avif";
+  if (brand(...heicBrands)) return "image/heic";
+  if (brand("mif1", "msf1", "heif")) {
+    // A still or a sequence in a HEIF box; its other brands say whether it is AV1, which is AVIF.
+    const boxEnd = Math.min(bytes.length, (bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]);
+    for (let offset = 16; offset + 4 <= boxEnd; offset += 4) if (text(offset, "avif") || text(offset, "avis")) return "image/avif";
+    return "image/heif";
+  }
+  if (brand("M4A ", "M4B ")) return "audio/mp4";
   if (text(4, "ftypqt  ") || ["moov", "mdat", "wide", "free", "skip"].some((box) => text(4, box))) return "video/quicktime";
-  // Audio, raw photos and HEIC are boxes of the same kind: only the video brands are videos.
-  if (["isom", "iso2", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V ", "dash"].some((brand) => text(4, `ftyp${brand}`))) return "video/mp4";
+  // Raw photos and other boxes are of the same kind: only the video brands are videos.
+  if (brand("isom", "iso2", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V ", "dash")) return "video/mp4";
   if (at(0, 0x1a, 0x45, 0xdf, 0xa3)) return "video/webm";
+  if (text(0, "OggS")) return "audio/ogg";
+  if (text(0, "fLaC")) return "audio/flac";
+  if (text(0, "ID3")) return "audio/mpeg";
+  // An MPEG audio frame starts with eleven set bits; its layer bits are 00 for AAC and something else for MP3.
+  if (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) return (bytes[1] & 0x06) === 0 ? "audio/aac" : "audio/mpeg";
+  const pdf = [..."%PDF-"].map((c) => c.charCodeAt(0));
+  for (let offset = 0; offset + pdf.length <= Math.min(bytes.length, sniffBytes); offset++) if (at(offset, ...pdf)) return "application/pdf";
   return null;
 }
 
@@ -112,6 +157,9 @@ export async function storagePathFor(workspaceId: string, sourcePath: string, ty
   const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   return `${workspaceId}/${hex}.${extensions[type]}`;
 }
+
+/** Where a HEIC photo's JPEG copy is kept: beside it, under its own path. */
+export const previewPathFor = (storagePath: string) => `${storagePath}.jpg`;
 
 /** A file in the vault, waiting to be sent. */
 export type PlannedFile = { path: string; size: number; blob: () => Promise<Blob> };
@@ -124,6 +172,8 @@ export type FileRow = {
   bytes: number;
   width: number | null;
   height: number | null;
+  /** A HEIC photo's JPEG copy; null where it could not be drawn. */
+  previewPath?: string | null;
 };
 
 /** The part of a Storage bucket a file is sent through. */
@@ -136,6 +186,15 @@ export type Bucket = {
 };
 
 export type Sent = { row: FileRow } | { skipped: string } | { failed: true };
+
+/** Draws a HEIC photo as a JPEG, or throws. */
+export type HeicDecoder = (blob: Blob) => Promise<Blob>;
+
+/** The decoder is large, so it is fetched only when a vault has a HEIC photo. */
+export async function loadHeicDecoder(): Promise<HeicDecoder> {
+  const { heicTo } = await import("heic-to");
+  return (blob) => heicTo({ blob, type: "image/jpeg", quality: 0.85 });
+}
 
 /** A video's frame size, read by the browser from the start of the file. */
 function videoDimensions(blob: Blob): Promise<{ width: number; height: number } | null> {
@@ -159,8 +218,7 @@ function videoDimensions(blob: Blob): Promise<{ width: number; height: number } 
   });
 }
 
-async function dimensions(blob: Blob, type: FileType): Promise<{ width: number; height: number } | null> {
-  if (isVideo(type)) return videoDimensions(blob);
+async function imageDimensions(blob: Blob): Promise<{ width: number; height: number } | null> {
   if (typeof createImageBitmap !== "function") return null;
   try {
     const bitmap = await createImageBitmap(blob);
@@ -175,65 +233,109 @@ async function dimensions(blob: Blob, type: FileType): Promise<{ width: number; 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Sends one file as its own bytes. A file already at its path, sent by an
- * earlier try, counts as sent. A file that cannot be read, is too large, is
- * not the image its name says, or that Storage turns away for its size or
- * kind is skipped with a reason; any other failure is tried again, then
- * reported as failed.
+ * Puts one object in the bucket. One already at its path, sent by an earlier
+ * try, counts as sent. Storage turning it away for its size or kind is
+ * "refused"; any other failure is tried again, then "failed".
  */
-export async function sendFile(bucket: Bucket, workspaceId: string, file: PlannedFile): Promise<Sent> {
-  let blob: Blob;
-  let head: Uint8Array;
-  try {
-    blob = await file.blob();
-    head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
-  } catch {
-    return { skipped: "Could not be read." };
-  }
-  if (blob.size === 0) return { skipped: "Empty file." };
-  const named = fileKind(file.path);
-  const video = named !== null && "type" in named && isVideo(named.type);
-  const type = sniff(head);
-  // A file is what its bytes say, as long as that is the family its name says.
-  if (!type || isVideo(type) !== video) {
-    return { skipped: video ? "Not a readable MP4, WebM or MOV video." : "Not a readable JPEG, PNG, WebP, GIF or AVIF image." };
-  }
-  if (blob.size > limitFor(type)) return { skipped: tooLarge(blob.size, type) };
-
-  const storagePath = await storagePathFor(workspaceId, file.path, type);
+async function put(bucket: Bucket, path: string, blob: Blob, type: string): Promise<"sent" | "refused" | "failed"> {
   // Storage takes a Blob's own type, which the browser guessed from the name.
   const body = new Blob([blob], { type });
   for (let attempt = 0; ; attempt++) {
     let error: Error | null;
     try {
-      ({ error } = await bucket.upload(storagePath, body, { contentType: type, upsert: false }));
+      ({ error } = await bucket.upload(path, body, { contentType: type, upsert: false }));
     } catch (thrown) {
       error = thrown instanceof Error ? thrown : new Error(String(thrown));
     }
-    if (!error || alreadyThere(error)) break;
-    // Too large, or not a kind the bucket takes. Anything else, such as a
-    // sign-in that ran out, stops the run for Try again rather than skip a file.
+    if (!error || alreadyThere(error)) return "sent";
+    // Anything but these, such as a sign-in that ran out, stops the run for Try again rather than skip a file.
     const status = statusOf(error);
-    if (status === 413 || status === 415) return { skipped: "Storage did not accept this file." };
-    if (attempt >= retryWaits.length) return { failed: true };
+    if (status === 413 || status === 415) return "refused";
+    if (attempt >= retryWaits.length) return "failed";
     await wait(retryWaits[attempt]);
   }
+}
 
-  const read = await dimensions(blob, type);
-  return {
-    row: {
-      path: file.path,
-      storagePath,
-      type,
-      bytes: blob.size,
-      width: read?.width ?? null,
-      height: read?.height ?? null,
-    },
-  };
+const notReadable: Record<Family, string> = {
+  image: "Not a readable JPEG, PNG, WebP, GIF, AVIF or HEIC image.",
+  video: "Not a readable MP4, WebM or MOV video.",
+  pdf: "Not a readable PDF.",
+  audio: "Not a readable MP3, M4A, WAV, Ogg, FLAC or AAC audio file.",
+};
+
+/**
+ * Sends one file as its own bytes, and a HEIC photo's JPEG copy beside it. A
+ * file that cannot be read, is too large, is not the kind its name says, or
+ * that Storage turns away for its size or kind is skipped with a reason; any
+ * other failure is tried again, then reported as failed. A HEIC photo the
+ * browser cannot draw still comes in, with no copy.
+ */
+export async function sendFile(
+  bucket: Bucket,
+  workspaceId: string,
+  file: PlannedFile,
+  loadDecoder: () => Promise<HeicDecoder> = loadHeicDecoder,
+): Promise<Sent> {
+  let blob: Blob;
+  let head: Uint8Array;
+  try {
+    blob = await file.blob();
+    head = new Uint8Array(await blob.slice(0, sniffBytes).arrayBuffer());
+  } catch {
+    return { skipped: "Could not be read." };
+  }
+  if (blob.size === 0) return { skipped: "Empty file." };
+  const named = fileKind(file.path);
+  const family = named !== null && "type" in named ? familyOf(named.type) : "image";
+  let type = sniff(head);
+  if (family === "audio" && named && "type" in named) {
+    // M4A audio often carries an MP4 brand.
+    if (type === "video/mp4") type = "audio/mp4";
+    // An ID3 tag may start any kind of audio file, not only an MP3: its name says which.
+    if (type === "audio/mpeg" && String.fromCharCode(...head.subarray(0, 3)) === "ID3") type = named.type;
+  }
+  // A file is what its bytes say, as long as that is the family its name says.
+  if (!type || familyOf(type) !== family) return { skipped: notReadable[family] };
+  if (blob.size > limitFor(type)) return { skipped: tooLarge(blob.size, type) };
+
+  const storagePath = await storagePathFor(workspaceId, file.path, type);
+  const sent = await put(bucket, storagePath, blob, type);
+  if (sent === "refused") return { skipped: "Storage did not accept this file." };
+  if (sent === "failed") return { failed: true };
+
+  const row: FileRow = { path: file.path, storagePath, type, bytes: blob.size, width: null, height: null };
+  if (isVideo(type)) Object.assign(row, await videoDimensions(blob));
+  else if (familyOf(type) === "image" && !isHeic(type)) Object.assign(row, await imageDimensions(blob));
+  else if (isHeic(type)) {
+    row.previewPath = null;
+    let decode: HeicDecoder;
+    try {
+      decode = await loadDecoder();
+    } catch {
+      // The decoder did not arrive: Try again fetches it again, rather than record the photo as one that can't be shown.
+      return { failed: true };
+    }
+    let copy: Blob | null = null;
+    try {
+      copy = await decode(blob);
+    } catch {
+      // Brought in all the same; the note says it can't be shown.
+    }
+    if (copy?.size) {
+      const previewPath = previewPathFor(storagePath);
+      const copied = await put(bucket, previewPath, copy, "image/jpeg");
+      if (copied === "failed") return { failed: true };
+      if (copied === "sent") {
+        row.previewPath = previewPath;
+        Object.assign(row, await imageDimensions(copy));
+      }
+    }
+  }
+  return { row };
 }
 
 const uuid = "[\\da-f]{8}-[\\da-f]{4}-[\\da-f]{4}-[\\da-f]{4}-[\\da-f]{12}";
-const storagePathPattern = new RegExp(`^${uuid}/[\\da-f]{64}\\.(jpg|png|webp|gif|avif|mp4|webm|mov)$`);
+const storagePathPattern = new RegExp(`^${uuid}/[\\da-f]{64}\\.(${[...new Set(Object.values(extensions))].join("|")})$`);
 
 /** A vault path inside the folder: no absolute path, no "..", nothing an unzip could put elsewhere. */
 export const insideFolder = (path: string) =>
@@ -263,7 +365,10 @@ export function parseFileRows(value: unknown, workspaceId: string): FileRow[] | 
       (r.bytes as number) >= 1 &&
       (r.bytes as number) <= limitFor(r.type) &&
       dimension(r.width) &&
-      dimension(r.height)
+      dimension(r.height) &&
+      (r.previewPath === undefined ||
+        r.previewPath === null ||
+        (isHeic(r.type) && r.previewPath === previewPathFor(r.storagePath)))
     );
   });
   return ok ? (value as FileRow[]) : null;

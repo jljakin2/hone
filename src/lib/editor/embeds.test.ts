@@ -20,7 +20,15 @@ import {
 import { forgetEmbeds, rememberEmbeds } from "./embed-cache";
 import { editorState } from "./setup";
 
-const file = (target: string, id = target, url = `https://signed/${id}`): EmbedFile => ({ target, id, url, width: 800, height: 400 });
+const file = (target: string, id = target, url = `https://signed/${id}`): Extract<EmbedFile, { url: string }> => ({
+  target,
+  id,
+  url,
+  kind: "image",
+  width: 800,
+  height: 400,
+  bytes: 1,
+});
 
 const never: EmbedSource = { scope: "never", resolve: () => new Promise(() => {}) };
 
