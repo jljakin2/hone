@@ -23,21 +23,29 @@ export function withMod(event: KeyboardEvent, { shift = false } = {}) {
   );
 }
 
-/** A shortcut, written `Mod-Shift-L`, as this computer's keys: ⌘ ⇧ L on a Mac, Ctrl Shift L elsewhere. */
-export function Keys({ keys, className }: { keys: string; className?: string }) {
+/**
+ * A shortcut, written `Mod-Shift-L`, as this computer's keys: ⌘ ⇧ L on a Mac,
+ * Ctrl Shift L elsewhere; Alt is ⌥ on a Mac. `joined`, where room is short,
+ * puts them in one key as each system writes them: ⌘⇧L, or Ctrl+Shift+L.
+ */
+export function Keys({ keys, className, joined = false }: { keys: string; className?: string; joined?: boolean }) {
   const mac = useMac();
-  const parts = keys.split("-").map((part) => ({ Mod: mac ? "⌘" : "Ctrl", Shift: mac ? "⇧" : "Shift" })[part] ?? part);
+  const parts = keys.split("-").map((part) => ({ Mod: mac ? "⌘" : "Ctrl", Alt: mac ? "⌥" : "Alt", Shift: mac ? "⇧" : "Shift" })[part] ?? part);
   const spoken = keys
     .split("-")
-    .map((part) => ({ Mod: mac ? "Command" : "Control", "\\": "Backslash" })[part] ?? part)
+    .map((part) => ({ Mod: mac ? "Command" : "Control", Alt: mac ? "Option" : "Alt", "\\": "Backslash" })[part] ?? part)
     .join(" ");
   return (
     <KbdGroup className={className}>
-      {parts.map((part, index) => (
-        <Kbd key={index} aria-hidden="true">
-          {part}
-        </Kbd>
-      ))}
+      {joined ? (
+        <Kbd aria-hidden="true">{parts.join(mac ? "" : "+")}</Kbd>
+      ) : (
+        parts.map((part, index) => (
+          <Kbd key={index} aria-hidden="true">
+            {part}
+          </Kbd>
+        ))
+      )}
       <span className="sr-only">{spoken}</span>
     </KbdGroup>
   );

@@ -1,11 +1,12 @@
 "use client";
 
-import { useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { type PieceResult, saveClaim } from "@/lib/pieces/actions";
 import { claimMax } from "@/lib/pieces/piece-input";
+import { saveBeforeLeaving } from "@/lib/save-before-leaving";
 
 import { persist } from "./attempt";
 
@@ -42,27 +43,41 @@ export function ClaimField({ pieceId, claim, autoFocus }: { pieceId: string; cla
   // coming to life would undo or mangle it, so the claim cannot be changed yet.
   const interactive = useSyncExternalStore(subscribeToNothing, onClient, onServer);
 
-  async function save() {
+  // The newest save: true once it has landed, or if there was nothing to save.
+  const saving = useRef(Promise.resolve(true));
+
+  function save(): Promise<boolean> {
     const next = value.trim();
-    if (!edited.current || next === confirmed.current) return;
+    if (!edited.current || next === confirmed.current) return saving.current;
     edited.current = false;
     const save = ++latest.current;
     const newest = () => save === latest.current;
     setStatus({ saving: true });
-    // A newer save takes over: this one stops trying and says nothing more.
-    const result = await persist(
-      (): Promise<PieceResult> => (newest() ? saveClaim(pieceId, next) : Promise.resolve({})),
-      (retrying) => newest() && setStatus(retrying ? { retrying } : { saving: true }),
-    );
-    if (!newest()) return;
-    if (result.error) {
-      edited.current = true;
-      setStatus({ error: result.error });
-      return;
-    }
-    confirmed.current = next;
-    setStatus({ saved: true });
+    saving.current = (async () => {
+      // A newer save takes over: this one stops trying and says nothing more.
+      const result = await persist(
+        (): Promise<PieceResult> => (newest() ? saveClaim(pieceId, next) : Promise.resolve({})),
+        (retrying) => newest() && setStatus(retrying ? { retrying } : { saving: true }),
+      );
+      if (!newest()) return true;
+      if (result.error) {
+        edited.current = true;
+        setStatus({ error: result.error });
+        return false;
+      }
+      confirmed.current = next;
+      setStatus({ saved: true });
+      return true;
+    })();
+    return saving.current;
   }
+
+  // Back or forward by key leaves the field, which saves it, and waits for the save.
+  const saveNow = useRef(save);
+  useEffect(() => {
+    saveNow.current = save;
+  });
+  useEffect(() => saveBeforeLeaving(() => saveNow.current()), []);
 
   return (
     <div className="flex flex-col gap-0.5">
@@ -98,7 +113,7 @@ export function ClaimField({ pieceId, claim, autoFocus }: { pieceId: string; cla
             event.currentTarget.blur();
           }
         }}
-        onBlur={save}
+        onBlur={() => void save()}
         className={claimFieldClass}
       />
     </div>

@@ -1,11 +1,12 @@
-import { defaultKeymap, deleteCharBackward, historyKeymap } from "@codemirror/commands";
+import { defaultKeymap, deleteCharBackward, historyKeymap, indentLess, indentMore } from "@codemirror/commands";
 import { Annotation, EditorSelection, Prec, StateEffect, StateField, Transaction } from "@codemirror/state";
 import { Decoration, EditorView, keymap, placeholder as placeholderText, type DecorationSet, type KeyBinding } from "@codemirror/view";
 
+import { isMac } from "@/components/command-menu/keys";
 import { imageFiles } from "@/components/inbox/editable";
 import { isPhone } from "@/hooks/use-mobile";
 import { embeddedImages, type EmbedSource } from "@/lib/editor/embeds";
-import { continueMarkup, linkKey } from "@/lib/editor/format";
+import { continueMarkup, linkKey, onListLines, toggleBlock, toggleInline, type StateCommand } from "@/lib/editor/format";
 import { editorState } from "@/lib/editor/setup";
 import { closeSlash, matchingBlocks, moveSlash, pickBlock, slashIds, slashOf } from "@/lib/editor/slash";
 import { registerTextHandle } from "@/lib/editor/text-handle";
@@ -79,18 +80,57 @@ const slashKeys: KeyBinding[] = [
   },
 ];
 
-/** The toolbar's six, by the keys its tooltips show. Cmd or Ctrl+K with nothing to link opens the command menu instead. */
-const formatKeys: KeyBinding[] = tools
-  .flat()
-  .map((tool) =>
-    tool.format === "link" ? { key: tool.key, run: linkKey } : { key: tool.key, run: tool.run, preventDefault: true },
-  );
+/**
+ * The toolbar's keys, as its tooltips show them, and Notion's for strikethrough
+ * and code. Cmd or Ctrl+K with nothing to link opens the command menu instead.
+ * The heading's Cmd or Ctrl+Alt+2 is one of the line's keys below.
+ */
+const formatKeys: KeyBinding[] = [
+  ...tools
+    .flat()
+    .filter((tool) => tool.format !== "heading")
+    .map((tool) =>
+      tool.format === "link" ? { key: tool.key, run: linkKey } : { key: tool.key, run: tool.run, preventDefault: true },
+    ),
+  { key: "Mod-Shift-s", run: toggleInline("~~"), preventDefault: true },
+  { key: "Mod-e", run: toggleInline("`"), preventDefault: true },
+];
+
+/** Notion's Cmd or Ctrl+Alt and a number: the line becomes text, a heading, a to-do, a bullet, a number or code. */
+const lineKinds = new Map<string, StateCommand>([
+  ["Digit0", toggleBlock("text")],
+  ["Digit1", toggleBlock("heading", 1)],
+  ["Digit2", toggleBlock("heading", 2)],
+  ["Digit3", toggleBlock("heading", 3)],
+  ["Digit4", toggleBlock("checklist")],
+  ["Digit5", toggleBlock("list")],
+  ["Digit6", toggleBlock("numbered")],
+  ["Digit8", toggleBlock("code")],
+]);
+
+/**
+ * Read by the key's place: on a Mac, Option changes the character a key types,
+ * and some layouts type the numbers with Shift. Elsewhere Ctrl+Alt is AltGr on
+ * some layouts, so there only a key that still types its number counts, and
+ * the character AltGr makes stays the writer's.
+ */
+const lineKeys: KeyBinding = {
+  any(view, event) {
+    const run = lineKinds.get(event.code);
+    if (!run || !event.altKey || event.shiftKey) return false;
+    const held = isMac() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey && /^\d$/.test(event.key);
+    return held && run(view);
+  },
+};
 
 // Escape and Cmd or Ctrl+Enter belong to the capture, which they close; Enter
-// is the editor's own; Mod-i is italic here.
-const theirs = new Set(["Enter", "Escape", "Mod-Enter", "Mod-i"]);
+// is the editor's own; Mod-i is italic here; Cmd or Ctrl+[ and ] go back and
+// forward, from anywhere in the app.
+const theirs = new Set(["Enter", "Escape", "Mod-Enter", "Mod-i", "Mod-[", "Mod-]"]);
 const baseKeys: KeyBinding[] = [
   { key: "Enter", run: continueMarkup },
+  { key: "Tab", run: onListLines(indentMore) },
+  { key: "Shift-Tab", run: onListLines(indentLess, { outdent: true }) },
   ...historyKeymap,
   ...defaultKeymap.filter((binding) => !theirs.has(binding.key ?? "")),
 ];
@@ -272,7 +312,7 @@ export function createEditor(options: EditorOptions): LiveEditor {
     selection,
     extensions: [
       Prec.highest(keymap.of(slashKeys)),
-      Prec.high(keymap.of(formatKeys)),
+      Prec.high(keymap.of([...formatKeys, lineKeys])),
       keymap.of(baseKeys),
       EditorView.lineWrapping,
       options.placeholder ? placeholderText(options.placeholder) : [],

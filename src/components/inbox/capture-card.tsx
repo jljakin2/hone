@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { urlsIn } from "@/lib/links/preview-text";
 import { firstLine } from "@/lib/notes/label";
 import { previewLinks, signImage, type LinkPreview } from "@/lib/notes/capture-actions";
+import { saveBeforeLeaving } from "@/lib/save-before-leaving";
 
 import { isRetrying, keep, onRetrying, refusalOf, save, whenSaved } from "./capture-store";
 import { imageFiles } from "./editable";
@@ -145,9 +146,12 @@ export function CaptureCard({
     };
     window.addEventListener("pagehide", now);
     document.addEventListener("visibilitychange", hidden);
+    // Back or forward by key waits for the words to reach the server, and stays if they do not.
+    const stopSaving = saveBeforeLeaving(async () => !(await flush())?.error);
     return () => {
       window.removeEventListener("pagehide", now);
       document.removeEventListener("visibilitychange", hidden);
+      stopSaving();
       now();
     };
   }, [flush]);

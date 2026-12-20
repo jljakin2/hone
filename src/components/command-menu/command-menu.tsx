@@ -38,6 +38,7 @@ import { useSidebar } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { leave } from "@/lib/auth/leave";
 import { type FoundNote, type FoundPiece, recentNotes, searchMenu } from "@/lib/search/menu-search";
+import { savedBeforeLeaving } from "@/lib/save-before-leaving";
 import { createClient } from "@/lib/supabase/client";
 
 // How long typing rests before the notes are searched.
@@ -79,6 +80,39 @@ export function SearchButton({ className }: { className?: string }) {
       </TooltipContent>
     </Tooltip>
   );
+}
+
+// Whether back or forward is waiting on a save, so a key held down goes once.
+let going = false;
+
+/**
+ * Back or forward by key, from anywhere, mid-sentence too. Every open field's
+ * words are saved before the page changes; a field other than a Markdown one,
+ * such as the claim, is left first, as a click elsewhere would. If a save
+ * fails, the page stays, with the cursor where it was, and the field says
+ * why; the key goes once the save has landed. The browser's own back button
+ * is still the way out.
+ */
+async function goBy(way: "back" | "forward", router: ReturnType<typeof useRouter>) {
+  if (going) return;
+  going = true;
+  const from = location.href;
+  const active = document.activeElement;
+  const field =
+    active instanceof HTMLElement && isEditable(active) && !active.closest('[data-slot="markdown-field"]') ? active : null;
+  field?.blur();
+  try {
+    const saved = await savedBeforeLeaving();
+    if (location.href !== from) return;
+    if (!saved) {
+      field?.focus();
+      return;
+    }
+    if (way === "back") router.back();
+    else router.forward();
+  } finally {
+    going = false;
+  }
 }
 
 /** Whether a menu, or a dialog other than the capture, is open over the page. */
@@ -173,11 +207,9 @@ export function CommandMenu() {
         event.preventDefault();
         keys.current.setTheme(keys.current.nextTheme);
       } else if (withMod(event) && (event.code === "BracketLeft" || event.code === "BracketRight")) {
-        // In a field, Cmd or Ctrl+[ and ] indent, as the editor has them.
-        if (event.defaultPrevented || isEditable(event.target) || isEditable(document.activeElement) || overlayOpen()) return;
+        if (event.defaultPrevented || overlayOpen()) return;
         event.preventDefault();
-        if (event.code === "BracketLeft") keys.current.router.back();
-        else keys.current.router.forward();
+        void goBy(event.code === "BracketLeft" ? "back" : "forward", keys.current.router);
       }
     };
     window.addEventListener("keydown", press);

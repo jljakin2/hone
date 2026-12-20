@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Paragraph } from "@/lib/pieces/sentences";
 import { type ParagraphPlace, saveParagraph } from "@/lib/pieces/write-actions";
+import { saveBeforeLeaving } from "@/lib/save-before-leaving";
 
 import { holdLeaving, persist } from "./attempt";
 
@@ -27,41 +28,52 @@ export function useParagraphSave(pieceId: string, place: ParagraphPlace, revisio
   const seen = useRef(revision);
   const latest = useRef<Paragraph | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const sending = useRef(false);
+  // The saves being sent, until the newest words have landed or failed.
+  const sending = useRef<Promise<void> | null>(null);
+  const retrying = useRef(false);
   const release = useRef<(() => void) | null>(null);
   const stale = useRef(false);
 
-  async function flush() {
-    clearTimeout(timer.current);
-    const next = latest.current;
-    if (sending.current || !next || stale.current) return;
-    latest.current = null;
-    sending.current = true;
-    setStatus("saving");
-    const result = await persist(
-      () => saveParagraph(pieceId, place, next, seen.current),
-      (retrying) => setStatus(retrying ? "retrying" : "saving"),
-    );
-    sending.current = false;
-    if (result.error) {
-      // The newest words wait for the next try, which sends them whole.
-      latest.current ??= next;
-      setError(result.error);
-      if ("stale" in result && result.stale) {
-        stale.current = true;
-        release.current?.();
-        release.current = null;
-        setStatus("stale");
-      } else {
-        setStatus("failed");
+  async function sendAll() {
+    if (!latest.current || stale.current) return;
+    for (let next: Paragraph | null = latest.current; next && !stale.current; next = latest.current) {
+      const sent: Paragraph = next;
+      latest.current = null;
+      setStatus("saving");
+      const result = await persist(
+        () => saveParagraph(pieceId, place, sent, seen.current),
+        (now) => {
+          retrying.current = now;
+          setStatus(now ? "retrying" : "saving");
+        },
+      );
+      if (result.error) {
+        // The newest words wait for the next try, which sends them whole.
+        latest.current ??= sent;
+        setError(result.error);
+        if ("stale" in result && result.stale) {
+          stale.current = true;
+          release.current?.();
+          release.current = null;
+          setStatus("stale");
+        } else {
+          setStatus("failed");
+        }
+        return;
       }
-      return;
+      if ("revision" in result && result.revision !== undefined) seen.current = result.revision;
     }
-    if ("revision" in result && result.revision !== undefined) seen.current = result.revision;
-    if (latest.current) return flush();
+    if (stale.current) return;
     release.current?.();
     release.current = null;
     setStatus("saved");
+  }
+
+  /** Sends what is waiting now; resolves once the newest words have landed or failed. */
+  function flush(): Promise<void> {
+    clearTimeout(timer.current);
+    sending.current ??= sendAll().finally(() => (sending.current = null));
+    return sending.current;
   }
 
   // Leaving by a link in the app saves what was typed in the last moment, and stops asking first.
@@ -69,14 +81,20 @@ export function useParagraphSave(pieceId: string, place: ParagraphPlace, revisio
   useEffect(() => {
     flushOnLeave.current = flush;
   });
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // Back or forward by key waits for the words to land, and stays if they fail or are being tried again.
+    const stopSaving = saveBeforeLeaving(async () => {
+      if (retrying.current) return false;
+      await flushOnLeave.current();
+      return !latest.current && !stale.current;
+    });
+    return () => {
+      stopSaving();
       void flushOnLeave.current();
       release.current?.();
       release.current = null;
-    },
-    [],
-  );
+    };
+  }, []);
 
   /** Saves this state of the paragraph: after a pause in typing, or now. */
   function save(paragraph: Paragraph, now = false) {

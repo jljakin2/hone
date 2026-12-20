@@ -1,4 +1,5 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import type { SyntaxNode } from "@lezer/common";
 import {
   EditorSelection,
   type ChangeSpec,
@@ -10,8 +11,8 @@ import {
 
 export type { StateCommand };
 
-/** The marks the writer can put round a span. */
-export type InlineMark = "**" | "*" | "`";
+/** The marks the writer can put round a span: bold, italic, strikethrough and code. */
+export type InlineMark = "**" | "*" | "~~" | "`";
 
 /** How many of `char` run from `pos` backwards (`step` -1) or forwards (1). */
 function runOf(state: EditorState, pos: number, char: string, step: -1 | 1): number {
@@ -26,6 +27,7 @@ function runOf(state: EditorState, pos: number, char: string, step: -1 | 1): num
 /** Whether a run of `count` marks holds `mark`: `***` holds both `*` and `**`. */
 function holds(mark: InlineMark, count: number): boolean {
   if (mark === "**") return count === 2 || count === 3;
+  if (mark === "~~") return count === 2;
   if (mark === "*") return count === 1 || count === 3;
   return count === 1;
 }
@@ -108,7 +110,8 @@ function linksTouching(state: EditorState, from: number, to: number): InlineLink
  * A selection as far as formatting can take it without splitting Markdown's
  * syntax: an end inside a link's brackets or address, or a selection reaching
  * part way into a link, covers the whole link; an end inside a run of
- * emphasis marks moves out of the run, away from the words it marks.
+ * emphasis or strikethrough marks moves out of the run, away from the words
+ * it marks.
  */
 function snapped(state: EditorState, from: number, to: number): { from: number; to: number } {
   const [startLink] = linksTouching(state, from, from);
@@ -117,7 +120,7 @@ function snapped(state: EditorState, from: number, to: number): { from: number; 
   if (endLink && !(from >= endLink.words[0] && to <= endLink.words[1])) to = endLink.to;
   const outOfMarks = (pos: number) => {
     const node = treeOf(state).resolveInner(pos, 1);
-    if (node.name !== "EmphasisMark" || node.from >= pos || node.to <= pos) return pos;
+    if ((node.name !== "EmphasisMark" && node.name !== "StrikethroughMark") || node.from >= pos || node.to <= pos) return pos;
     return node.parent && node.from === node.parent.from ? node.from : node.to;
   };
   return { from: outOfMarks(from), to: outOfMarks(to) };
@@ -201,16 +204,52 @@ function mapSelection(state: EditorState, changes: ReturnType<EditorState["chang
   );
 }
 
+/** The fenced code block the cursor is in, as the lines of its fences, or null. */
+function fenceAt(state: EditorState): { open: number; close: number | null } | null {
+  const { head } = state.selection.main;
+  const inFence = (side: -1 | 1) => {
+    for (let node: SyntaxNode | null = treeOf(state).resolveInner(head, side); node; node = node.parent) {
+      if (node.name === "FencedCode") return node;
+    }
+    return null;
+  };
+  // At the start of the opening fence, the node before the cursor is the line above.
+  const node = inFence(-1) ?? inFence(1);
+  if (node) {
+    const marks = node.getChildren("CodeMark");
+    const open = state.doc.lineAt(node.from).number;
+    const close = marks.length > 1 ? state.doc.lineAt(marks[marks.length - 1].from).number : null;
+    return { open, close: close === open ? null : close };
+  }
+  return null;
+}
+
+/** Takes away the fences round a code block, leaving its lines as they are. */
+function unfence(state: EditorState, fence: { open: number; close: number | null }): ChangeSpec[] {
+  const { doc } = state;
+  const lineGone = (number: number) => {
+    const line = doc.line(number);
+    return number < doc.lines ? { from: line.from, to: line.to + 1 } : { from: Math.max(0, line.from - 1), to: line.to };
+  };
+  return fence.close === null ? [lineGone(fence.open)] : [lineGone(fence.open), lineGone(fence.close)];
+}
+
 /**
  * Turns the lines under the selection into a kind of block, swapping any other
  * kind they were, or back into plain lines if they all are that kind already.
- * Code is fenced round the lines instead.
+ * A heading of a given `level` swaps a heading of another level; with none,
+ * any heading counts and a new one is `##`. Numbered lines count up from 1.
+ * Code is fenced round the lines, and the fences come off a code block the
+ * cursor is in; plain text takes off whatever the lines were.
  */
-export function toggleBlock(kind: BlockKind): StateCommand {
+export function toggleBlock(kind: BlockKind | "numbered" | "text", level?: 1 | 2 | 3): StateCommand {
   return ({ state, dispatch }) => {
     const lines = linesOf(state);
     let specs: ChangeSpec[];
-    if (kind === "code") {
+    const fence = kind === "code" || kind === "text" ? fenceAt(state) : null;
+    if (fence) {
+      specs = unfence(state, fence);
+    } else if (kind === "code") {
       const first = lines[0];
       const last = lines[lines.length - 1];
       if (!first.text && lines.length === 1) {
@@ -218,16 +257,32 @@ export function toggleBlock(kind: BlockKind): StateCommand {
         dispatch(state.update({ changes, selection: EditorSelection.cursor(first.from + 4), userEvent: "input.format" }));
         return true;
       }
-      specs = [
+      // The cursor stays inside the fences, at the end of the words when it was there.
+      const changes = state.changes([
         { from: first.from, insert: "```\n" },
         { from: last.to, insert: "\n```" },
-      ];
+      ]);
+      const selection = EditorSelection.create(
+        state.selection.ranges.map((range) =>
+          EditorSelection.range(
+            changes.mapPos(range.anchor, range.anchor >= last.to ? -1 : 1),
+            changes.mapPos(range.head, range.head >= last.to ? -1 : 1),
+          ),
+        ),
+        state.selection.mainIndex,
+      );
+      dispatch(state.update({ changes, selection, userEvent: "input.format" }));
+      return true;
     } else {
       const parsed = lines.map((line) => ({ line, match: linePrefix.exec(line.text)! }));
-      const all = parsed.every(({ match }) => kindOfPrefix(match[2]) === kind);
-      specs = parsed.map(({ line, match }) => {
+      const isKind = (prefix: string | undefined) =>
+        kindOfPrefix(prefix) === kind && (kind !== "heading" || !level || /^#+/.exec(prefix!)![0].length === level);
+      const all = kind === "text" || parsed.every(({ match }) => isKind(match[2]));
+      const prefix = (index: number) =>
+        kind === "text" ? "" : kind === "numbered" ? `${index + 1}. ` : kind === "heading" && level ? `${"#".repeat(level)} ` : blockPrefixes[kind];
+      specs = parsed.map(({ line, match }, index) => {
         const from = line.from + match[1].length;
-        return { from, to: from + (match[2]?.length ?? 0), insert: all ? "" : blockPrefixes[kind] };
+        return { from, to: from + (match[2]?.length ?? 0), insert: all ? "" : prefix(index) };
       });
     }
     const changes = state.changes(specs);
@@ -292,4 +347,20 @@ export function activeFormats(state: EditorState): Set<Format> {
     else if (node.name === "Blockquote") formats.add("quote");
   }
   return formats;
+}
+
+/** A bullet, a task or a numbered item, as far as its marker. */
+const listLine = /^\s*(?:[-*+]|\d+[.)])[ \t]/;
+
+/**
+ * Tab and Shift+Tab: list lines go in or out a level, as in Notion; out only
+ * while one is in. Anywhere else the key is left to the page, where it moves
+ * between fields.
+ */
+export function onListLines(command: StateCommand, { outdent = false } = {}): StateCommand {
+  return (target) => {
+    const lines = linesOf(target.state);
+    const take = lines.every((line) => listLine.test(line.text)) && (!outdent || lines.some((line) => /^\s/.test(line.text)));
+    return take && command(target);
+  };
 }

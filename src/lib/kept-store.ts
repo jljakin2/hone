@@ -78,7 +78,7 @@ type StoreOptions<T> = {
 };
 
 export function keptStore<T>({ prefix, send, isValue }: StoreOptions<T>) {
-  const queues = new Map<string, Promise<unknown>>();
+  const queues = new Map<string, Promise<SaveResult>>();
   // What was last asked to be saved, as JSON, to tell an overtaken save.
   const wanted = new Map<string, string>();
   const retries = new Map<string, { timer: ReturnType<typeof setTimeout>; tries: number }>();
@@ -214,9 +214,9 @@ export function keptStore<T>({ prefix, send, isValue }: StoreOptions<T>) {
       saved(id);
       forget(id);
     },
-    /** Resolves once every save asked for so far has finished. */
-    whenSaved(id: string): Promise<unknown> {
-      return queues.get(id) ?? Promise.resolve();
+    /** Resolves once every save asked for so far has finished, with how the last one went; with nothing if none was. */
+    whenSaved(id: string): Promise<SaveResult | undefined> {
+      return queues.get(id) ?? Promise.resolve(undefined);
     },
     /** Why the server will not keep these words as they are, if it will not, here or on an earlier visit. */
     refusalOf(id: string): string | undefined {

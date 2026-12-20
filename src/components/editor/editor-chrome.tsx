@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { memo, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
+import { isMac, Keys } from "@/components/command-menu/keys";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerTitle, usePhoneWhileOpen } from "@/components/ui/drawer";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
@@ -48,8 +49,6 @@ export const tools: Tool[][] = [
     { format: "quote", label: "Quote", icon: TextQuoteIcon, run: toggleBlock("quote"), key: "Mod-Shift-9" },
   ],
 ];
-
-const isMac = () => typeof navigator !== "undefined" && /Mac|iP(hone|ad|od)/.test(navigator.platform);
 
 /** A key as CodeMirror writes it, `Mod-Shift-8`, in its parts for this computer. */
 function keyParts(key: string, mac: boolean): { aria: string[]; shown: string[] } {
@@ -236,6 +235,8 @@ function SlashMenu({ editor, uid }: { editor: LiveEditor; uid: string }) {
     place(element, at.left, below ? at.bottom + gap / 2 : at.top - element.offsetHeight - gap / 2);
   });
 
+  const mac = isMac();
+
   const pick = (kind: BlockKind) => {
     view.dispatch(pickBlock(view.state, kind));
     view.focus();
@@ -285,20 +286,30 @@ function SlashMenu({ editor, uid }: { editor: LiveEditor; uid: string }) {
       {matchingBlocks(slash.query).map((block, index) => {
         const Icon = blockIcons[block.kind];
         return (
+          // The key sits beside the option, not in it, so the option is named by its words alone.
           <div
             key={block.kind}
-            id={ids.option(block.kind)}
-            role="option"
-            aria-selected={index === slash.selected}
-            tabIndex={-1}
-            className="flex h-8 cursor-default items-center gap-2 rounded-md px-2 text-sm hover:bg-accent aria-selected:bg-accent aria-selected:text-accent-foreground"
+            role="none"
+            className="flex h-8 cursor-default items-center gap-2 rounded-md pe-2 text-sm hover:bg-accent has-[[aria-selected=true]]:bg-accent has-[[aria-selected=true]]:text-accent-foreground"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => pick(block.kind)}
           >
-            <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
-            <span className="flex-1">{block.label}</span>
-            <span aria-hidden="true" className="font-mono text-xs text-muted-foreground">
-              {block.mark}
+            <div
+              id={ids.option(block.kind)}
+              role="option"
+              aria-selected={index === slash.selected}
+              aria-keyshortcuts={keyParts(block.keys, mac).aria.join("+")}
+              tabIndex={-1}
+              className="flex h-8 min-w-0 flex-1 items-center gap-2 ps-2"
+            >
+              <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              <span className="flex-1">{block.label}</span>
+              <span aria-hidden="true" className="font-mono text-xs whitespace-nowrap text-muted-foreground">
+                {block.mark}
+              </span>
+            </div>
+            <span aria-hidden="true" className="contents">
+              <Keys keys={block.keys} joined className="shrink-0" />
             </span>
           </div>
         );
