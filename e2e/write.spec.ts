@@ -201,3 +201,43 @@ test("A15 a page left open elsewhere cannot overwrite newer words, and says to r
   const stored = await writingOf(pieceId);
   expect(stored.find((one) => one.under === "Name the claim")?.sentences.map((one) => one.text)).toEqual(["Newer words."]);
 });
+
+test("A20 Cmd or Ctrl+[ mid-sentence saves the words before going back, ] comes forward to them, and offline the key never leaves unsaved words", async ({
+  page,
+  signedIn,
+}) => {
+  const { pieceId } = await seedChain(signedIn.id);
+  await page.goto(`/pieces/${pieceId}/arrange`);
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("link", { name: /write/i }).click();
+  await expect(page).toHaveURL(new RegExp(`/pieces/${pieceId}/write$`));
+  const first = paragraph(page, "Name the claim");
+  await first.click();
+  await expect.poll(() => isLiveEditor(first)).toBe(true);
+  await first.pressSequentially("Half a sente");
+  // At once, mid-word, before the pause that would save it.
+  await page.keyboard.press("ControlOrMeta+BracketLeft");
+  await expect(page).toHaveURL(new RegExp(`/pieces/${pieceId}/arrange$`));
+  // Saved before the page changed, not after.
+  const stored = (await writingOf(pieceId)).find((one) => one.under === "Name the claim");
+  expect(stored?.sentences.map((one) => one.text)).toEqual(["Half a sente"]);
+
+  await page.keyboard.press("ControlOrMeta+BracketRight");
+  await expect(page).toHaveURL(new RegExp(`/pieces/${pieceId}/write$`));
+  await hasWords(paragraph(page, "Name the claim"), "Half a sente");
+
+  // Offline, the save cannot land: the key, pressed twice, never leaves the page.
+  const again = paragraph(page, "Name the claim");
+  await again.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.context().setOffline(true);
+  await page.keyboard.type("nce. Kept offline.");
+  await page.keyboard.press("ControlOrMeta+BracketLeft");
+  await expect(point(page, "Name the claim").getByText("Not saved yet. Retrying.")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+BracketLeft");
+  await page.waitForTimeout(1000);
+  await expect(page).toHaveURL(new RegExp(`/pieces/${pieceId}/write$`));
+  await page.context().setOffline(false);
+  await saved(page, "Name the claim");
+  await page.reload();
+  await hasWords(paragraph(page, "Name the claim"), "Half a sentence. Kept offline.");
+});

@@ -1,16 +1,17 @@
 import { EditorSelection, StateEffect, StateField, type EditorState, type TransactionSpec } from "@codemirror/state";
 
 import type { BlockKind } from "./format";
+import { lineKey, noteKeys } from "./keys";
 
-/** A block the slash menu offers, with the Markdown it writes, which the menu shows beside it. */
-export type Block = { kind: BlockKind; label: string; mark: string; insert: string; words: readonly string[] };
+/** A block the slash menu offers, with the Markdown it writes and the key that makes it, which the menu shows beside it. */
+export type Block = { kind: BlockKind; label: string; mark: string; keys: string; insert: string; words: readonly string[] };
 
 export const blocks: readonly Block[] = [
-  { kind: "heading", label: "Heading", mark: "##", insert: "## ", words: ["heading", "title", "h2"] },
-  { kind: "list", label: "List", mark: "-", insert: "- ", words: ["list", "bullet", "bulleted"] },
-  { kind: "checklist", label: "Checklist", mark: "- [ ]", insert: "- [ ] ", words: ["checklist", "todo", "to-do", "task", "checkbox"] },
-  { kind: "quote", label: "Quote", mark: ">", insert: "> ", words: ["quote", "blockquote"] },
-  { kind: "code", label: "Code", mark: "```", insert: "```", words: ["code", "fence"] },
+  { kind: "heading", label: "Heading", mark: "##", keys: lineKey("heading", 2), insert: "## ", words: ["heading", "title", "h2"] },
+  { kind: "list", label: "List", mark: "-", keys: lineKey("list"), insert: "- ", words: ["list", "bullet", "bulleted"] },
+  { kind: "checklist", label: "Checklist", mark: "- [ ]", keys: lineKey("checklist"), insert: "- [ ] ", words: ["checklist", "todo", "to-do", "task", "checkbox"] },
+  { kind: "quote", label: "Quote", mark: ">", keys: noteKeys.quote.keys, insert: "> ", words: ["quote", "blockquote"] },
+  { kind: "code", label: "Code", mark: "```", keys: lineKey("code"), insert: "```", words: ["code", "fence"] },
 ];
 
 /** The blocks whose name, or another word for them, starts with what was typed after the slash. */

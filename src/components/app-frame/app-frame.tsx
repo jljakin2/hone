@@ -7,6 +7,7 @@ import { FrameColumn } from "@/components/app-frame/frame-column";
 import { FrameProvider } from "@/components/app-frame/frame-provider";
 import { SidebarToggle } from "@/components/app-frame/sidebar-toggle";
 import { CommandMenu, SearchButton } from "@/components/command-menu/command-menu";
+import { KeysPanel } from "@/components/command-menu/keys-panel";
 import { FoldIfCollapsed, frameHeaderClass, PageSkeleton, SidebarSkeleton } from "@/components/app-frame/frame-skeleton";
 import { CaptureKey } from "@/components/inbox/capture-key";
 import { CaptureScope } from "@/components/inbox/capture-scope";
@@ -59,6 +60,8 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
           <Logo variant="mark" className="h-6 md:hidden" />
           {/* Beside the toggle on a computer; at the right edge on a phone, by the thumb. */}
           <SearchButton className="max-md:ms-auto" />
+          {/* Every key and what it does; not on a phone. */}
+          <KeysPanel />
         </header>
         <Suspense fallback={<PageSkeleton />}>
           <FrameCapture>

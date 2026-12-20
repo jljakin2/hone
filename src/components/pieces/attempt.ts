@@ -1,5 +1,7 @@
 import { unstable_rethrow } from "next/navigation";
 
+import { saveRetrying } from "@/lib/save-before-leaving";
+
 const failed = "That didn't save. Try again.";
 
 // How many things are not saved yet. While any is, leaving the page asks first.
@@ -52,6 +54,7 @@ export async function persist<T extends { error?: string }>(
   onRetrying?: (retrying: boolean) => void,
 ): Promise<T | { error: string }> {
   const release = holdLeaving();
+  let stopRetrying: (() => void) | null = null;
   try {
     for (let wait = retryAfter.first; ; wait = Math.min(wait * 2, retryAfter.most)) {
       try {
@@ -66,10 +69,12 @@ export async function persist<T extends { error?: string }>(
           return { error: failed };
         }
         onRetrying?.(true);
+        stopRetrying ??= saveRetrying();
         await new Promise((resolve) => setTimeout(resolve, wait));
       }
     }
   } finally {
+    stopRetrying?.();
     release();
   }
 }

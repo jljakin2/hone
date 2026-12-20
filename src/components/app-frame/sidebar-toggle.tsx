@@ -1,5 +1,6 @@
 "use client";
 
+import { appKeys } from "@/components/command-menu/app-keys";
 import { Keys } from "@/components/command-menu/keys";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -11,7 +12,7 @@ export function SidebarToggle() {
       <TooltipTrigger render={<SidebarTrigger aria-label="Toggle sidebar" />} />
       <TooltipContent side="bottom">
         Toggle sidebar
-        <Keys keys="Mod-\" />
+        <Keys keys={appKeys.sidebar.keys[0]} />
       </TooltipContent>
     </Tooltip>
   );

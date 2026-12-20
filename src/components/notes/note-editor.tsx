@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { isKind, kindLabels, kinds } from "@/lib/notes/kinds";
 import { sourceMax, titleMax } from "@/lib/notes/note-input";
 import { goneRefusal, type NoteFields } from "@/lib/notes/note-save";
+import { saveBeforeLeaving } from "@/lib/save-before-leaving";
 import { cn } from "@/lib/utils";
 
 import { useDeleteNote } from "./note-shell";
@@ -122,9 +123,15 @@ export function NoteEditor({
     };
     window.addEventListener("pagehide", leave);
     document.addEventListener("visibilitychange", onHidden);
+    // Back or forward by key waits for the words to reach the server, and stays if they do not.
+    const stopSaving = saveBeforeLeaving(async () => {
+      flush();
+      return !(await noteStore.whenSaved(id))?.error;
+    });
     return () => {
       window.removeEventListener("pagehide", leave);
       document.removeEventListener("visibilitychange", onHidden);
+      stopSaving();
       leave();
       close();
     };
