@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 
+import { Logo } from "@/components/brand/logo";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -109,6 +110,11 @@ function AuthFrame({ heading, children }: { heading: string; children: React.Rea
   return (
     <main className="flex flex-1 items-center justify-center p-6">
       <div className="flex w-full max-w-xs flex-col items-center gap-6 text-center">
+        {/* The door is where the rebellion is loud; inside the app it is quiet (docs/brand.md). */}
+        <div className="flex flex-col items-center gap-3">
+          <Logo variant="wordmark" className="h-12" />
+          <p className="font-brand text-2xl leading-tight">Join the rebellion.</p>
+        </div>
         <div className="flex flex-col items-center gap-2">
           <h1 className="text-xl font-medium tracking-tight text-balance">{heading}</h1>
           <p className="text-sm text-muted-foreground text-pretty">

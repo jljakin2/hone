@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { cache, Suspense } from "react";
 
 import { AppSidebar } from "@/components/app-frame/app-sidebar";
+import { Logo } from "@/components/brand/logo";
 import { FrameColumn } from "@/components/app-frame/frame-column";
 import { FrameProvider } from "@/components/app-frame/frame-provider";
 import { FoldIfCollapsed, frameHeaderClass, PageSkeleton, SidebarSkeleton } from "@/components/app-frame/frame-skeleton";
@@ -52,6 +53,8 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
       <SidebarInset>
         <header className={frameHeaderClass}>
           <SidebarTrigger aria-label="Toggle sidebar" title="Toggle sidebar (Ctrl+B or ⌘B)" />
+          {/* On a phone the sidebar is a sheet, out of sight; the h stays. */}
+          <Logo variant="mark" className="h-6 md:hidden" />
         </header>
         <Suspense fallback={<PageSkeleton />}>
           <FrameCapture>

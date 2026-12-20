@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("next/font/google", () => ({
   Geist: () => ({ variable: "font-sans-variable" }),
   Geist_Mono: () => ({ variable: "font-mono-variable" }),
+  EB_Garamond: () => ({ variable: "font-brand-variable" }),
 }));
 
 import RootLayout, { metadata } from "./layout";
