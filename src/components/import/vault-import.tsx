@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/client";
 import { getImportState, importFiles, importLinks, importNotes } from "@/lib/vault/actions";
 import { linkBatches, linksPerBatch, noteBatches, type NoteRow } from "@/lib/vault/batches";
 import { checkFolder, countLinks, looksLikePartOfAVault, narrowToVault, type FolderCheck } from "@/lib/vault/check";
-import { fileBucket, sendFile, size, type FileRow, type PlannedFile } from "@/lib/vault/files";
+import { fileBucket, fileKind, isVideo, sendFile, size, type FileRow, type PlannedFile } from "@/lib/vault/files";
 import { filesFromDrop, filesFromList } from "@/lib/vault/folder";
 import { byPath, planImport, readVault, type ImportPlan, type Skipped, type VaultFile } from "@/lib/vault/plan";
 import { cn } from "@/lib/utils";
@@ -62,17 +62,31 @@ function countsOf(plan: ImportPlan) {
     files: plan.files.length,
     fileBytes: plan.fileBytes,
     filesAlreadyHere: plan.filesAlreadyHere,
+    videos: videosIn(plan.files),
   };
+}
+
+function videosIn(files: PlannedFile[]): number {
+  return files.filter((file) => {
+    const kind = fileKind(file.path);
+    return kind !== null && "type" in kind && isVideo(kind.type);
+  }).length;
 }
 
 function plural(n: number, one: string, many: string) {
   return `${number(n)} ${n === 1 ? one : many}`;
 }
 
-/** "Import 4 notes", "Import 12 images" or "Import 4 notes and 12 images". */
-function importLabel(notes: number, files: number): string {
-  const parts = [notes ? plural(notes, "note", "notes") : "", files ? plural(files, "image", "images") : ""];
-  return `Import ${parts.filter(Boolean).join(" and ")}`;
+/** "Import 4 notes", "Import 12 images" or "Import 4 notes, 12 images and 2 videos". */
+function importLabel(notes: number, files: PlannedFile[]): string {
+  const videos = videosIn(files);
+  const images = files.length - videos;
+  const parts = [
+    notes ? plural(notes, "note", "notes") : "",
+    images ? plural(images, "image", "images") : "",
+    videos ? plural(videos, "video", "videos") : "",
+  ].filter(Boolean);
+  return `Import ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0]}`;
 }
 
 /** "Files 34 of 120, 12.3 MB of 80.1 MB". */
@@ -376,7 +390,7 @@ function Preview({
             {step.progress.text}
           </p>
           {step.progress.share !== undefined && (
-            <Progress value={Math.round(step.progress.share * 100)} aria-label="Images sent" />
+            <Progress value={Math.round(step.progress.share * 100)} aria-label="Files sent" />
           )}
           <p className="text-sm text-muted-foreground text-pretty">Keep this page open until it finishes.</p>
         </div>
@@ -391,7 +405,7 @@ function Preview({
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={onConfirm}>{importLabel(plan.notes.length, plan.files.length)}</Button>
+          <Button onClick={onConfirm}>{importLabel(plan.notes.length, plan.files)}</Button>
           <Button variant="ghost" onClick={onCancel}>
             Choose another folder
           </Button>

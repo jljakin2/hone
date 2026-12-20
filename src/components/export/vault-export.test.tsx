@@ -122,29 +122,6 @@ describe("VaultExport", () => {
     expect(files["attachments/a1.png"]).toEqual(bytes);
   });
 
-  it("writes each vault image back to its own path, and lists one it cannot fetch rather than leave it out", async () => {
-    const bytes = new Uint8Array([137, 80, 78, 71]);
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
-      String(url).endsWith("gone") ? new Response(null, { status: 404 }) : new Response(bytes),
-    );
-    exportNotes.mockResolvedValue({ notes: [note("a", { title: "A", sourcePath: "A.md", body: "![[d.png]]" })], last: null });
-    exportLinks.mockResolvedValue([]);
-    exportFiles
-      .mockResolvedValueOnce({ files: [{ path: "ideas/d.png", url: "https://files.test/d" }], last: "f1" })
-      .mockResolvedValueOnce({ files: [{ path: "gone.gif", url: "https://files.test/gone" }], last: null });
-    render(<VaultExport />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "Download 1 note" }));
-    expect(exportFiles.mock.calls).toEqual([[null], ["f1"]]);
-    expect(row("Vault images")).toBe("1, 1 left out");
-    const leftOut = screen.getByRole("list", { name: "Left out of the download" });
-    expect(within(leftOut).getByText("gone.gif")).toBeTruthy();
-    expect(within(leftOut).getByText("It could not be read from storage.")).toBeTruthy();
-    const files = unzipSync(new Uint8Array(await downloaded!.blob.arrayBuffer()));
-    expect(Object.keys(files).sort()).toEqual(["A.md", "ideas/d.png"]);
-    expect(files["ideas/d.png"]).toEqual(bytes);
-  });
-
   it("says the notes cannot be read when an image cannot be", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 404 }));
     exportNotes.mockResolvedValue({

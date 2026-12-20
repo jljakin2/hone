@@ -1124,7 +1124,7 @@ test.describe("row-level security and the database's rules", () => {
     await admin.from("notes").delete().eq("id", longId);
   });
 
-  test("R16 a second account cannot list, sign, fetch, add, record or delete the first account's vault images, nor get an address for one by embedding it; sent again, one is recorded once", async () => {
+  test("R16 a second account cannot list, sign, fetch, add, record or delete the first account's vault images, nor list, sign or fetch its videos, nor get an address for one by embedding it; sent again, one is recorded once", async () => {
     // The first account reads its own, and a second try at the same file, in any case, adds nothing.
     const own = asFirst.storage.from(vaultFileBucket);
     expect((await asFirst.from("vault_files").select("source_path, name_key")).data).toEqual([
@@ -1180,5 +1180,26 @@ test.describe("row-level security and the database's rules", () => {
     const rows = await admin.from("vault_files").select("source_path, byte_size").in("workspace_id", [firstWorkspaceId, secondWorkspaceId]);
     expect(rows.data).toEqual([{ source_path: "img/Diagram.png", byte_size: onePixelPng().byteLength }]);
     expect(await imageFilesUnder([firstWorkspaceId, secondWorkspaceId], vaultFileBucket)).toEqual([vaultImagePath]);
+
+    // A video, sent and recorded as the import does, the second account cannot list, sign or fetch either.
+    // The first bytes of a WebM video: enough for Storage, which does not read them.
+    const clip = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01]);
+    const videoPath = vaultFilePath(firstWorkspaceId, "media/clip.webm").replace(/\.png$/, ".webm");
+    const sent = await asFirst.storage.from(vaultFileBucket).upload(videoPath, clip, { contentType: "video/webm", upsert: false });
+    if (sent.error) throw sent.error;
+    const recorded = await asFirst.rpc("import_vault_files", {
+      p_workspace_id: firstWorkspaceId,
+      p_files: [{ path: "media/clip.webm", storagePath: videoPath, type: "video/webm", bytes: clip.byteLength, width: null, height: null }],
+    });
+    if (recorded.error) throw recorded.error;
+    const [ownVideo] = await signEmbeds(asFirst, firstWorkspaceId, null, ["clip.webm"]);
+    expect(ownVideo).toMatchObject({ target: "clip.webm", video: true });
+
+    expect((await asSecond.from("vault_files").select("id").eq("storage_path", videoPath)).data).toEqual([]);
+    expect(await signEmbeds(asSecond, firstWorkspaceId, null, ["clip.webm"])).toEqual([]);
+    expect(await signEmbeds(asSecond, secondWorkspaceId, null, ["clip.webm"])).toEqual([]);
+    expect((await theirs.list(firstWorkspaceId)).data ?? []).toEqual([]);
+    expect((await theirs.createSignedUrl(videoPath, 60)).error).not.toBeNull();
+    expect((await theirs.download(videoPath)).error).not.toBeNull();
   });
 });
