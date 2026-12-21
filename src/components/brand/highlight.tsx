@@ -2,9 +2,9 @@ import { wordmark } from "@/components/brand/logo-drawings";
 
 /**
  * One word with the logo's own highlighter pass behind it (docs/brand.md): the
- * same chisel start, tilt and dry lift-off, stretched to the word. Ink stays
- * ink on the amber in both themes. Once per screen at most. The word never
- * breaks across lines, so the pass is never split.
+ * same chisel start, tilt and dry lift-off, stretched to the word. The word
+ * keeps the colour of the text around it in both themes. Once per screen at
+ * most. The word never breaks across lines, so the pass is never split.
  */
 export function Highlight({ children }: { children: React.ReactNode }) {
   return (
