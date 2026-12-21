@@ -5,9 +5,13 @@ directories:
   # Only desktop/ goes in the app, never the web app beside it.
   app: desktop
   output: desktop/release
+  # icon.png (Mac tile), icon-flat.png (Windows and Linux): see docs/decisions/0038-desktop-app-icon.md.
+  buildResources: desktop/build
 files:
   - dist/**/*
   - package.json
+  # The window's icon on Windows and Linux; build resources are not packed.
+  - build/icon-flat.png
   # desktop/ has no dependencies, so electron-builder falls back to the root's
   # node_modules, the whole web app's. Nothing from there belongs in the shell.
   - "!node_modules{,/**/*}"
@@ -21,9 +25,15 @@ mac:
     - target: zip
       arch: universal
   artifactName: Hone-mac-universal.${ext}
+  icon: desktop/build/icon.png
   # Ad-hoc: Apple Silicon will not run an app with no signature at all, and
   # there is no Developer ID yet. See docs/decisions/0021-desktop-shell.md.
   identity: "-"
   hardenedRuntime: true
   entitlements: desktop/entitlements.mac.plist
   entitlementsInherit: desktop/entitlements.mac.plist
+# Windows and Linux are not built yet; their icon is ready for the card that adds them.
+win:
+  icon: desktop/build/icon-flat.png
+linux:
+  icon: desktop/build/icon-flat.png

@@ -1,9 +1,14 @@
+import path from "node:path";
+
 import { app, BrowserWindow, shell } from "electron";
 
-import { appUrl, firstPage, userDataFolder, whereTo, windowOptions } from "./shell";
+import { appUrl, firstPage, iconFile, userDataFolder, whereTo, windowOptions } from "./shell";
 
 const userData = userDataFolder(app.isPackaged, process.env);
 if (userData) app.setPath("userData", userData);
+
+const icon = path.join(__dirname, "..", "build", iconFile(process.platform));
+app.setAboutPanelOptions({ applicationName: "Hone", iconPath: icon });
 
 const start = appUrl(app.isPackaged, process.env);
 const origin = new URL(start).origin;
@@ -13,7 +18,7 @@ function openExternally(url: string) {
 }
 
 function openWindow() {
-  const window = new BrowserWindow(windowOptions);
+  const window = new BrowserWindow({ ...windowOptions, icon });
 
   // A link that opens a new window: the app's own pages load here, web links
   // go to the system browser, and no second Electron window is ever made.
@@ -36,6 +41,8 @@ function openWindow() {
 }
 
 app.whenReady().then(() => {
+  // Packaged, the Dock takes the icon from the app bundle; run from source it would show Electron's.
+  if (process.platform === "darwin" && !app.isPackaged) app.dock?.setIcon(icon);
   openWindow();
   // On a Mac, clicking the Dock icon with no window open brings one back.
   app.on("activate", () => {

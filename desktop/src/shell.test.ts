@@ -1,10 +1,10 @@
 // @vitest-environment node
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { appUrl, firstPage, productionUrl, userDataFolder, whereTo, windowOptions } from "./shell";
+import { appUrl, firstPage, iconFile, productionUrl, userDataFolder, whereTo, windowOptions } from "./shell";
 
 describe("the address the window opens", () => {
   it("the packaged app loads the production site", () => {
@@ -67,6 +67,25 @@ describe("the window", () => {
     expect(windowOptions.webPreferences).toEqual({ contextIsolation: true, nodeIntegration: false, sandbox: true });
     expect(windowOptions.frame).toBeUndefined();
     expect(windowOptions.titleBarStyle).toBeUndefined();
+  });
+});
+
+describe("the icon", () => {
+  const buildFolder = path.join(__dirname, "..", "build");
+
+  it("the window and the Dock use icon files that exist, and the Mac one sits on the Mac tile", () => {
+    expect(iconFile("darwin")).toBe("icon.png");
+    for (const platform of ["darwin", "win32", "linux"] as const) {
+      expect(existsSync(path.join(buildFolder, iconFile(platform)))).toBe(true);
+    }
+    expect(iconFile("win32")).toBe(iconFile("linux"));
+    expect(iconFile("win32")).not.toBe(iconFile("darwin"));
+  });
+
+  it("the builder takes its icons from those files and ships the one the window loads", () => {
+    const config = readFileSync(path.join(__dirname, "..", "electron-builder.yml"), "utf8");
+    for (const platform of ["darwin", "win32", "linux"] as const) expect(config).toContain(iconFile(platform));
+    expect(config).toMatch(/buildResources:\s*desktop\/build/);
   });
 });
 
