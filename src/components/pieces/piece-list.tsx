@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import Link from "next/link";
 
 import type { PieceSummary } from "@/lib/pieces/queries";
@@ -9,7 +10,16 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+export const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** A piece's claim, or a quiet note that it has none yet. */
+export function Claim({ claim, className }: { claim: string; className?: string }) {
+  return claim ? (
+    <span className={cn("text-sm font-medium", className)}>{claim}</span>
+  ) : (
+    <span className="text-sm text-muted-foreground italic">No claim yet</span>
+  );
+}
 
 /** One group of pieces: each claim, or a note that it has none yet, over a muted line of counts. */
 function Rows({ pieces, labelledBy, label }: { pieces: PieceSummary[]; labelledBy?: string; label?: string }) {
@@ -21,11 +31,7 @@ function Rows({ pieces, labelledBy, label }: { pieces: PieceSummary[]; labelledB
             href={`/pieces/${piece.id}`}
             className="flex flex-col gap-1 rounded-md px-3 py-2.5 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
           >
-            {piece.claim ? (
-              <span className="line-clamp-2 text-sm font-medium">{piece.claim}</span>
-            ) : (
-              <span className="text-sm text-muted-foreground italic">No claim yet</span>
-            )}
+            <Claim claim={piece.claim} className="line-clamp-2" />
             <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
               <span>{count(piece.ideaCount, "idea", "ideas")}</span>
               <span aria-hidden="true">·</span>
