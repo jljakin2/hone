@@ -22,7 +22,7 @@ The rebellion is loud at the door and silent inside. Sign-in, sign-up, the landi
 | Favicon | Browser tab | Vector (`src/app/icon.svg`); a hand-drawn 16 px bitmap and 32/48 px in `src/app/favicon.ico` |
 | App icon | Phone home screen | `src/app/apple-icon.png`, 180 px, the h a little left of centre on paper |
 
-**Dark.** The amber stays full strength and is its own light ground. The letters on it stay ink; the part of the h that rises above the pass turns light. Dimmed amber was tried and rejected: it turns to mud below 24 px.
+**Dark.** A highlight goes behind words and never changes their colour. Every letter is the same soft white as the rest of the app's text (`#e8e8e8`), and the pass deepens to a saturated ochre (`#8c5c03`, `oklch(0.515 0.108 74)`), about 4.7:1 under the letters. A dimmed, greyed amber (`#765e28`) was tried and rejected: it turns to mud below 24 px. Full amber with ink letters was tried and rejected: the word went two-tone and flipped colour under the pass.
 
 **One colour.** Hatched pass for print; the pass knocked out of solid ink below 24 px. Never an outline.
 
@@ -30,13 +30,13 @@ The rebellion is loud at the door and silent inside. Sign-in, sign-up, the landi
 
 ## Colour
 
-The app is ink on grey. There is **one accent: highlighter amber**, `--hone` with `--hone-foreground` (ink) on it, in `src/app/globals.css`.
+The app is ink on grey. There is **one accent: highlighter amber**, `--hone` with `--hone-foreground` on it, in `src/app/globals.css`.
 
-- Amber is only ever a **fill behind ink**. Never text, never a border, never an icon colour.
+- Amber is only ever a **fill behind text**, and the text keeps its own colour on it: ink in light, soft white in dark. Never text, never a border, never an icon colour.
 - It appears in two places only: **the logo**, and **where Hone itself speaks**, such as a suggestion or a question Hone offers.
 - It never means anything alone: whatever sits on it carries a text label saying it is from Hone.
 - **Nothing the writer wrote is ever amber.** The amber marks Hone's voice, so the writer can always tell their thinking from an offer.
-- Ink on amber is about 11:1; amber keeps its strength in the dark.
+- Ink on amber is about 11:1 in light; in dark the amber deepens to ochre and the soft white text on it is about 4.7:1.
 - Red stays for destruction and errors. Green is kept for the garden accent, later.
 
 ## Type
@@ -63,6 +63,6 @@ The full set is in `docs/brand/logo/`, as SVG. The app draws its own logo from `
 | `hone-mark.svg`, `hone-mark-dark.svg` | The small "h", where the word does not fit. |
 | `hone-app-icon.svg`, `hone-app-icon-dark.svg`, `hone-app-icon-tinted.svg` | App icons: light, dark, and tinted for a themed home screen. |
 | `hone-avatar.svg` | A circle crop, for social accounts. |
-| `hone-favicon.svg`, `hone-favicon-16.svg`, `hone-favicon-16-dark.svg` | Browser tab; the 16px ones are drawn on the pixel grid. |
+| `hone-favicon.svg`, `hone-favicon-16.svg`, `hone-favicon-16-dark.svg` | Browser tab; the 16px ones are drawn on the pixel grid. The app's own `src/app/icon.svg` switches to the dark colours on a dark tab strip. |
 | `hone-wordmark-one-colour-hatched.svg` | One ink, for print. |
 | `hone-wordmark-one-colour-solid.svg`, `hone-mark-one-colour.svg` | One ink, for cloth, engraving and anything under 24px. |

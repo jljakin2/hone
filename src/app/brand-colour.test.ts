@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { contrast, type Rgba } from "../../e2e/support/contrast";
 
-// The amber is Hone's one accent: a fill behind ink, only where Hone speaks and
+// The amber is Hone's one accent: a fill behind text, only where Hone speaks and
 // in the logo (docs/brand.md). These hold the token pair to what the brand says.
 
 const css = readFileSync(join(__dirname, "globals.css"), "utf8");
@@ -51,15 +51,35 @@ function hueApart(one: number, other: number): number {
 }
 
 describe("Hone's amber", () => {
-  it("keeps ink on amber above WCAG AA in both themes", () => {
+  it("leaves highlighted text in the theme's own text colour", () => {
+    // A highlight goes behind words and never changes their colour. In the
+    // dark that is the soft white of all the app's text; in the light it is the
+    // brand's ink, a shade off the page's text that no eye tells apart.
+    expect(token(".dark", "hone-foreground")).toEqual(token(".dark", "foreground"));
+    for (const theme of [":root", ".dark"] as const) {
+      const highlighted = token(theme, "hone-foreground");
+      const text = token(theme, "foreground");
+      expect(highlighted.c, theme).toBe(text.c);
+      expect(Math.abs(highlighted.l - text.l), theme).toBeLessThanOrEqual(0.05);
+    }
+  });
+
+  it("keeps the text on the amber above WCAG AA in both themes", () => {
     for (const theme of [":root", ".dark"] as const) {
       const ratio = contrast(srgb(token(theme, "hone-foreground")), srgb(token(theme, "hone")));
       expect(ratio, theme).toBeGreaterThanOrEqual(4.5);
     }
   });
 
-  it("stays full strength in the dark, as the logo's pass does", () => {
-    expect(token(".dark", "hone")).toEqual(token(":root", "hone"));
+  it("sits behind the light text in the dark as a deeper amber, not brown or mud", () => {
+    const light = token(":root", "hone");
+    const dark = token(".dark", "hone");
+    // Deeper than the text on it, so the text stays light.
+    expect(dark.l).toBeLessThan(token(".dark", "foreground").l - 0.3);
+    // Within 15° of hue reads as the same colour.
+    expect(hueApart(dark.h, light.h)).toBeLessThanOrEqual(15);
+    // A dimmed amber at chroma 0.078 (#765e28) read as mud below 24px.
+    expect(dark.c).toBeGreaterThanOrEqual(0.1);
   });
 
   it("reads apart from the destructive red, by hue as well as lightness", () => {

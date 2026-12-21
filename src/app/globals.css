@@ -76,9 +76,10 @@
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.51 0.2 27.325);
-  /* Hone's one accent, the highlighter amber. Only a fill, with ink on it, and
-     only where Hone itself speaks and in the logo; always with a text label.
-     Never text, and never on anything the writer wrote (docs/brand.md). */
+  /* Hone's one accent, the highlighter amber. Only a fill behind text, which
+     keeps its own colour, and only where Hone itself speaks and in the logo;
+     always with a text label. Never text, and never on anything the writer
+     wrote (docs/brand.md). */
   --hone: oklch(0.854 0.157 84.1);
   --hone-foreground: oklch(0.191 0 0);
   --border: oklch(0.922 0 0);
@@ -120,10 +121,10 @@
   --accent: oklch(0.26 0 0);
   --accent-foreground: oklch(0.93 0 0);
   --destructive: oklch(0.77 0.14 22.216);
-  /* The amber stays full strength in the dark and is its own light ground:
-     what sits on it stays ink. */
-  --hone: oklch(0.854 0.157 84.1);
-  --hone-foreground: oklch(0.191 0 0);
+  /* A highlight goes behind words and never changes their colour: in the dark
+     the amber deepens to an ochre under the same soft white as all the text. */
+  --hone: oklch(0.515 0.108 74);
+  --hone-foreground: oklch(0.93 0 0);
   --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 15%);
   /* Light enough that a focus ring at half strength still shows on the page. */
