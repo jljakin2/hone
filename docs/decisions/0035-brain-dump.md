@@ -1,4 +1,4 @@
-# 0034 Brain dump on an essay
+# 0035 Brain dump on an essay
 
 Chosen: one plain `brain_dump` text column on `pieces` (default empty, at most 100,000 characters, like a note's body), with a column grant for update; the pieces policies already limit reading and changing it to members of the workspace. A "Brain dump" button in the essay's pinned header, beside Mark done, opens a right-side Sheet with one tall text area, on all four steps.
 
