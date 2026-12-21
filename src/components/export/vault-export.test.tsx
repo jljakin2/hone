@@ -25,6 +25,7 @@ function note(id: string, fields: Partial<ExportNote>): ExportNote {
     kind: "idea",
     inInbox: false,
     source: null,
+    sourcePage: null,
     sourcePath: null,
     frontmatter: null,
     tags: [],

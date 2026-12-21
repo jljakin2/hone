@@ -17,7 +17,7 @@ async function counts(accountId: string) {
 async function importedNotes(accountId: string) {
   const { data, error } = await adminClient()
     .from("notes")
-    .select("id, source_path, title, kind, in_inbox, body, frontmatter, note_tags(tags(name))")
+    .select("id, source_path, title, kind, in_inbox, body, frontmatter, source, source_page, note_tags(tags(name))")
     .eq("workspace_id", await workspaceIdOf(accountId));
   if (error) throw error;
   const byPath = (a: { source_path: string | null }, b: { source_path: string | null }) =>
@@ -97,6 +97,13 @@ test("A16 the import page shows where to find a vault and names a folder picked 
   const habits = notes[0];
   expect(habits.body).toBe("Habits compound, like [[ideas/Compounding|compounding]] interest.\n");
   expect(habits.frontmatter).toBe("title: Small habits\ntags: [habits, Writing]\nkind: quote\naliases:\n  - Tiny habits");
+  // A note's source: and page: come in as its source and where in it; the others have none.
+  expect(notes.map(({ source, source_page }) => ({ source, source_page }))).toEqual([
+    { source: null, source_page: null },
+    { source: null, source_page: null },
+    { source: "Cal Newport, Deep Work", source_page: "42" },
+    { source: null, source_page: null },
+  ]);
 
   await page.getByRole("link", { name: "Open Notecards" }).click();
   await page.getByRole("list", { name: "Notes" }).getByRole("link", { name: /Small habits/ }).click();

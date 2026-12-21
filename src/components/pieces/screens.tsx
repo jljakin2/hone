@@ -7,7 +7,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { isUuid } from "@/lib/notes/note-input";
 import { getLinksFrom } from "@/lib/notes/queries";
 import { nearMax } from "@/lib/notes/stones";
-import { getPiece, listTaggedNotes, listPieces, listTagCounts } from "@/lib/pieces/queries";
+import { getPiece, listPieceSources, listTaggedNotes, listPieces, listTagCounts } from "@/lib/pieces/queries";
+import { groupBySource } from "@/lib/pieces/sources";
 import type { Step } from "@/lib/pieces/step";
 import { essaysViewCookie, viewFrom } from "@/lib/pieces/view";
 import { createClient } from "@/lib/supabase/server";
@@ -21,6 +22,7 @@ import { GatheredNotes } from "./gathered-notes";
 import { IdeasList } from "./ideas-list";
 import { OpenNote } from "./open-note";
 import { PieceDone } from "./piece-done";
+import { PieceSources } from "./piece-sources";
 import { PieceSteps } from "./step-bar";
 
 // The data-reading parts of the piece screens. Each page wraps one in Suspense.
@@ -53,6 +55,7 @@ export function pieceTitle(step: Step) {
 /** The step bar with the claim under it, pinned to the top on every step. */
 export async function PieceHeader({ params }: { params: Promise<{ id: string }> }) {
   const piece = await pieceFrom(params);
+  const { groups, unsourced } = groupBySource(await listPieceSources(await createClient(), piece.id));
 
   return (
     <PinnedHeader>
@@ -60,6 +63,7 @@ export async function PieceHeader({ params }: { params: Promise<{ id: string }> 
         <PieceSteps pieceId={piece.id} />
         <div className="flex items-center gap-1">
           <BrainDump key={piece.id} pieceId={piece.id} text={piece.brainDump} />
+          <PieceSources pieceId={piece.id} groups={groups} unsourced={unsourced} />
           <PieceDone key={piece.id} pieceId={piece.id} done={piece.doneAt !== null} />
         </div>
       </div>

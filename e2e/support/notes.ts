@@ -18,6 +18,7 @@ type SeedNote = {
   kind?: string;
   body?: string;
   source?: string;
+  sourcePage?: string;
   inInbox?: boolean;
   tags?: string[];
 };
@@ -48,6 +49,7 @@ export async function seedNotes(accountId: string, notes: SeedNote[]) {
         kind: note.kind ?? null,
         body: note.body ?? "",
         source: note.source ?? null,
+        source_page: note.sourcePage ?? null,
         in_inbox: note.inInbox ?? false,
       })
       .select("id")

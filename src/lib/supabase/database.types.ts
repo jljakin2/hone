@@ -281,6 +281,7 @@ export type Database = {
           kind: string | null;
           search: unknown;
           source: string | null;
+          source_page: string | null;
           source_path: string | null;
           title: string;
           updated_at: string;
@@ -297,6 +298,7 @@ export type Database = {
           kind?: string | null;
           search?: never;
           source?: string | null;
+          source_page?: string | null;
           source_path?: string | null;
           title?: string;
           updated_at?: string;
@@ -312,6 +314,7 @@ export type Database = {
           kind?: string | null;
           search?: never;
           source?: string | null;
+          source_page?: string | null;
           source_path?: string | null;
           title?: string;
           updated_at?: string;

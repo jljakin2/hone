@@ -1,5 +1,5 @@
 import { isKind, type Kind } from "@/lib/notes/kinds";
-import { bodyMax, parseTagName, titleMax } from "@/lib/notes/note-input";
+import { bodyMax, parseTagName, sourceMax, sourcePageMax, titleMax } from "@/lib/notes/note-input";
 
 import { pathMax, type VaultNote } from "./parse";
 
@@ -15,6 +15,8 @@ export type NoteRow = {
   kind: Kind;
   tags: string[];
   frontmatter: string | null;
+  source?: string | null;
+  page?: string | null;
 };
 
 export const notesPerBatch = 100;
@@ -28,8 +30,8 @@ export function noteBatches(notes: VaultNote[]): NoteRow[][] {
   const batches: NoteRow[][] = [];
   let batch: NoteRow[] = [];
   let size = 0;
-  for (const { path, title, body, kind, tags, frontmatter } of notes) {
-    const row = { path, title, body, kind, tags, frontmatter };
+  for (const { path, title, body, kind, tags, frontmatter, source, page } of notes) {
+    const row = { path, title, body, kind, tags, frontmatter, source, page };
     const rowSize = bytes(row);
     if (batch.length && (batch.length === notesPerBatch || size + rowSize > bytesPerBatch)) {
       batches.push(batch);
@@ -52,6 +54,11 @@ export function linkBatches(links: [string, string][]): [string, string][][] {
 }
 
 const characters = (text: string) => [...text].length;
+/** Absent, null, or trimmed text that fits. A batch from a page loaded before notes had sources leaves both out. */
+const isShortText = (value: unknown, most: number) =>
+  value === undefined ||
+  value === null ||
+  (typeof value === "string" && value.trim() === value && value.length > 0 && value.length <= most);
 const isPath = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= pathMax;
 
@@ -67,6 +74,8 @@ function isNoteRow(value: unknown): value is NoteRow {
     characters(row.body) <= bodyMax &&
     (row.frontmatter === null || (typeof row.frontmatter === "string" && characters(row.frontmatter) <= bodyMax)) &&
     isKind(row.kind) &&
+    isShortText(row.source, sourceMax) &&
+    isShortText(row.page, sourcePageMax) &&
     Array.isArray(row.tags) &&
     row.tags.length <= tagsPerNote &&
     row.tags.every((tag) => parseTagName(tag) === tag)

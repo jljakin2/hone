@@ -19,6 +19,8 @@ export type NoteSummary = {
 export type Note = NoteSummary & {
   body: string;
   source: string | null;
+  /** Where in the source: a page, pages, a chapter or a timestamp. */
+  sourcePage: string | null;
   /** Where the note sat in the vault it was brought in from, if it was. */
   sourcePath: string | null;
   inInbox: boolean;
@@ -113,7 +115,7 @@ export async function getNoteTitle(supabase: Client, id: string): Promise<string
 export async function getNote(supabase: Client, id: string): Promise<Note | null> {
   const { data, error } = await supabase
     .from("notes")
-    .select("id, title, kind, source, source_path, body, in_inbox, created_at, tags:note_tags(tags(id, name))")
+    .select("id, title, kind, source, source_page, source_path, body, in_inbox, created_at, tags:note_tags(tags(id, name))")
     .eq("id", id)
     .maybeSingle();
   if (error) throw error;
@@ -124,12 +126,33 @@ export async function getNote(supabase: Client, id: string): Promise<Note | null
     title: data.title,
     kind: isKind(data.kind) ? data.kind : null,
     source: data.source,
+    sourcePage: data.source_page,
     sourcePath: data.source_path,
     body: data.body,
     inInbox: data.in_inbox,
     createdAt: data.created_at,
     tags: tagsOf(data.tags),
   };
+}
+
+/** Sources read at most, newest first, to suggest when the writer gives a note its source. */
+const sourcesRead = 1000;
+
+/** The sources the writer has given notes, each once whatever its case, the one used last first. */
+export async function listSources(supabase: Client): Promise<string[]> {
+  const { data, error } = await supabase
+    .from("notes")
+    .select("source")
+    .not("source", "is", null)
+    .order("updated_at", { ascending: false })
+    .limit(sourcesRead);
+  if (error) throw error;
+  const sources = new Map<string, string>();
+  for (const { source } of data) {
+    const key = source?.trim().toLowerCase();
+    if (source && key && !sources.has(key)) sources.set(key, source.trim());
+  }
+  return [...sources.values()];
 }
 
 export async function listTags(supabase: Client): Promise<Tag[]> {

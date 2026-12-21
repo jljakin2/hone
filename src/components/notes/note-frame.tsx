@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 
 import { kindLabels } from "@/lib/notes/kinds";
 import { isNoteFields } from "@/lib/notes/note-save";
+import { sourceLine } from "@/lib/notes/source";
 
 import { nearbyGrid } from "./nearby-layout";
 import { noteStore } from "./note-store";
@@ -30,6 +31,7 @@ export function NoteFrame() {
   const raw = useSyncExternalStore(nothing, () => keptCopy(id), () => null);
   const parsed: unknown = raw ? JSON.parse(raw) : null;
   const kept = isNoteFields(parsed) ? parsed : null;
+  const source = kept ? sourceLine(kept.source, kept.sourcePage) : "";
 
   return (
     <div data-note-frame className="@container">
@@ -51,10 +53,10 @@ export function NoteFrame() {
               {kept && (
                 <>
                   <span>{kindLabels[kept.kind]}</span>
-                  {kept.source && (
+                  {source && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span>{kept.source}</span>
+                      <span>{source}</span>
                     </>
                   )}
                 </>

@@ -132,6 +132,8 @@ describe("parseNoteFile", () => {
         body: "See [[Welcome]]. #habits #extra\n",
         frontmatter: "title: Small habits\ntags: [habits, Writing]\nkind: quote",
         kind: "quote",
+        source: null,
+        page: null,
         tags: ["habits", "Writing", "extra"],
         links: ["Welcome"],
       },
