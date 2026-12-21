@@ -38,7 +38,7 @@ async function workspaceAsWritten(accountId: string) {
   const workspaceId = await workspaceIdOf(accountId);
   const notes = await admin
     .from("notes")
-    .select("id, title, kind, body, note_tags(tags(name))")
+    .select("id, title, kind, body, source, source_page, note_tags(tags(name))")
     .eq("workspace_id", workspaceId);
   const links = await admin.from("note_links").select("note_a, note_b").eq("workspace_id", workspaceId);
   if (notes.error) throw notes.error;
@@ -47,10 +47,12 @@ async function workspaceAsWritten(accountId: string) {
   const titleOf = new Map(notes.data.map((note) => [note.id, note.title]));
   return {
     notes: notes.data
-      .map(({ title, kind, body, note_tags }) => ({
+      .map(({ title, kind, body, source, source_page, note_tags }) => ({
         title,
         kind,
         body,
+        source,
+        source_page,
         tags: note_tags
           .flatMap((row) => row.tags)
           .map((tag) => tag.name.toLowerCase())
@@ -101,12 +103,12 @@ test("A17 the sample vault comes back out byte for byte, its image included, and
   const admin = adminClient();
   const workspaceId = await workspaceIdOf(signedIn.id);
 
-  // Then made in Hone: a note with a title no file name can hold and a tag with a
-  // space, a note that spells an existing tag in capitals in its text, a tag
+  // Then made in Hone: a note with a title no file name can hold, a source with
+  // pages and a tag with a space, a note that spells an existing tag in capitals in its text, a tag
   // added to an imported note, a tag on no note, a link made with Tie it back,
   // and a capture still in the inbox, untitled, with a photo.
   const [made, alpha, capture] = await seedNotes(signedIn.id, [
-    { title: "What? Why", kind: "story", body: "Made in Hone.\n", tags: ["new tag"] },
+    { title: "What? Why", kind: "story", body: "Made in Hone.\n", tags: ["new tag"], source: "Notebook, March", sourcePage: "12–14" },
     { title: "Alpha", kind: "idea", body: "Uses #WRITING.\n" },
     { title: "", body: "Seen by the river", inInbox: true },
   ]);
@@ -182,7 +184,9 @@ test("A17 the sample vault comes back out byte for byte, its image included, and
   expect(exported.get("Seen by the river.md")).toBe(`Seen by the river\n\n![[${photo}]]\n`);
   expect([...images.keys()].sort()).toEqual([`attachments/${photo}`, ...vaultFiles]);
   expect(Buffer.from(images.get(`attachments/${photo}`)!)).toEqual(onePixelPng());
-  expect(exported.get("What- Why.md")).toBe("---\ntitle: What? Why\ntags:\n  - new-tag\nkind: story\n---\nMade in Hone.\n");
+  expect(exported.get("What- Why.md")).toBe(
+    '---\ntitle: What? Why\ntags:\n  - new-tag\nkind: story\nsource: Notebook, March\npage: "12–14"\n---\nMade in Hone.\n',
+  );
   expect(exported.get("Alpha.md")).toBe("Uses #WRITING.\n");
   expect(exported.get("Welcome.md")).toBe(
     "A vault for testing the import. #start\n\nThis note has no frontmatter. It leads to [[Habits]] and to [[Missing note]].\n\n## Links\n\n- [[What- Why]]\n",

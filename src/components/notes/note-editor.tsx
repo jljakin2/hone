@@ -13,13 +13,15 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { isKind, kindLabels, kinds } from "@/lib/notes/kinds";
-import { sourceMax, titleMax } from "@/lib/notes/note-input";
+import { sourcePageMax, titleMax } from "@/lib/notes/note-input";
 import { goneRefusal, type NoteFields } from "@/lib/notes/note-save";
+import { pagePrefix } from "@/lib/notes/source";
 import { saveBeforeLeaving } from "@/lib/save-before-leaving";
 import { cn } from "@/lib/utils";
 
 import { useDeleteNote } from "./note-shell";
 import { noteStore, openNote } from "./note-store";
+import { SourceField } from "./source-field";
 
 const kindItems = kinds.map((kind) => ({ value: kind, label: kindLabels[kind] }));
 
@@ -41,7 +43,7 @@ function saveStatus(id: string): string | null {
 }
 
 /**
- * A filed note: its title, one quiet line of kind, source and date, then the
+ * A filed note: its title, one quiet line of kind, source, page and date, then the
  * writer's words as plain text at reading width. There is no save step
  * (decision 0016). Every change is kept in this browser at once and sent
  * behind it; leaving, reloading or losing the connection loses nothing.
@@ -51,10 +53,13 @@ function saveStatus(id: string): string | null {
 export function NoteEditor({
   note,
   opened = null,
+  sources = [],
 }: {
   note: NoteFields & { id: string; createdAt: string; sourcePath: string | null };
   /** The images the note embeds, signed as the page opened it. */
   opened?: OpenedEmbeds | null;
+  /** The sources the writer has given notes, offered when giving this one its source. */
+  sources?: string[];
 }) {
   const { id } = note;
   const [images] = useState(() => vaultImages(note.sourcePath, opened));
@@ -62,6 +67,7 @@ export function NoteEditor({
     title: note.title,
     kind: note.kind,
     source: note.source,
+    sourcePage: note.sourcePage ?? "",
     body: note.body,
   });
   // An empty title is asked for once the writer has moved on from it.
@@ -99,7 +105,9 @@ export function NoteEditor({
     // Words this browser kept that may not have reached the server: shown, and
     // sent unless the server refused them for good. Those wait for an edit.
     const kept = noteStore.kept().find((entry) => entry.id === id);
-    const restore = (value: NoteFields) => {
+    const restore = (words: NoteFields) => {
+      // Words kept before notes had a page leave the page as the server has it.
+      const value = { sourcePage: note.sourcePage ?? "", ...words };
       latest.current = value;
       setFields(value);
       if (!noteStore.refusalOf(id)) void noteStore.save(id, value);
@@ -140,6 +148,8 @@ export function NoteEditor({
   }, [id]);
 
   const needsTitle = leftTitle && !fields.title.trim();
+  // The writer types the page; a plain number or range reads as one.
+  const pageWord = pagePrefix(fields.sourcePage ?? "");
 
   return (
     <div className="flex flex-col gap-3">
@@ -211,12 +221,18 @@ export function NoteEditor({
           </SelectContent>
         </Select>
         <span aria-hidden="true">·</span>
+        <SourceField value={fields.source} sources={sources} onChange={(source) => change({ source })} />
+        {pageWord && (
+          <span aria-hidden="true" className="ps-1">
+            {pageWord}
+          </span>
+        )}
         <Input
-          aria-label="Source"
-          value={fields.source}
-          onChange={(event) => change({ source: event.target.value })}
-          placeholder="Add a source"
-          maxLength={sourceMax}
+          aria-label="Page"
+          value={fields.sourcePage ?? ""}
+          onChange={(event) => change({ sourcePage: event.target.value })}
+          placeholder="Page"
+          maxLength={sourcePageMax}
           variant="inline"
         />
         <span aria-hidden="true">·</span>

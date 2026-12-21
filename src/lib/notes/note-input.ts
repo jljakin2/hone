@@ -1,5 +1,7 @@
 export const titleMax = 300;
 export const sourceMax = 2000;
+/** Where in the source: a page, pages, a chapter or a timestamp. */
+export const sourcePageMax = 100;
 export const bodyMax = 500_000;
 export const tagNameMax = 60;
 

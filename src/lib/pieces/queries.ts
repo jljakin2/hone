@@ -122,6 +122,25 @@ export async function getPiece(supabase: Client, id: string): Promise<Piece | nu
   };
 }
 
+/** A gathered note with the source the writer gave it and where in it. */
+export type SourcedNote = { id: string; title: string; source: string | null; sourcePage: string | null };
+
+/** The notes gathered for a piece, each with its source and page. */
+export async function listPieceSources(supabase: Client, pieceId: string): Promise<SourcedNote[]> {
+  const { data, error } = await supabase
+    .from("piece_notes")
+    .select("note:notes(id, title, source, source_page)")
+    .eq("piece_id", pieceId)
+    .overrideTypes<
+      { note: { id: string; title: string; source: string | null; source_page: string | null } | null }[],
+      { merge: false }
+    >();
+  if (error) throw error;
+  return data.flatMap(({ note }) =>
+    note ? [{ id: note.id, title: note.title, source: note.source, sourcePage: note.source_page }] : [],
+  );
+}
+
 /** Just the claim, for the way back to a piece from a note. */
 export async function getPieceClaim(supabase: Client, id: string): Promise<{ id: string; claim: string } | null> {
   const { data, error } = await supabase.from("pieces").select("id, claim").eq("id", id).maybeSingle();

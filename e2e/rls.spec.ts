@@ -148,7 +148,14 @@ test.describe("row-level security and the database's rules", () => {
     // A note with a tag.
     const note = await asFirst
       .from("notes")
-      .insert({ workspace_id: firstWorkspaceId, title: "Private note", kind: "idea", in_inbox: false })
+      .insert({
+        workspace_id: firstWorkspaceId,
+        title: "Private note",
+        kind: "idea",
+        in_inbox: false,
+        source: "Private book",
+        source_page: "42",
+      })
       .select("id")
       .single();
     if (note.error) throw note.error;
@@ -401,7 +408,7 @@ test.describe("row-level security and the database's rules", () => {
     expect(after.data).toEqual({ name: "My workspace", workspace_members: [{ user_id: first.id }] });
   });
 
-  test("R4 a second account cannot read, change, delete or restore the first account's notes, tags or note tags", async () => {
+  test("R4 a second account cannot read, change, delete or restore the first account's notes, their sources and pages, tags or note tags", async () => {
     for (const table of ["notes", "tags", "note_tags"] as const) {
       const read = await asSecond.from(table).select("*").eq("workspace_id", firstWorkspaceId);
       expect(read.data, table).toEqual([]);
@@ -409,6 +416,10 @@ test.describe("row-level security and the database's rules", () => {
 
     const edit = await asSecond.from("notes").update({ title: "Taken" }).eq("id", noteId).select();
     expect(edit.data ?? []).toEqual([]);
+    const repage = await asSecond.from("notes").update({ source: "Taken", source_page: "1" }).eq("id", noteId).select();
+    expect(repage.data ?? []).toEqual([]);
+    const pages = await asSecond.from("notes").select("source, source_page").eq("id", noteId);
+    expect(pages.data ?? []).toEqual([]);
     const remove = await asSecond.from("notes").delete().eq("id", noteId).select();
     expect(remove.data ?? []).toEqual([]);
     const untag = await asSecond.from("note_tags").delete().eq("note_id", noteId).select();
@@ -465,8 +476,13 @@ test.describe("row-level security and the database's rules", () => {
     expect(move.error).not.toBeNull();
 
     const admin = adminClient();
-    const after = await admin.from("notes").select("title, note_tags(tags(name))").eq("id", noteId).single();
-    expect(after.data).toEqual({ title: "Private note", note_tags: [{ tags: { name: "private" } }] });
+    const after = await admin.from("notes").select("title, source, source_page, note_tags(tags(name))").eq("id", noteId).single();
+    expect(after.data).toEqual({
+      title: "Private note",
+      source: "Private book",
+      source_page: "42",
+      note_tags: [{ tags: { name: "private" } }],
+    });
     const firstTitles = await admin.from("notes").select("title").eq("workspace_id", firstWorkspaceId);
     expect(firstTitles.data!.map((row) => row.title)).not.toContain("Mine");
     const firstTags = await admin.from("tags").select("name").eq("workspace_id", firstWorkspaceId).order("name");

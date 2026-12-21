@@ -125,7 +125,7 @@ export async function exportNotes(after: string | null): Promise<{ notes: Export
   let query = supabase
     .from("notes")
     .select(
-      "id, title, body, kind, in_inbox, source, source_path, frontmatter, created_at, note_tags(tags(name)), note_images(storage_path, created_at)",
+      "id, title, body, kind, in_inbox, source, source_page, source_path, frontmatter, created_at, note_tags(tags(name)), note_images(storage_path, created_at)",
     )
     .eq("workspace_id", await workspaceId(supabase));
   if (after) query = query.gt("id", after);
@@ -148,6 +148,7 @@ export async function exportNotes(after: string | null): Promise<{ notes: Export
       kind: isKind(note.kind) ? note.kind : null,
       inInbox: note.in_inbox,
       source: note.source,
+      sourcePage: note.source_page,
       sourcePath: note.source_path,
       frontmatter: note.frontmatter,
       createdAt: note.created_at,

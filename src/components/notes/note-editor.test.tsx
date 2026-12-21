@@ -69,7 +69,7 @@ describe("NoteEditor", () => {
     expect(fetchMock).not.toHaveBeenCalled();
 
     await act(() => vi.advanceTimersByTimeAsync(300));
-    expect(sent()).toEqual([{ title: note.title, kind: "quote", source: "A talk", body: "New words" }]);
+    expect(sent()).toEqual([{ title: note.title, kind: "quote", source: "A talk", sourcePage: "", body: "New words" }]);
   });
 
   it("refreshes the pages kept for Back once the writer leaves and the saves have landed", async () => {

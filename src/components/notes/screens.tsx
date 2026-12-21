@@ -24,6 +24,7 @@ import {
   getLinksFrom,
   getNote,
   listNotes,
+  listSources,
   listTags,
 } from "@/lib/notes/queries";
 import { layoutStones, nearMax } from "@/lib/notes/stones";
@@ -138,11 +139,12 @@ export async function NoteScreen({
   const id = raw.toLowerCase();
 
   const supabase = await createClient();
-  const [note, tags, linked, essays] = await Promise.all([
+  const [note, tags, linked, essays, sources] = await Promise.all([
     getNote(supabase, id),
     listTags(supabase),
     getLinkedNotes(supabase, id),
     listEssaysUsing(supabase, id),
+    listSources(supabase),
   ]);
   if (!note) notFound();
   const [farLinks, opened] = await Promise.all([
@@ -208,11 +210,13 @@ export async function NoteScreen({
                 // A filed note always has a kind; the database checks it.
                 kind: note.kind ?? kinds[0],
                 source: note.source ?? "",
+                sourcePage: note.sourcePage ?? "",
                 body: note.body,
                 createdAt: note.createdAt,
                 sourcePath: note.sourcePath,
               }}
               opened={opened}
+              sources={sources}
             />
             {tie}
           </div>

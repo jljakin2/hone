@@ -1,8 +1,8 @@
 import { isKind, kindLabels, type Kind } from "@/lib/notes/kinds";
-import { parseTagName } from "@/lib/notes/note-input";
+import { parseTagName, sourceMax, sourcePageMax } from "@/lib/notes/note-input";
 
 import { insideFolder as fileInsideFolder } from "./files";
-import { findInlineTags, findLinks, readFrontmatter, splitFrontmatter } from "./parse";
+import { findInlineTags, findLinks, fits, readFrontmatter, splitFrontmatter } from "./parse";
 import { byPath, planImport, readVault, resolver } from "./plan";
 
 // Writes a workspace's notes back out as an Obsidian vault: one Markdown file
@@ -19,6 +19,8 @@ export type ExportNote = {
   kind: Kind | null;
   inInbox: boolean;
   source: string | null;
+  /** Where in the source. */
+  sourcePage: string | null;
   /** Notes made in Hone are named in the order they were made. */
   createdAt: string;
   /** Where the note came from in a vault; null for a note made in Hone. */
@@ -143,8 +145,9 @@ const sameIgnoringCase = (one: string[], other: string[]) => {
 };
 
 /**
- * The note's frontmatter: as it was imported, with only the title, tags and
- * kind lines rewritten, and only where they no longer say what the note says.
+ * The note's frontmatter: as it was imported, with only the title, tags, kind,
+ * source and page lines rewritten, and only where they no longer say what the
+ * note says.
  */
 function frontmatterOf(note: ExportNote, path: string, tags: string[], inline: string[]) {
   let blocks = note.frontmatter === null ? [] : blocksOf(note.frontmatter);
@@ -172,9 +175,14 @@ function frontmatterOf(note: ExportNote, path: string, tags: string[], inline: s
     changed.push("kind");
   }
 
-  if (note.source !== null && read.source !== note.source) {
-    // Listed on its own line, since an import does not read it back.
-    setKey(blocks, "source", [`source: ${yamlValue(note.source)}`], "end");
+  for (const [key, value, was] of [
+    ["source", note.source, fits(read.source, sourceMax)],
+    ["page", note.sourcePage, fits(read.page, sourcePageMax)],
+  ] as const) {
+    // One taken off in Hone stays as the vault wrote it; the difference list says it comes back.
+    if (value === null || was === value) continue;
+    setKey(blocks, key, [`${key}: ${yamlValue(value)}`], "end");
+    changed.push(key);
   }
 
   const yaml = note.frontmatter === null && !blocks.length ? null : blocks.flatMap((block) => block.lines).join("\n");
@@ -282,7 +290,6 @@ function writeFiles(notes: ExportNote[], paths: Map<string, Placed>, links: [str
       );
     }
     if (note.inInbox) changes.push(`In the inbox: it comes back filed${note.kind === null ? " as an idea" : ""}.`);
-    if (note.source !== null) changes.push("Its source is written as source: in the frontmatter, which an import does not read back yet.");
 
     let body = note.body;
     const targets = (added.get(path) ?? []).sort(byPath);
@@ -371,6 +378,8 @@ export async function buildExport(data: ExportData): Promise<Export> {
       const kind = note.kind ?? "idea";
       if (again.kind !== kind) changes.push(`It comes back as ${kindLabels[again.kind].toLowerCase()}, not ${kindLabels[kind].toLowerCase()}.`);
       if (again.body !== body) changes.push("Its text comes back changed.");
+      if (again.source !== note.source) changes.push(again.source === null ? "Its source does not come back." : `Its source comes back as “${again.source}”.`);
+      if (again.page !== note.sourcePage) changes.push(again.page === null ? "Its page does not come back." : `Its page comes back as “${again.page}”.`);
 
       const tagsAgain = again.tags.map((tag) => spelling.get(lower(tag)) ?? tag);
       const matched = new Set<string>();

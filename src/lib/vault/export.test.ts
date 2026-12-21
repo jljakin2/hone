@@ -11,6 +11,7 @@ function note(id: string, fields: Partial<ExportNote>): ExportNote {
     kind: "idea",
     inInbox: false,
     source: null,
+    sourcePage: null,
     sourcePath: null,
     frontmatter: null,
     tags: [],
@@ -224,17 +225,13 @@ describe("buildExport", () => {
     );
   });
 
-  it("writes a note's source and says the import does not read it back, and lists filed inbox notes", async () => {
+  it("writes a note's source and page, which come back on import, and lists filed inbox notes", async () => {
     const exported = await exportOf({
-      notes: [note("q", { title: "Quote", kind: "quote", inInbox: true, source: "Atomic Habits, p. 12" })],
+      notes: [note("q", { title: "Quote", kind: "quote", inInbox: true, source: "Atomic Habits", sourcePage: "12" })],
       links: [],
     });
-    expect(fileText(exported, "Quote.md")).toBe("---\nkind: quote\nsource: Atomic Habits, p. 12\n---\n");
-    expect(changesOf(exported, "Quote.md")).toEqual([
-      "Made in Hone.",
-      "In the inbox: it comes back filed.",
-      "Its source is written as source: in the frontmatter, which an import does not read back yet.",
-    ]);
+    expect(fileText(exported, "Quote.md")).toBe('---\nkind: quote\nsource: Atomic Habits\npage: "12"\n---\n');
+    expect(changesOf(exported, "Quote.md")).toEqual(["Made in Hone.", "In the inbox: it comes back filed."]);
   });
 
   it("puts a note's images in the attachments folder and embeds them at the end of its text", async () => {
