@@ -48,6 +48,14 @@ export function whereTo(appOrigin: string, url: string): "window" | "browser" | 
   return target.protocol === "https:" || target.protocol === "http:" ? "browser" : "nowhere";
 }
 
+/**
+ * The icon file in desktop/build for this platform. The Mac one sits inside the
+ * Mac tile's margin; Windows and Linux draw the tile nearly to the edge.
+ */
+export function iconFile(platform: NodeJS.Platform): "icon.png" | "icon-flat.png" {
+  return platform === "darwin" ? "icon.png" : "icon-flat.png";
+}
+
 // The native frame and title bar, and Electron's safe defaults spelled out.
 export const windowOptions: BrowserWindowConstructorOptions = {
   width: 1280,
