@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
@@ -8,24 +9,26 @@ import { getLinksFrom } from "@/lib/notes/queries";
 import { nearMax } from "@/lib/notes/stones";
 import { getPiece, listTaggedNotes, listPieces, listTagCounts } from "@/lib/pieces/queries";
 import type { Step } from "@/lib/pieces/step";
+import { essaysViewCookie, viewFrom } from "@/lib/pieces/view";
 import { createClient } from "@/lib/supabase/server";
 import { tabTitle } from "@/lib/tab-title";
 
 import { BrainDump } from "./brain-dump";
 import { ClaimField } from "./claim-field";
+import { EssaysViews } from "./essays-view";
 import { Gather } from "./gather";
 import { GatheredNotes } from "./gathered-notes";
 import { IdeasList } from "./ideas-list";
 import { OpenNote } from "./open-note";
 import { PieceDone } from "./piece-done";
-import { PieceList } from "./piece-list";
 import { PieceSteps } from "./step-bar";
 
 // The data-reading parts of the piece screens. Each page wraps one in Suspense.
 
 export async function Pieces() {
   const supabase = await createClient();
-  return <PieceList pieces={await listPieces(supabase)} />;
+  const [pieces, cookieStore] = await Promise.all([listPieces(supabase), cookies()]);
+  return <EssaysViews pieces={pieces} initial={viewFrom(cookieStore.get(essaysViewCookie)?.value)} />;
 }
 
 // The header and the step read the same piece once per request.

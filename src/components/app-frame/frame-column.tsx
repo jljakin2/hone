@@ -7,10 +7,11 @@ import { frameColumnClass, wideColumnClass } from "@/components/app-frame/frame-
 /**
  * Pages with side columns on a wide screen: an open note, and every page of a
  * piece, so the step bar and the claim sit in one place on all four steps. And
- * the inbox, whose pile is a wall of cards three across.
+ * the inbox, whose pile is a wall of cards three across, and the essays, whose
+ * board has a column for each step.
  */
 export function isWidePath(pathname: string): boolean {
-  return pathname === "/inbox" || pathname.startsWith("/notes/") || pathname.startsWith("/pieces/");
+  return pathname === "/inbox" || pathname === "/essays" || pathname.startsWith("/notes/") || pathname.startsWith("/pieces/");
 }
 
 /**
