@@ -1,11 +1,13 @@
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
+import { io } from "next/cache";
 import { notFound } from "next/navigation";
 
 import { MarkPlace } from "@/components/app-frame/place";
 import { InboxCard } from "@/components/inbox/screens";
 import { NoteEditor } from "@/components/notes/note-editor";
 import { NoteShell } from "@/components/notes/note-shell";
+import { LooseEnds } from "@/components/notes/loose-ends";
 import { NoteFilters } from "@/components/notes/note-filters";
 import { NoteList } from "@/components/notes/note-list";
 import { nearbyColumn, nearbyGrid } from "@/components/notes/nearby-layout";
@@ -16,7 +18,7 @@ import { UsedIn } from "@/components/notes/used-in";
 import { gatherHref } from "@/components/pieces/gathered-notes";
 import { isKind, kinds } from "@/lib/notes/kinds";
 import { noteLabel } from "@/lib/notes/label";
-import { isUuid, param } from "@/lib/notes/note-input";
+import { isUuid, looseEndsParam, param } from "@/lib/notes/note-input";
 import {
   getLinkedNotes,
   getLinksFrom,
@@ -26,6 +28,7 @@ import {
   listTags,
 } from "@/lib/notes/queries";
 import { layoutStones, nearMax } from "@/lib/notes/stones";
+import { untouchedFor } from "@/lib/notes/untouched";
 import { getPieceClaim, listEssaysUsing } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceId } from "@/lib/supabase/signed-in";
@@ -52,13 +55,32 @@ export async function Notecards({
     // A tag that is not one of the writer's, or no longer exists, is no filter.
     tagId: tags.some((tag) => tag.id === tagId) ? tagId : undefined,
     search: param(params.q),
+    looseEnds: param(params.show) === looseEndsParam,
   };
   const notes = await listNotes(supabase, { section: "notecards", ...current });
   const filtered = Boolean(current.kind || current.tagId || current.search);
+  const filters = <NoteFilters tags={tags} current={current} focusSearch={"search" in params} />;
+
+  if (current.looseEnds) {
+    // How long each note has sat is worked out fresh for every visit.
+    await io();
+    return (
+      <div className="flex flex-col gap-3">
+        {filters}
+        {notes.length > 0 ? (
+          <LooseEnds notes={notes.map((note) => ({ ...note, untouched: untouchedFor(note.updatedAt) }))} />
+        ) : (
+          <p className="px-3 py-8 text-sm text-pretty text-muted-foreground">
+            {filtered ? "No loose ends match." : "No loose ends. Every note is tied to another or used in an essay."}
+          </p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3">
-      <NoteFilters tags={tags} current={current} focusSearch={"search" in params} />
+      {filters}
       <NoteList
         notes={notes}
         empty={
