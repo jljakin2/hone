@@ -11,6 +11,7 @@ import type { Step } from "@/lib/pieces/step";
 import { createClient } from "@/lib/supabase/server";
 import { tabTitle } from "@/lib/tab-title";
 
+import { BrainDump } from "./brain-dump";
 import { ClaimField } from "./claim-field";
 import { Gather } from "./gather";
 import { GatheredNotes } from "./gathered-notes";
@@ -54,7 +55,10 @@ export async function PieceHeader({ params }: { params: Promise<{ id: string }> 
     <PinnedHeader>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <PieceSteps pieceId={piece.id} />
-        <PieceDone key={piece.id} pieceId={piece.id} done={piece.doneAt !== null} />
+        <div className="flex items-center gap-1">
+          <BrainDump key={piece.id} pieceId={piece.id} text={piece.brainDump} />
+          <PieceDone key={piece.id} pieceId={piece.id} done={piece.doneAt !== null} />
+        </div>
       </div>
       {/* A piece with no claim yet asks for a first guess. */}
       <ClaimField key={piece.id} pieceId={piece.id} claim={piece.claim} autoFocus={!piece.claim} />

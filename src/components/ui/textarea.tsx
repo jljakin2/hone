@@ -20,6 +20,8 @@ const textareaVariants = cva(
         // The inbox's capture: a blank sheet filling its drawer on a phone,
         // tall in its dialog on a computer, scrolling once it is full.
         sheet: "min-h-24 flex-1 resize-none overflow-y-auto rounded-none border-0 px-0 py-1 dark:bg-transparent focus-visible:ring-0 md:min-h-60 md:max-h-[50vh]",
+        // A long text in a side panel: fills the panel and scrolls, however much is pasted.
+        panel: "min-h-0 flex-1 resize-none overflow-y-auto rounded-none border-0 px-0 py-1 [field-sizing:fixed] dark:bg-transparent focus-visible:ring-0",
       },
     },
     defaultVariants: {

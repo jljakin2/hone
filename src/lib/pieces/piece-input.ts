@@ -1,5 +1,6 @@
 export const claimMax = 500;
 export const ideaMax = 500;
+export const brainDumpMax = 100_000;
 
 /** One line of the writer's own words: line breaks become spaces, ends trimmed. */
 function oneLine(value: unknown): string | null {

@@ -35,6 +35,8 @@ export type Piece = {
   id: string;
   claim: string;
   doneAt: string | null;
+  /** The writer's own words, kept exactly as typed. */
+  brainDump: string;
   ideas: Idea[];
   notes: GatheredNote[];
 };
@@ -87,7 +89,7 @@ export async function getPiece(supabase: Client, id: string): Promise<Piece | nu
   const { data, error } = await supabase
     .from("pieces")
     .select(
-      "id, claim, done_at, ideas:piece_ideas(id, body, position, created_at), notes:piece_notes(created_at, note:notes(id, title, kind))",
+      "id, claim, done_at, brain_dump, ideas:piece_ideas(id, body, position, created_at), notes:piece_notes(created_at, note:notes(id, title, kind))",
     )
     .eq("id", id)
     .maybeSingle()
@@ -96,6 +98,7 @@ export async function getPiece(supabase: Client, id: string): Promise<Piece | nu
         id: string;
         claim: string;
         done_at: string | null;
+        brain_dump: string;
         ideas: { id: string; body: string; position: number; created_at: string }[];
         notes: { created_at: string; note: { id: string; title: string; kind: string | null } | null }[];
       } | null,
@@ -108,6 +111,7 @@ export async function getPiece(supabase: Client, id: string): Promise<Piece | nu
     id: data.id,
     claim: data.claim,
     doneAt: data.done_at,
+    brainDump: data.brain_dump,
     ideas: data.ideas
       .sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at))
       .map(({ id, body }) => ({ id, body })),
