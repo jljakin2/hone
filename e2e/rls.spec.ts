@@ -192,7 +192,7 @@ test.describe("row-level security and the database's rules", () => {
     // A piece with an idea and a gathered note, and a paragraph under the idea.
     const piece = await asFirst
       .from("pieces")
-      .insert({ workspace_id: firstWorkspaceId, claim: "Private claim" })
+      .insert({ workspace_id: firstWorkspaceId, claim: "Private claim", brain_dump: "Private brain dump" })
       .select("id")
       .single();
     if (piece.error) throw piece.error;
@@ -559,6 +559,8 @@ test.describe("row-level security and the database's rules", () => {
     const claim = await asSecond.from("pieces").update({ claim: "Changed" }).eq("id", pieceId).select();
     expect(claim.data ?? []).toEqual([]);
     // Marking it done, or taking the mark off once the first account has set it.
+    const brainDump = await asSecond.from("pieces").update({ brain_dump: "Changed" }).eq("id", pieceId).select();
+    expect(brainDump.data ?? []).toEqual([]);
     const markDone = await asSecond.from("pieces").update({ done_at: new Date().toISOString() }).eq("id", pieceId).select();
     expect(markDone.data ?? []).toEqual([]);
     const doneAt = "2026-12-20T09:00:00+00:00";
@@ -591,8 +593,8 @@ test.describe("row-level security and the database's rules", () => {
     expect(takenOut.data ?? []).toEqual([]);
 
     const admin = adminClient();
-    const piece = await admin.from("pieces").select("claim").eq("id", pieceId).single();
-    expect(piece.data?.claim).toBe("Private claim");
+    const piece = await admin.from("pieces").select("claim, brain_dump").eq("id", pieceId).single();
+    expect(piece.data).toEqual({ claim: "Private claim", brain_dump: "Private brain dump" });
     const ideas = await admin.from("piece_ideas").select("body").eq("piece_id", pieceId);
     expect(ideas.data).toEqual([{ body: "Private idea" }]);
     const notes = await admin.from("piece_notes").select("note_id").eq("piece_id", pieceId);

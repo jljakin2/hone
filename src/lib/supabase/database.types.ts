@@ -501,6 +501,7 @@ export type Database = {
       };
       pieces: {
         Row: {
+          brain_dump: string;
           claim: string;
           created_at: string;
           created_by: string;
@@ -511,6 +512,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          brain_dump?: string;
           claim?: string;
           created_at?: string;
           created_by?: string;
@@ -520,6 +522,7 @@ export type Database = {
           workspace_id: string;
         };
         Update: {
+          brain_dump?: string;
           claim?: string;
           created_at?: string;
           created_by?: string;
