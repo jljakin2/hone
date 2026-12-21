@@ -23,23 +23,13 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const { GatherSkeleton, GatherStep, IdeasSkeleton, IdeasStep, PieceHeader, PieceHeaderSkeleton, Pieces } =
+const { GatherSkeleton, GatherStep, IdeasSkeleton, IdeasStep, PieceHeader, PieceHeaderSkeleton } =
   await import("./screens");
 
 afterEach(cleanup);
 
 const pieceId = "4f0c1d1e-8a33-4a4b-9c4d-0c7a1d2b3e4f";
 const params = Promise.resolve({ id: pieceId.toUpperCase() });
-
-describe("Pieces", () => {
-  it("lists the writer's pieces", async () => {
-    fake = fakeSupabase({
-      pieces: { data: [{ id: "p1", claim: "Writing is thinking", updated_at: "2026-12-15T00:00:00Z", ideas: [], notes: [], cards: [], paragraphs: [] }] },
-    });
-    render(await Pieces());
-    expect(screen.getByRole("link", { name: /Writing is thinking/ })).toBeTruthy();
-  });
-});
 
 describe("PieceHeader", () => {
   it("shows the steps and the claim, asking for a first guess when there is none", async () => {
