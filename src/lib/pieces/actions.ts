@@ -7,7 +7,7 @@ import { isUuid, titleMax, titlePattern } from "@/lib/notes/note-input";
 import { isKind } from "@/lib/notes/kinds";
 import { signedInClient, workspaceId } from "@/lib/supabase/signed-in";
 
-import { claimMax, ideaMax, parseClaim, parseIdea } from "./piece-input";
+import { brainDumpMax, claimMax, ideaMax, parseClaim, parseIdea } from "./piece-input";
 import type { GatheredNote } from "./queries";
 
 export type StartState = { error?: string };
@@ -79,6 +79,25 @@ export async function saveClaim(pieceId: string, rawClaim: string): Promise<Piec
   if (error || !data.length) return { error: unexpected };
 
   refreshPieces();
+  return {};
+}
+
+/** Keeps the brain dump exactly as the writer typed it: nothing is trimmed or changed. */
+export async function saveBrainDump(pieceId: string, text: string): Promise<PieceResult> {
+  if (typeof text !== "string" || text.length > brainDumpMax) {
+    return { error: `Keep the brain dump under ${brainDumpMax.toLocaleString("en")} characters.` };
+  }
+  if (!isUuid(pieceId)) return { error: unexpected };
+
+  const supabase = await signedInClient();
+  const { data, error } = await supabase
+    .from("pieces")
+    .update({ brain_dump: text, updated_at: new Date().toISOString() })
+    .eq("id", pieceId)
+    .select("id");
+  if (error || !data.length) return { error: unexpected };
+
+  // Nothing is revalidated, as with a paragraph: the open page keeps what the writer typed.
   return {};
 }
 

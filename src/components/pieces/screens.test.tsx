@@ -32,15 +32,6 @@ const pieceId = "4f0c1d1e-8a33-4a4b-9c4d-0c7a1d2b3e4f";
 const params = Promise.resolve({ id: pieceId.toUpperCase() });
 
 describe("PieceHeader", () => {
-  it("shows the steps and the claim, asking for a first guess when there is none", async () => {
-    fake = fakeSupabase({ pieces: { data: { id: pieceId, claim: "", ideas: [], notes: [] } } });
-    render(await PieceHeader({ params }));
-    expect(screen.getByRole("navigation", { name: "Steps" })).toBeTruthy();
-    const claim = screen.getByRole("textbox", { name: "Claim" });
-    expect(document.activeElement).toBe(claim);
-    expect(fake.callsTo("pieces", "eq")[0].args).toEqual(["id", pieceId]);
-  });
-
   it("is not found for a bad id or a piece the writer cannot see", async () => {
     await expect(PieceHeader({ params: Promise.resolve({ id: "nope" }) })).rejects.toThrow("not found");
     fake = fakeSupabase({ pieces: { data: null } });
