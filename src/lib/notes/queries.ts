@@ -16,6 +16,9 @@ export type NoteSummary = {
   tags: Tag[];
 };
 
+/** A note in a list, with when it last changed. */
+export type ListedNote = NoteSummary & { updatedAt: string };
+
 export type Note = NoteSummary & {
   body: string;
   source: string | null;
@@ -29,6 +32,8 @@ export type NoteFilters = {
   kind?: Kind;
   tagId?: string;
   search?: string;
+  /** Only filed notes tied to no other note and gathered into no piece, the longest untouched first. */
+  looseEnds?: boolean;
   limit?: number;
 };
 
@@ -44,20 +49,29 @@ function tagsOf(rows: TagRows): Tag[] {
 
 // Row-level security limits every query here to the signed-in person's workspace.
 
-export async function listNotes(supabase: Client, filters: NoteFilters): Promise<NoteSummary[]> {
+export async function listNotes(supabase: Client, filters: NoteFilters): Promise<ListedNote[]> {
   // `tagged` is a second, filtering join, so `tags` still lists every tag on the
   // note. Bodies are read only in the inbox, where a capture's first line
   // stands in for the title it does not have.
   const inbox = filters.section === "inbox";
+  const loose = !inbox && filters.looseEnds;
+  // A loose end has no row on either side of a link and none in a piece. Each
+  // embed filtered to null keeps only the notes without one.
   let query = supabase
     .from("notes")
     .select(
-      `id, title, ${inbox ? "body, " : ""}kind, created_at, tags:note_tags(tags(id, name))${
+      `id, title, ${inbox ? "body, " : ""}kind, created_at, updated_at, tags:note_tags(tags(id, name))${
         filters.tagId ? ", tagged:note_tags!inner(tag_id)" : ""
+      }${
+        loose
+          ? ", linked_a:note_links!note_links_note_a_workspace_id_fkey(note_a), linked_b:note_links!note_links_note_b_workspace_id_fkey(note_b), gathered:piece_notes(piece_id)"
+          : ""
       }`,
     )
-    .eq("in_inbox", inbox)
-    .order("created_at", { ascending: false });
+    .eq("in_inbox", inbox);
+  query = loose
+    ? query.is("linked_a", null).is("linked_b", null).is("gathered", null).order("updated_at", { ascending: true })
+    : query.order("created_at", { ascending: false });
 
   if (filters.kind) query = query.eq("kind", filters.kind);
   if (filters.tagId) query = query.eq("tagged.tag_id", filters.tagId);
@@ -67,7 +81,15 @@ export async function listNotes(supabase: Client, filters: NoteFilters): Promise
   if (filters.limit) query = query.limit(filters.limit);
 
   const { data, error } = await query.overrideTypes<
-    { id: string; title: string; body?: string; kind: string | null; created_at: string; tags: TagRows }[],
+    {
+      id: string;
+      title: string;
+      body?: string;
+      kind: string | null;
+      created_at: string;
+      updated_at: string;
+      tags: TagRows;
+    }[],
     { merge: false }
   >();
   if (error) throw error;
@@ -77,6 +99,7 @@ export async function listNotes(supabase: Client, filters: NoteFilters): Promise
     title: noteLabel({ title: row.title, body: row.body ?? "" }),
     kind: isKind(row.kind) ? row.kind : null,
     createdAt: row.created_at,
+    updatedAt: row.updated_at,
     tags: tagsOf(row.tags),
   }));
 }

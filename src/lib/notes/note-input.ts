@@ -17,6 +17,9 @@ export function param(value: string | string[] | undefined): string | undefined 
   return trimmed ? trimmed : undefined;
 }
 
+/** The value of `show` in the Notecards URL for the notes tied to nothing. */
+export const looseEndsParam = "loose-ends";
+
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isUuid(value: unknown): value is string {
