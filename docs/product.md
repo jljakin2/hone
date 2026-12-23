@@ -72,6 +72,7 @@ Later, not placed: citations, reviewer feedback, the desktop live folder, mobile
 
 - **The base is crisp, like Linear.** Sharp and simple on the surface, with a lot of information and data behind it. This is the foundation of every screen.
 - **Whiteboards and the graph feel like Mural.** Where the writer is being messy and figuring things out, the surface is a canvas.
+- **Colour, when more is added, is terracotta.** Warm, muted clay, used sparingly as an accent on the crisp base, never as a wash across a screen.
 - **Accents come later.** A garden (watercolour greens and colours, the hope being that the tools help grow a mind garden), a sketch feel, and a journal written by hand. The owner's view is that the best thinking is done on paper. None of this is applied until the base is in.
 - **A reference he loves:** https://untools.co/six-thinking-hats/, for its design and for how the site collects tools that help people think.
 - **The bar:** it must not look like a vibe-coded app. Every design option is judged against the best shipped products, using Mobbin, before the owner sees it.
