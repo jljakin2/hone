@@ -1,49 +1,52 @@
 "use client";
 
+import { HashIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { isEditable } from "@/components/inbox/editable";
-import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Kbd } from "@/components/ui/kbd";
-import { byWeight, type PlacedItem } from "@/lib/graph/graph";
+import { byWeight, type GraphTag, type PlacedItem } from "@/lib/graph/graph";
 import { cn } from "@/lib/utils";
 
 import { panelClass } from "./map-panels";
 import { ShapeMark } from "./shape";
 
-const most = 8;
+const most = { tags: 3, items: 7 };
 
-/** Titles that hold every word typed, those starting with it first, then items under a tag that does. */
-function find(items: PlacedItem[], text: string, tagName: (id: string) => string): PlacedItem[] {
+/** Tags and titles that hold every word typed, those starting with it first. */
+function find(items: PlacedItem[], tags: GraphTag[], text: string) {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
-  const score = (item: PlacedItem) => {
-    const title = item.title.toLowerCase();
-    if (words.every((word) => title.includes(word))) return title.startsWith(words[0]) ? 0 : 1;
-    return item.tagIds.some((id) => words.every((word) => tagName(id).toLowerCase().includes(word))) ? 2 : 3;
+  if (!words.length) return { tags: [], items: [] };
+  const score = (name: string) => {
+    const lower = name.toLowerCase();
+    return words.every((word) => lower.includes(word)) ? (lower.startsWith(words[0]) ? 0 : 1) : 2;
   };
-  return items
-    .map((item) => ({ item, score: score(item) }))
-    .filter((one) => one.score < 3)
-    .sort((a, b) => a.score - b.score || byWeight(a.item, b.item))
-    .slice(0, most)
-    .map(({ item }) => item);
+  const best = <T,>(all: T[], name: (one: T) => string, order: (a: T, b: T) => number, limit: number) =>
+    all
+      .map((one) => ({ one, score: score(name(one)) }))
+      .filter(({ score }) => score < 2)
+      .sort((a, b) => a.score - b.score || order(a.one, b.one))
+      .slice(0, limit)
+      .map(({ one }) => one);
+  return {
+    tags: best(
+      tags,
+      (tag) => tag.name,
+      (a, b) => a.name.localeCompare(b.name),
+      most.tags,
+    ),
+    items: best(items, (item) => item.title, byWeight, most.items),
+  };
 }
 
-/** Finds an item by its title or a tag and takes the map to it. F puts the cursor here. */
-export function MapSearch({
-  items,
-  tagName,
-  onPick,
-}: {
-  items: PlacedItem[];
-  tagName: (id: string) => string;
-  onPick: (item: PlacedItem) => void;
-}) {
+/** Finds an item by its title and goes to it, or a tag and keeps what carries it at full strength. F puts the cursor here. */
+export function MapSearch({ items, tags, onPick, onTag }: { items: PlacedItem[]; tags: GraphTag[]; onPick: (item: PlacedItem) => void; onTag: (tag: GraphTag) => void }) {
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const found = open ? find(items, text, tagName) : [];
+  const found = open ? find(items, tags, text) : { tags: [], items: [] };
+  const tagged = (tag: GraphTag) => items.filter((item) => item.tagIds.includes(tag.id)).length;
 
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
@@ -56,62 +59,87 @@ export function MapSearch({
     return () => window.removeEventListener("keydown", press);
   }, []);
 
+  const done = () => {
+    setOpen(false);
+    setText("");
+  };
   const searching = open && text.trim() !== "";
   return (
-    <div className="relative w-full shrink-0 sm:w-60">
-      <div>
-        <Command
+    <div className={cn(panelClass, "relative min-w-0 flex-1 p-1 max-sm:p-2.5 sm:w-72 sm:flex-none")}>
+      <Command
+        variant="inline"
+        shouldFilter={false}
+        vimBindings={false}
+        label="Find on the board"
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          // The first Escape is the field's own; the board's comes after.
+          event.stopPropagation();
+          setOpen(false);
+          input.current?.blur();
+        }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+        }}
+      >
+        <CommandInput
           variant="inline"
-          shouldFilter={false}
-          vimBindings={false}
-          label="Find on the map"
-          onKeyDown={(event) => {
-            if (event.key !== "Escape") return;
-            // The first Escape is the field's own; the map's comes after.
-            event.stopPropagation();
-            setOpen(false);
-            input.current?.blur();
+          ref={input}
+          value={text}
+          onValueChange={(value) => {
+            setText(value);
+            setOpen(true);
           }}
-          onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-          }}
-        >
-          <CommandInput
-            variant="inline"
-            ref={input}
-            value={text}
-            onValueChange={(value) => {
-              setText(value);
-              setOpen(true);
-            }}
-            onFocus={() => setOpen(true)}
-            placeholder="Find a title or tag"
-          />
-          {!text && <Kbd className="absolute end-1.5 top-1/2 -translate-y-1/2 max-md:hidden">F</Kbd>}
-          {searching && (
-            <div data-map-panel className={cn(panelClass, "absolute inset-x-0 top-full z-20 mt-2.5 p-1 sm:w-80")}>
+          onFocus={() => setOpen(true)}
+          placeholder="Find a title or tag"
+        />
+        {!text && <Kbd className="absolute end-2.5 top-1/2 -translate-y-1/2 max-md:hidden">F</Kbd>}
+        {searching && (
+          <div className={cn(panelClass, "absolute inset-x-0 top-full z-20 mt-2 p-1 sm:w-88")}>
             <CommandList>
               <CommandEmpty>No title or tag matches</CommandEmpty>
-              {found.map((item) => (
-                <CommandItem
-                  key={item.id}
-                  value={item.id}
-                  // Keeps the cursor in the field, so the list is still there to click.
-                  onMouseDown={(event) => event.preventDefault()}
-                  onSelect={() => {
-                    setOpen(false);
-                    onPick(item);
-                  }}
-                >
-                  <ShapeMark shape={item.shape} filled={item.essays.length > 0} />
-                  <span className="truncate">{item.title}</span>
-                </CommandItem>
-              ))}
+              {found.tags.length > 0 && (
+                <CommandGroup heading="Tags">
+                  {found.tags.map((tag) => (
+                    <CommandItem
+                      key={tag.id}
+                      value={tag.id}
+                      // Keeps the cursor in the field, so the list is still there to click.
+                      onMouseDown={(event) => event.preventDefault()}
+                      onSelect={() => {
+                        done();
+                        onTag(tag);
+                      }}
+                    >
+                      <HashIcon aria-hidden="true" className="text-muted-foreground" />
+                      <span className="flex-1 truncate">{tag.name}</span>
+                      <span className="text-xs text-muted-foreground tabular-nums">{tagged(tag)}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+              {found.items.length > 0 && (
+                <CommandGroup heading="Titles">
+                  {found.items.map((item) => (
+                    <CommandItem
+                      key={item.id}
+                      value={item.id}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onSelect={() => {
+                        done();
+                        onPick(item);
+                      }}
+                    >
+                      <ShapeMark item={item} />
+                      <span className="truncate">{item.title}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
             </CommandList>
-            </div>
-          )}
-        </Command>
-      </div>
+          </div>
+        )}
+      </Command>
     </div>
   );
 }

@@ -2,453 +2,484 @@
 
 import "@xyflow/react/style.css";
 
-import { ReactFlow, ReactFlowProvider, useOnViewportChange, useReactFlow } from "@xyflow/react";
-import { useTheme } from "next-themes";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ReactFlow, ReactFlowProvider, useOnViewportChange, useReactFlow, type Viewport, ViewportPortal } from "@xyflow/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { isEditable } from "@/components/inbox/editable";
-import type { Filter, GraphTag, PlacedItem } from "@/lib/graph/graph";
-import { closest, type Level, levels, levelZoom, type Rect, stepStart } from "@/lib/graph/labels";
-import { surveyLand } from "@/lib/graph/land";
+import { type Filter, type GraphTag, passes, type PlacedItem } from "@/lib/graph/graph";
+import { headingsOf, lane } from "@/lib/graph/layout";
 import { cn } from "@/lib/utils";
 
-import type { Camera } from "./draw";
+import { BoardHeading, BoardItems, Connectors } from "./board-items";
 import { FocusView } from "./focus-view";
-import { useLook } from "./look";
-import { atlas } from "./look-atlas";
-import { canvas as board } from "./look-canvas";
-import { crisp } from "./look-crisp";
-import { ItemCard, MapBar, MapFilters, MapLegend, MapWays, MiniMap, panelClass } from "./map-panels";
+import { ItemCard, ShowMenu, TagPill, ZoomPill } from "./map-panels";
 import { MapSearch } from "./map-search";
-import { isStill, MapView } from "./map-view";
 
-// The curve and times of the motion skills: a flight across the map eases in
+// The curve and times of the motion skills: a flight across the board eases in
 // and out, since it moves what is already there; a step of the zoom is short.
 const flight = 520;
 const step = 220;
 const easeInOut = (t: number) => (t < 0.5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2);
 const easeOut = (t: number) => 1 - (1 - t) ** 4;
+export const isStill = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// The room the panels take round the map when all of it is in view.
-const edges = (width: number, rail: number) => (width < phone ? { left: 16, right: 16, top: 150, bottom: 92 } : { left: rail || 56, right: rail ? 40 : 56, top: 72, bottom: 40 });
-
-const drawings = { 1: atlas, 2: board, 3: crisp };
+// What can be read at each zoom. Far out the objects are blank and a few
+// sources and essays are named over them; from `mid` every object carries its
+// title; from `fine` its small print; from `close` a sticky shows how it starts.
+const mid = 0.68;
+const fine = 0.92;
+const close = 1.3;
+const closest = 2.5;
+type Level = "far" | "mid" | "close";
+const levelOf = (zoom: number): Level => (zoom < mid ? "far" : zoom < close ? "mid" : "close");
 
 const phone = 640;
-const handful = 40;
-const cardSize = { width: 288, height: 290 };
+// The size of a name read from far out, whatever the zoom.
+const nameSize = 11.5;
+const cardWidth = 288;
 // The most of a phone's screen the card at its foot takes.
-const dockedRoom = 406;
+const dockedRoom = 330;
 
-/** The map with everything over it. React Flow is the camera; the drawing is MapView's. */
+type Box = { left: number; top: number; right: number; bottom: number };
+const meet = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** Everything an item lights up: what it is linked to and, for a source, the essays its primitives are in. */
+function litBy(item: PlacedItem): Set<string> {
+  const lit = new Set([item.id, ...item.near.map((one) => one.id)]);
+  if (item.shape === "source") for (const primitive of item.primitives) for (const essay of primitive.essays) lit.add(essay.id);
+  return lit;
+}
+
+/** The lines drawn for an item. A primitive sits under its source, which needs no line; a source's lines run from its primitives to their essays. */
+function linksOf(item: PlacedItem): [PlacedItem, PlacedItem][] {
+  if (item.shape !== "source") return item.near.filter((one) => one.id !== item.sourceId).map((one) => [item, one]);
+  return item.near.flatMap((one): [PlacedItem, PlacedItem][] => (one.sourceId === item.id ? one.essays.map((essay) => [one, essay]) : [[item, one]]));
+}
+
+/** The board with everything over it. React Flow is the camera; the objects are the page's own. */
 export function GraphMap(props: { items: PlacedItem[]; tags: GraphTag[] }) {
   return (
     <ReactFlowProvider>
-      <MapScreen {...props} />
+      <Board {...props} />
     </ReactFlowProvider>
   );
 }
 
-function MapScreen({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
+function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
   const { setViewport } = useReactFlow();
-  const { resolvedTheme } = useTheme();
-  const lookId = useLook();
-  const names = useMemo(() => new Map(tags.map((tag) => [tag.id, tag.name])), [tags]);
-  const tagName = useCallback((id: string) => names.get(id) ?? "", [names]);
-  const land = useMemo(() => surveyLand(items, (id) => names.get(id)), [items, names]);
-
-  const tintOf = useCallback((item: PlacedItem) => land.tints[land.regions.findIndex(({ id }) => id === item.regionId)] ?? 0, [land]);
+  const byId = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
+  const headings = useMemo(() => headingsOf(items), [items]);
+  // The sources and essays that can be named from far out, the most linked first.
+  const named = useMemo(() => items.filter((item) => item.shape === "essay" || (item.shape === "source" && item.primitives.length > 0)).sort((a, b) => b.near.length - a.near.length), [items]);
+  const extent = useMemo(() => {
+    const [left, top] = [Math.min(...items.map((item) => item.x)), Math.min(...items.map((item) => item.y)) - lane - 70];
+    const [right, bottom] = [Math.max(...items.map((item) => item.x + item.width)), Math.max(...items.map((item) => item.y + item.height))];
+    return {
+      left,
+      top,
+      right,
+      bottom,
+      width: right - left,
+      height: bottom - top,
+    };
+  }, [items]);
 
   const [pickedId, setPicked] = useState<string | null>(null);
+  const [hoveredId, setHovered] = useState<string | null>(null);
   const [focusedId, setFocused] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("everything");
-  const [level, setLevel] = useState<Level>("topics");
-  const [here, setHere] = useState<{ region: string; tag: string | null } | null>(null);
+  const [tagId, setTag] = useState<string | null>(null);
+  const [level, setLevel] = useState<Level>("far");
+  const [names, setNames] = useState<ReadonlySet<string>>(new Set());
   const [narrow, setNarrow] = useState(false);
-  const byId = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
+  // The board arrives with React Flow's viewport, after the first draw: `ready` says when.
+  const board = useRef<HTMLDivElement | null>(null);
+  const [ready, setReady] = useState(false);
+  const setBoard = useCallback((element: HTMLDivElement | null) => {
+    board.current = element;
+    setReady(Boolean(element));
+  }, []);
   const picked = (pickedId && byId.get(pickedId)) || null;
+  const hovered = (hoveredId && byId.get(hoveredId)) || null;
   const focused = (focusedId && byId.get(focusedId)) || null;
+  const tag = tags.find((one) => one.id === tagId) ?? null;
+  // What is pointed at shows its links; one linked to nothing has none to show.
+  const active = hovered && hovered.near.length ? hovered : picked;
 
   const frame = useRef<HTMLDivElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const view = useRef<MapView | null>(null);
-  const camera = useRef<Camera | null>(null);
   const card = useRef<HTMLElement>(null);
-  const box = useRef<SVGRectElement>(null);
-  // Where the card sits from its item, worked out when it is picked.
-  const cardAt = useRef({ x: 0, y: 0 });
+  const camera = useRef<Viewport | null>(null);
+  const size = useRef({ width: 0, height: 0 });
+  const widths = useRef(new Map<string, number>());
+  const namedAt = useRef(0);
   const focusCard = useRef(false);
+  const hoverTimer = useRef(0);
 
-  const { extent } = land;
-  /** The camera that puts a part of the map in the middle of the room between the panels. */
-  const framing = useCallback(
-    (area: { left: number; top: number; width: number; height: number }, most: number, room = edges(view.current?.width ?? 0, lookId === 2 ? 116 : 0)): Camera => {
-      const { width, height } = view.current!;
-      const zoom = Math.min(
-        most,
-        Math.max(80, width - room.left - room.right) / Math.max(area.width + 240, 1),
-        Math.max(80, height - room.top - room.bottom) / Math.max(area.height + 160, 1),
-      );
-      return {
-        zoom,
-        x: room.left + (width - room.left - room.right) / 2 - (area.left + area.width / 2) * zoom,
-        y: room.top + (height - room.top - room.bottom) / 2 - (area.top + area.height / 2) * zoom,
-      };
+  /** The names that fit at a zoom: each over its own item, none touching another name or an object. */
+  const fitNames = useCallback(
+    (zoom: number) => {
+      const taken: Box[] = [
+        ...items.map((item) => ({
+          left: item.x,
+          top: item.y,
+          right: item.x + item.width,
+          bottom: item.y + item.height,
+        })),
+        ...headings.map(({ x, y, text, sub }) => {
+          const tall = sub ? Math.max(17, 12 / zoom) : Math.max(26, 13.5 / zoom);
+          return {
+            left: x,
+            top: y - tall,
+            right: x + (text.length + 6) * tall * 0.6,
+            bottom: y,
+          };
+        }),
+      ];
+      const shown = new Set<string>();
+      for (const item of named) {
+        const wide = widths.current.get(item.id);
+        if (!wide) continue;
+        const box = {
+          left: item.x,
+          right: item.x + (wide + 14) / zoom,
+          bottom: item.y - 8,
+          top: item.y - 8 - (nameSize * 1.3) / zoom,
+        };
+        if (box.right > extent.right || taken.some((other) => meet(box, other))) continue;
+        taken.push(box);
+        shown.add(item.id);
+      }
+      namedAt.current = zoom;
+      setNames((was) => (was.size === shown.size && [...shown].every((id) => was.has(id)) ? was : shown));
     },
-    [lookId],
+    [items, headings, named, extent],
   );
-  // All of the map. A handful of items opens close enough to read; a real vault opens on its topics.
-  const whole = useCallback(() => framing(extent, items.length < handful ? 1.2 : stepStart(0) * 0.98), [framing, extent, items]);
+
+  const look = useCallback(
+    (to: Viewport) => {
+      camera.current = to;
+      setLevel(levelOf(to.zoom));
+      if (to.zoom < mid && Math.abs(Math.log(to.zoom / (namedAt.current || 1))) > 0.03) fitNames(to.zoom);
+      const on = board.current;
+      if (!on) return;
+      on.dataset.zoom = levelOf(to.zoom);
+      on.toggleAttribute("data-fine", to.zoom >= fine);
+      on.style.setProperty("--inv", String(1 / to.zoom));
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `ready` runs it again once the board is there
+    [ready, fitNames],
+  );
+  // The board moving under a still pointer is not the pointer resting on an item.
+  const startMove = useCallback(() => {
+    window.clearTimeout(hoverTimer.current);
+    setHovered(null);
+  }, []);
+  useOnViewportChange({ onStart: startMove, onChange: look });
+  useEffect(() => {
+    if (camera.current) look(camera.current);
+  }, [look]);
+
+  // Names are measured in the page's own type, again if it arrives late.
+  useEffect(() => {
+    let gone = false;
+    const measure = () => {
+      const pen = document.createElement("canvas").getContext("2d");
+      if (gone || !pen || !frame.current) return;
+      pen.font = `500 ${nameSize}px ${getComputedStyle(frame.current).fontFamily}`;
+      widths.current = new Map(named.map((item) => [item.id, pen.measureText(item.title).width]));
+      if (camera.current) fitNames(camera.current.zoom);
+    };
+    measure();
+    void document.fonts.ready.then(measure);
+    return () => {
+      gone = true;
+    };
+  }, [named, fitNames]);
+
+  /** The camera that shows the whole board between the panels. A phone opens on its top corner, big enough to make the blocks out. */
+  const whole = useCallback((): Viewport => {
+    const { width, height } = size.current;
+    const room = width < phone ? { x: 12, top: 88, bottom: 84 } : { x: 36, top: 76, bottom: 44 };
+    const fit = Math.min(1, (width - 2 * room.x) / extent.width, (height - room.top - room.bottom) / extent.height);
+    if (width < phone && fit < 0.11)
+      return {
+        zoom: 0.11,
+        x: room.x - extent.left * 0.11,
+        y: room.top - extent.top * 0.11,
+      };
+    return {
+      zoom: fit,
+      x: room.x + (width - 2 * room.x - extent.width * fit) / 2 - extent.left * fit,
+      y: room.top + (height - room.top - room.bottom - extent.height * fit) / 2 - extent.top * fit,
+    };
+  }, [extent]);
   const go = useCallback(
-    (to: Camera, duration = flight) => {
-      void setViewport(to, isStill() ? undefined : { duration, ease: duration === flight ? easeInOut : easeOut, interpolate: "smooth" });
+    (to: Viewport, duration = flight) => {
+      void setViewport(
+        to,
+        isStill()
+          ? undefined
+          : {
+              duration,
+              ease: duration === flight ? easeInOut : easeOut,
+              interpolate: "smooth",
+            },
+      );
     },
     [setViewport],
   );
-  const goTo = useCallback(
-    ({ x, y }: { x: number; y: number }, zoom: number, duration?: number) => {
-      const { width, height } = view.current!;
-      go({ zoom, x: width / 2 - x * zoom, y: height / 2 - y * zoom }, duration);
+
+  useEffect(() => {
+    const area = frame.current!;
+    const measure = () => {
+      const { width, height } = area.getBoundingClientRect();
+      // Hidden, as when the writer has gone to another page, it keeps the size it had.
+      if (!width || !height) return;
+      size.current = { width, height };
+      setNarrow(width < phone);
+      // Again each time the page comes back: React Flow has gone back to its start.
+      camera.current ??= whole();
+      void setViewport(camera.current);
+      look(camera.current);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, [whole, setViewport, look]);
+
+  // Fading and the ring round what is picked are set on the objects themselves, so none is drawn again.
+  useEffect(() => {
+    if (!ready || !board.current) return;
+    const lit = active && !focused ? litBy(active) : null;
+    for (const element of board.current.querySelectorAll<HTMLElement>("[data-id], [data-of]")) {
+      const item = byId.get(element.dataset.id ?? element.dataset.of ?? "");
+      if (!item) continue;
+      const bright = lit ? lit.has(item.id) : passes(filter, item) && (!tagId || item.tagIds.includes(tagId));
+      element.toggleAttribute("data-faded", !bright);
+      if (element.dataset.id) element.toggleAttribute("data-picked", item.id === pickedId);
+    }
+  }, [ready, byId, active, focused, filter, tagId, pickedId, names, level]);
+
+  /** Picks an item. If it is out of view or under a panel, the board moves just enough to show it. */
+  const pick = useCallback(
+    (item: PlacedItem, to: Viewport = camera.current!, duration = step) => {
+      const { width, height } = size.current;
+      const docked = width < phone;
+      const room = {
+        left: 16,
+        top: 68,
+        right: docked ? 16 : cardWidth + 32,
+        bottom: docked ? dockedRoom : 16,
+      };
+      const [left, top] = [item.x * to.zoom + to.x, item.y * to.zoom + to.y];
+      const [right, bottom] = [left + item.width * to.zoom, top + item.height * to.zoom];
+      const within = (from: number, till: number, least: number, most: number) =>
+        till - from > most - least ? (least + most - from - till) / 2 : from < least ? least - from : till > most ? most - till : 0;
+      const [dx, dy] = [within(left, right, room.left, width - room.right), within(top, bottom, room.top, height - room.bottom)];
+      setPicked(item.id);
+      setHovered(null);
+      if (to !== camera.current || dx || dy) go({ zoom: to.zoom, x: to.x + dx, y: to.y + dy }, duration);
     },
     [go],
   );
 
-  // The card stays beside its item as the map moves under it.
-  const follow = useCallback(() => {
-    if (!card.current || !view.current) return;
-    if (!picked || view.current.width < phone) {
-      card.current.style.transform = "";
-      return;
-    }
-    const at = view.current.toScreen(picked);
-    card.current.style.transform = `translate(${Math.round(at.x + cardAt.current.x)}px, ${Math.round(at.y + cardAt.current.y)}px)`;
-  }, [picked]);
-  const followRef = useRef(follow);
-  useLayoutEffect(() => {
-    followRef.current = follow;
-    follow();
-  }, [follow, narrow]);
-
-  /** Where the panels are over the map; the card too, unless it is about to move. */
-  const panelsNow = useCallback((withCard = true): Rect[] => {
-    const area = frame.current?.getBoundingClientRect();
-    if (!area) return [];
-    return [...frame.current!.querySelectorAll<HTMLElement>("[data-map-panel], .react-flow__attribution")]
-      .filter((panel) => withCard || panel !== card.current)
-      .map((panel) => {
-        const { left, top, right, bottom } = panel.getBoundingClientRect();
-        return { left: left - area.left, top: top - area.top, right: right - area.left, bottom: bottom - area.top };
-      });
-  }, []);
-
-  // The drawing, made again only when what is on the map changes.
-  useEffect(() => {
-    const area = frame.current!;
-    const map = new MapView(canvas.current!, items, land, tagName, drawings[lookId]);
-    view.current = map;
-    map.panels = panelsNow;
-    map.onFrame = () => {
-      setLevel(map.level);
-      setHere((was) => {
-        const now = map.level === "topics" ? null : map.here();
-        return was?.region === now?.region && was?.tag === now?.tag ? was : now;
-      });
-      followRef.current();
-      if (box.current) {
-        const { x, y, zoom } = map.camera;
-        for (const [name, value] of Object.entries({ x: -x / zoom, y: -y / zoom, width: map.width / zoom, height: map.height / zoom })) {
-          box.current.setAttribute(name, String(value));
-        }
-      }
-    };
-    const size = () => {
-      const { width, height } = area.getBoundingClientRect();
-      // Hidden, as when the writer has gone to another page, it keeps the size it had.
-      if (!width || !height) return;
-      setNarrow(width < phone);
-      map.resize(width, height);
-      camera.current ??= whole();
-      map.look(camera.current);
-    };
-    const observer = new ResizeObserver(size);
-    observer.observe(area);
-    size();
-    // Again each time the page comes back: React Flow has gone back to its start.
-    if (camera.current) void setViewport(camera.current);
-    // Names are measured in Geist, so they are placed again if it arrives late.
-    let gone = false;
-    void document.fonts.ready.then(() => {
-      if (!gone) map.readTheme();
-    });
-    return () => {
-      gone = true;
-      observer.disconnect();
-      map.destroy();
-      view.current = null;
-    };
-  }, [items, land, tagName, whole, setViewport, panelsNow, lookId]);
-
-  // The theme's class goes on the page just after this runs, so the colours are read a frame later.
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => view.current?.readTheme());
-    return () => cancelAnimationFrame(frame);
-  }, [resolvedTheme]);
-  useEffect(() => {
-    view.current?.ask({ selected: focused ? null : picked, filter, quiet: focused !== null });
-  }, [picked, filter, focused, items, land, tagName, lookId]);
-
-  const look = useCallback((to: Camera) => {
-    camera.current = to;
-    view.current?.look(to);
-  }, []);
-  useOnViewportChange({ onChange: look });
-
-  /**
-   * Picks an item and opens its card on the side that covers the fewest of the
-   * items linked to it. If the two would not both be in the open, clear of the
-   * panels, the map moves just enough.
-   */
-  const pick = useCallback(
-    (item: PlacedItem, to: Camera = camera.current!, duration = step) => {
-      const { width, height } = view.current!;
-      const spot = (one: { x: number; y: number }) => ({ x: one.x * to.zoom + to.x, y: one.y * to.zoom + to.y });
-      const at = spot(item);
-      // An atomic essay can be an index card with its title on it.
-      const [aside, above] = drawings[lookId].style.cards[item.shape] ? [102, 58] : [28, 28];
-      const panels = panelsNow(false);
-      const top = 12 + Math.max(0, ...panels.filter((panel) => panel.bottom < height / 3).map((panel) => panel.bottom));
-      const low = panels.filter((panel) => panel.top > height / 2);
-      const mark = { left: at.x - aside, right: at.x + aside, top: at.y - above, bottom: at.y + above };
-
-      let best = { x: 0, y: 0, dx: 0, dy: 0 };
-      let least = Infinity;
-      const options =
-        width < phone
-          ? [{ x: 0, y: 0, docked: true }]
-          : [aside, -aside - cardSize.width, -cardSize.width / 2].flatMap((x) =>
-              (x === -cardSize.width / 2 ? [above, -above - cardSize.height] : [-40, -cardSize.height / 2, 40 - cardSize.height]).map((y) => ({ x, y, docked: false })),
-            );
-      for (const { x, y, docked } of options) {
-        const own = { left: at.x + x, top: at.y + y, right: at.x + x + cardSize.width, bottom: at.y + y + cardSize.height };
-        const both = docked
-          ? mark
-          : {
-              left: Math.min(mark.left, own.left),
-              right: Math.max(mark.right, own.right),
-              top: Math.min(mark.top, own.top),
-              bottom: Math.max(mark.bottom, own.bottom),
-            };
-        const within = (from: number, till: number, least: number, most: number) => (from < least ? least - from : till > most ? most - till : 0);
-        const dx = within(both.left, both.right, 12, width - 12);
-        let dy = within(both.top, both.bottom, top, height - (docked ? dockedRoom : 12));
-        for (const panel of docked ? [] : low) {
-          const across = both.left + dx < panel.right + 12 && both.right + dx > panel.left - 12;
-          if (across && both.bottom + dy > panel.top - 12) dy = panel.top - 12 - both.bottom;
-        }
-        const covers = item.near.filter((one) => {
-          const { x: ox, y: oy } = spot(one);
-          return ox > own.left - 20 && ox < own.right + 20 && oy > own.top - 20 && oy < own.bottom + 20;
-        }).length;
-        const cost = covers * 40 + Math.hypot(dx, dy) + (y === -40 ? 0 : 5);
-        if (cost < least) {
-          least = cost;
-          best = { x, y, dx, dy };
-        }
-      }
-      cardAt.current = { x: best.x, y: best.y };
-      setPicked(item.id);
-      if (to !== camera.current || best.dx || best.dy) go({ zoom: to.zoom, x: to.x + best.dx, y: to.y + best.dy }, duration);
-    },
-    [go, panelsNow, lookId],
-  );
-
-  /** Search takes the map to an item, close enough to read what is round it. */
+  /** Search takes the board to an item, close enough to read it and what is round it. */
   function fly(item: PlacedItem) {
-    const { width, height } = view.current!;
-    const zoom = Math.max(camera.current!.zoom, levelZoom.titles);
+    const { width, height } = size.current;
+    const zoom = Math.max(camera.current!.zoom, 1);
     setFocused(null);
     focusCard.current = true;
-    pick(item, { zoom, x: width / 2 - item.x * zoom, y: height / 2 - item.y * zoom }, flight);
+    pick(
+      item,
+      {
+        zoom,
+        x: width / 2 - (item.x + item.width / 2) * zoom,
+        y: height / 2 - (item.y + item.height / 2) * zoom,
+      },
+      flight,
+    );
   }
+  // The card is on the page, new or back from the focus view: the cursor goes to it.
   useEffect(() => {
-    if (!focusCard.current || !pickedId) return;
+    if (!focusCard.current || !pickedId || focusedId) return;
     focusCard.current = false;
     card.current?.focus({ preventScroll: true });
-  }, [pickedId]);
+  }, [pickedId, focusedId]);
 
-  /** A point, or the nearest ground with items on it if a window this close would open on almost nothing, as a region's name leaves a wide clearing. */
-  const busy = useCallback(
-    (point: { x: number; y: number }, zoom: number) => {
-      const { width, height } = view.current!;
-      const [across, down] = [(width / 2 / zoom) * 0.8, (height / 2 / zoom) * 0.6];
-      const count = (at: { x: number; y: number }) => items.filter((item) => Math.abs(item.x - at.x) < across && Math.abs(item.y - at.y) < down).length;
-      const away = (item: PlacedItem) => Math.hypot(item.x - point.x, item.y - point.y);
-      const near = [...items].sort((a, b) => away(a) - away(b)).slice(0, 40);
-      const full = Math.min(5, near.length);
-      return count(point) >= full ? point : (near.find((item) => count(item) >= full) ?? near[0] ?? point);
-    },
-    [items],
-  );
   const zoomBy = useCallback(
     (by: number) => {
-      const { width, height } = view.current!;
+      const { width, height } = size.current;
       const { x, y, zoom } = camera.current!;
       const next = Math.min(closest, Math.max(whole().zoom * 0.8, zoom * by));
-      const middle = { x: (width / 2 - x) / zoom, y: (height / 2 - y) / zoom };
-      goTo(by > 1 && next >= levelZoom.tags ? busy(middle, next) : middle, next, step);
+      go(
+        {
+          zoom: next,
+          x: width / 2 - ((width / 2 - x) / zoom) * next,
+          y: height / 2 - ((height / 2 - y) / zoom) * next,
+        },
+        step,
+      );
     },
-    [goTo, whole, busy],
+    [go, whole],
   );
-  function toLevel(next: Level) {
-    if (next === "topics") return go(whole());
-    const { width, height } = view.current!;
-    const { x, y, zoom } = camera.current!;
-    if (picked) return pick(picked, { zoom: levelZoom[next], x: width / 2 - picked.x * levelZoom[next], y: height / 2 - picked.y * levelZoom[next] }, flight);
-    goTo(busy({ x: (width / 2 - x) / zoom, y: (height / 2 - y) / zoom }, levelZoom[next]), levelZoom[next]);
-  }
 
-  // Escape goes back one step: out of the focus view, then off the item picked.
-  const backToMap = useCallback(() => {
+  // Escape goes back one step: out of the focus view, then off the item picked, then off the tag.
+  const backToBoard = useCallback(() => {
     focusCard.current = true;
     setFocused(null);
   }, []);
-  useEffect(() => {
-    // The card is back on the page: the cursor returns to it.
-    if (focusedId || !focusCard.current) return;
-    focusCard.current = false;
-    card.current?.focus({ preventScroll: true });
-  }, [focusedId]);
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || isEditable(event.target)) return;
       // Not while the page is kept, hidden, behind another, nor under a dialog.
       if (!frame.current?.offsetParent || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
-      if (focusedId) backToMap();
-      else if (pickedId) {
-        setPicked(null);
-        frame.current.focus({ preventScroll: true });
-      }
+      if (focusedId) return backToBoard();
+      if (pickedId) setPicked(null);
+      else if (tagId) setTag(null);
+      else return;
+      frame.current.focus({ preventScroll: true });
     };
     window.addEventListener("keydown", press);
     return () => window.removeEventListener("keydown", press);
-  }, [focusedId, pickedId, backToMap]);
+  }, [focusedId, pickedId, tagId, backToBoard]);
 
   function press(event: React.KeyboardEvent) {
     if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey || event.altKey) return;
-    const pan = { ArrowLeft: [120, 0], ArrowRight: [-120, 0], ArrowUp: [0, 120], ArrowDown: [0, -120] }[event.key];
+    const pan = {
+      ArrowLeft: [120, 0],
+      ArrowRight: [-120, 0],
+      ArrowUp: [0, 120],
+      ArrowDown: [0, -120],
+    }[event.key];
     const { x, y, zoom } = camera.current!;
     if (pan) void setViewport({ zoom, x: x + pan[0], y: y + pan[1] });
-    else if (event.key === "+" || event.key === "=") zoomBy(1.6);
-    else if (event.key === "-") zoomBy(1 / 1.6);
+    else if (event.key === "+" || event.key === "=") zoomBy(1.5);
+    else if (event.key === "-") zoomBy(1 / 1.5);
     else return;
     event.preventDefault();
   }
 
-  const pointAt = (event: React.MouseEvent) => {
-    const area = frame.current!.getBoundingClientRect();
-    return view.current?.hit(event.clientX - area.left, event.clientY - area.top, narrow ? 22 : 12) ?? null;
-  };
-
-  function click(event: React.MouseEvent) {
-    const hit = pointAt(event);
-    if (!hit) return setPicked(null);
-    if (hit.type === "item") return pick(hit.item);
-    setPicked(null);
-    // The name of a place on the map is a way into it.
-    if (hit.type === "tag") return goTo(hit.spot, Math.max(levelZoom.titles, camera.current!.zoom));
-    const own = land.regions[hit.region].items;
-    const [xs, ys] = [own.map((item) => item.x), own.map((item) => item.y)];
-    const [left, top] = [Math.min(...xs), Math.min(...ys)];
-    go(framing({ left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top }, levelZoom.titles));
+  const itemAt = (target: EventTarget) => byId.get((target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id ?? "") ?? null;
+  // A pointer crossing the board lights nothing; one that rests on an item does.
+  function point(event: React.PointerEvent) {
+    if (event.pointerType !== "mouse") return;
+    const item = event.type === "pointerover" && !event.buttons ? itemAt(event.target) : null;
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = window.setTimeout(() => setHovered(item?.id ?? null), item ? 160 : 60);
   }
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
 
-  function point(event: React.MouseEvent) {
-    const hit = event.buttons ? null : pointAt(event);
-    (event.currentTarget as HTMLElement).style.cursor = hit ? "pointer" : "";
-    view.current?.ask({ hovered: hit?.type === "item" ? hit.item : null });
-  }
-
-  const miniMap = level !== "topics" && !narrow;
-  // A panel may have come, gone or changed size: a frame moves the names clear of it.
-  useEffect(() => {
-    if (camera.current) view.current?.look(camera.current);
-  });
-
-  const reach = 1200;
+  const control = narrow ? "tap" : "sm";
+  const reach = 1600;
   return (
     <div
       ref={frame}
       tabIndex={0}
       role="group"
-      aria-label="Map of your sources, primitives and atomic essays. Arrow keys move it, plus and minus zoom, and F finds an item."
+      aria-label="Board of your sources, primitives and atomic essays. Arrow keys move it, plus and minus zoom, and F finds an item."
       onKeyDown={press}
       data-map
-      className="absolute inset-0 overflow-hidden bg-(--map-ground) outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+      className="absolute inset-0 overflow-hidden bg-board outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
     >
-      <canvas ref={canvas} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full" />
       <ReactFlow
-        className="[--xy-attribution-background-color:transparent] [--xy-background-color:transparent] data-[look=3]:[&_[class*=attribution]]:-translate-x-66"
-        data-look={narrow ? undefined : lookId}
-        minZoom={0.03}
+        className="[--xy-attribution-background-color:transparent] [--xy-background-color:transparent]"
+        minZoom={0.02}
         maxZoom={closest}
         translateExtent={[
           [extent.left - reach, extent.top - reach],
           [extent.right + reach, extent.bottom + reach],
         ]}
-        onPaneClick={click}
-        onPaneMouseMove={point}
-        onPaneMouseLeave={() => view.current?.ask({ hovered: null })}
+        onPaneClick={() => setPicked(null)}
         zoomOnDoubleClick={false}
         deleteKeyCode={null}
         selectionKeyCode={null}
         multiSelectionKeyCode={null}
         panActivationKeyCode={null}
         zoomActivationKeyCode={null}
-        attributionPosition={narrow ? "bottom-center" : lookId === 3 ? "bottom-right" : lookId === 2 ? "bottom-left" : "bottom-center"}
-      />
+        attributionPosition="bottom-left"
+      >
+        <ViewportPortal>
+          <div
+            ref={setBoard}
+            inert={focused !== null}
+            className={cn("group/board transition-opacity duration-200", focused && "opacity-0")}
+            onClick={(event) => {
+              const item = itemAt(event.target);
+              if (item) pick(item);
+            }}
+            onPointerOver={point}
+            onPointerOut={point}
+          >
+            {headings.map((heading) => (
+              <BoardHeading key={heading.key} heading={heading} />
+            ))}
+            {level === "far" &&
+              named.map(
+                (item) =>
+                  names.has(item.id) && (
+                    <p
+                      key={item.id}
+                      data-of={item.id}
+                      style={{ left: item.x, top: item.y - 8 }}
+                      className="absolute -translate-y-full text-[length:calc(11.5px*var(--inv))] leading-[1.3] font-medium whitespace-nowrap transition-opacity duration-150 data-faded:opacity-20"
+                    >
+                      {item.title}
+                    </p>
+                  ),
+              )}
+            <BoardItems items={items} />
+            {active && !focused && <Connectors key={active.id} links={linksOf(active)} />}
+            {hovered && level === "far" && (
+              <p
+                style={{ left: hovered.x + hovered.width / 2, top: hovered.y }}
+                className="pointer-events-none absolute z-3 max-w-[22em] -translate-x-1/2 -translate-y-[calc(100%+0.6em)] rounded-[0.6em] bg-foreground px-[0.75em] py-[0.45em] text-[length:calc(12px*var(--inv))] leading-[1.35] font-medium text-background shadow-md"
+              >
+                <span className="block w-max max-w-full">{hovered.title}</span>
+                <span className="block font-normal opacity-70">{hovered.label}</span>
+              </p>
+            )}
+          </div>
+        </ViewportPortal>
+      </ReactFlow>
 
       <div inert={focused !== null} className={cn("pointer-events-none absolute inset-0 transition-opacity duration-200", focused && "opacity-0")}>
-        <MapBar
-          search={<MapSearch items={items} tagName={tagName} onPick={fly} />}
-          here={here}
-          filters={<MapFilters items={items} filter={filter} onFilter={setFilter} size={narrow ? "tap" : "sm"} />}
-        />
-        {here && narrow && (
-          <p data-map-panel className={cn(panelClass, "absolute start-3 top-29 max-w-64 truncate rounded-lg px-2.5 py-1 text-sm")}>
-            <span className={here.tag ? "text-(--map-quiet)" : "font-medium"}>{here.region}</span>
-            {here.tag && (
-              <>
-                <span className="text-(--map-quiet)"> / </span>
-                <span className="font-medium">{here.tag}</span>
-              </>
-            )}
-          </p>
-        )}
-        <div className={cn("absolute start-3", lookId === 2 && !narrow ? "top-1/2 -translate-y-1/2" : narrow ? "bottom-6" : "bottom-3")}>
-          <MapLegend items={items} folded={narrow} />
+        <div className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-2">
+          <MapSearch items={items} tags={tags} onPick={fly} onTag={(one) => setTag(one.id)} />
+          <ShowMenu items={items} filter={filter} onFilter={setFilter} size={control} />
+          {tag && <TagPill tag={tag} count={items.filter((item) => item.tagIds.includes(tag.id)).length} onClear={() => setTag(null)} size={control} />}
         </div>
         <div className={cn("absolute end-3", narrow ? "bottom-6" : "bottom-3")}>
-          <MapWays levels={items.length < handful ? levels.slice(1) : levels} level={level} onLevel={toLevel} onZoom={zoomBy} size={narrow ? "tap" : "sm"}>
-            {miniMap && <MiniMap land={land} boxRef={box} onGo={(at) => goTo(at, camera.current!.zoom, step)} />}
-          </MapWays>
+          <ZoomPill onZoom={zoomBy} onFit={() => go(whole())} size={control} />
         </div>
         {picked && (
           <ItemCard
             ref={card}
             item={picked}
-            tagName={tagName}
-            tint={tintOf(picked)}
-            size={narrow ? "tap" : "sm"}
+            tags={tags.filter((one) => picked.tagIds.includes(one.id)).sort((a, b) => a.name.localeCompare(b.name))}
+            size={control}
+            onTag={(one) => setTag(one.id)}
             onFocus={() => setFocused(picked.id)}
             onClose={() => setPicked(null)}
             // On a phone it sits at the foot of the screen, by the thumb.
-            className={narrow ? "absolute inset-x-2 bottom-6" : "absolute start-0 top-0 w-72"}
+            className={narrow ? "absolute inset-x-2 bottom-6 z-10" : "absolute end-3 top-3 z-10 w-72"}
           />
         )}
       </div>
 
       {focused && (
-        <FocusView tintOf={tintOf} item={focused} tagName={tagName} onFocus={(item) => setFocused(item.id)} onBack={backToMap} spotOf={(item) => view.current!.toScreen(item)} />
+        <FocusView
+          item={focused}
+          tags={tags}
+          onFocus={(item) => setFocused(item.id)}
+          onBack={backToBoard}
+          spotOf={(item) => {
+            const { x, y, zoom } = camera.current!;
+            return {
+              x: (item.x + item.width / 2) * zoom + x,
+              y: (item.y + item.height / 2) * zoom + y,
+            };
+          }}
+        />
       )}
     </div>
   );

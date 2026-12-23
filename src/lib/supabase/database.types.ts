@@ -154,7 +154,6 @@ export type Database = {
           id: string;
           note_id: string | null;
           piece_id: string | null;
-          region_tag_id: string | null;
           workspace_id: string;
           x: number;
           y: number;
@@ -165,7 +164,6 @@ export type Database = {
           id?: string;
           note_id?: string | null;
           piece_id?: string | null;
-          region_tag_id?: string | null;
           workspace_id: string;
           x: number;
           y: number;
@@ -175,7 +173,6 @@ export type Database = {
           id?: string;
           note_id?: string | null;
           piece_id?: string | null;
-          region_tag_id?: string | null;
           workspace_id?: string;
           x?: number;
           y?: number;
@@ -193,13 +190,6 @@ export type Database = {
             columns: ["piece_id", "workspace_id"];
             isOneToOne: false;
             referencedRelation: "pieces";
-            referencedColumns: ["id", "workspace_id"];
-          },
-          {
-            foreignKeyName: "map_places_region_tag_id_workspace_id_fkey";
-            columns: ["region_tag_id", "workspace_id"];
-            isOneToOne: false;
-            referencedRelation: "tags";
             referencedColumns: ["id", "workspace_id"];
           },
           {

@@ -237,8 +237,8 @@ test.describe("row-level security and the database's rules", () => {
     const mapped = await asFirst.rpc("save_map_places", {
       p_workspace_id: firstWorkspaceId,
       p_places: [
-        { note_id: noteId, region_tag_id: tagId, x: 10, y: 20 },
-        { piece_id: pieceId, region_tag_id: null, x: 30, y: 40 },
+        { note_id: noteId, x: 10, y: 20 },
+        { piece_id: pieceId, x: 30, y: 40 },
       ],
     });
     if (mapped.error) throw mapped.error;
@@ -716,13 +716,13 @@ test.describe("row-level security and the database's rules", () => {
   test("R18 a second account cannot read, add to, move or clear the first account's map", async () => {
     const admin = adminClient();
     const placesOf = async () => {
-      const { data } = await admin.from("map_places").select("note_id, piece_id, region_tag_id, x, y").eq("workspace_id", firstWorkspaceId).order("x");
+      const { data } = await admin.from("map_places").select("note_id, piece_id, x, y").eq("workspace_id", firstWorkspaceId).order("x");
       return data;
     };
     const before = await placesOf();
     expect(before).toEqual([
-      { note_id: noteId, piece_id: null, region_tag_id: tagId, x: 10, y: 20 },
-      { note_id: null, piece_id: pieceId, region_tag_id: null, x: 30, y: 40 },
+      { note_id: noteId, piece_id: null, x: 10, y: 20 },
+      { note_id: null, piece_id: pieceId, x: 30, y: 40 },
     ]);
 
     const read = await asSecond.from("map_places").select("*").eq("workspace_id", firstWorkspaceId);
@@ -732,13 +732,12 @@ test.describe("row-level security and the database's rules", () => {
     const cleared = await asSecond.from("map_places").delete().eq("workspace_id", firstWorkspaceId).select();
     expect(cleared.data ?? []).toEqual([]);
 
-    // Not on the first account's map, nor one of the first account's notes or tags on their own.
+    // Not on the first account's map, nor one of the first account's notes on their own.
     const spot = { x: 1, y: 1 };
     const inserts: Record<string, string | number>[] = [
       { ...spot, workspace_id: firstWorkspaceId, note_id: firstNotes[1] },
       { ...spot, workspace_id: secondWorkspaceId, note_id: firstNotes[1] },
       { ...spot, workspace_id: secondWorkspaceId, piece_id: pieceId },
-      { ...spot, workspace_id: secondWorkspaceId, note_id: secondNotes[0], region_tag_id: tagId },
     ];
     for (const row of inserts) expect((await asSecond.from("map_places").insert(row)).error).not.toBeNull();
     // Three new against two placed would lay the map out again, for its own writer.

@@ -15,6 +15,15 @@
   --font-brand: var(--font-brand);
   --color-hone: var(--hone);
   --color-hone-foreground: var(--hone-foreground);
+  --color-board: var(--board);
+  --color-clay: var(--clay);
+  --color-sticky-idea: var(--sticky-idea);
+  --color-sticky-question: var(--sticky-question);
+  --color-sticky-quote: var(--sticky-quote);
+  --color-sticky-story: var(--sticky-story);
+  --color-sticky-experiment: var(--sticky-experiment);
+  --color-sticky-plain: var(--sticky-plain);
+  --color-sticky-foreground: var(--sticky-foreground);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -82,6 +91,18 @@
      wrote (docs/brand.md). */
   --hone: oklch(0.854 0.157 84.1);
   --hone-foreground: oklch(0.191 0 0);
+  /* The graph's board: a flat pale ground, a sticky colour for each kind of
+     primitive with one ink for the words on all of them, and clay, the
+     owner's terracotta, kept for atomic essays and what they use. */
+  --board: oklch(0.957 0 0);
+  --clay: oklch(0.55 0.13 41);
+  --sticky-idea: oklch(0.925 0.105 98);
+  --sticky-question: oklch(0.885 0.058 238);
+  --sticky-quote: oklch(0.9 0.075 155);
+  --sticky-story: oklch(0.89 0.062 355);
+  --sticky-experiment: oklch(0.885 0.058 300);
+  --sticky-plain: oklch(0.9 0 0);
+  --sticky-foreground: oklch(0.25 0.012 80);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
@@ -125,6 +146,15 @@
      the amber deepens to an ochre under the same soft white as all the text. */
   --hone: oklch(0.515 0.108 74);
   --hone-foreground: oklch(0.93 0 0);
+  --board: oklch(0.135 0 0);
+  --clay: oklch(0.69 0.125 44);
+  --sticky-idea: oklch(0.43 0.068 95);
+  --sticky-question: oklch(0.4 0.062 240);
+  --sticky-quote: oklch(0.4 0.06 155);
+  --sticky-story: oklch(0.4 0.066 355);
+  --sticky-experiment: oklch(0.4 0.062 300);
+  --sticky-plain: oklch(0.36 0 0);
+  --sticky-foreground: oklch(0.96 0 0);
   --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 15%);
   /* Light enough that a focus ring at half strength still shows on the page. */
@@ -167,153 +197,3 @@
     font-size: var(--reading-size);
   }
 }
-
-/* The graph's colours, one set for each of three looks being compared. Two of
-   the sets go once one is chosen. Clay is the owner's terracotta: atomic essays
-   and whatever is picked. Land and deep tints go in pairs, the deep one for
-   words and edges on the land one; 0 is the region of no shared tag. */
-[data-look] {
-  --map-clay: oklch(0.55 0.13 41);
-  --map-clay-deep: oklch(0.46 0.115 41);
-  --map-clay-soft: oklch(0.955 0.022 48);
-  --map-clay-foreground: oklch(0.99 0.004 60);
-  --map-shade: oklch(0.3 0.03 60);
-  --map-light: oklch(1 0 0);
-}
-.dark [data-look] {
-  --map-clay: oklch(0.69 0.125 44);
-  --map-clay-deep: oklch(0.78 0.1 46);
-  --map-clay-soft: oklch(0.3 0.04 42);
-  --map-clay-foreground: oklch(0.18 0.02 42);
-  --map-shade: oklch(0.08 0.01 60);
-  --map-light: oklch(0.85 0.02 80);
-}
-
-[data-look="1"] {
-  --map-ground: oklch(0.958 0.011 82);
-  --map-shallow: oklch(0.885 0.022 82);
-  --map-line: oklch(0.47 0.03 65);
-  --map-card: oklch(0.992 0.005 85);
-  --map-ink: oklch(0.24 0.018 60);
-  --map-quiet: oklch(0.4 0.02 65);
-  --map-shade: oklch(0.36 0.03 255);
-  --map-primitive: oklch(0.47 0.022 65);
-  --map-land-0: oklch(0.945 0.008 82);
-  --map-land-1: oklch(0.898 0.034 122);
-  --map-land-2: oklch(0.888 0.022 230);
-  --map-land-3: oklch(0.912 0.042 88);
-  --map-land-4: oklch(0.892 0.022 20);
-  --map-land-5: oklch(0.886 0.024 175);
-  --map-deep-0: oklch(0.44 0.018 70);
-  --map-deep-1: oklch(0.42 0.06 132);
-  --map-deep-2: oklch(0.42 0.055 245);
-  --map-deep-3: oklch(0.43 0.06 90);
-  --map-deep-4: oklch(0.42 0.05 15);
-  --map-deep-5: oklch(0.42 0.05 195);
-}
-.dark [data-look="1"] {
-  --map-ground: oklch(0.19 0.008 75);
-  --map-shallow: oklch(0.255 0.012 75);
-  --map-line: oklch(0.62 0.02 75);
-  --map-card: oklch(0.245 0.008 75);
-  --map-ink: oklch(0.93 0.008 80);
-  --map-quiet: oklch(0.79 0.014 78);
-  --map-primitive: oklch(0.75 0.018 78);
-  --map-land-0: oklch(0.275 0.006 75);
-  --map-land-1: oklch(0.31 0.028 132);
-  --map-land-2: oklch(0.31 0.028 245);
-  --map-land-3: oklch(0.32 0.028 92);
-  --map-land-4: oklch(0.31 0.026 342);
-  --map-land-5: oklch(0.31 0.026 192);
-  --map-deep-0: oklch(0.79 0.014 78);
-  --map-deep-1: oklch(0.8 0.05 132);
-  --map-deep-2: oklch(0.8 0.045 245);
-  --map-deep-3: oklch(0.81 0.05 92);
-  --map-deep-4: oklch(0.8 0.045 342);
-  --map-deep-5: oklch(0.8 0.045 192);
-}
-
-[data-look="2"] {
-  --map-ground: oklch(0.984 0.003 80);
-  --map-shallow: oklch(0.865 0.006 80);
-  --map-line: oklch(0.56 0.012 70);
-  --map-card: oklch(1 0 0);
-  --map-ink: oklch(0.265 0.012 60);
-  --map-quiet: oklch(0.395 0.014 65);
-  --map-primitive: oklch(0.45 0.014 65);
-  --map-land-0: oklch(0.955 0.004 80);
-  --map-land-1: oklch(0.958 0.026 142);
-  --map-land-2: oklch(0.956 0.018 246);
-  --map-land-3: oklch(0.966 0.032 108);
-  --map-land-4: oklch(0.956 0.018 318);
-  --map-land-5: oklch(0.957 0.022 198);
-  --map-note-0: oklch(0.845 0.008 80);
-  --map-note-1: oklch(0.825 0.105 142);
-  --map-note-2: oklch(0.81 0.082 246);
-  --map-note-3: oklch(0.875 0.125 106);
-  --map-note-4: oklch(0.81 0.088 318);
-  --map-note-5: oklch(0.825 0.085 196);
-  --map-deep-0: oklch(0.42 0.012 70);
-  --map-deep-1: oklch(0.42 0.08 146);
-  --map-deep-2: oklch(0.42 0.085 250);
-  --map-deep-3: oklch(0.43 0.07 108);
-  --map-deep-4: oklch(0.42 0.09 318);
-  --map-deep-5: oklch(0.42 0.065 205);
-}
-.dark [data-look="2"] {
-  --map-ground: oklch(0.185 0.003 80);
-  --map-shallow: oklch(0.31 0.005 80);
-  --map-line: oklch(0.6 0.01 75);
-  --map-card: oklch(0.25 0.004 80);
-  --map-ink: oklch(0.93 0.006 80);
-  --map-quiet: oklch(0.79 0.01 78);
-  --map-primitive: oklch(0.75 0.01 78);
-  --map-land-0: oklch(0.225 0.003 80);
-  --map-land-1: oklch(0.25 0.026 145);
-  --map-land-2: oklch(0.25 0.028 248);
-  --map-land-3: oklch(0.255 0.026 108);
-  --map-land-4: oklch(0.25 0.03 318);
-  --map-land-5: oklch(0.25 0.026 200);
-  --map-note-0: oklch(0.36 0.006 80);
-  --map-note-1: oklch(0.4 0.055 145);
-  --map-note-2: oklch(0.4 0.058 248);
-  --map-note-3: oklch(0.41 0.052 108);
-  --map-note-4: oklch(0.4 0.062 318);
-  --map-note-5: oklch(0.4 0.05 200);
-  --map-deep-0: oklch(0.79 0.01 78);
-  --map-deep-1: oklch(0.82 0.075 146);
-  --map-deep-2: oklch(0.82 0.065 248);
-  --map-deep-3: oklch(0.83 0.07 108);
-  --map-deep-4: oklch(0.82 0.07 318);
-  --map-deep-5: oklch(0.82 0.06 200);
-}
-
-/* Built on the app's own greys, with clay the only colour. */
-[data-look="3"] {
-  --map-ground: oklch(0.988 0 0);
-  --map-shallow: oklch(0.955 0 0);
-  --map-line: oklch(0.8 0 0);
-  --map-card: var(--card);
-  --map-ink: var(--foreground);
-  --map-quiet: oklch(0.46 0 0);
-  --map-primitive: oklch(0.6 0 0);
-  --map-deep-0: var(--map-quiet);
-}
-.dark [data-look="3"] {
-  --map-quiet: var(--muted-foreground);
-  --map-ground: oklch(0.155 0 0);
-  --map-shallow: oklch(0.21 0 0);
-  --map-line: oklch(0.4 0 0);
-  --map-primitive: oklch(0.62 0 0);
-}
-
-/* The colour of a primitive's note beside words: its own region's, or the plain yellow. */
-[data-look] {
-  --map-note: var(--map-note-3);
-}
-[data-tint="0"] { --map-note: var(--map-note-0); }
-[data-tint="1"] { --map-note: var(--map-note-1); }
-[data-tint="2"] { --map-note: var(--map-note-2); }
-[data-tint="3"] { --map-note: var(--map-note-3); }
-[data-tint="4"] { --map-note: var(--map-note-4); }
-[data-tint="5"] { --map-note: var(--map-note-5); }

@@ -2,36 +2,28 @@ import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
-// A pressable card for one item of the graph. Its edge says what the item is,
-// as its shape on the map does: a book's spine, a round primitive, an index card.
-const shapeCardVariants = cva(
-  "relative flex w-full items-start gap-2.5 border bg-(--map-card) p-3 text-start text-sm text-(--map-ink) shadow-xs outline-none select-none hover:border-(--map-line) focus-visible:ring-3 focus-visible:ring-ring/50 active:translate-y-px",
-  {
-    variants: {
-      shape: {
-        source: "rounded-sm border-s-8 border-s-(--map-ink) hover:border-s-(--map-ink)",
-        primitive: "rounded-2xl",
-        essay: "rounded-md border-(--map-clay) border-t-4 hover:border-(--map-clay)",
-      },
-      // A primitive as a sticky note, in its region's colour.
-      sticky: { true: "rounded-none border-transparent bg-(--map-note) shadow-md hover:border-transparent" },
+// A pressable card for one item of the graph, made as the item is on the
+// board: a source is a white card with a dark spine, a primitive a sticky
+// (its colour comes from its kind, through className), an atomic essay an
+// index card under a clay rule.
+const shapeCardVariants = cva("relative flex w-full items-start gap-2.5 p-3 text-start text-sm outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 active:translate-y-px", {
+  variants: {
+    shape: {
+      source: "rounded-lg border-s-4 border-s-foreground bg-card text-card-foreground shadow-xs ring-1 ring-foreground/10 hover:ring-foreground/25",
+      primitive: "min-h-24 rounded-xs text-sticky-foreground hover:brightness-97",
+      essay: "rounded-md border-t-2 border-t-clay bg-card text-card-foreground shadow-xs ring-1 ring-foreground/10 hover:ring-foreground/25",
     },
-  }
-)
+  },
+})
 
 function ShapeCard({
   className,
   shape,
-  sticky,
   ...props
-}: ButtonPrimitive.Props & Pick<VariantProps<typeof shapeCardVariants>, "sticky"> & { shape: NonNullable<VariantProps<typeof shapeCardVariants>["shape"]> }) {
-  return (
-    <ButtonPrimitive
-      data-slot="shape-card"
-      className={cn(shapeCardVariants({ shape, sticky }), className)}
-      {...props}
-    />
-  )
+}: ButtonPrimitive.Props & {
+  shape: NonNullable<VariantProps<typeof shapeCardVariants>["shape"]>
+}) {
+  return <ButtonPrimitive data-slot="shape-card" className={cn(shapeCardVariants({ shape }), className)} {...props} />
 }
 
 export { ShapeCard }

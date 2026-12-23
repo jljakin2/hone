@@ -8,14 +8,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { ShapeCard } from "@/components/ui/shape-card";
-import type { PlacedItem } from "@/lib/graph/graph";
-import { tally } from "@/lib/graph/labels";
+import { type GraphTag, type PlacedItem, tally } from "@/lib/graph/graph";
 import { cn } from "@/lib/utils";
 
-import { useLook } from "./look";
+import { stickyColour } from "@/components/ui/board-item";
+import { isStill } from "./graph-map";
 import { KindLine } from "./map-panels";
-import { isStill } from "./map-view";
-import { ShapeMark } from "./shape";
 
 type Side = "left" | "right" | "below";
 type Group = { side: Side; title: string; none?: string; items: PlacedItem[] };
@@ -27,21 +25,51 @@ function groupsOf(item: PlacedItem): Group[] {
   if (item.shape === "source") {
     return [
       { side: "left", title: "Linked sources", items: item.sources },
-      { side: "right", title: "Atomic essays that use it", none: "Not in an atomic essay yet", items: item.essays },
-      { side: "below", title: "Primitives from it", none: "No primitives taken from it yet", items: item.primitives },
+      {
+        side: "right",
+        title: "Atomic essays that use it",
+        none: "Not in an atomic essay yet",
+        items: item.essays,
+      },
+      {
+        side: "below",
+        title: "Primitives from it",
+        none: "No primitives taken from it yet",
+        items: item.primitives,
+      },
     ];
   }
   if (item.shape === "essay") {
     return [
       { side: "left", title: "Sources", items: item.sources },
       { side: "right", title: "Linked atomic essays", items: item.essays },
-      { side: "below", title: "Primitives it uses", none: "No primitives in it yet", items: item.primitives },
+      {
+        side: "below",
+        title: "Primitives it uses",
+        none: "No primitives in it yet",
+        items: item.primitives,
+      },
     ];
   }
   return [
-    { side: "left", title: item.sources.length > 1 ? "Sources" : "Source", none: "No source named", items: item.sources },
-    { side: "right", title: "Atomic essays that use it", none: "Not in an atomic essay yet", items: item.essays },
-    { side: "below", title: "Linked primitives", none: "Linked to no primitive yet", items: item.primitives },
+    {
+      side: "left",
+      title: item.sources.length > 1 ? "Sources" : "Source",
+      none: "No source named",
+      items: item.sources,
+    },
+    {
+      side: "right",
+      title: "Atomic essays that use it",
+      none: "Not in an atomic essay yet",
+      items: item.essays,
+    },
+    {
+      side: "below",
+      title: "Linked primitives",
+      none: "Linked to no primitive yet",
+      items: item.primitives,
+    },
   ];
 }
 
@@ -51,34 +79,34 @@ function noteOf(item: PlacedItem) {
   return `${item.label} · ${item.essays.length ? `in ${tally(item.essays.length, "essay")}` : "not in an atomic essay yet"}`;
 }
 
-type Lines = { width: number; height: number; left: string; right: string; below: string };
-
-// The same tilt each time for a note on the whiteboard.
-const tilts = ["-rotate-1", "rotate-1", "-rotate-[0.5deg]", "rotate-[0.75deg]"];
+type Lines = {
+  width: number;
+  height: number;
+  left: string;
+  right: string;
+  below: string;
+};
 
 /**
- * One item with everything it is tied to, drawn out of the map: where it came
- * from on the left, the atomic essays that use it on the right, the primitives
- * linked to it below. Any of them can be put in the middle in turn. The map
- * stays where it was behind it.
+ * One item with everything it is tied to, drawn out of the board: where it
+ * came from on the left, the atomic essays that use it on the right, the
+ * primitives linked to it below. Any of them can be put in the middle in turn.
+ * The board stays where it was behind it.
  */
 export function FocusView({
   item,
-  tagName,
-  tintOf,
+  tags,
   onFocus,
   onBack,
   spotOf,
 }: {
   item: PlacedItem;
-  tagName: (id: string) => string;
-  tintOf: (item: PlacedItem) => number;
+  tags: GraphTag[];
   onFocus: (item: PlacedItem) => void;
   onBack: () => void;
-  /** Where an item is in the window on the map, for its card to come from. */
+  /** Where an item is in the window on the board, for its card to come from. */
   spotOf: (item: PlacedItem) => { x: number; y: number };
 }) {
-  const look = useLook();
   const [wider, setWider] = useState<Record<string, boolean>>({});
   const [lines, setLines] = useState<Lines | null>(null);
   const board = useRef<HTMLDivElement>(null);
@@ -92,7 +120,7 @@ export function FocusView({
 
   useEffect(() => back.current?.focus({ preventScroll: true }), []);
 
-  // The cards come from their places on the map to their places here.
+  // The cards come from their places on the board to their places here.
   useLayoutEffect(() => {
     const area = board.current;
     if (!area) return;
@@ -104,16 +132,25 @@ export function FocusView({
     const near = new Map([item, ...item.near].map((one) => [one.id, one]));
     for (const card of cards) {
       const box = card.getBoundingClientRect();
-      const to = { x: box.left - origin.left + box.width / 2, y: box.top - origin.top + box.height / 2 };
+      const to = {
+        x: box.left - origin.left + box.width / 2,
+        y: box.top - origin.top + box.height / 2,
+      };
       const id = card.dataset.focusItem!;
       now.set(id, to);
       if (isStill()) continue;
       const was = stood.current.get(id) ?? (first ? spot.current(near.get(id)!) : null);
       const [dx, dy] = was ? [was.x - to.x, was.y - to.y] : [0, 0];
-      // One from far across the map comes from its direction, not the whole way.
+      // One from far across the board comes from its direction, not the whole way.
       const share = Math.min(1, 360 / Math.max(1, Math.hypot(dx, dy)));
       card.animate(
-        [{ opacity: 0, transform: `translate(${dx * share}px, ${dy * share}px) scale(0.95)` }, { opacity: 1, transform: "none" }],
+        [
+          {
+            opacity: 0,
+            transform: `translate(${dx * share}px, ${dy * share}px) scale(0.95)`,
+          },
+          { opacity: 1, transform: "none" },
+        ],
         { duration: 280, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
       );
     }
@@ -150,7 +187,13 @@ export function FocusView({
           const to = card.x + card.width / 2;
           return `M${x} ${y}C${x} ${(y + top) / 2 + 12} ${to} ${(y + top) / 2 - 12} ${to} ${top}`;
         });
-      setLines({ width: origin.width, height: area.scrollHeight, left: left.join(""), right: right.join(""), below: below.join("") });
+      setLines({
+        width: origin.width,
+        height: area.scrollHeight,
+        left: left.join(""),
+        right: right.join(""),
+        below: below.join(""),
+      });
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -159,15 +202,16 @@ export function FocusView({
   }, [item, wider]);
 
   const card = (one: PlacedItem, side: Side) => (
-    <li key={one.id} data-tint={tintOf(one)} className={side === "below" ? "w-full @3xl:w-52" : undefined}>
-      <ShapeCard shape={one.shape} data-focus-item={one.id} data-focus-side={side} onClick={() => onFocus(one)} sticky={look === 2 && one.shape === "primitive"} className={cn(look === 2 && one.shape === "primitive" && ["min-h-24", tilts[one.title.length % 4]])}>
-        <span className="mt-0.5 flex">
-          <ShapeMark shape={one.shape} filled={one.essays.length > 0} />
-        </span>
-        <span className="flex min-w-0 flex-col gap-0.5">
-          <span className={cn("line-clamp-3 wrap-anywhere", one.shape !== "primitive" && "font-medium")}>{one.title}</span>
-          <span className="text-xs text-(--map-quiet)">{noteOf(one)}</span>
-        </span>
+    <li key={one.id} className={side === "below" ? "w-full @3xl:w-52" : undefined}>
+      <ShapeCard
+        shape={one.shape}
+        data-focus-item={one.id}
+        data-focus-side={side}
+        onClick={() => onFocus(one)}
+        className={cn("flex-col gap-1.5", one.shape === "primitive" && stickyColour[one.kind ?? "plain"])}
+      >
+        <span className={cn("line-clamp-3 leading-snug wrap-anywhere", one.shape === "primitive" ? "font-medium" : "font-semibold")}>{one.title}</span>
+        <span className={cn("mt-auto text-xs", one.shape === "primitive" ? "opacity-70" : "text-muted-foreground")}>{noteOf(one)}</span>
       </ShapeCard>
     </li>
   );
@@ -176,7 +220,11 @@ export function FocusView({
     const key = `${item.id} ${side}`;
     const all = wider[key] || items.length <= shownFirst[side] + 1;
     const shown = all ? items : items.slice(0, shownFirst[side]);
-    const row = { left: "@3xl:col-start-1 @3xl:row-start-1", right: "@3xl:col-start-3 @3xl:row-start-1", below: "@3xl:col-span-3 @3xl:row-start-2" }[side];
+    const row = {
+      left: "@3xl:col-start-1 @3xl:row-start-1",
+      right: "@3xl:col-start-3 @3xl:row-start-1",
+      below: "@3xl:col-span-3 @3xl:row-start-2",
+    }[side];
     if (!items.length && !none) return null;
     return (
       <section key={side} aria-label={title} className={cn("relative flex min-w-0 flex-col gap-2", row)}>
@@ -188,7 +236,7 @@ export function FocusView({
             {shown.map((one) => card(one, side))}
           </ul>
         ) : (
-          <p className={cn("text-sm text-pretty text-(--map-quiet)", side === "below" && "@3xl:text-center")}>{none}</p>
+          <p className={cn("text-sm text-pretty text-muted-foreground", side === "below" && "@3xl:text-center")}>{none}</p>
         )}
         {!all && (
           <Button size="sm" variant="muted" className={side === "below" ? "self-center" : "self-start"} onClick={() => setWider((current) => ({ ...current, [key]: true }))}>
@@ -200,19 +248,16 @@ export function FocusView({
   };
 
   return (
-    <section aria-label={`Focus on ${item.title}`} data-focus-view className="absolute inset-0 z-20 overflow-y-auto">
+    <section aria-label={`Focus on ${item.title}`} data-focus-view className="absolute inset-0 z-20 overflow-y-auto bg-board">
       <div className="sticky top-0 z-10 flex w-fit p-3">
         <Button ref={back} variant="outline" onClick={onBack}>
           <ArrowLeftIcon data-icon="inline-start" aria-hidden="true" />
-          Back to the map
+          Back to the board
           <Kbd className="max-md:hidden">Esc</Kbd>
         </Button>
       </div>
       <div className="@container mx-auto flex min-h-[calc(100%-3.5rem)] w-full max-w-6xl flex-col px-4 pb-16 md:justify-center md:px-8">
-        <div
-          ref={board}
-          className="relative grid gap-8 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)] @3xl:items-center @3xl:gap-x-14 @3xl:gap-y-16 @3xl:[--focus-lines:1]"
-        >
+        <div ref={board} className="relative grid gap-8 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)] @3xl:items-center @3xl:gap-x-14 @3xl:gap-y-16 @3xl:[--focus-lines:1]">
           {lines && (
             <svg
               aria-hidden="true"
@@ -220,21 +265,16 @@ export function FocusView({
               height={lines.height}
               className="pointer-events-none absolute start-0 top-0 fill-none motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in"
             >
-              <path d={lines.below} strokeWidth={look === 2 ? 2.25 : 1.5} strokeLinecap="round" className="stroke-(--map-line)" />
-              <path d={lines.left} strokeWidth={look === 2 ? 2.5 : 1.75} strokeLinecap="round" className="stroke-(--map-ink)" />
-              <path d={lines.right} strokeWidth={look === 2 ? 2.5 : 1.75} strokeLinecap="round" className="stroke-(--map-clay)" />
+              <path d={lines.below} strokeWidth="1.5" strokeLinecap="round" className="stroke-foreground/30" />
+              <path d={lines.left} strokeWidth="1.5" strokeLinecap="round" className="stroke-foreground/60" />
+              <path d={lines.right} strokeWidth="1.5" strokeLinecap="round" className="stroke-clay" />
             </svg>
           )}
           <article
             data-focus-item={item.id}
             data-focus-side="middle"
-            data-tint={tintOf(item)}
             aria-labelledby="focus-title"
-            className={cn(
-              "relative flex flex-col gap-2.5 rounded-xl bg-(--map-card) p-5 text-(--map-ink) shadow-lg ring-2 shadow-foreground/8 ring-(--map-clay) @3xl:col-start-2 @3xl:row-start-1",
-              look === 2 && "rounded-sm",
-              look === 2 && item.shape === "primitive" && "bg-(--map-note)/55",
-            )}
+            className="relative flex flex-col gap-2.5 rounded-xl bg-card p-5 text-card-foreground shadow-lg ring-1 shadow-foreground/8 ring-foreground/10 @3xl:col-start-2 @3xl:row-start-1"
           >
             <KindLine item={item} />
             <h2 id="focus-title" className="line-clamp-6 text-xl leading-snug font-semibold tracking-tight text-balance wrap-anywhere">
@@ -242,12 +282,12 @@ export function FocusView({
             </h2>
             {item.tagIds.length > 0 && (
               <ul aria-label="Tags" className="flex flex-wrap gap-1">
-                {item.tagIds
-                  .map((id) => ({ id, name: tagName(id) }))
+                {tags
+                  .filter((tag) => item.tagIds.includes(tag.id))
                   .sort((a, b) => a.name.localeCompare(b.name))
                   .map(({ id, name }) => (
                     <li key={id}>
-                      <Badge variant="outline">{name}</Badge>
+                      <Badge variant="outline">#{name}</Badge>
                     </li>
                   ))}
               </ul>

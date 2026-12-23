@@ -7,8 +7,8 @@ import { settle } from "./layout";
 import { getGraph, getPlaces } from "./queries";
 
 /**
- * Gives every item without a place on the map one, and says where everything
- * then sits. Read back from the database, so two tabs that open the map
+ * Gives every item without a place on the board one, and says where everything
+ * then sits. Read back from the database, so two tabs that open the board
  * together show the same one.
  */
 export async function settleMap(): Promise<{ places: Place[] } | { error: string }> {
@@ -20,10 +20,9 @@ export async function settleMap(): Promise<{ places: Place[] } | { error: string
     const pieces = new Set(graph.items.filter((item) => item.piece).map((item) => item.id));
     const { error } = await supabase.rpc("save_map_places", {
       p_workspace_id: await workspaceId(supabase),
-      p_places: added.map(({ id, regionId, x, y }) => ({
+      p_places: added.map(({ id, x, y }) => ({
         note_id: pieces.has(id) ? null : id,
         piece_id: pieces.has(id) ? id : null,
-        region_tag_id: regionId,
         x,
         y,
       })),
@@ -31,6 +30,6 @@ export async function settleMap(): Promise<{ places: Place[] } | { error: string
     if (error) throw error;
     return { places: await getPlaces(supabase) };
   } catch {
-    return { error: "The map couldn't be drawn." };
+    return { error: "The board couldn't be drawn." };
   }
 }
