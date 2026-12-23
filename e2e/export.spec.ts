@@ -7,7 +7,7 @@ import { strFromU8, unzipSync } from "fflate";
 import { adminClient, expect, test } from "./support/accounts";
 import { imageBucket, onePixelPng } from "./support/images";
 import { seedNotes, workspaceIdOf } from "./support/notes";
-import { importFolder, row, sampleVault } from "./support/vault";
+import { importFolder, row, sampleVault, shelvedVault } from "./support/vault";
 
 /** Every file in a folder, by its path inside it. */
 function filesIn(folder: string): Map<string, string> {
@@ -21,9 +21,9 @@ function filesIn(folder: string): Map<string, string> {
 }
 
 /** The downloaded folder: each note's text, and each image's bytes. */
-async function downloadExport(page: Page, notes: number) {
+async function downloadExport(page: Page, notes?: number) {
   const downloading = page.waitForEvent("download");
-  await page.getByRole("button", { name: `Download ${notes} notes` }).click();
+  await page.getByRole("button", { name: notes ? `Download ${notes} notes` : /^Download \d+ notes$/ }).click();
   const download = await downloading;
   expect(download.suggestedFilename()).toBe("hone-notes.zip");
   const zip = Object.entries(unzipSync(new Uint8Array(readFileSync(await download.path()))));
@@ -227,4 +227,203 @@ test("A17 the sample vault comes back out byte for byte, its image included, and
       )
       .sort((a, b) => a.title.localeCompare(b.title)),
   );
+});
+
+/** Every note as the workspace holds it, by its path in the vault, with its tags, links and source by name. */
+async function shelvesOf(workspaceId: string) {
+  const admin = adminClient();
+  const [notes, links, texts, tags] = await Promise.all([
+    admin
+      .from("notes")
+      .select("id, title, body, source_path, kind, in_inbox, source, source_id, source_type, note_tags(tags(name))")
+      .eq("workspace_id", workspaceId),
+    admin.from("note_links").select("note_a, note_b").eq("workspace_id", workspaceId),
+    admin.from("vault_texts").select("source_path, shelf, tags(name)").eq("workspace_id", workspaceId),
+    admin.from("tags").select("name").eq("workspace_id", workspaceId),
+  ]);
+  for (const { error } of [notes, links, texts, tags]) if (error) throw error;
+  const titleOf = new Map(notes.data!.map((note) => [note.id, note.title]));
+  return {
+    notes: Object.fromEntries(
+      notes.data!.map(({ title, kind, in_inbox, source, source_id, source_type, note_tags }) => [
+        title,
+        {
+          kind,
+          inbox: in_inbox,
+          type: source_type,
+          source,
+          from: source_id && titleOf.get(source_id),
+          tags: note_tags.flatMap((one) => one.tags).map((tag) => tag.name).sort(),
+        },
+      ]),
+    ),
+    links: links.data!.map((link) => [titleOf.get(link.note_a), titleOf.get(link.note_b)].sort().join(" ↔ ")).sort(),
+    texts: texts.data!.map((text) => text.source_path).sort(),
+    tags: tags.data!.map((tag) => tag.name).sort(),
+  };
+}
+
+test("A21 a vault sorted into folders comes in by its folders and back out byte for byte, and so does one imported before Hone read them, both before and after its notes are re-sorted", async ({
+  page,
+  signedIn,
+}) => {
+  const original = filesIn(shelvedVault);
+  original.delete(".obsidian/app.json");
+  const unchanged = async () => {
+    await page.goto("/export");
+    const { texts } = await downloadExport(page);
+    expect([...texts.keys()].sort()).toEqual([...original.keys()].sort());
+    for (const [file, text] of original) expect(texts.get(file), file).toBe(text);
+  };
+
+  await importFolder(page, 13, shelvedVault);
+  const admin = adminClient();
+  const workspaceId = await workspaceIdOf(signedIn.id);
+  const plain = { inbox: false, type: null, source: null, from: null, tags: [] as string[] };
+  const book = "How To Take Smart Notes";
+  const shelved = {
+    notes: {
+      "Loose thought": { ...plain, kind: null, inbox: true, tags: ["mastery"] },
+      Kickoff: { ...plain, kind: null, inbox: true },
+      [book]: { ...plain, kind: "source", type: "book", tags: ["productivity"] },
+      "On habits": { ...plain, kind: "source", type: "article" },
+      "Ship 30": { ...plain, kind: "source", type: "course" },
+      "The long run": { ...plain, kind: "source", type: "podcast" },
+      "Deep focus": { ...plain, kind: "source", type: "video" },
+      "Notes compound": { ...plain, kind: "idea", source: book, from: book, tags: ["action-biased", "mastery", "productivity"] },
+      "Start before you are ready": { ...plain, kind: "quote", source: "Tim Ferriss", tags: ["action-biased"] },
+      "What is enough": { ...plain, kind: "question", source: "Ahrens", from: book, tags: ["mastery"] },
+      "The first draft": { ...plain, kind: "story" },
+      "Two pages a day": { ...plain, kind: "experiment" },
+      "Write every day": { ...plain, kind: "atomic_essay", tags: ["productivity"] },
+    },
+    links: [
+      `${book} ↔ Notes compound`,
+      `${book} ↔ What is enough`,
+      "Notes compound ↔ Start before you are ready",
+      "Notes compound ↔ Two pages a day",
+      "Notes compound ↔ Write every day",
+    ],
+    texts: [...original.keys()].filter((file) => /Tags\/|Templates\//.test(file)).sort(),
+    tags: ["action-biased", "mastery", "productivity", "unused"],
+  };
+  expect(await shelvesOf(workspaceId)).toEqual(shelved);
+  await unchanged();
+
+  // The same vault as the old import left it: every file a note, an idea, linked to its tag files.
+  for (const table of ["notes", "vault_texts", "tags"] as const) {
+    const { error } = await admin.from(table).delete().eq("workspace_id", workspaceId);
+    if (error) throw error;
+  }
+  const title = (file: string) => file.split("/").pop()!.replace(/\.md$/, "");
+  const old = await admin
+    .from("notes")
+    .insert(
+      [...original].map(([file, text]) => {
+        const front = /^---\n([\s\S]*?)\n---\n/.exec(text);
+        return {
+          workspace_id: workspaceId,
+          created_by: signedIn.id,
+          title: title(file),
+          body: front ? text.slice(front[0].length) : text,
+          frontmatter: front ? front[1] : null,
+          kind: "idea",
+          in_inbox: false,
+          source_path: file,
+        };
+      }),
+    )
+    .select("id, title, body, updated_at");
+  if (old.error) throw old.error;
+  const idOf = new Map(old.data.map((note) => [note.title, note.id]));
+  const pairs = new Set(
+    old.data.flatMap((note) =>
+      [...note.body.matchAll(/\[\[([^\]|]+)/g)].flatMap(([, target]) => {
+        const other = idOf.get(target.split("/").pop()!);
+        return other ? [[note.id, other].sort().join(" ")] : [];
+      }),
+    ),
+  );
+  const linked = await admin.from("note_links").insert(
+    [...pairs].map((pair) => ({ workspace_id: workspaceId, note_a: pair.split(" ")[0], note_b: pair.split(" ")[1] })),
+  );
+  if (linked.error) throw linked.error;
+  await unchanged();
+
+  // What the writer set by hand since: a kind, a source, and a tag file gathered into an essay, a tag on a template.
+  const set = async (name: string, fields: { kind?: string; source?: string }) => {
+    const { error } = await admin.from("notes").update(fields).eq("id", idOf.get(name)!);
+    if (error) throw error;
+  };
+  await set("The first draft", { kind: "question" });
+  await set("On habits", { source: "A friend" });
+  const piece = await admin.from("pieces").insert({ workspace_id: workspaceId, created_by: signedIn.id }).select("id").single();
+  if (piece.error) throw piece.error;
+  const gathered = await admin
+    .from("piece_notes")
+    .insert({ workspace_id: workspaceId, piece_id: piece.data.id, note_id: idOf.get("unused")! });
+  if (gathered.error) throw gathered.error;
+
+  const own = await admin.from("tags").insert({ workspace_id: workspaceId, name: "mine" }).select("id").single();
+  if (own.error) throw own.error;
+  const tagged = await admin
+    .from("note_tags")
+    .insert({ workspace_id: workspaceId, note_id: idOf.get("Primitive")!, tag_id: own.data.id });
+  if (tagged.error) throw tagged.error;
+
+  // Notes left open elsewhere while the re-sort moves them under the page: what is typed there is still kept.
+  const stale = await Promise.all(
+    ["Deep focus", "Loose thought"].map(async (name) => {
+      const tab = await page.context().newPage();
+      await tab.goto(`/notes/${idOf.get(name)}`);
+      await expect(tab.getByRole("combobox", { name: "Kind" })).toBeVisible();
+      return { name, tab };
+    }),
+  );
+
+  await page.goto("/import");
+  await page.getByRole("button", { name: "Sort these notes" }).click();
+  const result = page.getByRole("region", { name: "Notes sorted" });
+  await expect(row(result, "Tag files")).toHaveText("4, now tags");
+  await expect(row(result, "Sources")).toHaveText("5");
+  await expect(row(result, "In the inbox")).toHaveText("2");
+  await expect(result.getByRole("list", { name: "Still notes" }).getByRole("listitem")).toHaveText(["Primitive", "unused"]);
+
+  const resorted = await shelvesOf(workspaceId);
+  expect(resorted).toEqual({
+    ...shelved,
+    notes: {
+      ...shelved.notes,
+      "The first draft": { ...plain, kind: "question" },
+      "On habits": { ...plain, kind: "source", type: "article", source: "A friend" },
+      unused: { ...plain, kind: "idea" },
+      Primitive: { ...plain, kind: "idea", tags: ["mastery", "mine"] },
+    },
+    texts: shelved.texts.filter((file) => !/(unused|Primitive)\.md$/.test(file)),
+    tags: ["action-biased", "mastery", "mine", "productivity", "unused"],
+  });
+  const words = await admin.from("notes").select("id, title, body, updated_at").eq("workspace_id", workspaceId);
+  for (const note of words.data!) expect(note, note.title).toEqual(old.data.find((one) => one.id === note.id));
+
+  for (const { name, tab } of stale) {
+    await tab.getByRole("textbox", { name: "Page" }).fill("7");
+    await expect
+      .poll(async () => (await admin.from("notes").select("source_page").eq("id", idOf.get(name)!).single()).data?.source_page)
+      .toBe("7");
+    // Let go of once the server has answered; closed sooner, the next page would send them again.
+    await expect.poll(() => tab.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("hone:note:")))).toEqual([]);
+    await tab.close();
+  }
+  expect((await shelvesOf(workspaceId)).notes).toEqual(resorted.notes);
+  const reset = await admin.from("notes").update({ source_page: null }).in("id", stale.map(({ name }) => idOf.get(name)!));
+  if (reset.error) throw reset.error;
+
+  // Run again there is nothing left to sort, and only what was set by hand differs on the way out.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Import notes" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sort these notes" })).toHaveCount(0);
+  await set("The first draft", { kind: "story" });
+  await admin.from("note_tags").delete().eq("tag_id", own.data.id);
+  original.set("2. 🌊 Source/Articles/On habits.md", "---\nsource: A friend\n---\n# On habits\n");
+  await unchanged();
 });

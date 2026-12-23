@@ -31,6 +31,7 @@ const tables = [
   "note_images",
   "link_previews",
   "vault_files",
+  "vault_texts",
   "pieces",
   "piece_ideas",
   "piece_notes",
@@ -236,6 +237,11 @@ test.describe("row-level security and the database's rules", () => {
     if (imported.error) throw imported.error;
     expect(imported.data).toEqual({ notes: 2, tags: 1 });
 
+    // A tag file from the vault, kept as the import keeps it.
+    const kept = await asFirst.rpc("import_vault_texts", { p_workspace_id: firstWorkspaceId, p_texts: [tagFile] });
+    if (kept.error) throw kept.error;
+    expect(kept.data).toEqual({ texts: 1, tags: 1 });
+
     // An image from the vault, sent and recorded as the import does.
     vaultImagePath = vaultFilePath(firstWorkspaceId, "img/Diagram.png");
     const sent = await asFirst.storage
@@ -249,6 +255,9 @@ test.describe("row-level security and the database's rules", () => {
     if (recorded.error) throw recorded.error;
     expect(recorded.data).toBe(1);
   });
+
+  const tagFile = { path: "Tags/calm.md", shelf: "tag", title: "calm", body: "", frontmatter: 'Aliases: [ "#calm" ]', tag: "calm" };
+  const nothingToSort = { tags: [], texts: [], notes: [], sources: [] };
 
   const vaultFile = (storagePath: string, path = "img/Diagram.png") => ({
     path,
@@ -376,6 +385,9 @@ test.describe("row-level security and the database's rules", () => {
         p_workspace_id: firstWorkspaceId,
         p_files: [vaultFile(vaultFilePath(firstWorkspaceId, "planted.png"), "planted.png")],
       }),
+      client.rpc("import_vault_texts", { p_workspace_id: firstWorkspaceId, p_texts: [tagFile] }),
+      client.rpc("import_vault_sources", { p_workspace_id: firstWorkspaceId, p_sources: [["a.md", "b.md", "B"]] }),
+      client.rpc("sort_vault_notes", { p_workspace_id: firstWorkspaceId, p_sort: nothingToSort }),
       client.rpc("start_piece_from_notes", { note_ids: firstNotes.slice(0, 2) }),
       client.rpc("reorder_piece_ideas", { piece: pieceId, idea_ids: [ideaId] }),
       client.rpc("save_paragraph", written.save([], 1)),
@@ -406,6 +418,41 @@ test.describe("row-level security and the database's rules", () => {
       .eq("id", firstWorkspaceId)
       .single();
     expect(after.data).toEqual({ name: "My workspace", workspace_members: [{ user_id: first.id }] });
+  });
+
+  test("R17 a second account cannot read, add, delete or sort the first account's tag files, nor point a note at its sources", async () => {
+    const read = await asSecond.from("vault_texts").select("*").eq("workspace_id", firstWorkspaceId);
+    expect(read.data).toEqual([]);
+    const row = { workspace_id: firstWorkspaceId, source_path: "Tags/planted.md", shelf: "tag", title: "planted" };
+    expect((await asSecond.from("vault_texts").insert(row)).error).not.toBeNull();
+    const remove = await asSecond.from("vault_texts").delete().eq("workspace_id", firstWorkspaceId).select();
+    expect(remove.data ?? []).toEqual([]);
+    const planted = await asSecond.rpc("import_vault_texts", {
+      p_workspace_id: firstWorkspaceId,
+      p_texts: [{ ...tagFile, path: "Tags/planted.md" }],
+    });
+    expect(planted.error).not.toBeNull();
+
+    // Sorting names notes by id; the first account's are not there for the second.
+    const imported = await adminClient().from("notes").select("id, kind").eq("workspace_id", firstWorkspaceId).eq("source_path", "a.md").single();
+    const sorted = await asSecond.rpc("sort_vault_notes", {
+      p_workspace_id: firstWorkspaceId,
+      p_sort: {
+        ...nothingToSort,
+        texts: [{ id: firstNotes[1], shelf: "template", tag: null }],
+        notes: [{ id: imported.data!.id, was: "idea", kind: "quote", inInbox: true, sourceType: null, source: "Taken", tags: [] }],
+        sources: [[firstNotes[2], imported.data!.id]],
+      },
+    });
+    expect(sorted.data ?? []).toEqual([]);
+    const point = await asSecond.from("notes").update({ source_id: imported.data!.id }).eq("id", secondNotes[0]).select();
+    expect(point.error).not.toBeNull();
+
+    const texts = await adminClient().from("vault_texts").select("source_path").eq("workspace_id", firstWorkspaceId);
+    expect(texts.data).toEqual([{ source_path: "Tags/calm.md" }]);
+    const after = await adminClient().from("notes").select("id, kind, in_inbox, source").in("id", [imported.data!.id, firstNotes[1]]);
+    expect(after.data).toHaveLength(2);
+    expect(after.data).toContainEqual({ id: imported.data!.id, kind: "idea", in_inbox: false, source: null });
   });
 
   test("R4 a second account cannot read, change, delete or restore the first account's notes, their sources and pages, tags or note tags", async () => {
@@ -486,7 +533,7 @@ test.describe("row-level security and the database's rules", () => {
     const firstTitles = await admin.from("notes").select("title").eq("workspace_id", firstWorkspaceId);
     expect(firstTitles.data!.map((row) => row.title)).not.toContain("Mine");
     const firstTags = await admin.from("tags").select("name").eq("workspace_id", firstWorkspaceId).order("name");
-    expect(firstTags.data).toEqual([{ name: "private" }, { name: "shared" }]);
+    expect(firstTags.data).toEqual([{ name: "calm" }, { name: "private" }, { name: "shared" }]);
   });
 
   test("R5 a second account cannot read, add or remove the first account's links", async () => {

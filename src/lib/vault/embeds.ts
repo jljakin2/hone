@@ -1,7 +1,7 @@
 import type { Client } from "@/lib/supabase/signed-in";
 
 import { familyOf, fileBucket, fileKind, fileLimits, insideFolder, isFileType, isHeic, type Family } from "./files";
-import { resolver } from "./plan";
+import { resolver } from "./resolve";
 
 // Images, videos, PDFs and audio a note embeds, `![[a.png|300]]` or
 // `![words](a.png)`, and where each is kept. The embed's text is never

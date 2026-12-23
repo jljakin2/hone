@@ -43,7 +43,8 @@ const addedWidth = "w-20 md:w-28";
 /**
  * The inbox as a table: one row per capture, newest first (decision 0019).
  * A row shows the writer's own title, or else their first line, small marks
- * for links and images, and when it was added; the whole row opens it.
+ * for links and images, and when it was added; the whole row opens it. Each
+ * working folder from a vault's inbox is a group under its own name (0039).
  * `children` is the server's pile streaming in, with its placeholder rows.
  */
 export function InboxTable({
@@ -63,6 +64,11 @@ export function InboxTable({
   children?: React.ReactNode;
 }) {
   const now = new Date();
+  // Loose captures first, then each working folder brought in from a vault's inbox, by name.
+  const loose = cards.filter((card) => !card.group);
+  const names = [...new Set(cards.flatMap((card) => card.group ?? []))].sort((a, b) => a.localeCompare(b));
+  const rows = (some: Card[]) =>
+    some.map((card) => <InboxRow key={card.id} card={card} now={now} onOpen={onOpen} opening={opening === card.id} />);
   return (
     <Table aria-label="Inbox" layout="fixed">
       {/* The columns' widths, which a fixed table would otherwise take from a header a phone hides. */}
@@ -84,9 +90,7 @@ export function InboxTable({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {cards.map((card) => (
-          <InboxRow key={card.id} card={card} now={now} onOpen={onOpen} opening={opening === card.id} />
-        ))}
+        {rows(loose)}
         {arrived && !cards.length && (
           <TableRow variant="still">
             <TableCell colSpan={3} textAlign="center" size="message">
@@ -101,6 +105,20 @@ export function InboxTable({
         )}
         {children}
       </TableBody>
+      {names.map((group) => {
+        const inGroup = cards.filter((card) => card.group === group);
+        return (
+          <TableBody key={group}>
+            <TableRow variant="still">
+              <TableHead scope="rowgroup" colSpan={3} variant="group">
+                {group}
+                <span className="ms-2 text-xs font-normal text-muted-foreground tabular-nums">{inGroup.length}</span>
+              </TableHead>
+            </TableRow>
+            {rows(inGroup)}
+          </TableBody>
+        );
+      })}
     </Table>
   );
 }

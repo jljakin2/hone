@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { planImport, readVault, resolver, stripCommonRoot, type VaultFile } from "./plan";
+import { planImport, readVault, stripCommonRoot, type VaultFile } from "./plan";
 
 function files(contents: Record<string, string>): VaultFile[] {
   return Object.entries(contents).map(([path, text]) => ({
@@ -24,17 +24,6 @@ describe("stripCommonRoot", () => {
     expect(stripCommonRoot(["One/a.md", "Two/b.md"])).toEqual(["One/a.md", "Two/b.md"]);
     expect(stripCommonRoot(["a.md"])).toEqual(["a.md"]);
     expect(stripCommonRoot(["/Vault/a.md"])).toEqual(["a.md"]);
-  });
-});
-
-describe("resolver", () => {
-  it("finds a note with or without its .md, and any other file only by its whole name", () => {
-    const notes = resolver([{ path: "ideas/A.md" }, { path: "a.png.md" }]);
-    expect(notes("x.md", "A")).toBe("ideas/A.md");
-    expect(notes("x.md", "a.png")).toBe("a.png.md");
-    const files = resolver([{ path: "ideas/A.md" }, { path: "img/a.png" }], { notes: false });
-    expect(files("x.md", "A")).toBeNull();
-    expect(files("x.md", "a.png")).toBe("img/a.png");
   });
 });
 

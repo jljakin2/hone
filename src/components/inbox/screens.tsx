@@ -19,10 +19,10 @@ export async function InboxPile() {
 export async function InboxCard({ id }: { id: string }) {
   const supabase = await createClient();
   const [cards, workspace] = await Promise.all([listPile(supabase, { id }), workspaceId(supabase)]);
-  const opened = cards[0] ? await embedsOnOpen(supabase, workspace, null, cards[0].body) : null;
+  const opened = cards[0] ? await embedsOnOpen(supabase, workspace, cards[0].sourcePath ?? null, cards[0].body) : null;
   return (
     <>
-      {opened && <RememberEmbeds scope="" opened={opened} />}
+      {opened && <RememberEmbeds scope={cards[0].sourcePath ?? ""} opened={opened} />}
       <Pile initial={cards} workspaceId={workspace} alone />
     </>
   );

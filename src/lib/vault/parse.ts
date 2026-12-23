@@ -1,5 +1,7 @@
-import { isKind, type Kind } from "@/lib/notes/kinds";
+import { isKind, type Kind, type SourceType } from "@/lib/notes/kinds";
 import { bodyMax, parseTagName, sourceMax, sourcePageMax, titleMax } from "@/lib/notes/note-input";
+
+import { shelfOf } from "./shelf";
 
 // Reads one Markdown file from an Obsidian vault the way Obsidian reads it:
 // the title is the frontmatter's `title` or the file name, tags come from the
@@ -16,9 +18,15 @@ export type VaultNote = {
   body: string;
   /** The frontmatter as written, without its --- lines, so an export loses nothing. */
   frontmatter: string | null;
-  kind: Kind;
-  /** The frontmatter's source: and page:, when each is one plain value that fits. */
+  /** The frontmatter's `kind`, else its folder's, else an idea. Null in the inbox, where a note has none yet. */
+  kind: Kind | null;
+  inInbox: boolean;
+  /** What a source is, from its folder. */
+  sourceType: SourceType | null;
+  /** The frontmatter's source:, else the text's Source: line. Page is the frontmatter's. Each when it is one plain value that fits. */
   source: string | null;
+  /** What the text's Source: line links to, when `source` is that line. */
+  sourceLinks: string[];
   page: string | null;
   tags: string[];
   /** Each link's target as written, without its alias or heading. */
@@ -197,7 +205,43 @@ export function findLinks(body: string): string[] {
   return links.sort((a, b) => a.at - b.at).map((link) => link.target);
 }
 
-function uniqueIgnoringCase(values: string[]): string[] {
+/** The [[name|#tag]] links in the text: each target, in lower case, with the tag it is shown as. */
+export function findTagLinks(body: string): Map<string, string> {
+  const tags = new Map<string, string>();
+  for (const [, target, alias] of withoutCode(body).matchAll(/\[\[([^[\]|#]+)(?:#[^[\]|]*)?\|\s*#([^[\]]+)\]\]/g)) {
+    const tag = parseTagName(alias);
+    if (tag) tags.set(target.trim().replace(/\.md$/i, "").toLowerCase(), tag);
+  }
+  return tags;
+}
+
+/**
+ * The text's "Source:" line, above the first "# " heading: what it says with
+ * its links as plain words, and what they point at. "Tags:" may sit before or
+ * after it, on the same line too.
+ */
+export function findSourceLine(body: string): { text: string; links: string[] } | null {
+  const lines = withoutCode(body).split("\n");
+  const heading = lines.findIndex((line) => /^#\s/.test(line));
+  const line = (heading < 0 ? lines : lines.slice(0, heading)).find((one) => /(?:^|\W)Source:/i.test(one) && /^\W*(?:Source|Tags):/i.test(one));
+  if (line === undefined) return null;
+  const said = /(?:^|\W)Source:\**(.*)$/i.exec(line)![1].replace(/\sTags:.*$/i, "").trim();
+  const source = withoutLinks(said);
+  return source.text ? source : null;
+}
+
+/** A source as written, with its links as plain words, and what they point at. */
+function withoutLinks(said: string): { text: string; links: string[] } {
+  const text = said
+    .replace(/!?\[\[([^[\]|]+?)(?:\|([^[\]]+))?\]\]/g, (_, target: string, alias?: string) =>
+      (alias ?? target.split("#")[0].split("/").pop()!.replace(/\.md$/i, "")).trim(),
+    )
+    .replace(/!?\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .trim();
+  return { text, links: findLinks(said) };
+}
+
+export function uniqueIgnoringCase(values: string[]): string[] {
   const seen = new Set<string>();
   return values.filter((value) => {
     const key = value.toLowerCase();
@@ -221,6 +265,66 @@ export function fits(value: string | undefined, most: number): string | null {
 const bytesMax = 3_500_000;
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 
+/** The kind the import gave a note before it knew the vault's folders: how a note not sorted yet still stands. */
+export function kindBeforeSorting(frontmatter: string | null): Kind {
+  const kind = frontmatter === null ? undefined : readFrontmatter(frontmatter).kind?.toLowerCase();
+  // The other kinds came with the folders.
+  return isKind(kind) && kind !== "source" && kind !== "atomic_essay" ? kind : "idea";
+}
+
+/** The source the import gave a note before it read the text's "Source:" line. */
+export function sourceBeforeSorting(frontmatter: string | null): string | null {
+  return frontmatter === null ? null : fits(readFrontmatter(frontmatter).source, sourceMax);
+}
+
+/** What a file says about itself, before its links are followed to the vault's other files. */
+export function readNote(path: string, frontmatter: string | null, body: string): { note: VaultNote; droppedTags: string[] } {
+  const front: Frontmatter = frontmatter === null ? { tags: [] } : readFrontmatter(frontmatter);
+  const fileName = path.split("/").pop()!.replace(/\.md$/i, "");
+  const shelf = shelfOf(path);
+
+  const tags: string[] = [];
+  const droppedTags: string[] = [];
+  for (const raw of uniqueIgnoringCase([...front.tags, ...findInlineTags(body)])) {
+    const tag = parseTagName(raw);
+    if (tag) tags.push(tag);
+    else droppedTags.push(raw);
+  }
+
+  const own = front.kind?.toLowerCase();
+  const kind = isKind(own)
+    ? own
+    : shelf?.name === "inbox"
+      ? null
+      : shelf?.name === "source"
+        ? "source"
+        : shelf?.name === "note"
+          ? shelf.kind
+          : "idea";
+  // One too long to keep stays in the frontmatter text, as every other key does.
+  const said = [front.source === undefined ? null : withoutLinks(front.source), findSourceLine(body)].find((one) =>
+    fits(one?.text, sourceMax),
+  );
+
+  return {
+    note: {
+      path,
+      title: (front.title ?? fileName).trim(),
+      body,
+      frontmatter,
+      kind,
+      inInbox: shelf?.name === "inbox",
+      sourceType: kind === "source" && shelf?.name === "source" ? shelf.type : null,
+      source: fits(said?.text, sourceMax),
+      sourceLinks: said?.links ?? [],
+      page: fits(front.page, sourcePageMax),
+      tags,
+      links: findLinks(body),
+    },
+    droppedTags,
+  };
+}
+
 /** Makes a note from one Markdown file, or says why it cannot be one. */
 export function parseNoteFile(path: string, text: string): ParsedFile {
   if (path.length > pathMax) return { ok: false, reason: `Path longer than ${count(pathMax)} characters.` };
@@ -231,32 +335,8 @@ export function parseNoteFile(path: string, text: string): ParsedFile {
   }
   if (bytes({ frontmatter, body }) > bytesMax) return { ok: false, reason: "Too large to bring in." };
 
-  const front: Frontmatter = frontmatter === null ? { tags: [] } : readFrontmatter(frontmatter);
-  const fileName = path.split("/").pop()!.replace(/\.md$/i, "");
-  const title = (front.title ?? fileName).trim();
-  if (!title) return { ok: false, reason: "No title." };
-  if (title.length > titleMax) return { ok: false, reason: `Title longer than ${count(titleMax)} characters.` };
-
-  const kind = front.kind?.toLowerCase();
-  const tags: string[] = [];
-  const droppedTags: string[] = [];
-  for (const raw of uniqueIgnoringCase([...front.tags, ...findInlineTags(body)])) {
-    const tag = parseTagName(raw);
-    if (tag) tags.push(tag);
-    else droppedTags.push(raw);
-  }
-
-  const note: VaultNote = {
-    path,
-    title,
-    body,
-    frontmatter,
-    kind: isKind(kind) ? kind : "idea",
-    // One too long to keep stays in the frontmatter text, as every other key does.
-    source: fits(front.source, sourceMax),
-    page: fits(front.page, sourcePageMax),
-    tags,
-    links: findLinks(body),
-  };
+  const { note, droppedTags } = readNote(path, frontmatter, body);
+  if (!note.title) return { ok: false, reason: "No title." };
+  if (note.title.length > titleMax) return { ok: false, reason: `Title longer than ${count(titleMax)} characters.` };
   return droppedTags.length ? { ok: true, note, droppedTags } : { ok: true, note };
 }

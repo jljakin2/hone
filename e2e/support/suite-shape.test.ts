@@ -20,13 +20,13 @@ function filesUnder(folder: string, pattern: RegExp): string[] {
 const specs = filesUnder(e2e, /\.spec\.ts$/);
 const source = (name: string) => readFileSync(path.join(e2e, name), "utf8");
 
-// One entry per test, as `playwright test --list` counts them: 23 that drive
-// the app, 3 of them the speed budgets that run only in CI, and 16
+// One entry per test, as `playwright test --list` counts them: 24 that drive
+// the app, 3 of them the speed budgets that run only in CI, and 17
 // database-only ones. A new test means changing this on purpose.
 const testsPerSpec: Record<string, number> = {
   "arrange.spec.ts": 1,
   "auth.spec.ts": 1,
-  "export.spec.ts": 1,
+  "export.spec.ts": 2,
   "gather.spec.ts": 1,
   "import.spec.ts": 1,
   "inbox.spec.ts": 3,
@@ -34,19 +34,19 @@ const testsPerSpec: Record<string, number> = {
   "notes.spec.ts": 1,
   "pieces.spec.ts": 3,
   "readability.spec.ts": 2,
-  "rls.spec.ts": 16,
+  "rls.spec.ts": 17,
   "shared-browser.spec.ts": 2,
   "speed.spec.ts": 3,
   "write.spec.ts": 3,
 };
 
 describe("the browser suite", () => {
-  it("is the 39 tests it was cut to, in these files", () => {
+  it("is the 41 tests it was cut to, in these files", () => {
     const counts = Object.fromEntries(
       specs.map((name) => [name, source(name).match(/^\s*(test|signedInTest)\(/gm)?.length ?? 0]),
     );
     expect(counts).toEqual(testsPerSpec);
-    expect(Object.values(counts).reduce((sum, count) => sum + count, 0)).toBe(39);
+    expect(Object.values(counts).reduce((sum, count) => sum + count, 0)).toBe(41);
   });
 
   // A test makes no account of its own: browser tests share the worker's, and

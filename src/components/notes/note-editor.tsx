@@ -1,18 +1,19 @@
 "use client";
 
-import { EllipsisIcon, Trash2Icon } from "lucide-react";
+import { ArrowUpRightIcon, EllipsisIcon, Trash2Icon } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { MarkdownField, type MarkdownFieldHandle } from "@/components/editor/markdown-field";
 import { vaultImages } from "@/components/editor/vault-images";
 import type { OpenedEmbeds } from "@/lib/vault/embeds";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { isKind, kindLabels, kinds } from "@/lib/notes/kinds";
+import { isKind, kindLabels, kinds, sourceTypeLabels, type SourceType } from "@/lib/notes/kinds";
 import { sourcePageMax, titleMax } from "@/lib/notes/note-input";
 import { goneRefusal, type NoteFields } from "@/lib/notes/note-save";
 import { pagePrefix } from "@/lib/notes/source";
@@ -54,12 +55,21 @@ export function NoteEditor({
   note,
   opened = null,
   sources = [],
+  children,
 }: {
-  note: NoteFields & { id: string; createdAt: string; sourcePath: string | null };
+  note: NoteFields & {
+    id: string;
+    createdAt: string;
+    sourcePath: string | null;
+    sourceId?: string | null;
+    sourceType?: SourceType | null;
+  };
   /** The images the note embeds, signed as the page opened it. */
   opened?: OpenedEmbeds | null;
   /** The sources the writer has given notes, offered when giving this one its source. */
   sources?: string[];
+  /** Shown between the quiet line and the words, such as what came from a source. */
+  children?: React.ReactNode;
 }) {
   const { id } = note;
   const [images] = useState(() => vaultImages(note.sourcePath, opened));
@@ -69,6 +79,7 @@ export function NoteEditor({
     source: note.source,
     sourcePage: note.sourcePage ?? "",
     body: note.body,
+    setHere: [],
   });
   // An empty title is asked for once the writer has moved on from it.
   const [leftTitle, setLeftTitle] = useState(false);
@@ -91,7 +102,8 @@ export function NoteEditor({
   }
 
   function change(next: Partial<NoteFields>, now = false) {
-    const value = { ...latest.current, ...next };
+    const setHere = (["kind", "source"] as const).filter((field) => field in next || latest.current.setHere?.includes(field));
+    const value = { ...latest.current, ...next, setHere };
     latest.current = value;
     setFields(value);
     noteStore.keep(id, value);
@@ -202,26 +214,41 @@ export function NoteEditor({
       )}
 
       <div role="group" aria-label="About this note" className="-ms-1.5 flex flex-wrap items-center gap-x-0.5 gap-y-1 text-sm text-muted-foreground">
-        <Select
-          items={kindItems}
-          value={fields.kind}
-          onValueChange={(value) => {
-            if (isKind(value)) change({ kind: value }, true);
-          }}
-        >
-          <SelectTrigger aria-label="Kind" size="sm" variant="quiet">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {kindItems.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {fields.kind === "source" ? (
+          // Its folder in the vault says what it is; there is nothing to pick.
+          <span className="px-1.5">{note.sourceType ? sourceTypeLabels[note.sourceType].one : kindLabels.source}</span>
+        ) : (
+          <Select
+            items={kindItems}
+            value={fields.kind}
+            onValueChange={(value) => {
+              if (isKind(value)) change({ kind: value }, true);
+            }}
+          >
+            <SelectTrigger aria-label="Kind" size="sm" variant="quiet">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {kindItems.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         <span aria-hidden="true">·</span>
         <SourceField value={fields.source} sources={sources} onChange={(source) => change({ source })} />
+        {/* The server matches the source to one of the writer's own; a source just retyped is matched on the next visit. */}
+        {note.sourceId && fields.source === note.source && (
+          <Link
+            href={`/notes/${note.sourceId}`}
+            aria-label={`Open ${note.source}`}
+            className={buttonVariants({ variant: "ghost", size: "icon-xs" })}
+          >
+            <ArrowUpRightIcon aria-hidden="true" />
+          </Link>
+        )}
         {pageWord && (
           <span aria-hidden="true" className="ps-1">
             {pageWord}
@@ -245,6 +272,8 @@ export function NoteEditor({
           </p>
         )}
       </div>
+
+      {children}
 
       <MarkdownField
         ref={bodyField}
