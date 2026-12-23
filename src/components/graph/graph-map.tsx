@@ -8,8 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isEditable } from "@/components/inbox/editable";
 import { byWeight, type Filter, filterLabels, type GraphTag, type Layer, layerOf, passes, type PlacedItem } from "@/lib/graph/graph";
 import { pitch } from "@/lib/graph/layout";
-import { buildLevels, type Cluster, type Level, levelAt, stride } from "@/lib/graph/levels";
-import { breakTitle, fitNames, nameSize, type Words } from "@/lib/graph/names";
+import { alone, buildLevels, type Cluster, type Level, levelAt, strengthOf, stride } from "@/lib/graph/levels";
+import { breakTitle, fitNames, nameSize, type Stroke, type Words } from "@/lib/graph/names";
 import { cn } from "@/lib/utils";
 
 import { draw, type DrawnName, type Paint, readPaint, sizeOf } from "./draw";
@@ -33,7 +33,7 @@ const furthest = 0.05;
 /** Search flies in at least this close: every node alone, the titles round it readable. */
 const reading = 1.3;
 /** How many titles a level shows from far off: a few place names, not a list. Close in, as many as fit. */
-const namesAt = (level: number) => (level ? Math.max(8, 28 - 5 * level) : Infinity);
+const namesAt = (level: number) => (level ? Math.max(8, 44 - 9 * level) : Infinity);
 
 const phone = 640;
 const cardWidth = 288;
@@ -61,6 +61,20 @@ function lightOf(target: PlacedItem | Cluster, size: number): Light {
     if (item.shape === "source" && !("items" in target)) for (const primitive of item.primitives) for (const essay of primitive.essays) tie(primitive, essay);
   }
   return { lit, pairs, lines: new Map() };
+}
+
+/** The lines of a level that a light keeps at full strength: keys of `a * clusters + b`. */
+function litLines(light: Light, level: Level): Set<number> {
+  let lines = light.lines.get(level);
+  if (!lines) {
+    lines = new Set();
+    for (const [i, j] of light.pairs) {
+      const [a, b] = [level.of[i], level.of[j]];
+      if (a >= 0 && b >= 0 && a !== b) lines.add(Math.min(a, b) * level.clusters.length + Math.max(a, b));
+    }
+    light.lines.set(level, lines);
+  }
+  return lines;
 }
 
 /** The graph with everything over it. React Flow is the camera; the graph is drawn on a canvas under it. */
@@ -122,18 +136,10 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
     const xs = loose.flatMap((item) => [item.x - pitch[item.shape] / 2, item.x + pitch[item.shape] / 2]);
     return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: Math.min(...loose.map((item) => item.y - pitch[item.shape] / 2)) - 14, text: filterLabels.unlinked };
   }, [items, levels]);
-  // What a phone opens on: the linked part alone, big enough to make out. The field is a swipe to the right.
-  const linkedExtent = useMemo(() => {
-    const linked = items.filter((item) => item.near.length);
-    if (!linked.length) return extent;
-    const [left, top] = [Math.min(...linked.map((item) => item.x - item.r)), Math.min(...linked.map((item) => item.y - item.r))];
-    const [right, bottom] = [Math.max(...linked.map((item) => item.x + item.r)), Math.max(...linked.map((item) => item.y + item.r)) + 24];
-    return { left, top, right, bottom, width: right - left, height: bottom - top };
-  }, [items, extent]);
-
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const card = useRef<HTMLElement>(null);
+  const panels = useRef<HTMLDivElement>(null);
   const camera = useRef<Viewport | null>(null);
   const size = useRef({ width: 0, height: 0 });
   const focusCard = useRef(false);
@@ -154,6 +160,8 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
     names: new Map<string, DrawnName & { on: boolean }>(),
     named: "",
     namedZoom: 0,
+    whole: 1,
+    covers: [] as [number, number, number, number][],
   });
   const live = useRef({ levels, bright, caption, picked: pickedShown });
 
@@ -202,8 +210,17 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
         const lit = state.light?.lit;
         const pickedIn = picked ? levels[state.to].clusters[levels[state.to].of[picked.index]] : null;
         const isStrong = lit ? (item: PlacedItem) => Boolean(lit[item.index]) : bright ? (item: PlacedItem) => Boolean(bright[item.index]) : null;
+        // The lines a title keeps off: those drawn at this zoom, or those of what is lit.
+        const [here, strokes] = [levels[state.to], [] as Stroke[]];
+        const kept = state.light ? litLines(state.light, here) : null;
+        for (const { a, b, rank } of here.lines) {
+          if (kept ? !kept.has(a * here.clusters.length + b) : strengthOf(rank, view.zoom, state.whole) < 0.3) continue;
+          const [from, to] = [here.clusters[a], here.clusters[b]];
+          strokes.push([from.x * view.zoom, from.y * view.zoom, to.x * view.zoom, to.y * view.zoom]);
+        }
         const fitted = fitNames(
-          levels[state.to].clusters.map((cluster) => ({ cluster, size: sizeOf(cluster, view.zoom) })),
+          here.clusters.map((cluster) => ({ cluster, size: sizeOf(cluster, view.zoom) })),
+          strokes,
           view.zoom,
           (item) => {
             let words = state.words.get(item.id);
@@ -248,18 +265,9 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
         coarse,
         split,
         lit: light?.lit ?? null,
-        litLines: (of) => {
-          let lines = light!.lines.get(of);
-          if (!lines) {
-            lines = new Set();
-            for (const [i, j] of light!.pairs) {
-              const [a, b] = [of.of[i], of.of[j]];
-              if (a >= 0 && b >= 0 && a !== b) lines.add(Math.min(a, b) * of.clusters.length + Math.max(a, b));
-            }
-            light!.lines.set(of, lines);
-          }
-          return lines;
-        },
+        whole: state.whole,
+        covers: state.covers,
+        litLines: (of) => litLines(light!, of),
         dim: state.dim,
         bright,
         picked,
@@ -336,20 +344,17 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
   );
   useOnViewportChange({ onStart: () => point(null), onChange: look });
 
-  /** The camera that shows the whole graph between the panels, or only what is linked. */
-  const whole = useCallback(
-    (of = extent): Viewport => {
-      const { width, height } = size.current;
-      const room = width < phone ? { x: 36, top: 84, bottom: 88 } : { x: 44, top: 72, bottom: 48 };
-      const fit = Math.min(1, (width - 2 * room.x) / of.width, (height - room.top - room.bottom) / of.height);
-      return {
-        zoom: fit,
-        x: room.x + (width - 2 * room.x - of.width * fit) / 2 - of.left * fit,
-        y: room.top + (height - room.top - room.bottom - of.height * fit) / 2 - of.top * fit,
-      };
-    },
-    [extent],
-  );
+  /** The camera that shows the whole graph between the panels. */
+  const whole = useCallback((): Viewport => {
+    const { width, height } = size.current;
+    const room = width < phone ? { x: 28, top: 84, bottom: 88 } : { x: 44, top: 72, bottom: 48 };
+    const fit = Math.min(1, (width - 2 * room.x) / extent.width, (height - room.top - room.bottom) / extent.height);
+    return {
+      zoom: fit,
+      x: room.x + (width - 2 * room.x - extent.width * fit) / 2 - extent.left * fit,
+      y: room.top + (height - room.top - room.bottom - extent.height * fit) / 2 - extent.top * fit,
+    };
+  }, [extent]);
   const go = useCallback(
     (to: Viewport, duration = flight) => {
       void setViewport(
@@ -379,15 +384,28 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
         height: Math.round(height * ratio),
       });
       setNarrow(width < phone);
+      scene.current.whole = whole().zoom;
       // Again each time the page comes back: React Flow has gone back to its start.
-      camera.current ??= whole(width < phone ? linkedExtent : extent);
+      camera.current ??= whole();
       void setViewport(camera.current);
       look(camera.current);
     };
     const observer = new ResizeObserver(measure);
     observer.observe(area);
     return () => observer.disconnect();
-  }, [whole, linkedExtent, extent, setViewport, look]);
+  }, [whole, setViewport, look]);
+
+  // Where the panels float, so no title is drawn under one. They come and go with what is picked and shown.
+  useEffect(() => {
+    const box = frame.current!.getBoundingClientRect();
+    scene.current.covers = [...panels.current!.querySelectorAll("[data-map-cover]")].map((panel) => {
+      const { left, top, right, bottom } = panel.getBoundingClientRect();
+      // The ground under the search runs the width of the graph.
+      const band = panel.hasAttribute("data-map-ground");
+      return [band ? 0 : left - box.left - 4, top - box.top - 4, band ? box.width : right - box.left + 4, bottom - box.top + 4];
+    });
+    redraw();
+  });
 
   /** The cluster or node under a point of the window, if any. */
   const hit = useCallback((event: { clientX: number; clientY: number }): Cluster | null => {
@@ -403,23 +421,29 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
     return best;
   }, []);
 
-  /** Picks an item. If it is out of view or under a panel, the graph moves just enough to show it. */
+  /** Picks an item. The graph moves, and draws back if it must, so the item and what it is linked to are clear of the card. */
   const pick = useCallback(
     (item: PlacedItem, to: Viewport = camera.current!, duration = step) => {
       const { width, height } = size.current;
       const docked = width < phone;
-      const room = {
-        left: 16,
-        top: 68,
-        right: docked ? 16 : cardWidth + 32,
-        bottom: docked ? dockedRoom : 40,
+      // The room left by the panels, less what a title takes beside a node.
+      const room = { left: 76, top: 96, right: (docked ? 16 : cardWidth + 28) + 76, bottom: (docked ? dockedRoom : 40) + 40 };
+      const [wide, tall] = [width - room.left - room.right, height - room.top - room.bottom];
+      const boxOf = (around: PlacedItem[]) => {
+        const [left, top] = [Math.min(...around.map((one) => one.x - one.r)), Math.min(...around.map((one) => one.y - one.r))];
+        return { left, top, wide: Math.max(...around.map((one) => one.x + one.r)) - left, tall: Math.max(...around.map((one) => one.y + one.r)) - top };
       };
-      const reach = item.r * to.zoom;
-      const [x, y] = [item.x * to.zoom + to.x, item.y * to.zoom + to.y];
-      const within = (from: number, till: number, least: number, most: number) => (from < least ? least - from : till > most ? most - till : 0);
-      const [dx, dy] = [within(x - reach, x + reach, room.left, width - room.right), within(y - reach, y + reach, room.top, height - room.bottom)];
+      let box = boxOf([item, ...item.near]);
+      // Never closer for a pick, and no further out than where every item still stands alone.
+      const zoom = Math.max(Math.min(to.zoom, wide / box.wide, tall / box.tall), Math.min(to.zoom, alone));
+      if (box.wide * zoom > wide || box.tall * zoom > tall) box = boxOf([item]);
+      const within = (from: number, long: number, least: number, room: number) => (long > room ? least + (room - long) / 2 - from : from < least ? least - from : from + long > least + room ? least + room - long - from : 0);
+      let [x, y] = [to.x, to.y];
+      if (zoom !== to.zoom) [x, y] = [width / 2 - ((width / 2 - x) / to.zoom) * zoom, height / 2 - ((height / 2 - y) / to.zoom) * zoom];
+      x += within(box.left * zoom + x, box.wide * zoom, room.left, wide);
+      y += within(box.top * zoom + y, box.tall * zoom, room.top, tall);
       setPicked(item.id);
-      if (to !== camera.current || dx || dy) go({ zoom: to.zoom, x: to.x + dx, y: to.y + dy }, duration);
+      if (to !== camera.current || x !== to.x || y !== to.y || zoom !== to.zoom) go({ zoom, x, y }, duration);
     },
     [go],
   );
@@ -552,8 +576,10 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
         </ReactFlow>
       </div>
 
-      <div inert={focused !== null} className={cn("pointer-events-none absolute inset-0 transition-opacity duration-200", focused && "opacity-0")}>
-        <div className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-2">
+      <div ref={panels} inert={focused !== null} className={cn("pointer-events-none absolute inset-0 transition-opacity duration-200", focused && "opacity-0")}>
+        {/* The ground under the search and the layers, so the graph passes out of sight beneath them and not behind them. */}
+        <div aria-hidden="true" className="absolute inset-x-0 top-0 h-20 bg-linear-to-b from-graph-board from-65% to-transparent max-sm:h-24" />
+        <div data-map-cover data-map-ground className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-2">
           <MapSearch items={items} tags={tags} onPick={fly} onTag={(one) => setTag(one.id)} />
           <LayersMenu items={items} off={off} onOff={setOff} filter={filter} onFilter={setFilter} size={control} />
           {tag && (
@@ -569,7 +595,7 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
             />
           )}
         </div>
-        <div className={cn("absolute end-3", narrow ? "bottom-6" : "bottom-3")}>
+        <div data-map-cover className={cn("absolute end-3", narrow ? "bottom-6" : "bottom-3")}>
           <ZoomPill onZoom={zoomBy} onFit={() => go(whole())} size={control} />
         </div>
         {pickedShown && (

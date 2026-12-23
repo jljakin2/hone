@@ -153,16 +153,16 @@
   --hone-foreground: oklch(0.93 0 0);
   /* The same blocks at night: deeper fills, and the line and ink turn light. */
   --graph-board: oklch(0.17 0 0);
-  --graph-line: oklch(0.86 0 0);
+  --graph-line: oklch(0.9 0 0);
   --graph-ink: oklch(0.98 0 0);
-  --graph-idea: oklch(0.56 0.085 95);
-  --graph-question: oklch(0.54 0.1 22);
-  --graph-quote: oklch(0.53 0.085 232);
-  --graph-story: oklch(0.54 0.085 155);
-  --graph-experiment: oklch(0.53 0.085 300);
+  --graph-idea: oklch(0.5 0.08 95);
+  --graph-question: oklch(0.5 0.1 22);
+  --graph-quote: oklch(0.5 0.085 232);
+  --graph-story: oklch(0.5 0.085 155);
+  --graph-experiment: oklch(0.5 0.085 300);
   --graph-plain: oklch(0.42 0 0);
   --graph-source: oklch(0.46 0.025 80);
-  --graph-essay: oklch(0.58 0.12 45);
+  --graph-essay: oklch(0.51 0.115 45);
   --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 15%);
   /* Light enough that a focus ring at half strength still shows on the page. */

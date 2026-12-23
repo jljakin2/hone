@@ -180,7 +180,7 @@ export function ItemCard({
   className?: string;
 }) {
   return (
-    <section ref={ref} tabIndex={-1} aria-labelledby="map-card-title" data-map-card className={cn(panelClass, "flex flex-col p-3.5 text-sm shadow-lg outline-none", className)}>
+    <section ref={ref} tabIndex={-1} aria-labelledby="map-card-title" data-map-card data-map-cover className={cn(panelClass, "flex flex-col p-3.5 text-sm shadow-lg outline-none", className)}>
       <div className="flex items-center justify-between">
         <KindLine item={item} />
         <Button size="icon-xs" variant="muted" aria-label="Close" onClick={onClose} className="-me-1.5 -mt-1">

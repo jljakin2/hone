@@ -93,40 +93,51 @@ function part(bodies: Body[], random: () => number): boolean {
   return moved;
 }
 
-/** Each group of linked nodes starts as a loose tree round its most linked node, the groups spiralling out from the biggest. */
-function begin(bodies: Body[], random: () => number) {
+/** Each group of linked nodes starts as a tree fanned out round its most linked node, every branch in its own wedge so that none crosses another; the groups spiral out from the biggest. */
+function begin(bodies: Body[]) {
   const seen = new Uint8Array(bodies.length);
   const first = bodies.map((_, at) => at).sort((a, b) => bodies[b].near.length - bodies[a].near.length || byId(bodies[a], bodies[b]));
-  const groups: { at: number; from: number }[][] = [];
+  const groups: number[][] = [];
+  const branches: number[][] = bodies.map(() => []);
+  const deep = new Int32Array(bodies.length);
   for (const root of first) {
     if (seen[root]) continue;
     seen[root] = 1;
-    const group = [{ at: root, from: -1 }];
+    const group = [root];
     for (let next = 0; next < group.length; next += 1) {
-      for (const other of bodies[group[next].at].near) {
+      for (const other of bodies[group[next]].near) {
         if (seen[other]) continue;
         seen[other] = 1;
-        group.push({ at: other, from: group[next].at });
+        deep[other] = deep[group[next]] + 1;
+        branches[group[next]].push(other);
+        group.push(other);
       }
     }
     groups.push(group);
   }
   groups.sort((a, b) => b.length - a.length);
+  const ring = 2 * 16 + reach;
   let covered = 0;
   groups.forEach((group, count) => {
-    const wide = 60 * Math.sqrt(group.length);
+    // How many ends hang off each node: its share of the wedge it is given.
+    const ends = new Map<number, number>();
+    for (let at = group.length - 1; at >= 0; at -= 1) ends.set(group[at], Math.max(1, branches[group[at]].reduce((sum, branch) => sum + ends.get(branch)!, 0)));
+    const wide = ring * (Math.max(...group.map((at) => deep[at])) + 0.5);
     const far = count ? Math.sqrt(covered / Math.PI) + wide : 0;
     const turn = count * 2.399963;
     covered += Math.PI * wide * wide;
-    for (const { at, from } of group) {
-      const body = bodies[at];
-      if (from < 0) {
-        [body.x, body.y] = [far * Math.cos(turn), far * Math.sin(turn)];
-        continue;
+    const [cx, cy] = [far * Math.cos(turn), far * Math.sin(turn)];
+    const wedge = new Map<number, [number, number]>([[group[0], [0, Math.PI * 2]]]);
+    for (const at of group) {
+      const [from, to] = wedge.get(at)!;
+      const way = (from + to) / 2;
+      [bodies[at].x, bodies[at].y] = [cx + deep[at] * ring * Math.cos(way), cy + deep[at] * ring * Math.sin(way)];
+      let next = from;
+      for (const branch of branches[at]) {
+        const share = ((to - from) * ends.get(branch)!) / Math.max(1, ends.get(at)!);
+        wedge.set(branch, [next, next + share]);
+        next += share;
       }
-      const parent = bodies[from];
-      const [way, step] = [random() * Math.PI * 2, parent.r + body.r + reach];
-      [body.x, body.y] = [parent.x + step * Math.cos(way), parent.y + step * Math.sin(way)];
     }
   });
 }
@@ -134,9 +145,9 @@ function begin(bodies: Body[], random: () => number) {
 /** Spreads the linked nodes out. `pairs` are the lines, by number. */
 function spread(bodies: Body[], pairs: [number, number][]) {
   const random = chance(seed);
-  begin(bodies, random);
-  const [push, pull, far] = [400, 0.028, 560 ** 2];
-  for (let tick = 0, heat = 1; tick < 340; tick += 1, heat *= 0.986) {
+  begin(bodies);
+  const [push, pull, far] = [400, 0.028, 1200 ** 2];
+  for (let tick = 0, heat = 1; tick < 800; tick += 1, heat *= 0.994) {
     for (const [i, j] of pairs) {
       const [a, b] = [bodies[i], bodies[j]];
       const [dx, dy] = [b.x + b.vx - a.x - a.vx || 0.01, b.y + b.vy - a.y - a.vy || 0.01];

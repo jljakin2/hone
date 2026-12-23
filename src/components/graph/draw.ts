@@ -1,12 +1,15 @@
 import { type Layer, layerOf, layers, type PlacedItem } from "@/lib/graph/graph";
-import { type Cluster, type Level, spacing } from "@/lib/graph/levels";
+import { alone, type Cluster, type Level, type Rank, reachOf, strengthOf } from "@/lib/graph/levels";
 import { type Name, nameLeading, nameSize } from "@/lib/graph/names";
 
 import { fillToken, glyphs, hexagon, squareHalf } from "./shapes";
 
 // The graph is drawn on one canvas, in the manner of the owner's picture: flat
 // pastel blocks, one thin charcoal line round each and between them, nothing
-// else. Only what is in view is drawn, so 700 items cost what the screen holds.
+// else. What is drawn depends on the zoom, as on a map: from far off only the
+// blocks, then the heavy lines between places, then the lines inside them, and
+// closest every line. Only what is in view is drawn, so 700 items cost what
+// the screen holds.
 
 export type Paint = {
   board: string;
@@ -36,7 +39,7 @@ export function readPaint(element: HTMLElement): Paint {
 /** How far a mark reaches from its middle on screen, in pixels. */
 export function sizeOf(cluster: Cluster, zoom: number): number {
   if (cluster.items.length === 1) return Math.max(cluster.lead.r * zoom, 4.5);
-  const size = Math.min(spacing * 0.42, Math.max(13, 9 + 3.4 * Math.sqrt(cluster.items.length)));
+  const size = reachOf(cluster.items.length);
   // From very far off the field's blocks draw closer than their counts would have them: they shrink sooner than touch.
   return cluster.room ? Math.min(size, Math.max(5, cluster.room * zoom * 0.46)) : size;
 }
@@ -49,6 +52,10 @@ export type View = {
   /** Device pixels to a CSS pixel. */
   ratio: number;
   camera: { x: number; y: number; zoom: number };
+  /** The zoom that shows the whole graph, where no line is drawn. */
+  whole: number;
+  /** Where a panel floats over the graph: no title is drawn under one. */
+  covers: Box[];
   level: Level;
   /** The level being left or joined while clusters split or merge; `split` runs from 0, all merged, to 1. */
   coarse: Level | null;
@@ -66,6 +73,8 @@ export type View = {
   names: DrawnName[];
   caption: { x: number; y: number; text: string } | null;
 };
+
+type Box = [left: number, top: number, right: number, bottom: number];
 
 const faded = 0.14;
 const glyphPaths = new Map<string, Path2D>();
@@ -128,68 +137,61 @@ function outline(pen: CanvasRenderingContext2D, { cluster, x, y, size }: Mark) {
   } else pen.arc(x, y, size, 0, Math.PI * 2);
 }
 
-function fill(pen: CanvasRenderingContext2D, paint: Paint, mark: Mark, bright: Uint8Array | null) {
-  const { cluster, x, y, size } = mark;
-  if (cluster.items.length === 1) {
-    pen.fillStyle = paint.fill[layerOf(cluster.lead)];
-    pen.fill();
-    return;
-  }
-  // A pie of what the cluster holds, a slice for each sort, in the order of the layers.
+/** The sort a cluster holds most of, which is its colour. A tag or a filter counts only what it keeps. */
+function mostOf(cluster: Cluster, bright: Uint8Array | null): Layer {
   let mix = cluster.mix;
   if (bright) {
     const counts = new Map<Layer, number>();
     for (const item of cluster.items) if (bright[item.index]) counts.set(layerOf(item), (counts.get(layerOf(item)) ?? 0) + 1);
     if (counts.size) mix = [...counts];
   }
-  const whole = mix.reduce((sum, [, count]) => sum + count, 0);
-  let from = -Math.PI / 2;
-  for (const layer of layers) {
-    const count = mix.find(([one]) => one === layer)?.[1];
-    if (!count) continue;
-    const to = from + (count / whole) * Math.PI * 2;
-    pen.beginPath();
-    pen.moveTo(x, y);
-    pen.arc(x, y, size, from, to);
-    pen.closePath();
-    pen.fillStyle = paint.fill[layer];
-    pen.fill();
-    from = to;
+  const counts = new Map(mix);
+  return layers.reduce((best, layer) => ((counts.get(layer) ?? 0) > (counts.get(best) ?? 0) ? layer : best));
+}
+
+/** A line's width on screen and how dark it is, by its rank. Neither changes with the zoom's scale: a road is not drawn wider for being looked at closely. */
+function penOf(rank: Rank, count: number, zoom: number, long: number): { wide: number; tone: number } {
+  if (rank === "highway") {
+    const traffic = Math.min(1, Math.log2(count) / 4);
+    return { wide: 2 + 3.5 * traffic, tone: 0.38 + 0.3 * traffic };
   }
-  outline(pen, mark);
+  // Close in the lines are the point and are drawn at full strength; further out a long one is lighter than a short one.
+  const close = Math.min(1, Math.max(0, (zoom - 0.6) / (alone - 0.6)));
+  const far = Math.min(1, Math.max(0, (long - 110) / 200)) * (1 - close);
+  if (rank === "street") return { wide: 1.5, tone: (0.62 + 0.38 * close) * (1 - 0.85 * far) };
+  return { wide: 1, tone: 0.78 * (1 - 0.85 * far) };
 }
 
 function linesOf(pen: CanvasRenderingContext2D, paint: Paint, view: View, level: Level, marks: Mark[], alpha: number) {
   if (alpha <= 0.01) return;
-  const { width, height, lit, bright, dim } = view;
+  const { width, height, camera, lit, bright, dim } = view;
   const kept = lit ? view.litLines(level) : null;
-  // One path for each weight and strength of line, so a thousand lines are a few strokes.
-  const paths = new Map<string, { path: Path2D; wide: number; strong: boolean }>();
-  for (const { a, b, count } of level.lines) {
+  const shown = { highway: strengthOf("highway", camera.zoom, view.whole), street: strengthOf("street", camera.zoom, view.whole), alley: strengthOf("alley", camera.zoom, view.whole) };
+  // One path for each width and strength of line, so a thousand lines are a few strokes.
+  const paths = new Map<number, { path: Path2D; wide: number; tone: number }>();
+  for (const { a, b, count, rank } of level.lines) {
     const [from, to] = [marks[a], marks[b]];
     if (!from.alpha || !to.alpha) continue;
     if (Math.max(from.x, to.x) < 0 || Math.min(from.x, to.x) > width || Math.max(from.y, to.y) < 0 || Math.min(from.y, to.y) > height) continue;
-    const strong = kept ? kept.has(a * level.clusters.length + b) : bright ? from.strong && to.strong : true;
-    const wide = count === 1 ? 1.25 : Math.min(3, Math.round((1.25 + 0.5 * Math.log2(count)) * 4) / 4);
-    const key = `${wide} ${strong}`;
+    let { wide, tone } = penOf(rank, count, camera.zoom, Math.hypot(to.x - from.x, to.y - from.y));
+    tone *= shown[rank];
+    // What is pointed at or picked shows every line of its own at any zoom; the rest fade under it.
+    if (kept?.has(a * level.clusters.length + b)) [wide, tone] = [wide + 0.5, tone + (1 - tone) * dim];
+    else if (kept) tone *= 1 - (1 - faded * 0.6) * dim;
+    else if (bright && !(from.strong && to.strong)) tone *= faded * 0.6;
+    tone = Math.round(tone * 20);
+    if (!tone) continue;
+    const key = Math.round(wide * 4) * 32 + tone;
     let entry = paths.get(key);
-    if (!entry)
-      paths.set(
-        key,
-        (entry = {
-          path: new Path2D(),
-          wide: wide + (kept && strong ? 0.5 : 0),
-          strong,
-        }),
-      );
+    if (!entry) paths.set(key, (entry = { path: new Path2D(), wide, tone: tone / 20 }));
     entry.path.moveTo(from.x, from.y);
     entry.path.lineTo(to.x, to.y);
   }
   pen.strokeStyle = paint.line;
   pen.lineCap = "round";
-  // The weak ones first, so a full line is never under a faded one.
-  for (const { path, wide, strong } of [...paths.values()].sort((one, other) => Number(one.strong) - Number(other.strong))) {
-    pen.globalAlpha = alpha * (strong ? 1 : 1 - (1 - faded * 0.6) * (lit ? dim : 1));
+  // The light ones first, so a full line is never under a faded one.
+  for (const { path, wide, tone } of [...paths.values()].sort((one, other) => one.tone - other.tone)) {
+    pen.globalAlpha = alpha * tone;
     pen.lineWidth = wide;
     pen.stroke(path);
   }
@@ -213,7 +215,8 @@ function nodesOf(pen: CanvasRenderingContext2D, paint: Paint, view: View, level:
       pen.fill();
     }
     pen.globalAlpha = alpha * strength;
-    fill(pen, paint, mark, lit ? null : bright);
+    pen.fillStyle = paint.fill[cluster.items.length === 1 ? layerOf(cluster.lead) : mostOf(cluster, lit ? null : bright)];
+    pen.fill();
     pen.strokeStyle = paint.line;
     pen.lineWidth = at === pickedAt ? 3 : cluster === hovered ? 2.25 : size < 6 ? 1 : 1.5;
     pen.stroke();
@@ -261,9 +264,15 @@ export function draw(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
   pen.textBaseline = "top";
   pen.lineJoin = "round";
   pen.font = `500 ${nameSize}px ${paint.family}`;
-  for (const { x, y, drop, words, alpha } of view.names) {
-    const [left, top] = [x * camera.zoom + camera.x, y * camera.zoom + camera.y + drop];
-    if (left < -90 || left > width + 90 || top < -40 || top > height + 10) continue;
+  for (const { x, y, drop, shift, words, alpha } of view.names) {
+    const [middle, top] = [x * camera.zoom + camera.x, y * camera.zoom + camera.y + drop];
+    if (middle < 0 || middle > width || top < -40 || top > height + 10) continue;
+    // A title is never cut by the edge of the screen: it moves in a little under its node, or is left out.
+    const half = words.width / 2 + 4;
+    const left = Math.min(width - half, Math.max(half, middle + shift));
+    if (Math.abs(left - middle - shift) > (shift ? 0.5 : half - 8)) continue;
+    const box: Box = [left - half, top - 2, left + half, top + words.lines.length * nameLeading + 2];
+    if (view.covers.some((cover) => box[0] < cover[2] && cover[0] < box[2] && box[1] < cover[3] && cover[1] < box[3])) continue;
     pen.globalAlpha = alpha;
     // A halo of the ground behind the words, as a map sets a place name over its roads.
     pen.strokeStyle = paint.board;
@@ -277,7 +286,8 @@ export function draw(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
     pen.textAlign = "center";
     pen.textBaseline = "alphabetic";
     pen.fillStyle = paint.muted;
-    pen.fillText(view.caption.text, view.caption.x * camera.zoom + camera.x, view.caption.y * camera.zoom + camera.y);
+    const half = pen.measureText(view.caption.text).width / 2 + 8;
+    pen.fillText(view.caption.text, Math.min(width - half, Math.max(half, view.caption.x * camera.zoom + camera.x)), view.caption.y * camera.zoom + camera.y);
   }
   pen.globalAlpha = 1;
 }
