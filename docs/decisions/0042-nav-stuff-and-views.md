@@ -6,7 +6,7 @@ Date: 2026-12-23.
 - **shadcn's own group parts.** Each group is a `SidebarGroup` named by its `SidebarGroupLabel`, so a screen reader announces "Stuff" and "Views". All three sit in the one "Sections" navigation, in reading order.
 - **On the icon rail a divider stands in for each label.** The label has no room there. Tooltips, the inbox count and the essays in progress are as before.
 - **The command menu uses the same headings.** "Go to" keeps Home, then Stuff, then Views, then Commands.
-- **The loading skeleton has the same groups**, so rows do not move when the sidebar arrives.
+- **The loading skeleton has the same groups, and holds room for the essays in progress.** The sidebar notes on the device how many it listed, and the skeleton shows that many rows before it is painted, so Views does not move when the sidebar arrives. On a device's first load, or when the number changed elsewhere, it moves once.
 - **Graph links to `/graph`**, the address the graph card (`graph-as-a-map`) gives its page. Until that card merges the link has no page.
 
 **Rejected.** Collapsible groups: six rows do not need hiding. Upper-case labels: nothing else in Hone shouts. A heading-less Home row in the command menu: it read as one of the recent notes above it.

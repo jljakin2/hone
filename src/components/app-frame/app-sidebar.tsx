@@ -12,9 +12,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useId } from "react";
+import { useEffect, useId } from "react";
 
-import { SidebarLogo } from "@/components/app-frame/frame-skeleton";
+import { essayRowsCookie, SidebarLogo } from "@/components/app-frame/frame-skeleton";
 import { type Place, useCurrentPlace } from "@/components/app-frame/place";
 import { WorkspaceMenu } from "@/components/app-frame/workspace-menu";
 import { openCapture } from "@/components/inbox/editable";
@@ -109,6 +109,11 @@ export function AppSidebar({
   const closeSheet = () => {
     if (isMobile) setOpenMobile(false);
   };
+
+  // For the skeleton, the next time the page loads. See holdEssayRows.
+  useEffect(() => {
+    document.cookie = `${essayRowsCookie}=${pieces.length}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
+  }, [pieces.length]);
 
   const row = ({ place, href, label, icon: Icon }: PlaceLink) => {
     const here = current === place && (place !== "essays" || !listedPiece);

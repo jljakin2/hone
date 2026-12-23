@@ -10,6 +10,8 @@ import {
   SidebarHeader,
   SidebarMenu,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubItem,
   SidebarSeparator,
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -40,6 +42,24 @@ export function FoldIfCollapsed() {
   return <script data-sidebar-cookie="" dangerouslySetInnerHTML={{ __html: foldIfCollapsed }} />;
 }
 
+// How many essays in progress the sidebar lists under Atomic Essays.
+export const sidebarPieces = 5;
+
+// The cookie in which the sidebar keeps how many it listed last, on this device.
+export const essayRowsCookie = "sidebar_essays";
+
+// The essays in progress push Views down, and the skeleton is drawn before
+// anyone knows how many there are. The sidebar notes the number each time it
+// is drawn, and this, run as the page is parsed, shows that many of the
+// skeleton's rows just before it, before they are painted, so nothing below
+// them moves when the essays arrive. On a device that has never drawn the
+// sidebar it shows none.
+const holdEssayRows = `(function (list) {
+  var kept = /(?:^|; )${essayRowsCookie}=(\\d+)/.exec(document.cookie);
+  for (var i = Math.min(list.children.length, kept ? Number(kept[1]) : 0); i--; ) list.children[i].hidden = false;
+  list.hidden = !kept || kept[1] === "0";
+})(document.currentScript.previousElementSibling);`;
+
 // Shared with the real frame, so the skeleton lines up with it exactly.
 export const frameHeaderClass = "flex h-12 shrink-0 items-center gap-2 border-b px-2";
 export const frameColumnClass = "mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6 md:px-6";
@@ -62,7 +82,7 @@ export function SidebarLogo() {
 
 // One sidebar row: an icon, and a label the icon rail hides. Fixed widths, so
 // the server and the browser draw the same thing.
-function Row({ label }: { label: string }) {
+function Row({ label, children }: { label: string; children?: React.ReactNode }) {
   return (
     <SidebarMenuItem>
       <div className="flex h-8 items-center gap-2 rounded-md px-2">
@@ -71,7 +91,27 @@ function Row({ label }: { label: string }) {
         </div>
         <Skeleton className={cn("h-3.5 group-data-[collapsible=icon]:hidden", label)} />
       </div>
+      {children}
     </SidebarMenuItem>
+  );
+}
+
+// The essays in progress under Atomic Essays: every row the sidebar could
+// list, hidden until the script after them shows as many as it listed last.
+function EssayRows() {
+  return (
+    <>
+      <SidebarMenuSub hidden>
+        {Array.from({ length: sidebarPieces }, (_, row) => (
+          <SidebarMenuSubItem key={row} hidden>
+            <div className="flex h-7 items-center px-2">
+              <Skeleton className="h-3.5 w-28" />
+            </div>
+          </SidebarMenuSubItem>
+        ))}
+      </SidebarMenuSub>
+      <script dangerouslySetInnerHTML={{ __html: holdEssayRows }} />
+    </>
   );
 }
 
@@ -105,7 +145,9 @@ export function SidebarSkeleton() {
           <Row label="w-12" />
           <Row label="w-14" />
           <Row label="w-20" />
-          <Row label="w-24" />
+          <Row label="w-24">
+            <EssayRows />
+          </Row>
         </RowGroup>
         <RowGroup>
           <Row label="w-12" />

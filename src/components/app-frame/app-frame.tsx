@@ -8,7 +8,13 @@ import { FrameProvider } from "@/components/app-frame/frame-provider";
 import { SidebarToggle } from "@/components/app-frame/sidebar-toggle";
 import { CommandMenu, SearchButton } from "@/components/command-menu/command-menu";
 import { KeysPanel } from "@/components/command-menu/keys-panel";
-import { FoldIfCollapsed, frameHeaderClass, PageSkeleton, SidebarSkeleton } from "@/components/app-frame/frame-skeleton";
+import {
+  FoldIfCollapsed,
+  frameHeaderClass,
+  PageSkeleton,
+  SidebarSkeleton,
+  sidebarPieces,
+} from "@/components/app-frame/frame-skeleton";
 import { CaptureKey } from "@/components/inbox/capture-key";
 import { CaptureScope } from "@/components/inbox/capture-scope";
 import { InboxCapture } from "@/components/inbox/pile";
@@ -17,9 +23,6 @@ import { SidebarInset } from "@/components/ui/sidebar";
 import { countInbox } from "@/lib/notes/queries";
 import { listPieces } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
-
-// How many essays in progress the sidebar lists under Essays.
-const sidebarPieces = 5;
 
 /**
  * The writer signed in and their workspace, read once a request. Every page's
