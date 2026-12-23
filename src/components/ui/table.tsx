@@ -91,22 +91,30 @@ function TableRow({
 const alignVariants = { start: "text-start", end: "text-end", center: "text-center" }
 
 const tableHeadVariants = cva(
-  "h-8 px-2 align-middle text-xs font-normal whitespace-nowrap text-muted-foreground [&:has([role=checkbox])]:pe-0",
+  "px-2 align-middle [&:has([role=checkbox])]:pe-0",
   {
-    variants: { textAlign: alignVariants },
-    defaultVariants: { textAlign: "start" },
+    variants: {
+      textAlign: alignVariants,
+      variant: {
+        default: "h-8 text-xs font-normal whitespace-nowrap text-muted-foreground",
+        // Names the rows under it, with room above to set them apart.
+        group: "truncate pt-6 pb-2 text-sm font-medium",
+      },
+    },
+    defaultVariants: { textAlign: "start", variant: "default" },
   }
 )
 
 function TableHead({
   className,
   textAlign,
+  variant,
   ...props
 }: React.ComponentProps<"th"> & VariantProps<typeof tableHeadVariants>) {
   return (
     <th
       data-slot="table-head"
-      className={cn(tableHeadVariants({ textAlign }), className)}
+      className={cn(tableHeadVariants({ textAlign, variant }), className)}
       {...props}
     />
   )

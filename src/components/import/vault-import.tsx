@@ -8,12 +8,15 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { createClient } from "@/lib/supabase/client";
-import { getImportState, importFiles, importLinks, importNotes } from "@/lib/vault/actions";
-import { linkBatches, linksPerBatch, noteBatches, type NoteRow } from "@/lib/vault/batches";
+import { getImportState, importFiles, importLinks, importNotes, importSources, importTexts } from "@/lib/vault/actions";
+import { linkBatches, linksPerBatch, noteBatches, textBatches, type NoteRow } from "@/lib/vault/batches";
 import { checkFolder, countLinks, looksLikePartOfAVault, narrowToVault, type FolderCheck } from "@/lib/vault/check";
 import { familyOf, fileBucket, fileKind, sendFile, size, type Family, type FileRow, type PlannedFile } from "@/lib/vault/files";
 import { filesFromDrop, filesFromList } from "@/lib/vault/folder";
-import { byPath, planImport, readVault, type ImportPlan, type Skipped, type VaultFile } from "@/lib/vault/plan";
+import { planImport, readVault, type ImportPlan, type Skipped, type VaultFile } from "@/lib/vault/plan";
+import { byPath } from "@/lib/vault/resolve";
+import { countShelves } from "@/lib/vault/shelf-counts";
+import type { VaultText } from "@/lib/vault/sort";
 import { cn } from "@/lib/utils";
 
 import { useDevice } from "./device";
@@ -28,10 +31,12 @@ const filesAtOnce = 4;
 
 /** Where a run got to, so Try again carries on from the batch that failed. */
 type Run = {
+  texts: VaultText[][];
   notes: NoteRow[][];
   links: [string, string][][];
+  sources: [string, string, string][][];
   files: PlannedFile[];
-  next: { notes: number; links: number; files: number };
+  next: { texts: number; notes: number; links: number; sources: number; files: number };
   added: Added;
   /** Images found unreadable on the way, each with why. */
   leftOut: Skipped[];
@@ -53,6 +58,7 @@ type Step =
 
 function countsOf(plan: ImportPlan) {
   return {
+    shelves: countShelves(plan.notes, plan.texts),
     notes: plan.notes.length,
     alreadyHere: plan.alreadyHere,
     tags: plan.newTags.length,
@@ -81,10 +87,13 @@ function plural(n: number, one: string, many: string) {
 }
 
 /** "Import 4 notes", "Import 12 images" or "Import 4 notes, 12 images, 2 videos and 1 PDF". */
-function importLabel(notes: number, files: PlannedFile[]): string {
+function importLabel({ notes: { length: notes }, texts, sources, files }: ImportPlan): string {
+  if (!notes && !texts.length && !files.length) return `Match ${plural(sources.length, "note to its source", "notes to their sources")}`;
   const { image, video, pdf, audio } = familiesIn(files);
   const parts = [
     notes ? plural(notes, "note", "notes") : "",
+    // Said only when they are all there is of the vault's text; beside notes they have rows of their own.
+    !notes && texts.length ? plural(texts.length, "tag file or template", "tag files and templates") : "",
     image ? plural(image, "image", "images") : "",
     video ? plural(video, "video", "videos") : "",
     pdf ? plural(pdf, "PDF", "PDFs") : "",
@@ -106,7 +115,7 @@ function filesProgress(files: number, of: number, bytes: number, ofBytes: number
  * Nothing is saved until the writer confirms, and a folder that is not a
  * vault is named for what it is before anything is read.
  */
-export function VaultImport() {
+export function VaultImport({ children }: { children?: React.ReactNode }) {
   const [step, setStep] = useState<Step>({ name: "pick" });
   const run = useRef<Run | null>(null);
   const workspace = useRef("");
@@ -135,10 +144,12 @@ export function VaultImport() {
 
   async function start(plan: ImportPlan, notice?: string) {
     run.current ??= {
+      texts: textBatches(plan.texts),
       notes: noteBatches(plan.notes),
       links: linkBatches(plan.links),
+      sources: linkBatches(plan.sources),
       files: plan.files,
-      next: { notes: 0, links: 0, files: 0 },
+      next: { texts: 0, notes: 0, links: 0, sources: 0, files: 0 },
       added: { notes: 0, tags: 0, links: 0, files: 0, fileBytes: 0 },
       leftOut: [],
     };
@@ -146,6 +157,13 @@ export function VaultImport() {
     const failed = () => setStep({ name: "failed", plan, notice });
 
     try {
+      // Tag files first, so a tag is spelled as its file is.
+      for (; current.next.texts < current.texts.length; current.next.texts++) {
+        setStep({ name: "importing", plan, notice, progress: { text: "Bringing in tags…" } });
+        const result = await importTexts(current.texts[current.next.texts]);
+        if ("error" in result) return failed();
+        current.added.tags += result.tags;
+      }
       for (; current.next.notes < current.notes.length; current.next.notes++) {
         const sent = current.notes.slice(0, current.next.notes).flat().length;
         const text = `Bringing in notes… ${number(sent)} of ${number(plan.notes.length)}`;
@@ -162,6 +180,11 @@ export function VaultImport() {
         const result = await importLinks(current.links[current.next.links]);
         if ("error" in result) return failed();
         current.added.links += result.links;
+      }
+      for (; current.next.sources < current.sources.length; current.next.sources++) {
+        setStep({ name: "importing", plan, notice, progress: { text: "Matching notes to their sources…" } });
+        const result = await importSources(current.sources[current.next.sources]);
+        if (result.error) return failed();
       }
       if (current.files.length) {
         const bucket = createClient().storage.from(fileBucket);
@@ -285,6 +308,7 @@ export function VaultImport() {
           Bring in a folder of Markdown notes, such as an Obsidian vault. Nothing is saved until you confirm.
         </p>
       </div>
+      {picking && children}
       {body()}
     </section>
   );
@@ -357,7 +381,7 @@ function Preview({
 }) {
   const headingId = useId();
   const { plan } = step;
-  const nothingNew = plan.notes.length === 0 && plan.files.length === 0;
+  const nothingNew = plan.notes.length === 0 && plan.texts.length === 0 && plan.files.length === 0 && plan.sources.length === 0;
   const noNotes = nothingNew && plan.alreadyHere === 0 && plan.filesAlreadyHere === 0;
 
   return (
@@ -409,7 +433,7 @@ function Preview({
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={onConfirm}>{importLabel(plan.notes.length, plan.files)}</Button>
+          <Button onClick={onConfirm}>{importLabel(plan)}</Button>
           <Button variant="ghost" onClick={onCancel}>
             Choose another folder
           </Button>

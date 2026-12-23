@@ -1,5 +1,6 @@
 import { urlsIn } from "@/lib/links/preview-text";
 import type { Client } from "@/lib/supabase/signed-in";
+import { shelfOf } from "@/lib/vault/shelf";
 
 import type { LinkPreview, ShownImage } from "./capture-actions";
 import { imageBucket, imageLimits } from "./images";
@@ -13,13 +14,24 @@ export type PileCard = {
   createdAt: string;
   images: ShownImage[];
   previews: LinkPreview[];
+  /** The working folder it sat in, for a capture from a vault's inbox. */
+  group?: string;
+  /** Its path in the vault, which its images are found from. */
+  sourcePath?: string | null;
 };
+
+/** The working folder inside a vault's inbox that a note came from. */
+function groupOf(sourcePath: string | null): string | undefined {
+  const shelf = sourcePath === null ? null : shelfOf(sourcePath);
+  return shelf?.name === "inbox" ? (shelf.group ?? undefined) : undefined;
+}
 
 type Row = {
   id: string;
   title: string;
   body: string;
   created_at: string;
+  source_path: string | null;
   note_images: { id: string; storage_path: string; width: number; height: number; created_at: string }[];
 };
 
@@ -27,7 +39,7 @@ type Row = {
 export async function listPile(supabase: Client, only?: { id: string }): Promise<PileCard[]> {
   let query = supabase
     .from("notes")
-    .select("id, title, body, created_at, note_images(id, storage_path, width, height, created_at)")
+    .select("id, title, body, created_at, source_path, note_images(id, storage_path, width, height, created_at)")
     .eq("in_inbox", true)
     .order("created_at", { ascending: false });
   if (only) query = query.eq("id", only.id);
@@ -54,6 +66,8 @@ export async function listPile(supabase: Client, only?: { id: string }): Promise
     title: row.title,
     body: row.body,
     createdAt: row.created_at,
+    group: groupOf(row.source_path),
+    sourcePath: row.source_path,
     images: [...row.note_images]
       .sort((a, b) => a.created_at.localeCompare(b.created_at))
       .map((image) => ({

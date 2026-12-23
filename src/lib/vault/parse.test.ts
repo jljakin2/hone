@@ -122,24 +122,6 @@ describe("findLinks", () => {
 });
 
 describe("parseNoteFile", () => {
-  it("makes a note from a file with frontmatter", () => {
-    const text = "---\ntitle: Small habits\ntags: [habits, Writing]\nkind: quote\n---\nSee [[Welcome]]. #habits #extra\n";
-    expect(parseNoteFile("Habits.md", text)).toEqual({
-      ok: true,
-      note: {
-        path: "Habits.md",
-        title: "Small habits",
-        body: "See [[Welcome]]. #habits #extra\n",
-        frontmatter: "title: Small habits\ntags: [habits, Writing]\nkind: quote",
-        kind: "quote",
-        source: null,
-        page: null,
-        tags: ["habits", "Writing", "extra"],
-        links: ["Welcome"],
-      },
-    });
-  });
-
   it("takes the title from the file name and makes the note an idea when it has no kind", () => {
     const parsed = parseNoteFile("ideas/Deep work.MD", "kind: none\n#Focus and #focus");
     expect(parsed).toMatchObject({

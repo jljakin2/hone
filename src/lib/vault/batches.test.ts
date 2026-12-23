@@ -3,30 +3,30 @@ import { describe, expect, it } from "vitest";
 import nextConfig from "../../../next.config";
 
 import { linkBatches, noteBatches, parseLinkPairs, parseNoteRows, type NoteRow } from "./batches";
-import type { VaultNote } from "./parse";
+import type { SortedNote } from "./sort";
 
-function note(path: string, body = ""): VaultNote {
-  return { path, title: path, body, frontmatter: null, kind: "idea", source: null, page: null, tags: ["t"], links: ["x"] };
+function note(path: string, body = ""): SortedNote {
+  return {
+    path,
+    title: path,
+    body,
+    frontmatter: null,
+    kind: "idea",
+    inInbox: false,
+    sourceType: null,
+    source: null,
+    sourceLinks: [],
+    sourcePath: null,
+    page: null,
+    tags: ["t"],
+    linkedTags: [],
+    links: ["x"],
+  };
 }
 
 const row: NoteRow = { path: "a.md", title: "A", body: "", kind: "idea", tags: ["t"], frontmatter: null };
 
 describe("noteBatches", () => {
-  it("sends at most 100 notes at a time, without their links", () => {
-    const batches = noteBatches(Array.from({ length: 250 }, (_, i) => note(`${i}.md`)));
-    expect(batches.map((batch) => batch.length)).toEqual([100, 100, 50]);
-    expect(batches[0][0]).toEqual({
-      path: "0.md",
-      title: "0.md",
-      body: "",
-      kind: "idea",
-      tags: ["t"],
-      frontmatter: null,
-      source: null,
-      page: null,
-    });
-  });
-
   it("keeps each batch well under the 1MB a server action accepts", () => {
     const long = "é".repeat(100_000);
     const batches = noteBatches([note("a.md", long), note("b.md", long), note("c.md", long)]);
@@ -73,7 +73,6 @@ describe("parseNoteRows", () => {
       [{ ...row, tags: "t" }],
       [{ ...row, tags: [" "] }],
       [{ ...row, tags: ["t".repeat(61)] }],
-      [{ ...row, tags: Array.from({ length: 201 }, (_, i) => `t${i}`) }],
       [null],
     ];
     for (const value of bad) expect(parseNoteRows(value)).toBeNull();

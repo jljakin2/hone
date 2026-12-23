@@ -16,13 +16,14 @@ function note(id: string, fields: Partial<ExportNote>): ExportNote {
     frontmatter: null,
     tags: [],
     images: [],
+    sorted: true,
     createdAt: "2026-12-15T00:00:00Z",
     ...fields,
   };
 }
 
-const exportOf = (data: Omit<ExportData, "tags" | "vaultFiles"> & Partial<Pick<ExportData, "tags" | "vaultFiles">>) =>
-  buildExport({ tags: [], vaultFiles: [], ...data });
+const exportOf = (data: Pick<ExportData, "notes" | "links"> & Partial<ExportData>) =>
+  buildExport({ texts: [], tags: [], vaultFiles: [], ...data });
 
 function fileText(exported: Export, path: string) {
   return exported.files.find((file) => file.path === path)?.text;
@@ -154,7 +155,7 @@ describe("buildExport", () => {
     ]);
     // The file name is lower case, so the title goes in the frontmatter to come back as written.
     expect(changesOf(exported, "habits.md")).toEqual(["Frontmatter added for title."]);
-    expect(exported.counts).toEqual({ notes: 4, madeInHone: 3, tags: 1, tagsLeftOut: 0, links: 0, images: 0, vaultFiles: 0, differences: 4 });
+    expect(exported.counts).toEqual({ notes: 4, madeInHone: 3, tags: 1, tagsLeftOut: 0, links: 0, texts: 0, images: 0, vaultFiles: 0, differences: 4 });
   });
 
   it("never writes a note outside the folder, whatever path it came in with", async () => {

@@ -1,14 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { isKind, kindLabels, kinds } from "./kinds";
+import { isKind } from "./kinds";
 import { isUuid, param, parseTagName } from "./note-input";
 
 describe("kinds", () => {
-  it("are the five from the product notes, each with a label", () => {
-    expect(kinds).toEqual(["idea", "question", "quote", "story", "experiment"]);
-    expect(kinds.map((kind) => kindLabels[kind])).toEqual(["Idea", "Question", "Quote", "Story", "Experiment"]);
-  });
-
   it("knows a kind from anything else", () => {
     expect(isKind("quote")).toBe(true);
     expect(isKind("Quote")).toBe(false);

@@ -13,11 +13,18 @@ export type NoteFields = {
   /** Where in the source. Words kept in a browser before notes had it come without it, and leave it as it is. */
   sourcePage?: string;
   body: string;
+  /**
+   * Of the kind and the source, the ones the writer set on this page. The
+   * others are left as the server has them, which a re-sort may have changed
+   * since the page opened. Words kept before this was said send both.
+   */
+  setHere?: ("kind" | "source")[];
 };
 
 export type NoteSaveResult = { error?: string; refused?: true };
 
 const unexpected = "Not saved yet.";
+const checkViolation = "23514";
 
 /** Said when the note was deleted while its words were on their way. */
 export const goneRefusal = "This note is gone, so these words were not kept.";
@@ -34,7 +41,8 @@ export function isNoteFields(value: unknown): value is NoteFields {
     isKind(value.kind) &&
     typeof value.source === "string" &&
     (!("sourcePage" in value) || typeof value.sourcePage === "string") &&
-    typeof value.body === "string"
+    typeof value.body === "string" &&
+    (!("setHere" in value) || Array.isArray(value.setHere))
   );
 }
 
@@ -60,19 +68,26 @@ export async function saveNoteFields(supabase: Client, id: string, fields: NoteF
   const title = fields.title.trim();
   const source = fields.source.trim();
   const page = fields.sourcePage?.trim();
-  const { data, error } = await supabase
+  const sets = (field: "kind" | "source") => !fields.setHere || fields.setHere.includes(field);
+  const words = {
+    ...(title ? { title } : {}),
+    ...(sets("source") ? { source: source || null } : {}),
+    ...(page === undefined ? {} : { source_page: page || null }),
+    body: fields.body.replace(/\r\n?/g, "\n"),
+    updated_at: new Date().toISOString(),
+  };
+  const saved = await supabase
     .from("notes")
-    .update({
-      ...(title ? { title } : {}),
-      kind: fields.kind,
-      source: source || null,
-      ...(page === undefined ? {} : { source_page: page || null }),
-      body: fields.body.replace(/\r\n?/g, "\n"),
-      updated_at: new Date().toISOString(),
-    })
+    .update({ ...words, ...(sets("kind") ? { kind: fields.kind } : {}) })
     .eq("id", id.toLowerCase())
     .eq("in_inbox", false)
     .select("id");
+  // A re-sort may have made it a source or put it in the inbox, where the kind
+  // this page knew no longer fits. The words are still the writer's.
+  const moved = saved.error ? saved.error.code === checkViolation : !saved.data.length;
+  if (saved.error && !moved) return { error: unexpected };
+  if (!moved) return {};
+  const { data, error } = await supabase.from("notes").update(words).eq("id", id.toLowerCase()).select("id");
   if (error) return { error: unexpected };
   // Gone: deleted here or elsewhere. Trying again would not bring it back.
   if (!data.length) return { error: goneRefusal, refused: true };

@@ -5,15 +5,19 @@ import { revalidatePath } from "next/cache";
 import { imageBucket, imageLimits } from "@/lib/notes/images";
 import { isKind } from "@/lib/notes/kinds";
 import { noteLabel } from "@/lib/notes/label";
-import { signedInClient, workspaceId } from "@/lib/supabase/signed-in";
+import { everyPage } from "@/lib/supabase/every-page";
+import { signedInClient, workspaceId, type Client } from "@/lib/supabase/signed-in";
 
-import { parseLinkPairs, parseNoteRows } from "./batches";
+import { parseLinkPairs, parseNoteRows, parseSourceRows, parseTextRows } from "./batches";
 import { parseEmbedRequest, signEmbeds, type EmbedFile } from "./embeds";
-import { exportPageSize, type ExportNote, type ExportVaultFile } from "./export";
+import { exportPageSize, type ExportNote, type ExportText, type ExportVaultFile } from "./export";
 import { fileBucket, fileLimits, parseFileRows } from "./files";
 import type { AlreadyHere } from "./plan";
+import { planResort, type StoredNote } from "./resort";
+import type { ShelfCounts } from "./shelf-counts";
 
 export type NotesResult = { notes: number; tags: number } | { error: string };
+export type TextsResult = { texts: number; tags: number } | { error: string };
 export type LinksResult = { links: number } | { error: string };
 export type FilesResult = { files: number } | { error: string };
 
@@ -22,17 +26,12 @@ export type ImportState = AlreadyHere & { workspace: string };
 
 const unexpected = "That didn't save. Try again.";
 
-// The API returns at most 1,000 rows per request.
-const pageSize = 1000;
-
-async function everyPage<T>(read: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
-  const rows: T[] = [];
-  for (let from = 0; ; from += pageSize) {
-    const { data, error } = await read(from, from + pageSize - 1);
-    if (error) throw error;
-    rows.push(...(data ?? []));
-    if (!data || data.length < pageSize) return rows;
-  }
+/** Where the vault's tag files and templates sat. */
+async function textPaths(supabase: Client, workspace: string): Promise<string[]> {
+  const texts = await everyPage((from, to) =>
+    supabase.from("vault_texts").select("source_path").eq("workspace_id", workspace).order("id").range(from, to),
+  );
+  return texts.map((text) => text.source_path);
 }
 
 /** The vault paths, tag names and vault file paths already in the writer's workspace. */
@@ -43,7 +42,7 @@ export async function getImportState(): Promise<ImportState> {
   const notes = await everyPage((from, to) =>
     supabase
       .from("notes")
-      .select("source_path")
+      .select("source_path, source, source_id")
       .eq("workspace_id", workspace)
       .not("source_path", "is", null)
       .order("id")
@@ -56,12 +55,16 @@ export async function getImportState(): Promise<ImportState> {
   const files = await everyPage((from, to) =>
     supabase.from("vault_files").select("source_path").eq("workspace_id", workspace).order("id").range(from, to),
   );
+  const texts = await textPaths(supabase, workspace);
 
   return {
     workspace,
-    paths: notes.flatMap((note) => (note.source_path ? [note.source_path] : [])),
+    paths: [...notes.flatMap((note) => (note.source_path ? [note.source_path] : [])), ...texts],
     tags: tags.map((tag) => tag.name),
     files: files.map((file) => file.source_path),
+    unmatched: notes.flatMap(({ source_path, source, source_id }): [string, string][] =>
+      source_path && source && !source_id ? [[source_path, source]] : [],
+    ),
   };
 }
 
@@ -98,6 +101,127 @@ export async function importLinks(batch: unknown): Promise<LinksResult> {
   return { links: data };
 }
 
+/** Keeps one batch of tag files and templates, and makes each tag file's tag. */
+export async function importTexts(batch: unknown): Promise<TextsResult> {
+  const supabase = await signedInClient();
+  const rows = parseTextRows(batch);
+  if (!rows) return { error: "Those files could not be read." };
+
+  const { data, error } = await supabase.rpc("import_vault_texts", {
+    p_workspace_id: await workspaceId(supabase),
+    p_texts: rows,
+  });
+  if (error) return { error: unexpected };
+
+  revalidatePath("/", "layout");
+  const added = data as { texts: number; tags: number };
+  return { texts: added.texts, tags: added.tags };
+}
+
+/** Points imported notes at the sources they came from. */
+export async function importSources(batch: unknown): Promise<{ error?: string }> {
+  const supabase = await signedInClient();
+  const rows = parseSourceRows(batch);
+  if (!rows) return { error: "Those sources could not be read." };
+
+  const { error } = await supabase.rpc("import_vault_sources", {
+    p_workspace_id: await workspaceId(supabase),
+    p_sources: rows,
+  });
+  if (error) return { error: unexpected };
+
+  revalidatePath("/", "layout");
+  return {};
+}
+
+const storedColumns = "id, source_path, title, frontmatter, kind, in_inbox, source, sorted_at, created_at, updated_at";
+// A note's text can be long, so notes are read with it a few at a time.
+const bodiesPerPage = 100;
+
+type StoredRow = {
+  id: string;
+  source_path: string | null;
+  title: string;
+  body?: string;
+  frontmatter: string | null;
+  kind: string | null;
+  in_inbox: boolean;
+  source: string | null;
+  sorted_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+const storedNote = (row: StoredRow): StoredNote => ({
+  id: row.id,
+  path: row.source_path!,
+  title: row.title,
+  body: row.body ?? "",
+  frontmatter: row.frontmatter,
+  kind: isKind(row.kind) ? row.kind : null,
+  inInbox: row.in_inbox,
+  source: row.source,
+  // An import gives both the same time; only a save moves the second.
+  edited: row.updated_at !== row.created_at,
+  sorted: row.sorted_at !== null,
+});
+
+/** How the imported notes not sorted yet would sort, from their folders alone. Null when there are none. */
+export async function getWaitingToSort(): Promise<ShelfCounts | null> {
+  const supabase = await signedInClient();
+  const workspace = await workspaceId(supabase);
+  const rows = await everyPage((from, to) =>
+    supabase
+      .from("notes")
+      .select(storedColumns)
+      .eq("workspace_id", workspace)
+      .not("source_path", "is", null)
+      .is("sorted_at", null)
+      .order("id")
+      .range(from, to),
+  );
+  return rows.length ? planResort(rows.map(storedNote), []).counts : null;
+}
+
+/** What the re-sort did: how many files sit on each shelf, and the tag files and templates that had to stay notes. */
+export type SortResult = { counts: ShelfCounts; stillNotes: { id: string; title: string }[] } | { error: string };
+
+/**
+ * Re-sorts the notes imported before Hone knew the vault's folders, in one
+ * step: all of them or none. Notes sorted already are left as they are, so
+ * running it again changes nothing.
+ */
+export async function sortImportedNotes(): Promise<SortResult> {
+  const supabase = await signedInClient();
+  const workspace = await workspaceId(supabase);
+  const imported = () =>
+    supabase.from("notes").select(`${storedColumns}, body`).eq("workspace_id", workspace).not("source_path", "is", null);
+  const [waiting, sorted, texts] = await Promise.all([
+    everyPage((from, to) => imported().is("sorted_at", null).order("id").range(from, to), bodiesPerPage),
+    everyPage((from, to) =>
+      supabase
+        .from("notes")
+        .select(storedColumns)
+        .eq("workspace_id", workspace)
+        .not("source_path", "is", null)
+        .not("sorted_at", "is", null)
+        .order("id")
+        .range(from, to),
+    ),
+    textPaths(supabase, workspace),
+  ]);
+  const stored = [...waiting, ...sorted].map(storedNote);
+  const { resort, counts } = planResort(stored, texts);
+
+  const { data, error } = await supabase.rpc("sort_vault_notes", { p_workspace_id: workspace, p_sort: resort });
+  if (error) return { error: unexpected };
+
+  revalidatePath("/", "layout");
+  const kept = new Set(data as string[]);
+  const stillNotes = stored.filter((note) => kept.has(note.id)).map(({ id, title }) => ({ id, title }));
+  return { counts, stillNotes: stillNotes.sort((a, b) => a.title.localeCompare(b.title)) };
+}
+
 /** Records one batch of images already in the bucket. A path already here, in any case, is left alone. */
 export async function importFiles(batch: unknown): Promise<FilesResult> {
   const supabase = await signedInClient();
@@ -125,7 +249,7 @@ export async function exportNotes(after: string | null): Promise<{ notes: Export
   let query = supabase
     .from("notes")
     .select(
-      "id, title, body, kind, in_inbox, source, source_page, source_path, frontmatter, created_at, note_tags(tags(name)), note_images(storage_path, created_at)",
+      "id, title, body, kind, in_inbox, source, source_page, source_path, sorted_at, frontmatter, created_at, note_tags(tags(name)), note_images(storage_path, created_at)",
     )
     .eq("workspace_id", await workspaceId(supabase));
   if (after) query = query.gt("id", after);
@@ -150,6 +274,7 @@ export async function exportNotes(after: string | null): Promise<{ notes: Export
       source: note.source,
       sourcePage: note.source_page,
       sourcePath: note.source_path,
+      sorted: note.sorted_at !== null,
       frontmatter: note.frontmatter,
       createdAt: note.created_at,
       tags: note.note_tags
@@ -161,6 +286,31 @@ export async function exportNotes(after: string | null): Promise<{ notes: Export
           const url = signed.get(image.storage_path);
           return url ? [{ name: image.storage_path.split("/").pop()!, url }] : [];
         }),
+    })),
+    last: data.length === exportPageSize ? data[data.length - 1].id : null,
+  };
+}
+
+/** One page of the vault's tag files and templates, with what an export writes. */
+export async function exportTexts(after: string | null): Promise<{ texts: ExportText[]; last: string | null }> {
+  const supabase = await signedInClient();
+  if (after !== null && !(typeof after === "string" && uuid.test(after))) return { texts: [], last: null };
+
+  let query = supabase
+    .from("vault_texts")
+    .select("id, source_path, title, body, frontmatter, created_at")
+    .eq("workspace_id", await workspaceId(supabase));
+  if (after) query = query.gt("id", after);
+  const { data, error } = await query.order("id").limit(exportPageSize);
+  if (error) throw error;
+  return {
+    texts: data.map((text) => ({
+      id: text.id,
+      path: text.source_path,
+      title: text.title,
+      body: text.body,
+      frontmatter: text.frontmatter,
+      createdAt: text.created_at,
     })),
     last: data.length === exportPageSize ? data[data.length - 1].id : null,
   };

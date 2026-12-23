@@ -10,6 +10,10 @@ import { expect } from "./accounts";
 // that are not there.
 export const sampleVault = path.resolve("e2e/fixtures/vault");
 
+// A vault sorted into the owner's folders: templates, tag files, an inbox with
+// a working folder, sources by type, primitives by kind and atomic essays.
+export const shelvedVault = path.resolve("e2e/fixtures/shelves");
+
 // A folder picked one level too high: "Documents" holds a receipt and, at
 // Writing/Notes, a two-note vault.
 export const aboveAVault = path.resolve("e2e/fixtures/above-a-vault/Documents");

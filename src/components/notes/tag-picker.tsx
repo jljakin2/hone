@@ -1,6 +1,7 @@
 "use client";
 
 import { PlusIcon, XIcon } from "lucide-react";
+import Link from "next/link";
 import { useId, useState, useTransition } from "react";
 
 import {
@@ -24,7 +25,7 @@ type Option = Tag & { create?: string };
 const sameTag = (a: Option, b: Option) => a.id === b.id;
 
 /**
- * The note's tags as chips. The writer picks from the tags they already have,
+ * The note's tags as chips, each opening its tag's page. The writer picks from the tags they already have,
  * or types a new name to make one. Each change is saved straight away.
  */
 export function TagPicker({
@@ -115,7 +116,16 @@ export function TagPicker({
             {(value: Option[]) =>
               value.map((tag) => (
                 <ComboboxChip key={tag.id} showRemove={false} aria-label={tag.name}>
-                  {tag.name}
+                  <Link
+                    href={`/tags/${tag.id}`}
+                    // The chip takes Enter and Tab for itself, which would leave the link dead by keyboard.
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === "Tab") event.stopPropagation();
+                    }}
+                    className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                  >
+                    {tag.name}
+                  </Link>
                   <ComboboxChipRemove aria-label={`Remove ${tag.name}`}>
                     <XIcon className="size-3" />
                   </ComboboxChipRemove>
