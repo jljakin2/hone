@@ -10,6 +10,7 @@ import {
   SidebarHeader,
   SidebarMenu,
   SidebarMenuItem,
+  SidebarSeparator,
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -74,6 +75,19 @@ function Row({ label }: { label: string }) {
   );
 }
 
+// One named group of rows: its label, or on the icon rail the divider that stands in for it.
+function RowGroup({ children }: { children: React.ReactNode }) {
+  return (
+    <SidebarGroup>
+      <SidebarSeparator className="mx-0 -mt-2 mb-2 hidden group-data-[collapsible=icon]:block" />
+      <div className="flex h-8 items-center px-2 group-data-[collapsible=icon]:hidden">
+        <Skeleton className="h-3 w-8" />
+      </div>
+      <SidebarMenu>{children}</SidebarMenu>
+    </SidebarGroup>
+  );
+}
+
 /** The sidebar while its data loads, open or as a rail as the provider says. Must sit inside a SidebarProvider. */
 export function SidebarSkeleton() {
   return (
@@ -85,11 +99,17 @@ export function SidebarSkeleton() {
         <SidebarGroup>
           <SidebarMenu>
             <Row label="w-12" />
-            <Row label="w-14" />
-            <Row label="w-20" />
-            <Row label="w-16" />
           </SidebarMenu>
         </SidebarGroup>
+        <RowGroup>
+          <Row label="w-12" />
+          <Row label="w-14" />
+          <Row label="w-20" />
+          <Row label="w-24" />
+        </RowGroup>
+        <RowGroup>
+          <Row label="w-12" />
+        </RowGroup>
       </SidebarContent>
       <SidebarFooter aria-hidden="true">
         <SidebarMenu>

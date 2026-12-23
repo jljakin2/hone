@@ -1,8 +1,18 @@
 "use client";
 
-import { HouseIcon, InboxIcon, LibraryIcon, NotebookTextIcon, PenLineIcon, SquarePenIcon } from "lucide-react";
+import {
+  HouseIcon,
+  InboxIcon,
+  LibraryIcon,
+  type LucideIcon,
+  NotebookTextIcon,
+  PenLineIcon,
+  SquarePenIcon,
+  WaypointsIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useId } from "react";
 
 import { SidebarLogo } from "@/components/app-frame/frame-skeleton";
 import { type Place, useCurrentPlace } from "@/components/app-frame/place";
@@ -14,6 +24,8 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuBadge,
@@ -23,26 +35,55 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   SidebarRail,
+  SidebarSeparator,
   useSidebar,
 } from "@/components/ui/sidebar";
 
 export type SidebarPiece = { id: string; claim: string };
 
-const places = [
-  { place: "home", href: "/", label: "Home", icon: HouseIcon },
-  { place: "inbox", href: "/inbox", label: "Inbox", icon: InboxIcon },
-  { place: "sources", href: "/sources", label: "Sources", icon: LibraryIcon },
-  { place: "notecards", href: "/notecards", label: "Primitives", icon: NotebookTextIcon },
-  { place: "essays", href: "/essays", label: "Atomic Essays", icon: PenLineIcon },
-] as const satisfies readonly { place: Place; href: string; label: string; icon: unknown }[];
+type PlaceLink = { place: Place; href: string; label: string; icon: LucideIcon };
+
+const home: PlaceLink = { place: "home", href: "/", label: "Home", icon: HouseIcon };
+
+// What the writer collects and makes, then the ways of looking at it.
+const groups: { label: string; places: PlaceLink[] }[] = [
+  {
+    label: "Stuff",
+    places: [
+      { place: "inbox", href: "/inbox", label: "Inbox", icon: InboxIcon },
+      { place: "sources", href: "/sources", label: "Sources", icon: LibraryIcon },
+      { place: "notecards", href: "/notecards", label: "Primitives", icon: NotebookTextIcon },
+      { place: "essays", href: "/essays", label: "Atomic Essays", icon: PenLineIcon },
+    ],
+  },
+  {
+    label: "Views",
+    places: [{ place: "graph", href: "/graph", label: "Graph", icon: WaypointsIcon }],
+  },
+];
+
+/** A named group of places. On the icon rail, where the label is hidden, a divider parts it from the group above. */
+function PlaceGroup({ label, children }: { label: string; children: React.ReactNode }) {
+  const labelId = useId();
+  return (
+    <SidebarGroup role="group" aria-labelledby={labelId}>
+      <SidebarSeparator className="mx-0 -mt-2 mb-2 hidden group-data-[collapsible=icon]:block" />
+      <SidebarGroupLabel id={labelId}>{label}</SidebarGroupLabel>
+      <SidebarGroupContent>
+        <SidebarMenu>{children}</SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  );
+}
 
 /**
- * The frame's sidebar (decisions 0002, 0014 and 0030): the logo, then the
- * places the writer works, with the inbox's count and the essays in progress
- * under Atomic Essays. At its foot, New capture, then the workspace menu, which holds
- * everything about the workspace and the account and opens upward. Search is
- * the command menu, from the top bar. It collapses to an icon rail in the same
- * order, and on a phone it opens as a sheet.
+ * The frame's sidebar (decisions 0002, 0014, 0030 and 0042): the logo, then
+ * Home, then the places the writer works in two named groups, with the inbox's
+ * count and the essays in progress under Atomic Essays. At its foot, New
+ * capture, then the workspace menu, which holds everything about the workspace
+ * and the account and opens upward. Search is the command menu, from the top
+ * bar. It collapses to an icon rail in the same order, a divider standing in
+ * for each group's label, and on a phone it opens as a sheet.
  */
 export function AppSidebar({
   workspaceName,
@@ -69,6 +110,53 @@ export function AppSidebar({
     if (isMobile) setOpenMobile(false);
   };
 
+  const row = ({ place, href, label, icon: Icon }: PlaceLink) => {
+    const here = current === place && (place !== "essays" || !listedPiece);
+    const waiting = place === "inbox" ? waitingInInbox : 0;
+    return (
+      <SidebarMenuItem key={place}>
+        <SidebarMenuButton
+          render={<Link href={href} aria-current={here ? "page" : undefined} onClick={closeSheet} />}
+          isActive={current === place}
+          tooltip={waiting ? `${label}, ${waiting} waiting` : label}
+        >
+          <Icon aria-hidden="true" strokeWidth={1.5} />
+          <span>{label}</span>
+        </SidebarMenuButton>
+        {waiting > 0 && (
+          <SidebarMenuBadge>
+            {waiting}
+            <span className="sr-only"> waiting</span>
+          </SidebarMenuBadge>
+        )}
+        {place === "essays" && pieces.length > 0 && (
+          <SidebarMenuSub aria-label="Atomic essays in progress">
+            {pieces.map((piece) => {
+              const open = isOpen(piece);
+              return (
+                <SidebarMenuSubItem key={piece.id}>
+                  <SidebarMenuSubButton
+                    render={
+                      <Link
+                        href={`/pieces/${piece.id}`}
+                        aria-current={open ? "page" : undefined}
+                        onClick={closeSheet}
+                      />
+                    }
+                    isActive={open}
+                    variant="muted"
+                  >
+                    {piece.claim ? <span>{piece.claim}</span> : <span className="italic">No claim yet</span>}
+                  </SidebarMenuSubButton>
+                </SidebarMenuSubItem>
+              );
+            })}
+          </SidebarMenuSub>
+        )}
+      </SidebarMenuItem>
+    );
+  };
+
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
@@ -76,62 +164,16 @@ export function AppSidebar({
       </SidebarHeader>
 
       <SidebarContent>
-        <SidebarGroup>
-          <nav aria-label="Sections">
-            <SidebarMenu>
-              {places.map(({ place, href, label, icon: Icon }) => {
-                const here = current === place && (place !== "essays" || !listedPiece);
-                const waiting = place === "inbox" ? waitingInInbox : 0;
-                return (
-                  <SidebarMenuItem key={place}>
-                    <SidebarMenuButton
-                      render={<Link href={href} aria-current={here ? "page" : undefined} onClick={closeSheet} />}
-                      isActive={current === place}
-                      tooltip={waiting ? `${label}, ${waiting} waiting` : label}
-                    >
-                      <Icon aria-hidden="true" strokeWidth={1.5} />
-                      <span>{label}</span>
-                    </SidebarMenuButton>
-                    {waiting > 0 && (
-                      <SidebarMenuBadge>
-                        {waiting}
-                        <span className="sr-only"> waiting</span>
-                      </SidebarMenuBadge>
-                    )}
-                    {place === "essays" && pieces.length > 0 && (
-                      <SidebarMenuSub aria-label="Atomic essays in progress">
-                        {pieces.map((piece) => {
-                          const open = isOpen(piece);
-                          return (
-                            <SidebarMenuSubItem key={piece.id}>
-                              <SidebarMenuSubButton
-                                render={
-                                  <Link
-                                    href={`/pieces/${piece.id}`}
-                                    aria-current={open ? "page" : undefined}
-                                    onClick={closeSheet}
-                                  />
-                                }
-                                isActive={open}
-                                variant="muted"
-                              >
-                                {piece.claim ? (
-                                  <span>{piece.claim}</span>
-                                ) : (
-                                  <span className="italic">No claim yet</span>
-                                )}
-                              </SidebarMenuSubButton>
-                            </SidebarMenuSubItem>
-                          );
-                        })}
-                      </SidebarMenuSub>
-                    )}
-                  </SidebarMenuItem>
-                );
-              })}
-            </SidebarMenu>
-          </nav>
-        </SidebarGroup>
+        <nav aria-label="Sections" className="flex flex-col">
+          <SidebarGroup>
+            <SidebarMenu>{row(home)}</SidebarMenu>
+          </SidebarGroup>
+          {groups.map((group) => (
+            <PlaceGroup key={group.label} label={group.label}>
+              {group.places.map(row)}
+            </PlaceGroup>
+          ))}
+        </nav>
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>

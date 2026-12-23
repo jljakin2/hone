@@ -86,3 +86,5 @@ A thinking tool is a structure the writer fills in. The assistant never fills it
 ## Naming
 
 The product is Hone. What a writer makes is an atomic essay. Older code and docs call it a "piece". What a writer collects is a primitive; older code and docs call it a note.
+
+The sidebar is split into two named groups (decided 2026-12-23). Stuff is what the writer collects and makes: Inbox, Sources, Primitives and Atomic Essays. Views are ways of looking at it: the graph now, more later.

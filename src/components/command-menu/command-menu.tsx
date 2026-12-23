@@ -17,6 +17,7 @@ import {
   SearchIcon,
   SquarePenIcon,
   SunMoonIcon,
+  WaypointsIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -170,11 +171,20 @@ export function CommandMenu() {
       heading: "Go to",
       items: [
         { id: "home", label: "Home", icon: HouseIcon, run: () => router.push("/") },
+      ],
+    },
+    {
+      heading: "Stuff",
+      items: [
         { id: "inbox", label: "Inbox", icon: InboxIcon, run: () => router.push("/inbox") },
         { id: "sources", label: "Sources", icon: LibraryIcon, run: () => router.push("/sources") },
         { id: "notecards", label: "Primitives", icon: NotebookTextIcon, run: () => router.push("/notecards") },
         { id: "essays", label: "Atomic Essays", icon: PenLineIcon, run: () => router.push("/essays") },
       ],
+    },
+    {
+      heading: "Views",
+      items: [{ id: "graph", label: "Graph", icon: WaypointsIcon, run: () => router.push("/graph") }],
     },
     {
       heading: "Commands",

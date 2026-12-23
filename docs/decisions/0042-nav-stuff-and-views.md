@@ -1,0 +1,14 @@
+# 0042: The sidebar in two groups, Stuff and Views
+
+Date: 2026-12-23.
+
+- **Home stands alone, then two named groups.** Stuff holds Inbox, Sources, Primitives and Atomic Essays: what the writer collects and makes. Views holds Graph: ways of looking at it, with more to come. The labels are the owner's words.
+- **shadcn's own group parts.** Each group is a `SidebarGroup` named by its `SidebarGroupLabel`, so a screen reader announces "Stuff" and "Views". All three sit in the one "Sections" navigation, in reading order.
+- **On the icon rail a divider stands in for each label.** The label has no room there. Tooltips, the inbox count and the essays in progress are as before.
+- **The command menu uses the same headings.** "Go to" keeps Home, then Stuff, then Views, then Commands.
+- **The loading skeleton has the same groups**, so rows do not move when the sidebar arrives.
+- **Graph links to `/graph`**, the address the graph card (`graph-as-a-map`) gives its page. Until that card merges the link has no page.
+
+**Rejected.** Collapsible groups: six rows do not need hiding. Upper-case labels: nothing else in Hone shouts. A heading-less Home row in the command menu: it read as one of the recent notes above it.
+
+**References (Mobbin).** Notion's sidebar, small grey group labels over plain rows (974d66d2): taken. Obvious, quiet labels under the main list (98b11e94): the quietness taken, the collapsing not. Evernote, groups parted by space alone (6bbb0105): not taken, the owner asked for named groups; the rail's divider is the nearest to it.
