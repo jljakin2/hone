@@ -29,7 +29,7 @@ function applyChange(linked: StoneNote[], change: Change) {
 const searchDelay = 150;
 
 /**
- * Under the note: the notes linked so far, then "Link a note…", which finds
+ * Under the note: the notes linked so far, then "Link a primitive…", which finds
  * the writer's own notes as they type, untitled captures by their first line.
  * Picking one links it, and it shows at once. A link comes off only through
  * its own Unlink button.
@@ -63,9 +63,9 @@ export function TieItBack({ noteId, linked }: { noteId: string; linked: StoneNot
   }, [noteId, typed]);
 
   function emptyText() {
-    if (!typed) return "Type a few words of a note.";
+    if (!typed) return "Type a few words of a primitive.";
     if (found.query !== typed) return "Searching…";
-    return found.failed ? "The search didn't work. Try again." : "No other notes match.";
+    return found.failed ? "The search didn't work. Try again." : "No other primitives match.";
   }
 
   function save(step: Change, action: () => Promise<LinkResult>) {
@@ -91,7 +91,7 @@ export function TieItBack({ noteId, linked }: { noteId: string; linked: StoneNot
         Tie it back
       </h2>
       {shown.length > 0 && (
-        <ul aria-label="Linked notes" className="flex flex-col gap-px">
+        <ul aria-label="Linked primitives" className="flex flex-col gap-px">
           {shown.map((note) => (
             <li key={note.id} className="group flex items-center gap-1 rounded-md hover:bg-accent">
               <Link
@@ -128,8 +128,8 @@ export function TieItBack({ noteId, linked }: { noteId: string; linked: StoneNot
           isItemEqualToValue={(a: StoneNote, b: StoneNote) => a.id === b.id}
         >
           <ComboboxInput
-            aria-label="Link a note"
-            placeholder="Link a note…"
+            aria-label="Link a primitive"
+            placeholder="Link a primitive…"
             showTrigger={false}
             variant="quiet"
             aria-describedby={error ? errorId : undefined}

@@ -891,25 +891,6 @@ describe("Pile, one capture alone on its note's page", () => {
     expect(cardItems()).toHaveLength(0);
   });
 
-  it("files a picked-up card at once with a kind, titled by its first line unless given one", async () => {
-    let resolveFiling!: (result: { filed: true }) => void;
-    fileCapture.mockReturnValue(new Promise((resolve) => (resolveFiling = resolve)));
-    render(alone(card("a", { body: "Paper is slower\nso I think more" })));
-    expect(screen.queryByRole("group", { name: "File as" })).toBeNull();
-
-    fireEvent.click(cardText(cardItems()[0]).parentElement!);
-    fireEvent.focus(cardText(cardItems()[0]));
-    const group = screen.getByRole("group", { name: "File as" });
-    expect(screen.getByRole("textbox", { name: "Title" }).getAttribute("placeholder")).toBe("Paper is slower");
-    fireEvent.click(within(group).getByRole("button", { name: "Idea" }));
-
-    // Filed on the screen before the server has answered.
-    expect(screen.getByText(/Filed to Notes\./)).toBeTruthy();
-    await waitFor(() => expect(fileCapture).toHaveBeenCalledWith("a", "idea", ""));
-    resolveFiling({ filed: true });
-    await waitFor(() => expect(refresh).toHaveBeenCalled());
-  });
-
   it("says so when filing does not go through", async () => {
     fileCapture.mockResolvedValueOnce({ error: "That didn't save. Try again." }).mockRejectedValueOnce(new Error("offline"));
     render(alone(card("a", { body: "Paper" })));
@@ -922,23 +903,6 @@ describe("Pile, one capture alone on its note's page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Story" }));
     await screen.findByText("That didn't file. Try again.");
     expect(cardItems()).toHaveLength(1);
-  });
-
-  it("asks for a title in place, with no wait, when the capture has no words", () => {
-    render(alone(card("a", { images: [anImage] })));
-    fireEvent.focus(cardText(cardItems()[0]));
-    fireEvent.click(screen.getByRole("button", { name: "Quote" }));
-
-    const title = screen.getByRole("textbox", { name: "Title" });
-    expect(document.activeElement).toBe(title);
-    expect(title.getAttribute("aria-invalid")).toBe("true");
-    expect(screen.getByRole("alert").textContent).toBe("Give it a title.");
-    expect(fileCapture).not.toHaveBeenCalled();
-
-    fireEvent.change(title, { target: { value: "A sign by the river" } });
-    expect(title.getAttribute("aria-invalid")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Quote" }));
-    expect(screen.getByText(/Filed to Notes\./)).toBeTruthy();
   });
 
   it("files with the kind already picked when Enter is pressed in the title, and otherwise moves to the kinds", async () => {

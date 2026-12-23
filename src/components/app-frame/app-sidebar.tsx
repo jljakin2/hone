@@ -31,15 +31,15 @@ export type SidebarPiece = { id: string; claim: string };
 const places = [
   { place: "home", href: "/", label: "Home", icon: HouseIcon },
   { place: "inbox", href: "/inbox", label: "Inbox", icon: InboxIcon },
-  { place: "notecards", href: "/notecards", label: "Notecards", icon: NotebookTextIcon },
   { place: "sources", href: "/sources", label: "Sources", icon: LibraryIcon },
-  { place: "essays", href: "/essays", label: "Essays", icon: PenLineIcon },
+  { place: "notecards", href: "/notecards", label: "Primitives", icon: NotebookTextIcon },
+  { place: "essays", href: "/essays", label: "Atomic Essays", icon: PenLineIcon },
 ] as const satisfies readonly { place: Place; href: string; label: string; icon: unknown }[];
 
 /**
  * The frame's sidebar (decisions 0002, 0014 and 0030): the logo, then the
  * places the writer works, with the inbox's count and the essays in progress
- * under Essays. At its foot, New note, then the workspace menu, which holds
+ * under Atomic Essays. At its foot, New capture, then the workspace menu, which holds
  * everything about the workspace and the account and opens upward. Search is
  * the command menu, from the top bar. It collapses to an icon rail in the same
  * order, and on a phone it opens as a sheet.
@@ -62,7 +62,7 @@ export function AppSidebar({
   const { isMobile, setOpenMobile } = useSidebar();
   const isOpen = (piece: SidebarPiece) =>
     pathname === `/pieces/${piece.id}` || pathname.startsWith(`/pieces/${piece.id}/`);
-  // The piece open, when it is listed under Essays; otherwise Essays itself is the page.
+  // The piece open, when it is listed under Atomic Essays; otherwise Atomic Essays itself is the page.
   const listedPiece = pieces.some(isOpen);
   // On a phone the sheet closes once the writer has picked where to go.
   const closeSheet = () => {
@@ -99,7 +99,7 @@ export function AppSidebar({
                       </SidebarMenuBadge>
                     )}
                     {place === "essays" && pieces.length > 0 && (
-                      <SidebarMenuSub aria-label="Essays in progress">
+                      <SidebarMenuSub aria-label="Atomic essays in progress">
                         {pieces.map((piece) => {
                           const open = isOpen(piece);
                           return (
@@ -150,11 +150,11 @@ export function AppSidebar({
                   }}
                 />
               }
-              tooltip="New note"
+              tooltip="New capture"
               variant="muted"
             >
               <SquarePenIcon aria-hidden="true" strokeWidth={1.5} />
-              <span>New note</span>
+              <span>New capture</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>

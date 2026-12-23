@@ -129,7 +129,7 @@ describe("AppFrame", () => {
 
     expect(screen.getByRole("button", { name: "My workspace, workspace menu" })).toBeTruthy();
     expect(document.querySelector('[data-slot="sidebar-menu-badge"]')).toBeNull();
-    expect(screen.queryByRole("list", { name: "Essays in progress" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Atomic essays in progress" })).toBeNull();
   });
 
   it("sends a signed-out visitor to sign in", async () => {

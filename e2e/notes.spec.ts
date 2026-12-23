@@ -51,7 +51,7 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
 
   // Caught in place with New note, opened from its row in the inbox, written on and filed with a kind in one action.
   await page.goto("/essays");
-  await page.getByRole("link", { name: "New note" }).click();
+  await page.getByRole("link", { name: "New capture" }).click();
   await expect(capture(page)).toBeFocused();
   await capture(page).fill(markdown);
   await page.keyboard.press("Escape");
@@ -130,7 +130,7 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   // Typed, then straight to another page.
   await openNote(page, id);
   await page.getByLabel("Body").fill("Typed, then left at once");
-  await page.getByRole("link", { name: "Notecards" }).click();
+  await page.getByRole("link", { name: "Primitives" }).click();
   await expect(page).toHaveURL("/notecards");
   await expect.poll(() => bodyOf(id)).toBe("Typed, then left at once");
 
@@ -190,21 +190,21 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
 
   // Found by tag and by text search, which only Postgres runs.
   await page.goto("/notecards");
-  const list = page.getByRole("list", { name: "Notes" });
+  const list = page.getByRole("list", { name: "Primitives" });
   await expect(list.getByRole("listitem")).toHaveCount(4);
   await pick(page, "Filter by tag", "paper");
   await expect(page).toHaveURL(/tag=/);
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await pick(page, "Filter by tag", "All tags");
   await expect(page).not.toHaveURL(/tag=/);
-  await page.getByRole("searchbox", { name: "Search notes" }).fill("notebook");
-  await page.getByRole("searchbox", { name: "Search notes" }).press("Enter");
+  await page.getByRole("searchbox", { name: "Search primitives" }).fill("notebook");
+  await page.getByRole("searchbox", { name: "Search primitives" }).press("Enter");
   await expect(page).toHaveURL(/q=notebook/);
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await expect(list.getByText("Two stops of writing by hand")).toBeVisible();
   await expect(list.getByText("Paper is where thinking happens")).toBeVisible();
-  await page.getByRole("searchbox", { name: "Search notes" }).fill("drafts");
-  await page.getByRole("searchbox", { name: "Search notes" }).press("Enter");
+  await page.getByRole("searchbox", { name: "Search primitives" }).fill("drafts");
+  await page.getByRole("searchbox", { name: "Search primitives" }).press("Enter");
   await expect(page).toHaveURL(/q=drafts/);
   await expect(list.getByRole("listitem")).toHaveCount(1);
 
@@ -220,10 +220,10 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   await seedLinks(signedIn.id, [[id, otherId]]);
   await list.getByRole("link", { name: /Why my drafts still stall/ }).click();
   await expect(page.getByRole("button", { name: /Delete/ })).toHaveCount(0);
-  await page.getByRole("button", { name: "Note actions" }).click();
-  await page.getByRole("menuitem", { name: "Delete note" }).click();
+  await page.getByRole("button", { name: "Primitive actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete primitive" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  const deleted = page.getByRole("status").filter({ hasText: "Note deleted." });
+  const deleted = page.getByRole("status").filter({ hasText: "Primitive deleted." });
   await expect(deleted).toBeVisible();
   await expect.poll(() => noteRow(id)).toBeNull();
   await deleted.getByRole("button", { name: "Undo" }).click();
@@ -232,9 +232,9 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   expect(await tagsOfNote(id)).toEqual(["Thinking"]);
   expect(await linksOf(id)).toEqual([otherId]);
 
-  // Left alone, the delete stands and the page goes back to Notecards.
-  await page.getByRole("button", { name: "Note actions" }).click();
-  await page.getByRole("menuitem", { name: "Delete note" }).click();
+  // Left alone, the delete stands and the page goes back to Primitives.
+  await page.getByRole("button", { name: "Primitive actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete primitive" }).click();
   await expect(page).toHaveURL("/notecards", { timeout: 15_000 });
   await expect(page.getByRole("link", { name: /Why my drafts still stall/ })).toHaveCount(0);
   const { count } = await adminClient().from("notes").select("*", { count: "exact", head: true }).eq("id", id);

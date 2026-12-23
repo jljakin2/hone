@@ -111,7 +111,7 @@ export function TagPicker({
         isItemEqualToValue={sameTag}
         itemToStringLabel={(option: Option) => option.name}
       >
-        <ComboboxChips ref={anchor} aria-label={selected.length ? "Tags on this note" : undefined}>
+        <ComboboxChips ref={anchor} aria-label={selected.length ? "Tags on this" : undefined}>
           <ComboboxValue>
             {(value: Option[]) =>
               value.map((tag) => (

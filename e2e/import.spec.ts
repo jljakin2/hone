@@ -34,9 +34,9 @@ async function importedNotes(accountId: string) {
 test("A16 the import page shows where to find a vault and names a folder picked above it; a vault is previewed with nothing saved, brought in as notes with their tags, links and images, each image shown where a note embeds it, and brought in again adds nothing and keeps the writer's edits", async ({ page, signedIn }) => {
   await page.goto("/notecards");
   await page.getByRole("button", { name: /workspace menu/ }).click();
-  await page.getByRole("menuitem", { name: "Import notes" }).click();
+  await page.getByRole("menuitem", { name: "Import a vault" }).click();
   await expect(page).toHaveURL("/import");
-  await expect(page.getByRole("heading", { name: "Import notes", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Import a vault", level: 1 })).toBeVisible();
 
   // The fastest way in is on the page; the full guide opens in place.
   await expect(page.getByRole("list", { name: "The fastest way in" })).toBeVisible();
@@ -48,33 +48,33 @@ test("A16 the import page shows where to find a vault and names a folder picked 
 
   // A folder picked above the vault is named before anything is read, and the vault inside can be taken from it.
   await chooseFolder(page, aboveAVault);
-  await expect(page.getByRole("region", { name: "Import notes" }).getByRole("alert")).toContainText(
+  await expect(page.getByRole("region", { name: "Import a vault" }).getByRole("alert")).toContainText(
     "You picked “Documents”. Your vault is “Notes”, inside it at Writing/Notes. Choose “Notes”.",
   );
   await expect(page.getByRole("button", { name: /^Import/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Bring in “Notes” only" }).click();
-  await expect(row(page.getByRole("region", { name: "What will come in" }), "Notes")).toHaveText("2 new");
+  await expect(row(page.getByRole("region", { name: "What will come in" }), "Markdown files")).toHaveText("2 new");
   await page.getByRole("button", { name: "Choose another folder" }).click();
 
   // The vault itself: no warning, straight to what will come in.
   await chooseFolder(page);
   const preview = page.getByRole("region", { name: "What will come in" });
-  await expect(row(preview, "Notes")).toHaveText("4 new");
+  await expect(row(preview, "Markdown files")).toHaveText("4 new");
   await expect(row(preview, "Tags")).toHaveText("5 new");
   await expect(row(preview, "Links")).toHaveText("4 new");
   await expect(row(preview, "Links to missing files")).toHaveText("2");
   await expect(row(preview, "Images, videos, PDFs and audio")).toHaveText("5 new, 3 KB");
   await expect(row(preview, "Not brought in")).toHaveText("1");
-  await expect(page.getByRole("button", { name: "Import 4 notes, 2 images, 1 video, 1 PDF and 1 audio file" })).toBeEnabled();
-  await expect(page.getByRole("region", { name: "Import notes" }).getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Import 4 Markdown files, 2 images, 1 video, 1 PDF and 1 audio file" })).toBeEnabled();
+  await expect(page.getByRole("region", { name: "Import a vault" }).getByRole("alert")).toHaveCount(0);
   await expect(page.getByText("may be a folder inside your vault")).toHaveCount(0);
 
   expect(await counts(signedIn.id)).toEqual({ notes: 0, tags: 0, links: 0 });
 
-  await page.getByRole("button", { name: "Import 4 notes, 2 images, 1 video, 1 PDF and 1 audio file" }).click();
+  await page.getByRole("button", { name: "Import 4 Markdown files, 2 images, 1 video, 1 PDF and 1 audio file" }).click();
   await expect(page.getByRole("heading", { name: "Import finished" })).toBeVisible();
   const result = page.getByRole("region", { name: "Import finished" });
-  await expect(row(result, "Notes")).toHaveText("4 brought in");
+  await expect(row(result, "Markdown files")).toHaveText("4 brought in");
   await expect(row(result, "Tags")).toHaveText("5 created");
   await expect(row(result, "Links")).toHaveText("4 made");
   await expect(row(result, "Images, videos, PDFs and audio")).toHaveText("5 brought in, 3 KB");
@@ -105,9 +105,9 @@ test("A16 the import page shows where to find a vault and names a folder picked 
     { source: null, source_page: null },
   ]);
 
-  await page.getByRole("link", { name: "Open Notecards" }).click();
-  await page.getByRole("list", { name: "Notes" }).getByRole("link", { name: /Small habits/ }).click();
-  const linked = page.getByRole("region", { name: "Tie it back" }).getByRole("list", { name: "Linked notes" });
+  await page.getByRole("link", { name: "Open Primitives" }).click();
+  await page.getByRole("list", { name: "Primitives" }).getByRole("link", { name: /Small habits/ }).click();
+  const linked = page.getByRole("region", { name: "Tie it back" }).getByRole("list", { name: "Linked primitives" });
   await expect(linked.getByRole("link")).toHaveText(["Compounding", "Deep work", "Welcome"]);
 
   // An image a note embeds shows where the embed sits, on a phone too, its text kept as written.
@@ -179,7 +179,7 @@ test("A16 the import page shows where to find a vault and names a folder picked 
   await page.goto("/import");
   await chooseFolder(page);
   const again = page.getByRole("region", { name: "What will come in" });
-  await expect(row(again, "Notes")).toHaveText("0 new, 4 already here");
+  await expect(row(again, "Markdown files")).toHaveText("0 new, 4 already here");
   await expect(row(again, "Tags")).toHaveText("0 new");
   await expect(row(again, "Links")).toHaveText("0 new");
   await expect(row(again, "Files")).toHaveText("0 new, 5 already here");

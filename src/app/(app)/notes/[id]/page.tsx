@@ -8,13 +8,13 @@ import { getNoteTitle } from "@/lib/notes/queries";
 import { createClient } from "@/lib/supabase/server";
 import { tabTitle } from "@/lib/tab-title";
 
-/** The tab names the note. The tab is no reason to fail the page, so a note it cannot read is "Untitled note". */
+/** The tab names the note. The tab is no reason to fail the page, so a note it cannot read is "Untitled". */
 export async function generateMetadata({ params }: PageProps<"/notes/[id]">): Promise<Metadata> {
   const raw = (await params).id;
   const title = isUuid(raw)
     ? await getNoteTitle(await createClient(), raw.toLowerCase()).catch(() => null)
     : null;
-  return { title: tabTitle(title || "Untitled note") };
+  return { title: tabTitle(title || "Untitled") };
 }
 
 export default function NotePage({

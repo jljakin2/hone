@@ -30,11 +30,11 @@ export function SortNotes({ waiting }: { waiting: ShelfCounts | null }) {
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <h2 id={headingId} className="text-sm font-medium text-balance">
-          {done ? "Notes sorted" : "Sort the notes already here"}
+          {done ? "Vault sorted" : "Sort what is already here"}
         </h2>
         <p className="text-sm text-muted-foreground text-pretty">
           {done
-            ? "Each note is where its folder says. Kinds, tags and sources you set yourself are as you left them."
+            ? "Everything is where its folder says. Kinds, tags and sources you set yourself are as you left them."
             : "These came in before Hone read your vault’s folders. Sorting gives each its kind, tags and source, and changes no words."}
         </p>
       </div>
@@ -55,12 +55,12 @@ export function SortNotes({ waiting }: { waiting: ShelfCounts | null }) {
               });
             }}
           >
-            {sorting ? "Sorting…" : "Sort these notes"}
+            {sorting ? "Sorting…" : "Sort these"}
           </Button>
         </div>
       )}
       {done && done.stillNotes.length > 0 && (
-        <Listing title="Still notes" hint="These tag files or templates stay notes: an essay uses them, they hold an image, or you gave them a kind, tag, source or link of your own.">
+        <Listing title="Still primitives" hint="These tag files or templates stay primitives: an atomic essay uses them, they hold an image, or you gave them a kind, tag, source or link of your own.">
           {done.stillNotes.map(({ id, title }) => (
             <li key={id} className="px-4 py-2">
               <Link href={`/notes/${id}`} className="break-words underline-offset-4 hover:underline">

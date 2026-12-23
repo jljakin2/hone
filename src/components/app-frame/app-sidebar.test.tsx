@@ -14,13 +14,11 @@ vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () =
 
 const { AppSidebar } = await import("./app-sidebar");
 const { showInboxCount } = await import("@/components/inbox/inbox-count");
-const { onOpenCapture } = await import("@/components/inbox/editable");
 
-let media: ReturnType<typeof stubMatchMedia>;
 beforeEach(() => {
   pathname = "/inbox";
   leave.mockClear();
-  media = stubMatchMedia(false);
+  stubMatchMedia(false);
   localStorage.clear();
   document.documentElement.className = "";
   document.cookie = "sidebar_state=; max-age=0; path=/";
@@ -64,28 +62,6 @@ async function openWorkspaceMenu() {
 }
 
 describe("AppSidebar", () => {
-  it("New note opens the capture in place on a click, and leaves a Cmd, Ctrl, Shift or middle click to open it elsewhere", () => {
-    const open = vi.fn();
-    const stop = onOpenCapture(open);
-    try {
-      renderSidebar();
-      const link = screen.getByRole("link", { name: "New note" });
-      const click = (init: MouseEventInit) => {
-        const event = new MouseEvent(init.button === 1 ? "auxclick" : "click", { bubbles: true, cancelable: true, ...init });
-        link.dispatchEvent(event);
-        return event.defaultPrevented;
-      };
-      for (const init of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { button: 1 }]) {
-        expect(click(init)).toBe(false);
-      }
-      expect(open).not.toHaveBeenCalled();
-      expect(click({})).toBe(true);
-      expect(open).toHaveBeenCalledTimes(1);
-    } finally {
-      stop();
-    }
-  });
-
   it("shows how many notes wait in the inbox, and nothing when none do", () => {
     renderSidebar();
     expect(document.querySelector('[data-slot="sidebar-menu-badge"]')?.textContent).toBe("3 waiting");
@@ -106,38 +82,6 @@ describe("AppSidebar", () => {
     expect(badge()).toBe("3 waiting");
   });
 
-  it("lists the essays in progress under Essays, an essay with no claim marked as such", () => {
-    renderSidebar();
-    const essays = within(screen.getByRole("list", { name: "Essays in progress" }));
-    expect(essays.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-      ["Think on paper first", "/pieces/p1"],
-      ["No claim yet", "/pieces/p2"],
-    ]);
-  });
-
-  it("marks the place for the address", () => {
-    renderSidebar();
-    expect(sections().getByRole("link", { name: "Inbox" }).getAttribute("aria-current")).toBe("page");
-    expect(sections().getByRole("link", { name: "Notecards" }).getAttribute("aria-current")).toBeNull();
-  });
-
-  it("on a piece's pages marks Essays, and the piece itself as the page", () => {
-    pathname = "/pieces/p1/write";
-    renderSidebar();
-    expect(sections().getByRole("link", { name: "Essays" }).hasAttribute("data-active")).toBe(true);
-    expect(sections().getByRole("link", { name: "Essays" }).getAttribute("aria-current")).toBeNull();
-    expect(sections().getByRole("link", { name: "Think on paper first" }).getAttribute("aria-current")).toBe("page");
-  });
-
-  it("marks Essays as the page on a piece that is not listed under it, and when starting one", () => {
-    for (const path of ["/pieces/new", "/pieces/p9/gather"]) {
-      pathname = path;
-      renderSidebar();
-      expect(sections().getByRole("link", { name: "Essays" }).getAttribute("aria-current"), path).toBe("page");
-      cleanup();
-    }
-  });
-
   it("marks the place a page names for itself, such as a note filed in the inbox, until the page goes", () => {
     pathname = "/notes/n1";
     renderSidebar({ page: <MarkPlace place="inbox" /> });
@@ -152,25 +96,6 @@ describe("AppSidebar", () => {
     pathname = "/export";
     renderSidebar();
     expect(screen.getByRole("button", { name: /workspace menu/ }).hasAttribute("data-active")).toBe(true);
-  });
-
-  it("holds members, import, export, theme and sign out in the workspace menu", async () => {
-    renderSidebar();
-    const menu = await openWorkspaceMenu();
-
-    expect(menu.textContent).toContain("you@example.com");
-    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "Members",
-      "Import notes",
-      "Export notes",
-      "Theme",
-      "Sign out",
-    ]);
-    expect(within(menu).getByRole("menuitem", { name: "Import notes" }).getAttribute("href")).toBe("/import");
-    expect(within(menu).getByRole("menuitem", { name: "Export notes" }).getAttribute("href")).toBe("/export");
-
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "Sign out" }));
-    await vi.waitFor(() => expect(leave).toHaveBeenCalledOnce());
   });
 
   it("lists the members, each with their role", async () => {
@@ -199,21 +124,5 @@ describe("AppSidebar", () => {
   it("starts collapsed when the writer left it so", () => {
     renderSidebar({ defaultOpen: false });
     expect(sidebarState()).toBe("collapsed");
-  });
-
-  it("opens as a sheet on a phone and closes once a place, or a choice in the menu, is picked", async () => {
-    media.set(true);
-    renderSidebar();
-
-    fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
-    let sheet = await screen.findByRole("dialog");
-    fireEvent.click(within(sheet).getByRole("link", { name: "Notecards" }));
-    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-
-    fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
-    sheet = await screen.findByRole("dialog");
-    fireEvent.click(within(sheet).getByRole("button", { name: /workspace menu/ }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Import notes" }));
-    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });

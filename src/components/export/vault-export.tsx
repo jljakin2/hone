@@ -18,7 +18,7 @@ import {
   type Missing,
 } from "@/lib/vault/export";
 
-const zipName = "hone-notes.zip";
+const zipName = "hone-vault.zip";
 
 type Step =
   | { name: "reading"; read: number }
@@ -92,7 +92,7 @@ export function VaultExport() {
   if (step.name === "reading") {
     return (
       <p role="status" className="text-sm text-muted-foreground text-pretty">
-        Reading your notes…{step.read > 0 && ` ${number(step.read)} so far`}
+        Reading your workspace…{step.read > 0 && ` ${number(step.read)} so far`}
       </p>
     );
   }
@@ -101,7 +101,7 @@ export function VaultExport() {
     return (
       <div className="flex flex-col gap-3">
         <Alert variant="destructive">
-          <AlertDescription>Your notes could not be read. Try again.</AlertDescription>
+          <AlertDescription>Your workspace could not be read. Try again.</AlertDescription>
         </Alert>
         <div>
           <Button
@@ -120,10 +120,11 @@ export function VaultExport() {
 
   const { exported } = step;
   const { counts } = exported;
-  if (counts.notes === 0 && counts.texts === 0) return <p className="text-sm text-muted-foreground text-pretty">There are no notes to export yet.</p>;
+  if (counts.notes === 0 && counts.texts === 0) return <p className="text-sm text-muted-foreground text-pretty">There is nothing to export yet.</p>;
 
+  const markdownFiles = counts.notes + counts.texts;
   const madeInHone = counts.madeInHone ? `, ${number(counts.madeInHone)} made in Hone` : "";
-  const tagsLeftOut = counts.tagsLeftOut ? `, ${number(counts.tagsLeftOut)} on no note left out` : "";
+  const tagsLeftOut = counts.tagsLeftOut ? `, ${number(counts.tagsLeftOut)} on nothing left out` : "";
   const imagesLeftOut = step.missing.length ? `, ${number(step.missing.length)} left out` : "";
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-6">
@@ -133,10 +134,10 @@ export function VaultExport() {
         </h2>
         <SummaryList
           rows={[
-            { label: "Notes", value: `${number(counts.notes)}${madeInHone}` },
+            { label: "Markdown files", value: `${number(markdownFiles)}${madeInHone}` },
+            ...(counts.texts ? [{ label: "Tag files and templates", value: number(counts.texts), part: true }] : []),
             { label: "Tags", value: `${number(counts.tags)}${tagsLeftOut}` },
             { label: "Links", value: number(counts.links) },
-            ...(counts.texts ? [{ label: "Tag files and templates", value: number(counts.texts) }] : []),
             ...(counts.images ? [{ label: "Images", value: number(counts.images) }] : []),
             ...(counts.vaultFiles
               ? [{ label: "Vault files", value: `${number(counts.vaultFiles - step.missing.length)}${imagesLeftOut}` }]
@@ -155,7 +156,7 @@ export function VaultExport() {
             }}
           >
             <DownloadIcon data-icon="inline-start" aria-hidden="true" strokeWidth={1.5} />
-            Download {number(counts.notes)} {counts.notes === 1 ? "note" : "notes"}
+            Download {number(markdownFiles)} {markdownFiles === 1 ? "Markdown file" : "Markdown files"}
           </Button>
           {step.downloaded && (
             <p role="status" className="text-sm text-muted-foreground">

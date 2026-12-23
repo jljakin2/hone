@@ -40,7 +40,7 @@ function groups(mac: boolean): { heading: string; rows: Row[]; marks?: boolean }
   return [
     { heading: "Anywhere in Hone", rows: Object.values(appKeys) },
     {
-      heading: "In a note",
+      heading: "While writing",
       rows: [
         ...[noteKeys.bold, noteKeys.italic, noteKeys.link, noteKeys.strike, noteKeys.code].map((key) => editorRow(key, mac)),
         // The toolbar's Slack key for a bullet sits beside Notion's.

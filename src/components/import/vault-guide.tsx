@@ -65,7 +65,7 @@ export function QuickSteps({ device }: { device: Device | null }) {
   }
   return (
     <ol aria-label="The fastest way in" className={steps}>
-      <li>In Obsidian, right-click any note and choose {revealItem(device?.os)}.</li>
+      <li>In Obsidian, right-click any file and choose {revealItem(device?.os)}.</li>
       <li>
         Drag your vault folder onto this page, or press <strong className="font-medium">Choose a folder</strong> and
         pick it. <span className="text-muted-foreground">It has your vault’s name, shown at the bottom left of Obsidian.</span>
@@ -80,7 +80,7 @@ export function NeedsAComputer() {
     <div className="flex flex-col gap-1 rounded-lg border border-dashed px-6 py-10 text-center">
       <p className="text-sm font-medium text-balance">Bringing in a vault needs a computer.</p>
       <p className="text-sm text-muted-foreground text-pretty">
-        This browser can’t pick a folder. Open Hone on your computer and come back to Import notes.
+        This browser can’t pick a folder. Open Hone on your computer and come back to this page.
       </p>
     </div>
   );
@@ -98,7 +98,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 const fromObsidian = (
   <Section key="obsidian" title="From inside Obsidian">
     <li>
-      Right-click any note in the file list, choose <strong className="font-medium">Copy path</strong>, then the one
+      Right-click any file in the file list, choose <strong className="font-medium">Copy path</strong>, then the one
       from the system root.
     </li>
     <li>
@@ -143,7 +143,7 @@ const inICloud = (
       paste <code className="font-mono text-xs break-words">{icloudFolder}</code>.
     </li>
     <li>
-      If notes are missing, right-click the Obsidian folder in iCloud Drive, choose{" "}
+      If files are missing, right-click the Obsidian folder in iCloud Drive, choose{" "}
       <strong className="font-medium">Keep Downloaded</strong> (macOS 15 and later), then pick the vault again.
     </li>
   </Section>

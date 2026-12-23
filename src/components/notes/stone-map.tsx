@@ -33,7 +33,7 @@ type StoneMapProps = {
   stones: Stones;
   /** Names the map for a screen reader. */
   label: string;
-  /** Says what the middle stone is, before its title: "This note". */
+  /** Says what the middle stone is, before its title: "This primitive". */
   centreLabel: string;
   /** Names the list of near stones. */
   nearLabel: string;
@@ -204,7 +204,7 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
             ))}
           </ul>
           {placed.essays.length > 0 && (
-            <ul aria-label="Essays that use this note">
+            <ul aria-label="Atomic essays that use this">
               {placed.essays.map((essay) => (
                 <li
                   key={essay.id}
@@ -245,7 +245,7 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
         {placed.essays.length > 0 && (
           <span className="flex items-center gap-1.5">
             <span className="h-2.5 w-3 rounded-xs border border-s-2 border-s-foreground/60" />
-            Essay
+            Atomic essay
           </span>
         )}
       </div>

@@ -98,7 +98,7 @@ test("A14 a writer types under each point in the board's order, keeps every try 
     await another.fill(attempt);
     await another.press("Enter");
   }
-  const list = tries(page).getByRole("radiogroup", { name: "Which try goes in the piece" });
+  const list = tries(page).getByRole("radiogroup", { name: "Which try goes in the atomic essay" });
   await list.getByRole("radio", { name: /^Try 1/ }).focus();
   await page.keyboard.press("ArrowDown");
   await expect(list.getByRole("radio", { name: /^Try 2/ })).toBeChecked();

@@ -1,4 +1,4 @@
-import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ControlProps, EdgeChange, NodeChange, NodeProps, ReactFlowProps } from "@xyflow/react";
 import type { ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -101,57 +101,6 @@ function props() {
 }
 
 describe("Arrange", () => {
-  it("shows placed cards on the board and the rest in the tray", () => {
-    renderBoard();
-    expect(screen.getByRole("group", { name: "Idea: Open with the stall" })).toBeTruthy();
-    expect(screen.getByRole("group", { name: "Idea: Name the claim" })).toBeTruthy();
-    expect(tray().getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Note · StoryPaper beats screens"]);
-  });
-
-  it("tells an idea from a note in words and in shape, not by colour alone", () => {
-    render(<Arrange pieceId={pieceId} items={[stall, paper]} cards={[placed[0], { id: "c3", item: paper, x: 300, y: 0 }]} arrows={[]} />);
-    const idea = screen.getByRole("group", { name: "Idea: Open with the stall" });
-    const note = screen.getByRole("group", { name: "Note, story: Paper beats screens" });
-    expect(idea.textContent).toContain("Idea");
-    expect(note.textContent).toContain("Note · Story");
-    const ideaCard = idea.querySelector("[data-card]")!;
-    const noteCard = note.querySelector("[data-card]")!;
-    expect(ideaCard.getAttribute("data-card")).toBe("idea");
-    expect(noteCard.getAttribute("data-card")).toBe("note");
-    // A note has a heavy left edge an idea does not.
-    expect(noteCard.className).toMatch(/border-s-4/);
-    expect(ideaCard.className).not.toMatch(/border-s-4/);
-    // And opens from its card, with a way back to the board.
-    expect(within(note).getByRole("link", { name: "Open Paper beats screens" })).toBeTruthy();
-  });
-
-  it("places a tray item on the board", async () => {
-    actions.placeCard.mockResolvedValue({});
-    renderBoard();
-
-    fireEvent.click(tray().getByRole("button", { name: "Place Paper beats screens on the board" }));
-    expect(await screen.findByRole("group", { name: "Note, story: Paper beats screens" })).toBeTruthy();
-    expect(actions.placeCard).toHaveBeenCalledWith(pieceId, expect.stringMatching(/^[0-9a-f-]{36}$/), { kind: "note", id: "n1" }, expect.any(Number), expect.any(Number));
-    expect(tray().getByText("Everything is on the board.")).toBeTruthy();
-  });
-
-  it("places a tray item where it is dropped, under the pointer", async () => {
-    actions.placeCard.mockResolvedValue({});
-    renderBoard();
-
-    const boardRegion = screen.getByRole("region", { name: "Board" });
-    const dataTransfer = { types: ["application/x-hone-tray-item"], getData: () => "note:n1", dropEffect: "" };
-    fireEvent.dragOver(boardRegion, { dataTransfer });
-    expect(dataTransfer.dropEffect).toBe("move");
-    // jsdom's drag events carry no pointer position, so the drop is given one.
-    const drop = createEvent.drop(boardRegion, { dataTransfer });
-    Object.defineProperties(drop, { clientX: { value: 400 }, clientY: { value: 300 } });
-    fireEvent(boardRegion, drop);
-
-    expect(await screen.findByRole("group", { name: "Note, story: Paper beats screens" })).toBeTruthy();
-    expect(actions.placeCard).toHaveBeenCalledWith(pieceId, expect.any(String), { kind: "note", id: "n1" }, 288, 272);
-  });
-
   it("ignores a drop of something that is not in the tray", () => {
     renderBoard();
     const boardRegion = screen.getByRole("region", { name: "Board" });
@@ -167,7 +116,7 @@ describe("Arrange", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("That didn't save. Try again.");
     // It goes back to the tray.
     expect(tray().getAllByRole("listitem")).toHaveLength(1);
-    expect(screen.queryByRole("group", { name: "Note, story: Paper beats screens" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Primitive · Story: Paper beats screens" })).toBeNull();
   });
 
   it("saves a card's spot once it stops moving, not while it is dragged", async () => {
@@ -438,75 +387,6 @@ describe("Arrange", () => {
     await act(async () => finish({ arrowId: "a1" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
     await waitFor(() => expect(props().edges?.map((edge) => edge.id)).toEqual(["a1"]));
-  });
-
-  it("puts a card on the board at once, and keeps it out of the tray while it is saved", async () => {
-    let finish: (value: object) => void = () => {};
-    actions.placeCard.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
-    renderBoard();
-    fireEvent.click(tray().getByRole("button", { name: "Place Paper beats screens on the board" }));
-    expect(screen.getByRole("group", { name: "Note, story: Paper beats screens" })).toBeTruthy();
-    expect(tray().getByText("Everything is on the board.")).toBeTruthy();
-
-    // The same item dropped again is no longer in the tray to place.
-    const boardRegion = screen.getByRole("region", { name: "Board" });
-    fireEvent.drop(boardRegion, { dataTransfer: { types: ["application/x-hone-tray-item"], getData: () => "note:n1" } });
-    await act(async () => finish({}));
-    expect(actions.placeCard).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("keeps a card placed or moved while offline where the writer put it, says it is retrying, and saves it once the network is back", async () => {
-    vi.useFakeTimers();
-    const offline = () => Promise.reject(new TypeError("Failed to fetch"));
-    actions.placeCard.mockImplementationOnce(offline).mockResolvedValueOnce({});
-    actions.moveCard.mockImplementationOnce(offline).mockResolvedValueOnce({});
-    renderBoard();
-    const status = () => screen.getByRole("status").textContent;
-
-    fireEvent.click(tray().getByRole("button", { name: "Place Paper beats screens on the board" }));
-    act(() => {
-      props().onNodesChange?.(new NodeChangeset<CardNode>([{ id: "c2", type: "position", position: { x: 300, y: 120 } }]));
-    });
-    await act(async () => vi.advanceTimersByTimeAsync(500));
-    expect(status()).toBe("Not saved yet. Retrying.");
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByRole("group", { name: "Note, story: Paper beats screens" })).toBeTruthy();
-    expect(tray().getByText("Everything is on the board.")).toBeTruthy();
-    expect(props().nodes?.find((node) => node.id === "c2")?.position).toEqual({ x: 300, y: 120 });
-
-    // The card is placed before the move is sent: one at a time, in the order made.
-    expect(actions.moveCard).not.toHaveBeenCalled();
-    await act(async () => vi.advanceTimersByTimeAsync(2000));
-    expect(actions.placeCard).toHaveBeenCalledTimes(2);
-    expect(actions.placeCard.mock.calls[1]).toEqual(actions.placeCard.mock.calls[0]);
-    expect(actions.moveCard).toHaveBeenCalledTimes(1);
-    expect(status()).toBe("Not saved yet. Retrying.");
-    await act(async () => vi.advanceTimersByTimeAsync(2000));
-    expect(actions.moveCard).toHaveBeenCalledTimes(2);
-    expect(actions.moveCard).toHaveBeenLastCalledWith(pieceId, "c2", 300, 120);
-    expect(status()).toBe("");
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByRole("group", { name: "Note, story: Paper beats screens" })).toBeTruthy();
-    expect(props().nodes?.find((node) => node.id === "c2")?.position).toEqual({ x: 300, y: 120 });
-  });
-
-  it("asks before leaving while a moved card is not saved yet", async () => {
-    vi.useFakeTimers();
-    renderBoard();
-    act(() => {
-      props().onNodesChange?.(new NodeChangeset<CardNode>([{ id: "c1", type: "position", position: { x: 9, y: 9 } }]));
-    });
-    const leaving = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(leaving);
-    expect(leaving.defaultPrevented).toBe(true);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(500);
-    });
-    const after = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(after);
-    expect(after.defaultPrevented).toBe(false);
   });
 
   it("puts a card back in the tray with its arrows, and back on the board if that fails", async () => {

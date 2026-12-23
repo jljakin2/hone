@@ -23,9 +23,9 @@ function filesIn(folder: string): Map<string, string> {
 /** The downloaded folder: each note's text, and each image's bytes. */
 async function downloadExport(page: Page, notes?: number) {
   const downloading = page.waitForEvent("download");
-  await page.getByRole("button", { name: notes ? `Download ${notes} notes` : /^Download \d+ notes$/ }).click();
+  await page.getByRole("button", { name: notes ? `Download ${notes} Markdown files` : /^Download \d+ Markdown files$/ }).click();
   const download = await downloading;
-  expect(download.suggestedFilename()).toBe("hone-notes.zip");
+  expect(download.suggestedFilename()).toBe("hone-vault.zip");
   const zip = Object.entries(unzipSync(new Uint8Array(readFileSync(await download.path()))));
   const texts = new Map(zip.filter(([file]) => file.endsWith(".md")).map(([file, bytes]) => [file, strFromU8(bytes)]));
   const images = new Map(zip.filter(([file]) => !file.endsWith(".md")).map(([file, bytes]) => [file, bytes]));
@@ -71,12 +71,12 @@ test("A17 the sample vault comes back out byte for byte, its image included, and
 
   await page.goto("/notecards");
   await page.getByRole("button", { name: /workspace menu/ }).click();
-  await page.getByRole("menuitem", { name: "Export notes" }).click();
+  await page.getByRole("menuitem", { name: "Export a vault" }).click();
   await expect(page).toHaveURL("/export");
-  await expect(page.getByRole("heading", { name: "Export notes", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Export a vault", level: 1 })).toBeVisible();
 
   const untouched = page.getByRole("region", { name: "What will go out" });
-  await expect(row(untouched, "Notes")).toHaveText("4");
+  await expect(row(untouched, "Markdown files")).toHaveText("4");
   await expect(row(untouched, "Tags")).toHaveText("5");
   await expect(row(untouched, "Links")).toHaveText("4");
   await expect(row(untouched, "Vault files")).toHaveText("5");
@@ -141,24 +141,24 @@ test("A17 the sample vault comes back out byte for byte, its image included, and
   ]);
 
   await page.goto(`/notes/${made}`);
-  await page.getByRole("combobox", { name: "Link a note" }).fill("Welc");
+  await page.getByRole("combobox", { name: "Link a primitive" }).fill("Welc");
   await page.getByRole("option", { name: "Welcome", exact: true }).click();
   const tieItBack = page.getByRole("region", { name: "Tie it back" });
-  await expect(tieItBack.getByRole("list", { name: "Linked notes" }).getByRole("link", { name: "Welcome" })).toBeVisible();
+  await expect(tieItBack.getByRole("list", { name: "Linked primitives" }).getByRole("link", { name: "Welcome" })).toBeVisible();
   // The page shows the link before the server has it; wait for the server.
   await expect.poll(async () => (await workspaceAsWritten(signedIn.id)).links).toContain("Welcome ↔ What? Why");
   const before = await workspaceAsWritten(signedIn.id);
 
   await page.goto("/export");
   const summary = page.getByRole("region", { name: "What will go out" });
-  await expect(row(summary, "Notes")).toHaveText("7, 3 made in Hone");
-  await expect(row(summary, "Tags")).toHaveText("7, 1 on no note left out");
+  await expect(row(summary, "Markdown files")).toHaveText("7, 3 made in Hone");
+  await expect(row(summary, "Tags")).toHaveText("7, 1 on nothing left out");
   await expect(row(summary, "Images")).toHaveText("1");
   await expect(row(summary, "Different from the vault")).toHaveText("7");
   const differences = page.getByRole("list", { name: "Differences" }).getByRole("listitem");
   await expect(differences).toHaveText([
-    /^WorkspaceTags on no note aren’t exported: alpha\. A vault keeps tags only on notes\.$/,
-    /^WorkspaceTag “Writing” comes back as “WRITING”: Alpha is the first note to write it that way\.$/,
+    /^WorkspaceTags on nothing aren’t exported: alpha\. A vault keeps tags only on its files\.$/,
+    /^WorkspaceTag “Writing” comes back as “WRITING”: Alpha is the first file to write it that way\.$/,
     /^Alpha\.mdMade in Hone\.$/,
     /^Habits\.mdFrontmatter: tags updated\.$/,
     new RegExp(
@@ -276,7 +276,7 @@ test("A21 a vault sorted into folders comes in by its folders and back out byte 
     for (const [file, text] of original) expect(texts.get(file), file).toBe(text);
   };
 
-  await importFolder(page, 13, shelvedVault);
+  await importFolder(page, 19, shelvedVault);
   const admin = adminClient();
   const workspaceId = await workspaceIdOf(signedIn.id);
   const plain = { inbox: false, type: null, source: null, from: null, tags: [] as string[] };
@@ -382,12 +382,12 @@ test("A21 a vault sorted into folders comes in by its folders and back out byte 
   );
 
   await page.goto("/import");
-  await page.getByRole("button", { name: "Sort these notes" }).click();
-  const result = page.getByRole("region", { name: "Notes sorted" });
+  await page.getByRole("button", { name: "Sort these" }).click();
+  const result = page.getByRole("region", { name: "Vault sorted" });
   await expect(row(result, "Tag files")).toHaveText("4, now tags");
   await expect(row(result, "Sources")).toHaveText("5");
   await expect(row(result, "In the inbox")).toHaveText("2");
-  await expect(result.getByRole("list", { name: "Still notes" }).getByRole("listitem")).toHaveText(["Primitive", "unused"]);
+  await expect(result.getByRole("list", { name: "Still primitives" }).getByRole("listitem")).toHaveText(["Primitive", "unused"]);
 
   const resorted = await shelvesOf(workspaceId);
   expect(resorted).toEqual({
@@ -420,8 +420,8 @@ test("A21 a vault sorted into folders comes in by its folders and back out byte 
 
   // Run again there is nothing left to sort, and only what was set by hand differs on the way out.
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Import notes" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sort these notes" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Import a vault" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sort these" })).toHaveCount(0);
   await set("The first draft", { kind: "story" });
   await admin.from("note_tags").delete().eq("tag_id", own.data.id);
   original.set("2. 🌊 Source/Articles/On habits.md", "---\nsource: A friend\n---\n# On habits\n");

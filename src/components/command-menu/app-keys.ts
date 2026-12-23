@@ -5,7 +5,7 @@
  */
 export const appKeys = {
   menu: { label: "Search", keys: ["Mod-P", "Mod-K"] },
-  newNote: { label: "New note", keys: ["N"] },
+  newNote: { label: "New capture", keys: ["N"] },
   sidebar: { label: "Hide or show the sidebar", keys: ["Mod-\\"] },
   theme: { label: "Switch light and dark", keys: ["Mod-Shift-L"] },
   back: { label: "Go back", keys: ["Mod-["] },

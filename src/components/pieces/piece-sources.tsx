@@ -53,7 +53,7 @@ export function PieceSources({
       <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
         <SheetHeader>
           <SheetTitle>Sources</SheetTitle>
-          <SheetDescription>Where this essay’s gathered notes came from, as you gave them.</SheetDescription>
+          <SheetDescription>Where this atomic essay’s primitives came from, as you gave them.</SheetDescription>
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4">
           {groups.length > 0 && (
@@ -83,7 +83,7 @@ export function PieceSources({
             </SourceSection>
           )}
           {!groups.length && !unsourced.length && (
-            <p className="text-sm text-muted-foreground text-pretty">No notes gathered yet. Gather some, and their sources show here.</p>
+            <p className="text-sm text-muted-foreground text-pretty">No primitives gathered yet. Gather some, and their sources show here.</p>
           )}
         </div>
       </SheetContent>

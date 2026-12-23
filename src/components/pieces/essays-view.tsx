@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import type { FinishedEssay } from "@/lib/notes/queries";
 import type { PieceSummary } from "@/lib/pieces/queries";
 import { type EssaysView, essaysViewCookie } from "@/lib/pieces/view";
 
@@ -23,10 +24,18 @@ function remember(view: EssaysView) {
  * The essays as a list or a board. The server reads the writer's last choice
  * from a cookie, so the page arrives already showing it.
  */
-export function EssaysViews({ pieces, initial }: { pieces: PieceSummary[]; initial: EssaysView }) {
+export function EssaysViews({
+  pieces,
+  finished,
+  initial,
+}: {
+  pieces: PieceSummary[];
+  finished: FinishedEssay[];
+  initial: EssaysView;
+}) {
   const [view, setView] = useState(initial);
 
-  if (!pieces.length) return <PieceList pieces={pieces} />;
+  if (!pieces.length && !finished.length) return <PieceList pieces={pieces} finished={finished} />;
 
   const choose = (next: EssaysView) => {
     setView(next);
@@ -35,7 +44,7 @@ export function EssaysViews({ pieces, initial }: { pieces: PieceSummary[]; initi
 
   return (
     <div className="flex flex-col gap-4">
-      <div role="group" aria-label="Show essays as" className="flex gap-0.5 self-end rounded-lg bg-muted p-0.5">
+      <div role="group" aria-label="Show atomic essays as" className="flex gap-0.5 self-end rounded-lg bg-muted p-0.5">
         {views.map(({ value, label }) => (
           <Button
             key={value}
@@ -48,7 +57,7 @@ export function EssaysViews({ pieces, initial }: { pieces: PieceSummary[]; initi
           </Button>
         ))}
       </div>
-      {view === "board" ? <PieceBoard pieces={pieces} /> : <PieceList pieces={pieces} />}
+      {view === "board" ? <PieceBoard pieces={pieces} finished={finished} /> : <PieceList pieces={pieces} finished={finished} />}
     </div>
   );
 }

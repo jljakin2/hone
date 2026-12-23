@@ -40,7 +40,7 @@ export function wrongPickMessage(check: WrongPick): string {
       const none = check.files === 1 ? "1 file, and it is not" : `${check.files} files, and none is`;
       // With no folder around them, the files are what was picked.
       const what = check.picked ? `${picked(check.picked)}: ${none}` : `You picked ${none}`;
-      return `${what} a Markdown note. Choose your vault: the folder with your vault’s name.`;
+      return `${what} a Markdown file. Choose your vault: the folder with your vault’s name.`;
     }
   }
 }
@@ -76,5 +76,5 @@ export function WrongPickAlert({ check, onTake }: { check: WrongPick; onTake: (v
 
 export function partOfAVaultNotice({ picked, links, missing }: { picked: string | null; links: number; missing: number }) {
   const name = picked ? quoted(picked) : "this folder";
-  return `${picked ? `You picked ${name}. It` : "This folder"} has no .obsidian folder, and ${missing} of its ${links} links point to notes outside it, so it may be a folder inside your vault. To bring in the whole vault, choose the folder that holds ${name}.`;
+  return `${picked ? `You picked ${name}. It` : "This folder"} has no .obsidian folder, and ${missing} of its ${links} links point to files outside it, so it may be a folder inside your vault. To bring in the whole vault, choose the folder that holds ${name}.`;
 }

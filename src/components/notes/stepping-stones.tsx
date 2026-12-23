@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
+import type { Thing } from "@/lib/notes/kinds";
 import type { Stones } from "@/lib/notes/stones";
 import { startPieceFromNotes } from "@/lib/pieces/actions";
 
@@ -19,7 +20,7 @@ import { pickCount, type Picking, StoneMap } from "./stone-map";
  * The writer can also pick two stones, this note among them, and start a
  * piece from them. While picking, the stones are toggles instead of links.
  */
-export function SteppingStones({ stones }: { stones: Stones }) {
+export function SteppingStones({ stones, thing = "primitive" }: { stones: Stones; thing?: Thing }) {
   const headingId = useId();
   const statusId = useId();
   const { near, essays, moreNear, moreFar, moreEssays } = stones;
@@ -69,27 +70,27 @@ export function SteppingStones({ stones }: { stones: Stones }) {
         if (picking && event.key === "Escape") stopPicking();
       }}
     >
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2 id={headingId} className="text-sm font-medium">
           Stepping stones
         </h2>
         {near.length > 0 && !picking && (
           <Button ref={pickButton} variant="muted" size="xs" onClick={() => setPicking(true)}>
-            Pick two to start a piece
+            Pick two to start an atomic essay
           </Button>
         )}
       </div>
       {near.length === 0 && essays.length === 0 ? (
         <p className="text-sm text-muted-foreground text-pretty">
-          No stepping stones yet. Tie this note to another and they appear here.
+          No stepping stones yet. Tie this {thing} to another and they appear here.
         </p>
       ) : (
         <>
           <StoneMap
             stones={stones}
-            label="Map of nearby notes"
-            centreLabel="This note"
-            nearLabel="Linked to this note"
+            label="Map of what is nearby"
+            centreLabel={`This ${thing}`}
+            nearLabel={`Linked to this ${thing}`}
             hrefFor={(id) => `/notes/${id}`}
             pick={pick}
           />
@@ -105,7 +106,7 @@ export function SteppingStones({ stones }: { stones: Stones }) {
                   aria-describedby={statusId}
                   onClick={start}
                 >
-                  Start a piece from these
+                  Start an atomic essay from these
                 </Button>
                 <Button size="sm" variant="ghost" onClick={stopPicking}>
                   Cancel
@@ -120,9 +121,9 @@ export function SteppingStones({ stones }: { stones: Stones }) {
           )}
           {(moreNear > 0 || moreFar > 0 || moreEssays > 0) && (
             <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground text-pretty">
-              {moreNear > 0 && <span>+{moreNear} more linked {moreNear === 1 ? "note" : "notes"}</span>}
+              {moreNear > 0 && <span>+{moreNear} more linked</span>}
               {moreFar > 0 && <span>+{moreFar} more one step further</span>}
-              {moreEssays > 0 && <span>+{moreEssays} more {moreEssays === 1 ? "essay" : "essays"}</span>}
+              {moreEssays > 0 && <span>+{moreEssays} more {moreEssays === 1 ? "atomic essay" : "atomic essays"}</span>}
             </p>
           )}
         </>

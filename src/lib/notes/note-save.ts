@@ -27,7 +27,7 @@ const unexpected = "Not saved yet.";
 const checkViolation = "23514";
 
 /** Said when the note was deleted while its words were on their way. */
-export const goneRefusal = "This note is gone, so these words were not kept.";
+export const goneRefusal = "This was deleted, so these words were not kept.";
 
 export function isNoteFields(value: unknown): value is NoteFields {
   return (
@@ -56,7 +56,7 @@ export function refusalFor(fields: NoteFields): string | undefined {
   if (fields.source.trim().length > sourceMax) return `Keep the source under ${sourceMax} characters.`;
   if ((fields.sourcePage ?? "").trim().length > sourcePageMax) return `Keep the page under ${sourcePageMax} characters.`;
   // Counted in characters, as Postgres counts them.
-  if ([...fields.body].length > bodyMax) return "Too long to keep as one note. Split it.";
+  if ([...fields.body].length > bodyMax) return "Too long to save. Split it in two.";
   return undefined;
 }
 

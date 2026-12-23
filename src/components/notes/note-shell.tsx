@@ -5,6 +5,7 @@ import { createContext, use, useCallback, useEffect, useRef, useState } from "re
 
 import { Button } from "@/components/ui/button";
 import { deleteNote, dropNoteImages, restoreNote, type DeletedNote } from "@/lib/notes/actions";
+import { capital, type Thing } from "@/lib/notes/kinds";
 import type { NoteFields } from "@/lib/notes/note-save";
 
 import { noteStore } from "./note-store";
@@ -12,10 +13,10 @@ import { noteStore } from "./note-store";
 /** How long an undo stays offered, as in the inbox. */
 export const undoFor = 6000;
 
-const DeleteContext = createContext<(() => void) | null>(null);
+const DeleteContext = createContext<((thing: Thing) => void) | null>(null);
 
-/** Deletes the note on this page, with an undo. For the note's own controls. */
-export function useDeleteNote(): () => void {
+/** Deletes the note on this page, with an undo. For the note's own controls, which know what it is called now. */
+export function useDeleteNote(): (thing: Thing) => void {
   const remove = use(DeleteContext);
   if (!remove) throw new Error("useDeleteNote is for a note inside NoteShell.");
   return remove;
@@ -29,12 +30,13 @@ type Pending = Promise<Gone | null>;
  * The note's page. Deleting hides it at once and offers an undo for six
  * seconds, with no question asked; the server follows behind. An undo shows
  * the note again at once, as it was, and puts it back behind. Left alone, the
- * delete stands and the page goes to Notecards. The note stays on the page,
- * hidden, so an undo brings back exactly what was on screen.
+ * delete stands and the page goes to Primitives, or from an atomic essay to
+ * Atomic Essays. The note stays on the page, hidden, so an undo brings back
+ * exactly what was on screen.
  */
 export function NoteShell({ noteId, children }: { noteId: string; children: React.ReactNode }) {
   const router = useRouter();
-  const [deleted, setDeleted] = useState(false);
+  const [deleted, setDeleted] = useState<Thing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pending = useRef<Pending | null>(null);
   const undone = useRef<Pending | null>(null);
@@ -63,23 +65,23 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
   );
 
   // The undo runs out only once the delete has gone through, so a delete that fails is always said.
-  function offerUndo(gone: Pending) {
+  function offerUndo(gone: Pending, thing: Thing) {
     pending.current = gone;
-    setDeleted(true);
+    setDeleted(thing);
     clearTimeout(timer.current);
     void gone.then(
       () => {
         if (pending.current !== gone) return;
         timer.current = setTimeout(() => {
           finish();
-          router.replace("/notecards");
+          router.replace(thing === "atomic essay" ? "/essays" : "/notecards");
         }, undoFor);
       },
       () => undefined,
     );
   }
 
-  function remove() {
+  function remove(thing: Thing) {
     setError(null);
     // Words still on their way land first, so an undo brings back the latest.
     const gone: Pending = noteStore
@@ -97,19 +99,19 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
       if (pending.current !== gone) return;
       clearTimeout(timer.current);
       pending.current = null;
-      setDeleted(false);
+      setDeleted(null);
       setError("That didn't delete. Try again.");
     });
-    offerUndo(gone);
+    offerUndo(gone, thing);
   }
 
-  function undo() {
+  function undo(thing: Thing) {
     clearTimeout(timer.current);
     const gone = pending.current;
     undone.current = gone;
     pending.current = null;
     setError(null);
-    setDeleted(false);
+    setDeleted(null);
     void gone
       ?.then(async (deletedNote) => {
         if (!deletedNote) return;
@@ -124,7 +126,7 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
           return;
         }
         setError(result.error);
-        offerUndo(Promise.resolve(deletedNote));
+        offerUndo(Promise.resolve(deletedNote), thing);
       })
       // The delete itself failed: the note never went, and remove() has said so.
       .catch(() => undefined);
@@ -138,8 +140,8 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
     <DeleteContext value={remove}>
       {deleted && (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-          Note deleted.
-          <Button ref={undoButton} type="button" variant="link" size="xs" onClick={undo}>
+          {capital(deleted)} deleted.
+          <Button ref={undoButton} type="button" variant="link" size="xs" onClick={() => undo(deleted)}>
             Undo
           </Button>
         </p>
@@ -149,7 +151,7 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
           {error}
         </p>
       )}
-      <div hidden={deleted}>{children}</div>
+      <div hidden={deleted !== null}>{children}</div>
     </DeleteContext>
   );
 }

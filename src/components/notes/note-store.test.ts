@@ -101,7 +101,7 @@ describe("a note's words kept in the browser", () => {
   });
 
   it("lets go of words for a note that has gone when no page shows them, and keeps them while one does", async () => {
-    const gone = { error: "This note is gone, so these words were not kept.", refused: true };
+    const gone = { error: "This was deleted, so these words were not kept.", refused: true };
     fetchMock.mockImplementation(async () => Response.json(gone));
     noteStore.keep("unseen", fields);
     noteStore.keep("shown", fields);

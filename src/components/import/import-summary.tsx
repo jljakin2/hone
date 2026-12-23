@@ -50,14 +50,16 @@ export function shelfRows(counts: ShelfCounts): SummaryRow[] {
   add("Atomic essays", counts.atomicEssays);
   add("In the inbox", counts.inbox);
   add("Tag files", counts.tagFiles, [], ", now tags");
-  add("Templates", counts.templates, [], ", not notes; kept for export");
-  if (rows.length) add("Other notes", counts.other);
+  add("Templates", counts.templates, [], ", not primitives; kept for export");
+  if (rows.length) add("Other primitives", counts.other);
   return rows;
 }
 
 export type Counts = {
   shelves: ShelfCounts;
   notes: number;
+  /** Tag files and templates. */
+  texts: number;
   alreadyHere: number;
   tags: number;
   links: number;
@@ -91,7 +93,7 @@ export function summaryRows(counts: Counts, done: boolean): SummaryRow[] {
   const alreadyHere = (n: number) => (n ? `, ${number(n)} already here` : "");
   const images = counts.files || counts.filesAlreadyHere;
   return [
-    { label: "Notes", value: `${number(counts.notes)} ${done ? "brought in" : "new"}${alreadyHere(counts.alreadyHere)}` },
+    { label: "Markdown files", value: `${number(counts.notes + counts.texts)} ${done ? "brought in" : "new"}${alreadyHere(counts.alreadyHere)}` },
     ...shelfRows(counts.shelves),
     ...(images
       ? [
@@ -132,7 +134,7 @@ export function LeftOut({ unresolved, skipped }: { unresolved: Unresolved[]; ski
       {unresolved.length > 0 && (
         <Listing
           title="Links to missing files"
-          hint="These notes link to files that were not in the folder. The links stay in the text; no note is made for them."
+          hint="These files link to others that were not in the folder. The links stay in the text; nothing is made for them."
         >
           {unresolved.map(({ path, title, target }) => (
             <li key={`${path}\n${target}`} className="flex flex-col px-4 py-2">
@@ -148,7 +150,7 @@ export function LeftOut({ unresolved, skipped }: { unresolved: Unresolved[]; ski
       {skipped.length > 0 && (
         <Listing
           title="Not brought in"
-          hint="Markdown notes, images up to 20 MB (JPEG, PNG, WebP, GIF, AVIF and HEIC), and videos, PDFs and audio up to 50 MB come in. Everything else is listed here."
+          hint="Markdown files, images up to 20 MB (JPEG, PNG, WebP, GIF, AVIF and HEIC), and videos, PDFs and audio up to 50 MB come in. Everything else is listed here."
         >
           {skipped.map(({ path, reason }) => (
             <li key={`${path}\n${reason}`} className="flex flex-col px-4 py-2">

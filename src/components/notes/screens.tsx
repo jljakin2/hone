@@ -19,7 +19,7 @@ import { TagPicker } from "@/components/notes/tag-picker";
 import { TieItBack } from "@/components/notes/tie-it-back";
 import { UsedIn } from "@/components/notes/used-in";
 import { gatherHref } from "@/components/pieces/gathered-notes";
-import { isKind, kindPlurals, kinds, sourceTypeLabels, sourceTypes, type Kind } from "@/lib/notes/kinds";
+import { kindPlurals, kinds, primitiveKinds, sourceTypeLabels, sourceTypes, thingOf, type Kind } from "@/lib/notes/kinds";
 import { noteLabel } from "@/lib/notes/label";
 import { isUuid, looseEndsParam, param } from "@/lib/notes/note-input";
 import {
@@ -57,7 +57,8 @@ export async function Notecards({
   const supabase = await createClient();
   const tags = await listTags(supabase);
   const current = {
-    kind: isKind(kind) ? kind : undefined,
+    // Any other kind, such as an atomic essay, has a section of its own.
+    kind: primitiveKinds.find((one) => one === kind),
     // A tag that is not one of the writer's, or no longer exists, is no filter.
     tagId: tags.some((tag) => tag.id === tagId) ? tagId : undefined,
     search: param(params.q),
@@ -77,7 +78,7 @@ export async function Notecards({
           <LooseEnds notes={notes.map((note) => ({ ...note, untouched: untouchedFor(note.updatedAt) }))} />
         ) : (
           <p className="px-3 py-8 text-sm text-pretty text-muted-foreground">
-            {filtered ? "No loose ends match." : "No loose ends. Every note is tied to another or used in an essay."}
+            {filtered ? "No loose ends match." : "No loose ends. Every primitive is tied to another or used in an atomic essay."}
           </p>
         )}
       </div>
@@ -91,8 +92,8 @@ export async function Notecards({
         notes={notes}
         empty={
           filtered
-            ? "No notes match."
-            : "No notes yet. File a capture from the inbox."
+            ? "No primitives match."
+            : "No primitives yet. File a capture from the inbox."
         }
       />
     </div>
@@ -124,6 +125,7 @@ export async function TagScreen({ params, searchParams }: { params: Promise<{ id
       <div className="flex flex-col gap-3">
         <ChipLinks label="Kinds" name="kind" path={`/tags/${tag.id}`} total={notes.length} chips={chips} current={current} />
         <NoteList
+          label={`Tagged #${tag.name}`}
           notes={current ? notes.filter((note) => shelf(note) === current) : notes}
           empty="Nothing has this tag yet."
         />
@@ -194,7 +196,7 @@ export async function BackToPiece({
         className="flex shrink-0 items-center gap-1.5 rounded-md font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <ArrowLeftIcon aria-hidden="true" className="size-4" />
-        Back to the piece
+        Back to the atomic essay
       </Link>
       {piece.claim && (
         <span className="truncate text-muted-foreground">{piece.claim}</span>
@@ -202,6 +204,8 @@ export async function BackToPiece({
     </p>
   );
 }
+
+const places = { capture: "inbox", source: "sources", primitive: "notecards", "atomic essay": "essays" } as const;
 
 export async function NoteScreen({
   params,
@@ -242,13 +246,14 @@ export async function NoteScreen({
     essays.map((essay) => ({ id: essay.id, title: essay.claim || "No claim yet" })),
   );
 
+  const thing = thingOf(note.kind, note.inInbox);
   const tie = (
     <div className="flex flex-col gap-6">
       <TieItBack key={note.id} noteId={note.id} linked={linked} />
       <UsedIn essays={essays} />
     </div>
   );
-  const marked = <MarkPlace place={note.inInbox ? "inbox" : note.kind === "source" ? "sources" : "notecards"} />;
+  const marked = <MarkPlace place={places[thing]} />;
 
   // A capture keeps the inbox's way of writing until it is filed.
   if (note.inInbox) {
@@ -262,7 +267,7 @@ export async function NoteScreen({
             {tie}
           </div>
           <div className={nearbyColumn}>
-            <SteppingStones stones={stones} />
+            <SteppingStones stones={stones} thing={thing} />
           </div>
         </div>
       </div>
@@ -301,7 +306,7 @@ export async function NoteScreen({
             {tie}
           </div>
           <aside aria-label="Nearby" className={cn("gap-8", nearbyColumn)}>
-            <SteppingStones stones={stones} />
+            <SteppingStones stones={stones} thing={thing} />
             <section
               aria-labelledby="note-tags-label"
               className="flex flex-col gap-2"

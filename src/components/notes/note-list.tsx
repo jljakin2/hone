@@ -20,13 +20,13 @@ export function whatItIs({ kind, sourceType, inInbox }: Pick<Row, "kind" | "sour
   return kind && kindLabels[kind];
 }
 
-export function NoteList({ notes, empty }: { notes: Row[]; empty: React.ReactNode }) {
+export function NoteList({ notes, empty, label = "Primitives" }: { notes: Row[]; empty: React.ReactNode; label?: string }) {
   if (!notes.length) {
     return <p className="px-3 py-8 text-sm text-muted-foreground">{empty}</p>;
   }
 
   return (
-    <ul aria-label="Notes" className="flex flex-col gap-px">
+    <ul aria-label={label} className="flex flex-col gap-px">
       {notes.map((note) => (
         <li key={note.id}>
           <NoteRow note={note} />

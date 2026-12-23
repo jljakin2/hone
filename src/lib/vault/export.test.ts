@@ -146,7 +146,7 @@ describe("buildExport", () => {
     expect(fileText(exported, "What- Why.md")).toBe("---\ntitle: What? Why\ntags:\n  - x\n---\n");
     expect(changesOf(exported, "Habits 2.md")).toEqual([
       "Made in Hone.",
-      "Saved as “Habits 2.md”: another note has that file name.",
+      "Saved as “Habits 2.md”: another file has that name.",
       "In the inbox: it comes back filed as an idea.",
     ]);
     expect(changesOf(exported, "What- Why.md")).toEqual([
@@ -363,7 +363,7 @@ describe("buildExport", () => {
       links: [],
       tags: ["kept", "keys", "alpha"],
     });
-    expect(exported.notices).toEqual(["Tags on no note aren’t exported: alpha, keys. A vault keeps tags only on notes."]);
+    expect(exported.notices).toEqual(["Tags on nothing aren’t exported: alpha, keys. A vault keeps tags only on its files."]);
     expect(exported.counts).toMatchObject({ tags: 1, tagsLeftOut: 2, differences: 2 });
   });
 
@@ -376,7 +376,7 @@ describe("buildExport", () => {
       links: [],
       tags: ["MixedCase"],
     });
-    expect(exported.notices).toEqual(["Tag “MixedCase” comes back as “mixedcase”: A is the first note to write it that way."]);
+    expect(exported.notices).toEqual(["Tag “MixedCase” comes back as “mixedcase”: A is the first file to write it that way."]);
     expect(exported.differences).toEqual([]);
   });
 

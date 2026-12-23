@@ -610,7 +610,8 @@ function useInboxState({
         setActive(null);
         setError(null);
         if (!alone) setEntries((current) => current.filter((item) => item.card.id !== id));
-        setStatus("Filed to Notes.");
+        const section = kind === "atomic_essay" ? "Atomic Essays" : "Primitives";
+        setStatus(`Filed to ${section}.`);
         const failed = (message?: string) => {
           gone.current.delete(id);
           setStatus(null);
@@ -633,7 +634,7 @@ function useInboxState({
             // The way to it, once it is there to open.
             setStatus(
               <>
-                Filed to Notes.{" "}
+                Filed to {section}.{" "}
                 <Link
                   href={`/notes/${id}`}
                   className="rounded-sm underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"

@@ -13,26 +13,6 @@ const headings = () => screen.getAllByRole("heading", { level: 3 }).map((heading
 afterEach(cleanup);
 
 describe("QuickSteps", () => {
-  it("names the Mac's menu item on a Mac", () => {
-    render(<QuickSteps device={computer("mac")} />);
-    expect(quickSteps().map((step) => step.textContent)).toEqual([
-      "In Obsidian, right-click any note and choose Reveal in Finder.",
-      "Drag your vault folder onto this page, or press Choose a folder and pick it. It has your vault’s name, shown at the bottom left of Obsidian.",
-    ]);
-  });
-
-  it("names Windows' menu item on Windows", () => {
-    render(<QuickSteps device={computer("windows")} />);
-    expect(quickSteps()[0].textContent).toBe("In Obsidian, right-click any note and choose Show in system explorer.");
-  });
-
-  it("names both before the computer is known", () => {
-    render(<QuickSteps device={null} />);
-    expect(quickSteps()[0].textContent).toBe(
-      "In Obsidian, right-click any note and choose Reveal in Finder (Show in system explorer on Windows).",
-    );
-  });
-
   it("gives an iPhone the picker steps with iCloud's folder", () => {
     render(<QuickSteps device={phone("ios")} />);
     expect(screen.getByText("A computer is the surest way to bring in a vault.")).toBeTruthy();

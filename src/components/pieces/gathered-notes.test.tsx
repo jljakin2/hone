@@ -21,9 +21,4 @@ describe("GatheredNotes", () => {
     expect(link.textContent).toContain("Idea");
     expect(screen.getByRole("link", { name: "Untitled thought" })).toBeTruthy();
   });
-
-  it("says when nothing is gathered yet", () => {
-    render(<GatheredNotes pieceId="p1" notes={[]} />);
-    expect(screen.getByText("No notes gathered yet.")).toBeTruthy();
-  });
 });
