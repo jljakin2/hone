@@ -5,7 +5,7 @@ import { SortNotes } from "@/components/import/sort-notes";
 import { VaultImport } from "@/components/import/vault-import";
 import { getWaitingToSort } from "@/lib/vault/actions";
 
-export const metadata: Metadata = { title: "Import notes · Hone" };
+export const metadata: Metadata = { title: "Import a vault · Hone" };
 
 export default function ImportPage() {
   return (

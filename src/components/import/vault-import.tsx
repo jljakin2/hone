@@ -59,6 +59,7 @@ type Step =
 function countsOf(plan: ImportPlan) {
   return {
     shelves: countShelves(plan.notes, plan.texts),
+    texts: plan.texts.length,
     notes: plan.notes.length,
     alreadyHere: plan.alreadyHere,
     tags: plan.newTags.length,
@@ -86,13 +87,13 @@ function plural(n: number, one: string, many: string) {
   return `${number(n)} ${n === 1 ? one : many}`;
 }
 
-/** "Import 4 notes", "Import 12 images" or "Import 4 notes, 12 images, 2 videos and 1 PDF". */
+/** "Import 4 Markdown files", "Import 12 images" or "Import 4 Markdown files, 12 images, 2 videos and 1 PDF". */
 function importLabel({ notes: { length: notes }, texts, sources, files }: ImportPlan): string {
-  if (!notes && !texts.length && !files.length) return `Match ${plural(sources.length, "note to its source", "notes to their sources")}`;
+  if (!notes && !texts.length && !files.length) return `Match ${plural(sources.length, "primitive to its source", "primitives to their sources")}`;
   const { image, video, pdf, audio } = familiesIn(files);
   const parts = [
-    notes ? plural(notes, "note", "notes") : "",
-    // Said only when they are all there is of the vault's text; beside notes they have rows of their own.
+    notes ? plural(notes + texts.length, "Markdown file", "Markdown files") : "",
+    // Named only when they are all there is of the vault's text; beside notes they are counted with them.
     !notes && texts.length ? plural(texts.length, "tag file or template", "tag files and templates") : "",
     image ? plural(image, "image", "images") : "",
     video ? plural(video, "video", "videos") : "",
@@ -166,7 +167,7 @@ export function VaultImport({ children }: { children?: React.ReactNode }) {
       }
       for (; current.next.notes < current.notes.length; current.next.notes++) {
         const sent = current.notes.slice(0, current.next.notes).flat().length;
-        const text = `Bringing in notes… ${number(sent)} of ${number(plan.notes.length)}`;
+        const text = `Bringing in Markdown files… ${number(plan.texts.length + sent)} of ${number(plan.texts.length + plan.notes.length)}`;
         setStep({ name: "importing", plan, notice, progress: { text } });
         const result = await importNotes(current.notes[current.next.notes]);
         if ("error" in result) return failed();
@@ -175,14 +176,14 @@ export function VaultImport({ children }: { children?: React.ReactNode }) {
       }
       for (; current.next.links < current.links.length; current.next.links++) {
         const sent = current.next.links * linksPerBatch;
-        const text = `Linking notes… ${number(sent)} of ${number(plan.links.length)}`;
+        const text = `Making links… ${number(sent)} of ${number(plan.links.length)}`;
         setStep({ name: "importing", plan, notice, progress: { text } });
         const result = await importLinks(current.links[current.next.links]);
         if ("error" in result) return failed();
         current.added.links += result.links;
       }
       for (; current.next.sources < current.sources.length; current.next.sources++) {
-        setStep({ name: "importing", plan, notice, progress: { text: "Matching notes to their sources…" } });
+        setStep({ name: "importing", plan, notice, progress: { text: "Matching primitives to their sources…" } });
         const result = await importSources(current.sources[current.next.sources]);
         if (result.error) return failed();
       }
@@ -302,10 +303,10 @@ export function VaultImport({ children }: { children?: React.ReactNode }) {
     <section aria-labelledby={headingId} className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <h1 id={headingId} className="text-xl font-semibold tracking-tight">
-          Import notes
+          Import a vault
         </h1>
         <p className="text-sm text-muted-foreground text-pretty">
-          Bring in a folder of Markdown notes, such as an Obsidian vault. Nothing is saved until you confirm.
+          Bring in a folder of Markdown files, such as an Obsidian vault. Nothing is saved until you confirm.
         </p>
       </div>
       {picking && children}
@@ -425,7 +426,7 @@ function Preview({
       ) : nothingNew ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground text-pretty">
-            {noNotes ? "There are no Markdown notes in this folder." : "Everything in this folder is already here."}
+            {noNotes ? "There are no Markdown files in this folder." : "Everything in this folder is already here."}
           </p>
           <Button variant="outline" onClick={onCancel}>
             Choose another folder
@@ -477,7 +478,7 @@ function Finished({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Link href="/notecards" className={buttonVariants()}>
-          Open Notecards
+          Open Primitives
         </Link>
         <Button variant="ghost" onClick={onAgain}>
           Import another folder

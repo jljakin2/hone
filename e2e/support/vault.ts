@@ -30,6 +30,6 @@ export function row(summary: Locator, label: string) {
 export async function importFolder(page: Page, notes: number, folder = sampleVault) {
   await page.goto("/import");
   await chooseFolder(page, folder);
-  await page.getByRole("button", { name: `Import ${notes} notes` }).click();
+  await page.getByRole("button", { name: `Import ${notes} Markdown files` }).click();
   await expect(page.getByRole("heading", { name: "Import finished" })).toBeVisible();
 }

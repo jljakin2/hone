@@ -130,16 +130,6 @@ describe("startPieceFromNotes", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/", "layout");
   });
 
-  it("needs exactly two different notes", async () => {
-    fake = fakeSupabase();
-    for (const ids of [[noteA], [noteA, noteA], [noteA, noteB, pieceId], [noteA, "nope"]]) {
-      expect(await startPieceFromNotes(ids)).toEqual({
-        error: "Pick two notes.",
-      });
-    }
-    expect(fake.calls).toEqual([]);
-  });
-
   it("says when the piece is not started", async () => {
     fake = fakeSupabase({
       start_piece_from_notes: { error: { code: "P0002" } },

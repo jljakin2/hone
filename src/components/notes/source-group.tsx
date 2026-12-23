@@ -20,7 +20,7 @@ export function SourceGroup({ id, label, sources }: { id: string; label: string;
               <span className="min-w-0 truncate">{source.title}</span>
               {source.noteCount > 0 && (
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                  {source.noteCount} {source.noteCount === 1 ? "note" : "notes"}
+                  {source.noteCount} {source.noteCount === 1 ? "primitive" : "primitives"}
                 </span>
               )}
             </Link>

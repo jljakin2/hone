@@ -41,6 +41,7 @@ import {
 import { useSidebar } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { leave } from "@/lib/auth/leave";
+import { thingOf } from "@/lib/notes/kinds";
 import { type FoundNote, type FoundPiece, recentNotes, searchMenu } from "@/lib/search/menu-search";
 import { savedBeforeLeaving } from "@/lib/save-before-leaving";
 import { createClient } from "@/lib/supabase/client";
@@ -61,6 +62,11 @@ const remember = () => {
 export function openCommandMenu() {
   opener?.();
 }
+
+const sections = { capture: "Inbox", source: "Sources", primitive: "Primitives", "atomic essay": "Atomic Essays" } as const;
+
+/** The section of the app a result is kept in. */
+const sectionOf = (note: FoundNote) => sections[thingOf(note.kind, note.inInbox)];
 
 type Action = {
   id: string;
@@ -165,18 +171,18 @@ export function CommandMenu() {
       items: [
         { id: "home", label: "Home", icon: HouseIcon, run: () => router.push("/") },
         { id: "inbox", label: "Inbox", icon: InboxIcon, run: () => router.push("/inbox") },
-        { id: "notecards", label: "Notecards", icon: NotebookTextIcon, run: () => router.push("/notecards") },
         { id: "sources", label: "Sources", icon: LibraryIcon, run: () => router.push("/sources") },
-        { id: "essays", label: "Essays", icon: PenLineIcon, run: () => router.push("/essays") },
+        { id: "notecards", label: "Primitives", icon: NotebookTextIcon, run: () => router.push("/notecards") },
+        { id: "essays", label: "Atomic Essays", icon: PenLineIcon, run: () => router.push("/essays") },
       ],
     },
     {
       heading: "Commands",
       items: [
-        { id: "new-note", label: "New note", icon: SquarePenIcon, keys: appKeys.newNote.keys[0], run: () => later(openCapture) },
-        { id: "new-piece", label: "Start a piece", icon: PenLineIcon, run: () => router.push("/pieces/new") },
-        { id: "import", label: "Import notes", icon: FolderInputIcon, run: () => router.push("/import") },
-        { id: "export", label: "Export notes", icon: FolderOutputIcon, run: () => router.push("/export") },
+        { id: "new-note", label: "New capture", icon: SquarePenIcon, keys: appKeys.newNote.keys[0], run: () => later(openCapture) },
+        { id: "new-piece", label: "Start an atomic essay", icon: PenLineIcon, run: () => router.push("/pieces/new") },
+        { id: "import", label: "Import a vault", icon: FolderInputIcon, run: () => router.push("/import") },
+        { id: "export", label: "Export a vault", icon: FolderOutputIcon, run: () => router.push("/export") },
         {
           id: "theme",
           label: nextTheme === "dark" ? "Switch to dark theme" : "Switch to light theme",
@@ -299,6 +305,9 @@ export function CommandMenu() {
   // Results for an earlier search stay until the new ones come, so the list does not jump.
   const notes = query ? (found?.notes ?? []) : recent;
   const pieces = query ? (found?.pieces ?? []) : [];
+  const headingOf = (note: FoundNote) => (query ? sectionOf(note) : "Recent");
+  // In the order the results came, so the best match, which Enter opens, stays on top.
+  const headings = [...new Set([...notes.map(headingOf), ...(pieces.length ? ["Atomic Essays"] : [])])];
 
   return (
     <CommandDialog
@@ -317,7 +326,7 @@ export function CommandMenu() {
         afterClose?.();
       }}
       title="Search and commands"
-      description="Find a note or an essay, or run a command."
+      description="Find a source, a primitive or an atomic essay, or run a command."
     >
       <Command
         shouldFilter={false}
@@ -337,23 +346,19 @@ export function CommandMenu() {
             setSearch(next);
           }}
           placeholder="Search or type a command"
-          aria-label="Search notes and essays, or type a command"
+          aria-label="Search sources, primitives and atomic essays, or type a command"
         />
         <CommandList className="max-h-[min(24rem,50dvh)]">
         <CommandEmpty>{query && found?.search === query ? `Nothing found for “${query}”` : null}</CommandEmpty>
-        {notes.length > 0 && (
-          <CommandGroup heading={query ? "Notes" : "Recent"}>
-            {notes.map((note) => (
+        {headings.map((heading) => (
+          <CommandGroup key={heading} heading={heading}>
+            {notes.filter((note) => headingOf(note) === heading).map((note) => (
               <CommandItem key={note.id} value={`note-${note.id}`} onSelect={() => goTo(`/notes/${note.id}`)}>
                 <FileTextIcon aria-hidden="true" strokeWidth={1.5} />
                 <span className="truncate">{note.label}</span>
               </CommandItem>
             ))}
-          </CommandGroup>
-        )}
-        {pieces.length > 0 && (
-          <CommandGroup heading="Essays">
-            {pieces.map((piece) => (
+            {heading === "Atomic Essays" && pieces.map((piece) => (
               <CommandItem key={piece.id} value={`piece-${piece.id}`} onSelect={() => goTo(`/pieces/${piece.id}`)}>
                 <PenLineIcon aria-hidden="true" strokeWidth={1.5} />
                 {piece.claim ? (
@@ -364,8 +369,8 @@ export function CommandMenu() {
               </CommandItem>
             ))}
           </CommandGroup>
-        )}
-        {failed && query && <p className="px-3 py-2 text-sm text-pretty text-muted-foreground">Notes could not be searched just now.</p>}
+        ))}
+        {failed && query && <p className="px-3 py-2 text-sm text-pretty text-muted-foreground">The search didn&apos;t work. Try again.</p>}
         {matching.map(({ heading, items }) => (
           <CommandGroup key={heading} heading={heading}>
             {items.map((item) => (

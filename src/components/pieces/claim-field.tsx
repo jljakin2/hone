@@ -12,7 +12,7 @@ import { persist } from "./attempt";
 
 type Status = { saving?: boolean; retrying?: boolean; saved?: boolean; error?: string };
 
-export const claimPlaceholder = "What does this piece say? A first guess is enough.";
+export const claimPlaceholder = "What does this atomic essay say? A first guess is enough.";
 
 export const claimFieldClass =
   "min-h-0 resize-none rounded-none border-transparent px-0 py-1 text-xl leading-snug font-semibold tracking-tight shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-xl dark:bg-transparent";

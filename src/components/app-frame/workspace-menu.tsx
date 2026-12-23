@@ -110,11 +110,11 @@ export function WorkspaceMenu({
         <DropdownMenuGroup>
           <DropdownMenuLinkItem render={<Link href="/import" onClick={closeSheet} />}>
             <FolderInputIcon aria-hidden="true" strokeWidth={1.5} />
-            Import notes
+            Import a vault
           </DropdownMenuLinkItem>
           <DropdownMenuLinkItem render={<Link href="/export" onClick={closeSheet} />}>
             <FolderOutputIcon aria-hidden="true" strokeWidth={1.5} />
-            Export notes
+            Export a vault
           </DropdownMenuLinkItem>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>

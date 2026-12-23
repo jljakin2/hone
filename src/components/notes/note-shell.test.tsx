@@ -21,7 +21,7 @@ const fetchMock = vi.fn();
 
 function DeleteButton() {
   const remove = useDeleteNote();
-  return <Button onClick={remove}>Delete</Button>;
+  return <Button onClick={() => remove("primitive")}>Delete</Button>;
 }
 
 function renderShell() {

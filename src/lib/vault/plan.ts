@@ -79,7 +79,7 @@ export async function readVault(files: VaultFile[]): Promise<Vault> {
         if (file.size > limitFor(kind.type)) return skipped.push({ path, reason: tooLarge(file.size, kind.type) });
         return kept.push({ path, size: file.size, blob: file.blob });
       }
-      if (!/\.md$/i.test(path)) return skipped.push({ path, reason: "Not a Markdown note." });
+      if (!/\.md$/i.test(path)) return skipped.push({ path, reason: "Not a Markdown file." });
 
       let text: string;
       try {

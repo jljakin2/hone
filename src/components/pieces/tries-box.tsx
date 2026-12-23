@@ -60,7 +60,7 @@ export function TriesBox({ sentence, onAdd, onChoose, onClose }: TriesProps) {
       </div>
 
       <RadioGroup
-        aria-label="Which try goes in the piece"
+        aria-label="Which try goes in the atomic essay"
         value={sentence.chosen}
         onValueChange={(value) => onChoose(chooseTry(sentence, value as string))}
         className="gap-1"
@@ -74,7 +74,7 @@ export function TriesBox({ sentence, onAdd, onChoose, onClose }: TriesProps) {
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="flex items-center gap-2 text-xs text-muted-foreground">
                 Try {i + 1}
-                {one.id === sentence.chosen && <Badge variant="secondary">In the piece</Badge>}
+                {one.id === sentence.chosen && <Badge variant="secondary">In the atomic essay</Badge>}
               </span>
               <span className="text-reading">{one.body}</span>
             </span>
@@ -104,7 +104,7 @@ export function TriesBox({ sentence, onAdd, onChoose, onClose }: TriesProps) {
           />
         </div>
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground text-pretty">Enter adds it. Pick the one for the piece above.</p>
+          <p className="text-xs text-muted-foreground text-pretty">Enter adds it. Above, pick the one for the atomic essay.</p>
           <div className="flex gap-1">
             <Button size="sm" variant="outline" disabled={!draft.trim()} onClick={add}>
               Add try

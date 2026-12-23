@@ -117,12 +117,12 @@ export function LooseEnds({ notes }: { notes: LooseEnd[] }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="px-3 text-sm text-pretty text-muted-foreground">
-        {shown.length === 1 ? "1 loose end" : `${shown.length} loose ends`}: tied to no other note and in no essay,
+        {shown.length === 1 ? "1 loose end" : `${shown.length} loose ends`}: tied to nothing and in no atomic essay,
         longest untouched first.
       </p>
       {gone && (
         <p role="status" className="flex items-center gap-2 px-3 text-sm text-muted-foreground">
-          Note deleted.
+          Primitive deleted.
           <Button ref={undoButton} type="button" variant="link" size="xs" onClick={undo}>
             Undo
           </Button>

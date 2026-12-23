@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Hone: do your own thinking" };
 const nevers = [
   {
     rule: "It never writes a sentence for you.",
-    why: "Every word in a piece is yours. That is how you get better at writing.",
+    why: "Every word in an atomic essay is yours. That is how you get better at writing.",
   },
   {
     rule: "It never rewrites yours.",
@@ -21,26 +21,26 @@ const nevers = [
   },
   {
     rule: "It never picks your claim or your outline.",
-    why: "Deciding what a piece says, and in what order, is the thinking.",
+    why: "Deciding what an atomic essay says, and in what order, is the thinking.",
   },
   {
-    rule: "It never adds a note or a link on its own.",
-    why: "You decide what connects. Your notes stay the shape of your mind.",
+    rule: "It never adds a primitive or a link on its own.",
+    why: "You decide what connects. What you collect stays the shape of your mind.",
   },
 ];
 
 const steps = [
   {
     name: "Ideas",
-    text: "Make a first guess at what the piece says, then jot down loose ideas in any order.",
+    text: "Make a first guess at what the atomic essay says, then jot down loose ideas in any order.",
   },
   {
     name: "Gather",
-    text: "Pick what could help from your notes: by tag, by note, or by walking from one note to the next.",
+    text: "Pick what could help from your primitives: by tag, by title, or by walking from one to the next.",
   },
   {
     name: "Arrange",
-    text: "Drag your ideas and notes around a whiteboard. Draw arrows between them until the order holds.",
+    text: "Drag your ideas and primitives around a whiteboard. Draw arrows between them until the order holds.",
   },
   {
     name: "Write",
@@ -74,8 +74,8 @@ export default function WelcomePage() {
             Do your <Highlight>own</Highlight> thinking.
           </h1>
           <p className="max-w-xl text-lg text-muted-foreground text-pretty md:text-xl">
-            Hone keeps your notes and walks you from a first idea to a finished piece. It never
-            writes a word for you.
+            Hone keeps the ideas you collect and walks you from a first guess to a finished atomic
+            essay. It never writes a word for you.
           </p>
           <Link href="/sign-up" className={joinClasses}>
             Join the rebellion
@@ -102,11 +102,12 @@ export default function WelcomePage() {
 
         <section aria-labelledby="steps" className="mx-auto max-w-5xl px-5 pb-20 md:px-8 md:pb-28">
           <h2 id="steps" className="font-brand text-3xl leading-tight text-balance md:text-4xl">
-            One piece, four steps
+            One atomic essay, four steps
           </h2>
           <p className="mt-4 max-w-2xl text-muted-foreground text-pretty">
-            You collect notes as you go and tie them to each other. When you write, you take one
-            piece through four steps, and move between them whenever you like.
+            You collect primitives as you go, each a single idea, question, quote, story or
+            experiment, and tie them to each other. When you write, you take one atomic essay, about
+            the size of an index card, through four steps, and move between them whenever you like.
           </p>
           <ol className="mt-10 grid gap-x-8 gap-y-8 border-t pt-8 sm:grid-cols-2 lg:grid-cols-4">
             {steps.map(({ name, text }, index) => (

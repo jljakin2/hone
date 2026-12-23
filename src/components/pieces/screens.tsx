@@ -5,7 +5,7 @@ import { cache } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { isUuid } from "@/lib/notes/note-input";
-import { getLinksFrom } from "@/lib/notes/queries";
+import { getLinksFrom, listFinishedEssays } from "@/lib/notes/queries";
 import { nearMax } from "@/lib/notes/stones";
 import { getPiece, listPieceSources, listTaggedNotes, listPieces, listTagCounts } from "@/lib/pieces/queries";
 import { groupBySource } from "@/lib/pieces/sources";
@@ -29,8 +29,8 @@ import { PieceSteps } from "./step-bar";
 
 export async function Pieces() {
   const supabase = await createClient();
-  const [pieces, cookieStore] = await Promise.all([listPieces(supabase), cookies()]);
-  return <EssaysViews pieces={pieces} initial={viewFrom(cookieStore.get(essaysViewCookie)?.value)} />;
+  const [pieces, finished, cookieStore] = await Promise.all([listPieces(supabase), listFinishedEssays(supabase), cookies()]);
+  return <EssaysViews pieces={pieces} finished={finished} initial={viewFrom(cookieStore.get(essaysViewCookie)?.value)} />;
 }
 
 // The header and the step read the same piece once per request.

@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { isKind, kindLabels, kinds, type Kind } from "@/lib/notes/kinds";
+import { isKind, kindLabels, primitiveKinds, type Kind } from "@/lib/notes/kinds";
 import { looseEndsParam } from "@/lib/notes/note-input";
 import type { Tag } from "@/lib/notes/queries";
 
@@ -33,7 +33,7 @@ export function NoteFilters({
 }: {
   tags: Tag[];
   current: CurrentFilters;
-  /** Arrived by Search notes: start with the cursor in the search field. */
+  /** Arrived by Search: start with the cursor in the search field. */
   focusSearch?: boolean;
 }) {
   const router = useRouter();
@@ -62,10 +62,10 @@ export function NoteFilters({
 
   const kindItems = [
     { value: all, label: "All kinds" },
-    ...kinds.map((kind) => ({ value: kind, label: kindLabels[kind] })),
+    ...primitiveKinds.map((kind) => ({ value: kind, label: kindLabels[kind] })),
   ];
   const showItems = [
-    { value: all, label: "All notes" },
+    { value: all, label: "All primitives" },
     { value: looseEndsParam, label: "Loose ends" },
   ];
   const tagItems = [{ value: all, label: "All tags" }, ...tags.map((tag) => ({ value: tag.id, label: tag.name }))];
@@ -90,8 +90,8 @@ export function NoteFilters({
             ref={field}
             type="search"
             name="q"
-            aria-label="Search notes"
-            placeholder="Search notes"
+            aria-label="Search primitives"
+            placeholder="Search primitives"
             defaultValue={current.search}
           />
         </InputGroup>

@@ -1,7 +1,7 @@
 import { everyPage } from "@/lib/supabase/every-page";
 import type { createClient } from "@/lib/supabase/server";
 
-import { isKind, isSourceType, type Kind, type SourceType } from "./kinds";
+import { isKind, isSourceType, type Kind, primitiveKinds, type SourceType } from "./kinds";
 import { noteLabel } from "./label";
 import type { FarLink, StoneNote } from "./stones";
 
@@ -76,8 +76,8 @@ export async function listNotes(supabase: Client, filters: NoteFilters): Promise
       }`,
     )
     .eq("in_inbox", inbox);
-  // Sources have a section of their own.
-  if (!inbox) query = query.neq("kind", "source");
+  // Sources and atomic essays have sections of their own.
+  if (!inbox) query = query.in("kind", [...primitiveKinds]);
   query = loose
     ? query.is("linked_a", null).is("linked_b", null).is("gathered", null).order("updated_at", { ascending: true })
     : query.order("created_at", { ascending: false });
@@ -293,6 +293,25 @@ export async function listSources(supabase: Client): Promise<SourceSummary[]> {
     type: isSourceType(row.source_type) ? row.source_type : null,
     noteCount: counts.get(row.id) ?? 0,
   }));
+}
+
+/** An atomic essay kept as a note: brought in from a vault, or filed as one. */
+export type FinishedEssay = { id: string; title: string; updatedAt: string; fromVault: boolean };
+
+/** Every atomic essay kept as a note, the one last changed first. */
+export async function listFinishedEssays(supabase: Client): Promise<FinishedEssay[]> {
+  const rows = await everyPage((from, to) =>
+    supabase
+      .from("notes")
+      .select("id, title, updated_at, source_path")
+      .eq("kind", "atomic_essay")
+      .eq("in_inbox", false)
+      .order("updated_at", { ascending: false })
+      .order("title")
+      .order("id")
+      .range(from, to),
+  );
+  return rows.map((row) => ({ id: row.id, title: row.title, updatedAt: row.updated_at, fromVault: row.source_path !== null }));
 }
 
 type LinkedNote = { id: string; title: string; body: string };

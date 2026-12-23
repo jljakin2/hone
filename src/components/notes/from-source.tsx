@@ -13,7 +13,7 @@ export function FromSource({ notes }: { notes: MixedNote[] }) {
         {notes.length > 0 && <span className="text-xs font-normal text-muted-foreground tabular-nums">{notes.length}</span>}
       </h2>
       {notes.length === 0 ? (
-        <p className="text-pretty text-muted-foreground">No notes from it yet. Give a note this source and it shows here.</p>
+        <p className="text-pretty text-muted-foreground">No primitives from it yet. Give a primitive this source and it shows here.</p>
       ) : (
         <ul aria-labelledby="from-source" className="flex flex-col">
           {notes.map((note) => (

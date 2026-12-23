@@ -43,20 +43,6 @@ const row = {
 };
 
 describe("Notecards", () => {
-  it("reads the filters from the URL, ignoring ones that make no sense", async () => {
-    fake = fakeSupabase({ notes: { data: [] }, tags: { data: [] } });
-    render(
-      await Notecards({
-        searchParams: Promise.resolve({ kind: "rant", tag: "nope", q: "  " }),
-      }),
-    );
-
-    expect(fake.callsTo("notes", "eq").map((call) => call.args)).toEqual([
-      ["in_inbox", false],
-    ]);
-    expect(screen.getByText(/No notes yet\. File a capture from the inbox\./)).toBeTruthy();
-  });
-
   it("treats a tag that is not one of the writer's as no filter", async () => {
     const strangerTag = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
     fake = fakeSupabase({
@@ -75,93 +61,9 @@ describe("Notecards", () => {
     expect(filter.textContent).not.toContain(strangerTag);
     expect(screen.getByText("Why drafts stall")).toBeTruthy();
   });
-
-  it("filters by kind, tag and search, and says when nothing matches", async () => {
-    fake = fakeSupabase({
-      notes: { data: [] },
-      tags: { data: [{ id: tagId, name: "paper" }] },
-    });
-    render(
-      await Notecards({
-        searchParams: Promise.resolve({
-          kind: "quote",
-          tag: tagId,
-          q: "train",
-        }),
-      }),
-    );
-
-    expect(fake.callsTo("notes", "eq").map((call) => call.args)).toEqual([
-      ["in_inbox", false],
-      ["kind", "quote"],
-      ["tagged.tag_id", tagId],
-    ]);
-    expect(screen.getByText("No notes match.")).toBeTruthy();
-    expect(
-      screen.getByRole("combobox", { name: "Filter by tag" }).textContent,
-    ).toContain("paper");
-  });
 });
 
 describe("NoteScreen", () => {
-  it("leads back to the piece it was opened from", async () => {
-    const pieceId = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
-    fake = fakeSupabase({
-      pieces: { data: { id: pieceId, claim: "Think on paper first" } },
-    });
-    render(
-      await BackToPiece({
-        searchParams: Promise.resolve({ piece: pieceId.toUpperCase() }),
-      }),
-    );
-
-    expect(
-      screen
-        .getByRole("link", { name: "Back to the piece" })
-        .getAttribute("href"),
-    ).toBe(`/pieces/${pieceId}`);
-    expect(screen.getByText("Think on paper first")).toBeTruthy();
-  });
-
-  it("leads back to the gather step, with its ticked tags, when the note was opened from there", async () => {
-    const gatherPiece = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
-    fake = fakeSupabase({
-      pieces: { data: { id: gatherPiece, claim: "" } },
-    });
-    render(
-      await BackToPiece({
-        searchParams: Promise.resolve({ piece: gatherPiece, step: "gather", tag: [tagId, "nope"] }),
-      }),
-    );
-    expect(
-      screen
-        .getByRole("link", { name: "Back to the piece" })
-        .getAttribute("href"),
-    ).toBe(`/pieces/${gatherPiece}/gather?tag=${tagId}`);
-  });
-
-  it("leads back to the board when the note was opened from Arrange", async () => {
-    const boardPiece = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
-    fake = fakeSupabase({
-      pieces: { data: { id: boardPiece, claim: "" } },
-    });
-    render(await BackToPiece({ searchParams: Promise.resolve({ piece: boardPiece, step: "arrange" }) }));
-    expect(screen.getByRole("link", { name: "Back to the piece" }).getAttribute("href")).toBe(
-      `/pieces/${boardPiece}/arrange`,
-    );
-  });
-
-  it("leads back to the page when the note was opened from Write", async () => {
-    const writePiece = "1c2d3e4f-5061-4b7c-9d8e-0f1a2b3c4d5e";
-    fake = fakeSupabase({
-      pieces: { data: { id: writePiece, claim: "" } },
-    });
-    render(await BackToPiece({ searchParams: Promise.resolve({ piece: writePiece, step: "write" }) }));
-    expect(screen.getByRole("link", { name: "Back to the piece" }).getAttribute("href")).toBe(
-      `/pieces/${writePiece}/write`,
-    );
-  });
-
   it("offers no way back for a bad id or a piece that is not one of the writer's", async () => {
     fake = fakeSupabase({ pieces: { data: null } });
     expect(

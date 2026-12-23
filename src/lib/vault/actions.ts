@@ -72,7 +72,7 @@ export async function getImportState(): Promise<ImportState> {
 export async function importNotes(batch: unknown): Promise<NotesResult> {
   const supabase = await signedInClient();
   const rows = parseNoteRows(batch);
-  if (!rows) return { error: "Those notes could not be read." };
+  if (!rows) return { error: "Those files could not be read." };
 
   const { data, error } = await supabase.rpc("import_vault_notes", {
     p_workspace_id: await workspaceId(supabase),

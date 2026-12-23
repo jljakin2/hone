@@ -42,7 +42,6 @@ describe("every vault action", () => {
 });
 
 describe("resolveEmbeds", () => {
-
   it("asks nothing for a request the page would never send, or for no targets", async () => {
     fake = fakeSupabase({ workspaces: workspace });
     expect(await resolveEmbeds(null, "a.png" as unknown as string[])).toEqual({ files: [] });
@@ -92,7 +91,7 @@ describe("importNotes", () => {
 
   it("refuses a batch it cannot trust, and says when saving fails", async () => {
     fake = fakeSupabase({ workspaces: workspace, import_vault_notes: { error: { code: "500" } } });
-    expect(await importNotes([{ ...row, kind: "essay" }])).toEqual({ error: "Those notes could not be read." });
+    expect(await importNotes([{ ...row, kind: "essay" }])).toEqual({ error: "Those files could not be read." });
     expect(fake.callsTo("import_vault_notes")).toEqual([]);
 
     expect(await importNotes([row])).toEqual({ error: "That didn't save. Try again." });

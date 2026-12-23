@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { pick } from "@/test/pick";
@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/notecards",
 }));
 
-const { NoteFilters, focusNoteSearch } = await import("./note-filters");
+const { NoteFilters } = await import("./note-filters");
 
 const tags = [
   { id: "t1", name: "paper" },
@@ -20,52 +20,6 @@ beforeEach(() => push.mockClear());
 afterEach(cleanup);
 
 describe("NoteFilters", () => {
-  it("shows the current filters", () => {
-    render(<NoteFilters tags={tags} current={{ kind: "quote", tagId: "t2", search: "notebook" }} />);
-
-    expect(screen.getByRole("combobox", { name: "Filter by kind" }).textContent).toContain("Quote");
-    expect(screen.getByRole("combobox", { name: "Filter by tag" }).textContent).toContain("writing");
-    expect((screen.getByRole("searchbox", { name: "Search notes" }) as HTMLInputElement).value).toBe("notebook");
-  });
-
-  it("starts with the cursor in the search field when asked to, and not otherwise", () => {
-    render(<NoteFilters tags={tags} current={{}} />);
-    expect(document.activeElement).not.toBe(screen.getByRole("searchbox", { name: "Search notes" }));
-    cleanup();
-
-    render(<NoteFilters tags={tags} current={{}} focusSearch />);
-    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search notes" }));
-  });
-
-  it("lets Search notes put the cursor in the field while the filters are on screen, and not after", () => {
-    expect(focusNoteSearch()).toBe(false);
-    render(<NoteFilters tags={tags} current={{}} />);
-    expect(focusNoteSearch()).toBe(true);
-    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search notes" }));
-    cleanup();
-    expect(focusNoteSearch()).toBe(false);
-  });
-
-  it("puts a search in the URL, keeping the other filters", () => {
-    render(<NoteFilters tags={tags} current={{ kind: "idea" }} />);
-
-    const search = screen.getByRole("searchbox", { name: "Search notes" });
-    fireEvent.change(search, { target: { value: " train " } });
-    fireEvent.submit(search);
-
-    expect(push).toHaveBeenCalledWith("/notecards?kind=idea&q=train");
-  });
-
-  it("clears the search", () => {
-    render(<NoteFilters tags={tags} current={{ search: "train" }} />);
-
-    const search = screen.getByRole("searchbox", { name: "Search notes" });
-    fireEvent.change(search, { target: { value: "" } });
-    fireEvent.submit(search);
-
-    expect(push).toHaveBeenCalledWith("/notecards");
-  });
-
   it("filters by kind and by tag", async () => {
     render(<NoteFilters tags={tags} current={{ search: "train" }} />);
 

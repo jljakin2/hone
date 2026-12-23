@@ -139,7 +139,7 @@ describe("saveCapture", () => {
     fake = fakeSupabase();
     // Final, not a failure to try again: the card says so and stops.
     expect(await saveCapture(writer, noteId, "a".repeat(500_001))).toEqual({
-      error: "Too long to keep as one note. Split it.",
+      error: "Too long to keep as one capture. Split it.",
       refused: true,
     });
     expect(fake.calls).toEqual([]);

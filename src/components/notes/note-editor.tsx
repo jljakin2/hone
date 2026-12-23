@@ -13,7 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { isKind, kindLabels, kinds, sourceTypeLabels, type SourceType } from "@/lib/notes/kinds";
+import { capital, isKind, kindLabels, kinds, sourceTypeLabels, thingOf, type SourceType } from "@/lib/notes/kinds";
 import { sourcePageMax, titleMax } from "@/lib/notes/note-input";
 import { goneRefusal, type NoteFields } from "@/lib/notes/note-save";
 import { pagePrefix } from "@/lib/notes/source";
@@ -159,6 +159,7 @@ export function NoteEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
+  const thing = thingOf(fields.kind);
   const needsTitle = leftTitle && !fields.title.trim();
   // The writer types the page; a plain number or range reads as one.
   const pageWord = pagePrefix(fields.sourcePage ?? "");
@@ -190,7 +191,7 @@ export function NoteEditor({
         />
         <DropdownMenu>
           <DropdownMenuTrigger
-            render={<Button variant="ghost" size="icon-sm" aria-label="Note actions" className="mt-1 shrink-0" />}
+            render={<Button variant="ghost" size="icon-sm" aria-label={`${capital(thing)} actions`} className="mt-1 shrink-0" />}
           >
             <EllipsisIcon />
           </DropdownMenuTrigger>
@@ -198,11 +199,11 @@ export function NoteEditor({
             <DropdownMenuItem
               onClick={() => {
                 if (timer.current) send();
-                remove();
+                remove(thing);
               }}
             >
               <Trash2Icon />
-              Delete note
+              Delete {thing}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -213,7 +214,7 @@ export function NoteEditor({
         </p>
       )}
 
-      <div role="group" aria-label="About this note" className="-ms-1.5 flex flex-wrap items-center gap-x-0.5 gap-y-1 text-sm text-muted-foreground">
+      <div role="group" aria-label={`About this ${thing}`} className="-ms-1.5 flex flex-wrap items-center gap-x-0.5 gap-y-1 text-sm text-muted-foreground">
         {fields.kind === "source" ? (
           // Its folder in the vault says what it is; there is nothing to pick.
           <span className="px-1.5">{note.sourceType ? sourceTypeLabels[note.sourceType].one : kindLabels.source}</span>

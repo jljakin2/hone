@@ -301,7 +301,7 @@ function writeFiles(notes: ExportNote[], paths: Map<string, Placed>, links: [str
     if (placed.renamed === "case") {
       changes.push(`Saved as “${path}”: “${placed.caseOf}” differs from “${note.sourcePath}” only in case.`);
     }
-    if (placed.renamed === "clash") changes.push(`Saved as “${path}”: another note has that file name.`);
+    if (placed.renamed === "clash") changes.push(`Saved as “${path}”: another file has that name.`);
     if (placed.renamed === "name") changes.push(`Saved as “${path}”: some characters in the title cannot go in a file name.`);
     if (placed.renamed === "path") changes.push(`Saved as “${path}”: “${note.sourcePath}” is not a path inside the folder.`);
 
@@ -365,7 +365,7 @@ export async function buildExport(data: ExportData): Promise<Export> {
   // In the folder the zip unzips to, as the writer would pick it.
   const vault = await readVault(
     written.map(({ path, text }) => ({
-      path: `hone-notes/${path}`,
+      path: `hone-vault/${path}`,
       size: text.length,
       text: async () => text,
       blob: async () => new Blob([text]),
@@ -383,7 +383,7 @@ export async function buildExport(data: ExportData): Promise<Export> {
   const onNotes = new Set(notes.flatMap((note) => note.tags.map(lower)));
   const withFiles = new Set(vault.texts.flatMap((text) => (text.tag ? [lower(text.tag)] : [])));
   const leftOut = data.tags.filter((tag) => !onNotes.has(lower(tag)) && !withFiles.has(lower(tag))).sort((a, b) => a.localeCompare(b));
-  if (leftOut.length) notices.push(`Tags on no note aren’t exported: ${leftOut.join(", ")}. A vault keeps tags only on notes.`);
+  if (leftOut.length) notices.push(`Tags on nothing aren’t exported: ${leftOut.join(", ")}. A vault keeps tags only on its files.`);
 
   const recased = new Map<string, string>();
   const honeLinks = new Set(links.map(([a, b]) => pairKey(a, b)));
@@ -409,7 +409,7 @@ export async function buildExport(data: ExportData): Promise<Export> {
     const text = textsBack.get(path);
     if (text) {
       // One not re-sorted yet, or kept as a note by an essay or an image, is still a note here.
-      if (!kept.has(note.id)) changes.push(`It comes back as a ${text.shelf}, not a note.`);
+      if (!kept.has(note.id)) changes.push(`It comes back as a ${text.shelf}, not a primitive.`);
       if (text.title !== note.title) changes.push(`It comes back titled “${text.title}”.`);
       if (text.body !== body) changes.push("Its text comes back changed.");
     } else if (!again) {
@@ -461,7 +461,7 @@ export async function buildExport(data: ExportData): Promise<Export> {
     const file = plan.texts.find((planned) => planned.tag === found);
     const first = plan.notes.find((planned) => planned.tags.includes(found));
     notices.push(
-      `Tag “${tag}” comes back as “${found}”: ${file ? `its file is ${file.path}` : `${titleAt.get(first!.path)} is the first note to write it that way`}.`,
+      `Tag “${tag}” comes back as “${found}”: ${file ? `its file is ${file.path}` : `${titleAt.get(first!.path)} is the first file to write it that way`}.`,
     );
   }
 

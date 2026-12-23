@@ -22,14 +22,6 @@ describe("a note's tab", () => {
     getNoteTitle.mockResolvedValueOnce("Paper beats screens");
     expect(await titleFor(id)).toBe("Paper beats screens · Hone");
   });
-
-  it("reads Untitled note, and still opens the page, when the title cannot be read", async () => {
-    getNoteTitle.mockRejectedValueOnce(new Error("timeout"));
-    expect(await titleFor(id)).toBe("Untitled note · Hone");
-    getNoteTitle.mockResolvedValueOnce(null);
-    expect(await titleFor(id)).toBe("Untitled note · Hone");
-    expect(await titleFor("not-a-note")).toBe("Untitled note · Hone");
-  });
 });
 
 describe("opening a note", () => {

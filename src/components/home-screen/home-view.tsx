@@ -81,10 +81,10 @@ function Continue({ piece }: { piece: PieceSummary | undefined }) {
       ) : (
         <>
           <p className="text-sm text-muted-foreground text-pretty">
-            No essay in progress. Start one from a first guess at what it says.
+            No atomic essay in progress. Start one from a first guess at what it says.
           </p>
           <Link href="/pieces/new" className={buttonVariants({ className: "w-full sm:w-auto sm:self-start" })}>
-            Start a piece
+            Start an atomic essay
           </Link>
         </>
       )}
@@ -114,7 +114,7 @@ export function HomeView({
       <Continue piece={latest} />
 
       {others.length > 0 && (
-        <Section id="home-essays" title="Essays in progress" more={{ href: "/essays", label: "All essays" }}>
+        <Section id="home-essays" title="Atomic essays in progress" more={{ href: "/essays", label: "All atomic essays" }}>
           <ul className="flex flex-col">
             {others.map((piece) => (
               <li key={piece.id}>
@@ -156,7 +156,7 @@ export function HomeView({
       </Section>
 
       {recent.length > 0 && (
-        <Section id="home-recent" title="Recently touched notes" more={{ href: "/notecards", label: "All notecards" }}>
+        <Section id="home-recent" title="Recently touched" more={{ href: "/notecards", label: "All primitives" }}>
           <ul className="flex flex-col">
             {recent.map((note) => (
               <li key={note.id}>
@@ -185,19 +185,19 @@ export function FirstSteps() {
           <PenLineIcon aria-hidden="true" strokeWidth={1.5} />
         </EmptyMedia>
         <EmptyTitle>Start with a thought</EmptyTitle>
-        <EmptyDescription>Catch what is on your mind as a note. Essays grow from notes.</EmptyDescription>
+        <EmptyDescription>Catch what is on your mind. Filed, it becomes a primitive, and atomic essays grow from those.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <div className="flex flex-wrap justify-center gap-2">
           <Link href="/inbox?new" className={buttonVariants()}>
-            New note
+            New capture
           </Link>
           <Link href="/pieces/new" className={buttonVariants({ variant: "outline" })}>
-            Start a piece
+            Start an atomic essay
           </Link>
         </div>
         <EmptyDescription>
-          Notes elsewhere? <Link href="/import">Import an Obsidian vault</Link>
+          Already collecting elsewhere? <Link href="/import">Import an Obsidian vault</Link>
         </EmptyDescription>
       </EmptyContent>
     </Empty>

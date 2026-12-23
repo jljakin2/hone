@@ -22,7 +22,7 @@ describe("refusalFor", () => {
   it("refuses only what the server would never keep", () => {
     expect(refusalFor(fields)).toBeUndefined();
     expect(refusalFor({ ...fields, body: "😀".repeat(500_000) })).toBeUndefined();
-    expect(refusalFor({ ...fields, body: "x".repeat(500_001) })).toBe("Too long to keep as one note. Split it.");
+    expect(refusalFor({ ...fields, body: "x".repeat(500_001) })).toBe("Too long to save. Split it in two.");
     expect(refusalFor({ ...fields, title: "" })).toBeUndefined();
     expect(refusalFor({ ...fields, title: "x".repeat(titleMax + 1) })).toBe(
       `Keep the title under ${titleMax} characters.`,
@@ -30,7 +30,7 @@ describe("refusalFor", () => {
     expect(refusalFor({ ...fields, source: "x".repeat(sourceMax + 1) })).toBe(
       `Keep the source under ${sourceMax} characters.`,
     );
-    expect(refusalFor({ ...fields, body: "x".repeat(bodyMax + 1) })).toBe("Too long to keep as one note. Split it.");
+    expect(refusalFor({ ...fields, body: "x".repeat(bodyMax + 1) })).toBe("Too long to save. Split it in two.");
   });
 });
 
@@ -55,7 +55,7 @@ describe("saveNoteFields", () => {
   it("refuses words it will never keep without asking the database", async () => {
     const { client, calls } = fakeSupabase();
     expect(await saveNoteFields(client, id, { ...fields, body: "x".repeat(bodyMax + 1) })).toEqual({
-      error: "Too long to keep as one note. Split it.",
+      error: "Too long to save. Split it in two.",
       refused: true,
     });
     expect(calls).toEqual([]);
@@ -64,7 +64,7 @@ describe("saveNoteFields", () => {
   it("says a note that has gone is gone, so the page stops trying", async () => {
     const { client } = fakeSupabase({ notes: { data: [] } });
     expect(await saveNoteFields(client, id, fields)).toEqual({
-      error: "This note is gone, so these words were not kept.",
+      error: "This was deleted, so these words were not kept.",
       refused: true,
     });
   });

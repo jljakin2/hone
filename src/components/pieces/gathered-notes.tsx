@@ -29,10 +29,10 @@ export function GatheredNotes({ pieceId, notes }: { pieceId: string; notes: Gath
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <h2 id={headingId} className="text-sm font-medium">
-        Gathered notes
+        Gathered primitives
       </h2>
       {notes.length ? (
-        <ul aria-label="Gathered notes" className="flex flex-col gap-px">
+        <ul aria-label="Gathered primitives" className="flex flex-col gap-px">
           {notes.map((note) => (
             <li key={note.id}>
               <Link
@@ -46,7 +46,7 @@ export function GatheredNotes({ pieceId, notes }: { pieceId: string; notes: Gath
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted-foreground text-pretty">No notes gathered yet.</p>
+        <p className="text-sm text-muted-foreground text-pretty">No primitives gathered yet.</p>
       )}
     </section>
   );

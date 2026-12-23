@@ -48,16 +48,6 @@ export async function pieceOf(pieceId: string) {
   };
 }
 
-export async function piecesOf(accountId: string): Promise<string[]> {
-  const { data, error } = await adminClient()
-    .from("pieces")
-    .select("id")
-    .eq("created_by", accountId)
-    .order("created_at");
-  if (error) throw error;
-  return data.map((piece) => piece.id);
-}
-
 // A card on the board is an idea, named by its text, or a gathered note, by its id.
 type SeedCard = ({ idea: string } | { note: string }) & { x: number; y: number };
 
@@ -99,33 +89,6 @@ export async function seedBoard(pieceId: string, cards: SeedCard[], arrows: [num
     if (error) throw error;
   }
   return ids;
-}
-
-/** A piece's board as stored: each card by its text, with its spot and its id, and the arrows between them. */
-export async function boardOf(pieceId: string) {
-  const admin = adminClient();
-  const [cards, arrows, ideas] = await Promise.all([
-    admin.from("board_cards").select("id, idea_id, note_id, x, y").eq("piece_id", pieceId),
-    admin.from("board_arrows").select("from_card, to_card").eq("piece_id", pieceId),
-    admin.from("piece_ideas").select("id, body").eq("piece_id", pieceId),
-  ]);
-  for (const result of [cards, arrows, ideas]) if (result.error) throw result.error;
-  const notes = await admin
-    .from("notes")
-    .select("id, title")
-    .in("id", cards.data!.flatMap((card) => (card.note_id ? [card.note_id] : [])));
-  if (notes.error) throw notes.error;
-
-  const titles = new Map<string, string>([
-    ...ideas.data!.map((idea): [string, string] => [idea.id, idea.body]),
-    ...notes.data.map((note): [string, string] => [note.id, note.title]),
-  ]);
-  const label = new Map(cards.data!.map((card) => [card.id, titles.get(card.idea_id ?? card.note_id) ?? "?"]));
-  return {
-    cards: Object.fromEntries(cards.data!.map((card) => [label.get(card.id), { x: card.x, y: card.y }])),
-    ids: Object.fromEntries(cards.data!.map((card) => [label.get(card.id), card.id])),
-    arrows: arrows.data!.map((arrow) => `${label.get(arrow.from_card)} → ${label.get(arrow.to_card)}`).sort(),
-  };
 }
 
 /**

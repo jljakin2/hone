@@ -26,7 +26,7 @@ const searchDelay = 150;
  */
 export function OpenNote({ pieceId }: { pieceId: string }) {
   const router = useRouter();
-  return <NoteSearch label="Open a note" onPick={(note) => router.push(noteFromPiece(note.id, pieceId))} />;
+  return <NoteSearch label="Open a primitive" onPick={(note) => router.push(noteFromPiece(note.id, pieceId))} />;
 }
 
 type NoteSearchProps = {
@@ -65,10 +65,10 @@ export function NoteSearch({ label, onPick, leaveOut }: NoteSearchProps) {
   }, [typed, leaveOutKey]);
 
   function emptyText() {
-    if (!typed) return "Type a few words of a note's title.";
+    if (!typed) return "Type a few words of a primitive's title.";
     if (found.query !== typed) return "Searching…";
     if (found.failed) return "The search didn't work. Try again.";
-    return (matched.length || found.leftOut) && leaveOut ? leaveOut.reason : "No notes match.";
+    return (matched.length || found.leftOut) && leaveOut ? leaveOut.reason : "No primitives match.";
   }
 
   return (
@@ -90,7 +90,7 @@ export function NoteSearch({ label, onPick, leaveOut }: NoteSearchProps) {
         itemToStringLabel={(note: GatheredNote) => note.title}
         isItemEqualToValue={(a: GatheredNote, b: GatheredNote) => a.id === b.id}
       >
-        <ComboboxInput id={fieldId} placeholder="Search your notes" showTrigger={false} className="w-full" />
+        <ComboboxInput id={fieldId} placeholder="Search your primitives" showTrigger={false} className="w-full" />
         <ComboboxContent>
           <ComboboxEmpty>{emptyText()}</ComboboxEmpty>
           <ComboboxList>

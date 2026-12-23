@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useId, useState } from "react";
 
 import { buttonVariants } from "@/components/ui/button";
-import { kindLabels } from "@/lib/notes/kinds";
+import { noteLine, thingOf } from "@/lib/notes/kinds";
 import type { BoardArrow } from "@/lib/pieces/board-order";
 import type { BoardCard } from "@/lib/pieces/queries";
 import type { Paragraph } from "@/lib/pieces/sentences";
@@ -178,7 +178,7 @@ export function Write({ pieceId, items, cards, arrows, paragraphs, gone, noteBod
                 Written under a card that&apos;s gone
               </h2>
               <p className="text-xs text-muted-foreground text-pretty">
-                The idea or note was taken out of the piece. What you wrote under it stays here.
+                The idea or primitive was taken out of the atomic essay. What you wrote under it stays here.
               </p>
             </div>
             {gone.map((entry, i) => {
@@ -209,7 +209,7 @@ export function Write({ pieceId, items, cards, arrows, paragraphs, gone, noteBod
             <CardView item={currentItem} pieceId={pieceId} noteBody={noteBodies[currentItem.id]} />
           ) : (
             <p className="text-sm text-muted-foreground text-pretty">
-              {current ? "Its card has left the piece." : "No ideas or notes in this piece yet."}
+              {current ? "Its card has left the atomic essay." : "No ideas or primitives in this atomic essay yet."}
             </p>
           )}
         </div>
@@ -258,7 +258,7 @@ function CardView({ item, pieceId, noteBody }: { item: WriteItem; pieceId: strin
   const Icon = item.kind === "idea" ? LightbulbIcon : FileTextIcon;
   return (
     <article
-      aria-label={item.kind === "idea" ? `Idea: ${item.text}` : `Note: ${item.text}`}
+      aria-label={item.kind === "idea" ? `Idea: ${item.text}` : `${noteLine(item.noteKind)}: ${item.text}`}
       className={cn(
         "flex flex-col gap-2 rounded-lg border bg-card p-3 text-card-foreground",
         item.kind === "note" && "border-s-4 border-s-foreground/70",
@@ -267,7 +267,7 @@ function CardView({ item, pieceId, noteBody }: { item: WriteItem; pieceId: strin
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Icon aria-hidden="true" className="size-3.5 shrink-0" />
         <span className="min-w-0 flex-1">
-          {item.kind === "idea" ? "Idea" : item.noteKind ? `Note · ${kindLabels[item.noteKind]}` : "Note"}
+          {item.kind === "idea" ? "Idea" : noteLine(item.noteKind)}
         </span>
       </div>
       <p className={cn("text-sm", item.kind === "note" && "font-medium")}>{item.text}</p>
@@ -282,7 +282,7 @@ function CardView({ item, pieceId, noteBody }: { item: WriteItem; pieceId: strin
             href={`${noteFromPiece(item.id, pieceId)}&step=write`}
             className={cn(buttonVariants({ variant: "outline", size: "sm" }), "self-start")}
           >
-            Open the note
+            Open the {thingOf(item.noteKind)}
             <ArrowUpRightIcon data-icon="inline-end" />
           </Link>
         </>

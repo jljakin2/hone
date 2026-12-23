@@ -106,7 +106,7 @@ export function Gather({ pieceId, tags, ticked: tickedAtLoad, tagged, gathered, 
       <TagTicks tags={tags} ticked={ticked} onTick={tick} />
       <div className="flex min-w-0 flex-col gap-6">
         <NoteSearch
-          label="Add a note by title"
+          label="Add a primitive by title"
           onPick={add}
           leaveOut={{ ids: gatheredIds, reason: "Already gathered." }}
         />
@@ -157,7 +157,7 @@ function TagTicks({
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted-foreground text-pretty">No tags yet. Tag a note and it shows here.</p>
+        <p className="text-sm text-muted-foreground text-pretty">No tags yet. Tag a primitive and it shows here.</p>
       )}
     </section>
   );
@@ -172,7 +172,7 @@ function TagTick({
   checked: boolean;
   onTick: (tagId: string, on: boolean) => void;
 }) {
-  const count = `${tag.noteCount} ${tag.noteCount === 1 ? "note" : "notes"}`;
+  const count = `${tag.noteCount} ${tag.noteCount === 1 ? "primitive" : "primitives"}`;
   return (
     <label className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-accent">
       <Checkbox checked={checked} onCheckedChange={(on) => onTick(tag.id, on)} aria-label={`${tag.name} ${count}`} />
@@ -215,10 +215,10 @@ function NotesUnderTags({
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <h2 id={headingId} className="text-sm font-medium text-balance">
-        Notes under the ticked tags
+        Primitives under the ticked tags
       </h2>
       {!ticked.length ? (
-        <p className="text-sm text-muted-foreground text-pretty">Tick a tag to see the notes under it.</p>
+        <p className="text-sm text-muted-foreground text-pretty">Tick a tag to see the primitives under it.</p>
       ) : notes.length ? (
         <ul aria-label="Under the ticked tags" className="flex flex-col gap-px">
           {notes.map((note) => (
@@ -244,7 +244,7 @@ function NotesUnderTags({
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted-foreground text-pretty">No notes under these tags.</p>
+        <p className="text-sm text-muted-foreground text-pretty">No primitives under these tags.</p>
       )}
     </section>
   );
@@ -314,14 +314,14 @@ function GatherStones({ pieceId, ticked, stones }: { pieceId: string; ticked: st
         Stepping stones
       </h2>
       {near.length === 0 ? (
-        <p className="text-sm text-muted-foreground text-pretty">Add a note and the stones appear around the piece.</p>
+        <p className="text-sm text-muted-foreground text-pretty">Add a primitive and the stones appear around the atomic essay.</p>
       ) : (
         <>
           <StoneMap
             stones={stones}
-            label="Map around this piece"
-            centreLabel="This piece"
-            nearLabel="Gathered for this piece"
+            label="Map around this atomic essay"
+            centreLabel="This atomic essay"
+            nearLabel="Gathered for this atomic essay"
             hrefFor={(id) => noteFromPiece(id, pieceId, ticked)}
           />
           {(moreNear > 0 || moreFar > 0) && (

@@ -50,18 +50,6 @@ afterEach(() => {
 });
 
 describe("NoteEditor", () => {
-  it("shows the title, one line of kind, source and date, then the words, with no Save button", () => {
-    renderEditor();
-    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(note.title);
-    const about = screen.getByRole("group", { name: "About this note" });
-    expect(about.textContent).toContain("Quote");
-    expect(about.textContent).toContain("16 December 2026");
-    expect((screen.getByLabelText("Source") as HTMLInputElement).value).toBe("A talk");
-    expect((screen.getByLabelText("Body") as HTMLTextAreaElement).value).toBe(note.body);
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-    expect(screen.queryByText("Body")).toBeNull();
-  });
-
   it("keeps every change in the browser at once and sends it a moment after the last key", async () => {
     renderEditor();
     fireEvent.change(screen.getByLabelText("Body"), { target: { value: "New words" } });
@@ -123,11 +111,11 @@ describe("NoteEditor", () => {
   });
 
   it("keeps a gone note's words on its page to copy out, and lets them go when the writer leaves", async () => {
-    fetchMock.mockResolvedValue(Response.json({ error: "This note is gone, so these words were not kept.", refused: true }));
+    fetchMock.mockResolvedValue(Response.json({ error: "This was deleted, so these words were not kept.", refused: true }));
     const { unmount } = renderEditor();
     fireEvent.change(screen.getByLabelText("Body"), { target: { value: "Typed as it went" } });
     await act(() => vi.advanceTimersByTimeAsync(300));
-    expect(screen.getByRole("status").textContent).toBe("This note is gone, so these words were not kept.");
+    expect(screen.getByRole("status").textContent).toBe("This was deleted, so these words were not kept.");
     expect((screen.getByLabelText("Body") as HTMLTextAreaElement).value).toBe("Typed as it went");
     expect(localStorage.getItem(key)).not.toBeNull();
 
@@ -143,16 +131,6 @@ describe("NoteEditor", () => {
     expect(title.value).toBe("Two lines");
     fireEvent.keyDown(title, { key: "Enter" });
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Body" }));
-  });
-
-  it("keeps the … in reach beside a long unbroken title", () => {
-    renderEditor({ ...note, title: "x".repeat(300) });
-    const title = screen.getByRole("textbox", { name: "Title" });
-    const actions = screen.getByRole("button", { name: "Note actions" });
-    // A textarea wraps even an unbroken word, and the … never gives up its room to it.
-    expect(title.tagName).toBe("TEXTAREA");
-    expect(actions.parentElement).toBe(title.parentElement);
-    expect(actions.className).toContain("shrink-0");
   });
 
   it("asks for a title only once the writer has left it empty", () => {

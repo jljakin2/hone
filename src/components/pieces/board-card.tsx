@@ -6,7 +6,7 @@ import Link from "next/link";
 import { createContext, use } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import { type Kind, kindLabels } from "@/lib/notes/kinds";
+import { type Kind, noteLine, thingOf } from "@/lib/notes/kinds";
 import { cn } from "@/lib/utils";
 
 import { noteFromPiece } from "./gathered-notes";
@@ -26,13 +26,13 @@ export function itemKey(item: Pick<ArrangeItem, "kind" | "id">) {
 /** The card's name for a screen reader, which also says what kind of card it is. */
 export function cardName(item: ArrangeItem) {
   if (item.kind === "idea") return `Idea: ${item.text}`;
-  return item.noteKind ? `Note, ${item.noteKind}: ${item.text}` : `Note: ${item.text}`;
+  return `${noteLine(item.noteKind)}: ${item.text}`;
 }
 
 /** The kind of card in words, shown on it: colour is never the only sign. */
 export function kindLine(item: ArrangeItem) {
   if (item.kind === "idea") return "Idea";
-  return item.noteKind ? `Note · ${kindLabels[item.noteKind]}` : "Note";
+  return noteLine(item.noteKind);
 }
 
 export const BoardContext = createContext<{ pieceId: string; returnToTray: (cardId: string) => void } | null>(null);
@@ -65,7 +65,7 @@ export function BoardCard({ id, data, selected }: NodeProps<CardNode>) {
             href={`${noteFromPiece(item.id, board.pieceId)}&step=arrange`}
             className={cn(buttonVariants({ variant: "ghost", size: "icon-xs" }), "nodrag")}
             aria-label={`Open ${item.text}`}
-            title="Open the note"
+            title={`Open the ${thingOf(item.noteKind)}`}
           >
             <ArrowUpRightIcon />
           </Link>

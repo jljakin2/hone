@@ -64,7 +64,7 @@ export function ArrangeTray({
         </ul>
       ) : (
         <p className="text-sm text-muted-foreground text-pretty">
-          {placed ? "Everything is on the board." : "Ideas and gathered notes wait here until they go on the board."}
+          {placed ? "Everything is on the board." : "Ideas and gathered primitives wait here until they go on the board."}
         </p>
       )}
     </section>

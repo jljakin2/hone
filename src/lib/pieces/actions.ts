@@ -52,7 +52,7 @@ export async function startPiece(_state: StartState, formData: FormData): Promis
 /** Starts a piece with no claim yet and the two picked notes gathered for it. */
 export async function startPieceFromNotes(noteIds: string[]): Promise<PieceResult> {
   const ids = [...new Set(noteIds.map((id) => (isUuid(id) ? id.toLowerCase() : "")))];
-  if (ids.length !== 2 || ids.includes("")) return { error: "Pick two notes." };
+  if (ids.length !== 2 || ids.includes("")) return { error: "Pick two primitives." };
 
   // One transaction: the piece and its two notes are made together or not at all.
   const supabase = await signedInClient();

@@ -80,7 +80,7 @@ describe("VaultImport", () => {
     choose([file("Vault/pic.png", "")]);
 
     await screen.findByText(
-      "You picked “Vault”: 1 file, and it is not a Markdown note. Choose your vault: the folder with your vault’s name.",
+      "You picked “Vault”: 1 file, and it is not a Markdown file. Choose your vault: the folder with your vault’s name.",
     );
     expect(getImportState).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /^Import/ })).toBeNull();
@@ -92,7 +92,7 @@ describe("VaultImport", () => {
     choose([file("Downloads/budget.csv", "a,b"), file("Downloads/receipt.txt", "paid")]);
 
     await screen.findByText(
-      "You picked “Downloads”: 2 files, and none is a Markdown note. Choose your vault: the folder with your vault’s name.",
+      "You picked “Downloads”: 2 files, and none is a Markdown file. Choose your vault: the folder with your vault’s name.",
     );
     expect(getImportState).not.toHaveBeenCalled();
   });
@@ -102,16 +102,16 @@ describe("VaultImport", () => {
     choose([file("ideas/A.md", "[[B]] [[C]] [[D]]"), file("ideas/B.md", "[[E]] [[F]]")]);
 
     await screen.findByText(
-      "You picked “ideas”. It has no .obsidian folder, and 4 of its 5 links point to notes outside it, so it may be a folder inside your vault. To bring in the whole vault, choose the folder that holds “ideas”.",
+      "You picked “ideas”. It has no .obsidian folder, and 4 of its 5 links point to files outside it, so it may be a folder inside your vault. To bring in the whole vault, choose the folder that holds “ideas”.",
     );
-    expect(screen.getByRole("button", { name: "Import 2 notes" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Import 2 Markdown files" })).toBeTruthy();
   });
 
   it("shows no warning for a vault picked at its top", async () => {
     render(<VaultImport />);
     choose([file("Vault/.obsidian/app.json", "{}"), file("Vault/A.md", "[[B]] [[C]] [[D]]")]);
 
-    await screen.findByRole("button", { name: "Import 1 note" });
+    await screen.findByRole("button", { name: "Import 1 Markdown file" });
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -157,7 +157,7 @@ describe("VaultImport", () => {
     choose([file("pic.png", "")]);
 
     await screen.findByText(
-      "You picked 1 file, and it is not a Markdown note. Choose your vault: the folder with your vault’s name.",
+      "You picked 1 file, and it is not a Markdown file. Choose your vault: the folder with your vault’s name.",
     );
   });
 
@@ -166,7 +166,7 @@ describe("VaultImport", () => {
     choose([file("Docs/Notes/.obsidian/app.json", "{}"), file("Docs/Notes/A.md", "A"), file("Docs/other.md", "x")]);
 
     fireEvent.click(await screen.findByRole("button", { name: "Bring in “Notes” only" }));
-    await screen.findByRole("button", { name: "Import 1 note" });
+    await screen.findByRole("button", { name: "Import 1 Markdown file" });
   });
 
   it("names two vaults that share a folder name by their paths", async () => {
@@ -216,7 +216,7 @@ describe("VaultImport", () => {
     fireEvent.dragLeave(zone);
     fireEvent.drop(zone, { dataTransfer: { types: ["Files"], items: [{ webkitGetAsEntry: () => entry }] } });
 
-    await screen.findByRole("button", { name: "Import 1 note" });
+    await screen.findByRole("button", { name: "Import 1 Markdown file" });
   });
 
   it("reads a folder dropped anywhere on the page, not only on the box", async () => {
@@ -227,11 +227,11 @@ describe("VaultImport", () => {
       fullPath: "/Vault/A.md",
       file: (resolve: (made: File) => void) => resolve(file("A.md", "A")),
     };
-    fireEvent.drop(screen.getByRole("heading", { name: "Import notes" }), {
+    fireEvent.drop(screen.getByRole("heading", { name: "Import a vault" }), {
       dataTransfer: { types: ["Files"], items: [{ webkitGetAsEntry: () => entry }] },
     });
 
-    await screen.findByRole("button", { name: "Import 1 note" });
+    await screen.findByRole("button", { name: "Import 1 Markdown file" });
   });
 
   it("leaves a drag of text alone, keeping what the page says", async () => {
@@ -239,7 +239,7 @@ describe("VaultImport", () => {
     choose([file("Vault/pic.png", "")]);
     const message = await screen.findByText(/You picked “Vault”/);
 
-    fireEvent.drop(screen.getByRole("heading", { name: "Import notes" }), {
+    fireEvent.drop(screen.getByRole("heading", { name: "Import a vault" }), {
       dataTransfer: { types: ["text/plain"], items: [] },
     });
     expect(message.isConnected).toBe(true);
@@ -274,7 +274,7 @@ describe("VaultImport, for images", () => {
     render(<VaultImport />);
     choose(images(6));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Import 1 note and 6 images" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Import 1 Markdown file and 6 images" }));
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     await screen.findByRole("heading", { name: "Import finished" });
 
