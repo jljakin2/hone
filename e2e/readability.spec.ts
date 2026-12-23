@@ -178,7 +178,7 @@ async function noteLayoutFailures(page: Page, screen: string): Promise<string[]>
     failures.push(`${screen}: kind, source and date are not between the title and the words`);
   }
   const middles = await Promise.all(
-    [meta.getByRole("combobox", { name: "Kind" }), meta.getByRole("textbox", { name: "Source" }), meta.locator("time")].map(
+    [meta.getByRole("combobox", { name: "Kind" }), meta.getByRole("combobox", { name: "Source" }), meta.locator("time")].map(
       async (part) => {
         const box = await part.boundingBox();
         return box ? box.y + box.height / 2 : Infinity;

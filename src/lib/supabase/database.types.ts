@@ -280,9 +280,12 @@ export type Database = {
           in_inbox: boolean;
           kind: string | null;
           search: unknown;
+          sorted_at: string | null;
           source: string | null;
+          source_id: string | null;
           source_page: string | null;
           source_path: string | null;
+          source_type: string | null;
           title: string;
           updated_at: string;
           workspace_id: string;
@@ -297,9 +300,12 @@ export type Database = {
           in_inbox?: boolean;
           kind?: string | null;
           search?: never;
+          sorted_at?: string | null;
           source?: string | null;
+          source_id?: string | null;
           source_page?: string | null;
           source_path?: string | null;
+          source_type?: string | null;
           title?: string;
           updated_at?: string;
           workspace_id: string;
@@ -313,14 +319,24 @@ export type Database = {
           in_inbox?: boolean;
           kind?: string | null;
           search?: never;
+          sorted_at?: string | null;
           source?: string | null;
+          source_id?: string | null;
           source_page?: string | null;
           source_path?: string | null;
+          source_type?: string | null;
           title?: string;
           updated_at?: string;
           workspace_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "notes_source_id_workspace_id_fkey";
+            columns: ["source_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "notes";
+            referencedColumns: ["id", "workspace_id"];
+          },
           {
             foreignKeyName: "notes_workspace_id_fkey";
             columns: ["workspace_id"];
@@ -662,6 +678,58 @@ export type Database = {
           },
         ];
       };
+      vault_texts: {
+        Row: {
+          body: string;
+          created_at: string;
+          frontmatter: string | null;
+          id: string;
+          shelf: string;
+          source_path: string;
+          tag_id: string | null;
+          title: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body?: string;
+          created_at?: string;
+          frontmatter?: string | null;
+          id?: string;
+          shelf: string;
+          source_path: string;
+          tag_id?: string | null;
+          title: string;
+          workspace_id: string;
+        };
+        Update: {
+          body?: string;
+          created_at?: string;
+          frontmatter?: string | null;
+          id?: string;
+          shelf?: string;
+          source_path?: string;
+          tag_id?: string | null;
+          title?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "vault_texts_tag_id_workspace_id_fkey";
+            columns: ["tag_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "tags";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "vault_texts_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       workspace_members: {
         Row: {
           created_at: string;
@@ -732,6 +800,14 @@ export type Database = {
         Args: { p_notes: Json; p_workspace_id: string };
         Returns: Json;
       };
+      import_vault_sources: {
+        Args: { p_sources: Json; p_workspace_id: string };
+        Returns: number;
+      };
+      import_vault_texts: {
+        Args: { p_texts: Json; p_workspace_id: string };
+        Returns: Json;
+      };
       reorder_piece_ideas: {
         Args: { idea_ids: string[]; piece: string };
         Returns: undefined;
@@ -741,6 +817,10 @@ export type Database = {
         // Generated as string; the function takes null for a paragraph under an idea, or under a note.
         Args: { idea: string | null; note: string | null; paragraph: string; piece: string; seen: number; sentences: Json };
         Returns: number;
+      };
+      sort_vault_notes: {
+        Args: { p_sort: Json; p_workspace_id: string };
+        Returns: Json;
       };
       start_piece_from_notes: { Args: { note_ids: string[] }; Returns: string };
     };

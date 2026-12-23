@@ -20,9 +20,6 @@ import { usePile, type Card, type CardImage } from "./pile-context";
 
 const pause = 300;
 
-// A capture did not come from the vault: what it embeds is found from the vault's top.
-const captureImages = vaultImages(null);
-
 function onlyLinks(body: string): boolean {
   const urls = urlsIn(body);
   return urls.length > 0 && !urls.reduce((rest, url) => rest.replaceAll(url, ""), body).trim();
@@ -52,6 +49,7 @@ export function CaptureCard({
 }) {
   const pile = usePile();
   const [body, setBody] = useState(card.body);
+  const [vaultFiles] = useState(() => vaultImages(card.sourcePath ?? null));
   const bodyRef = useRef(card.body);
   const lastWords = useRef(card.body);
   const createdAt = useRef(card.createdAt);
@@ -223,7 +221,7 @@ export function CaptureCard({
           quiet={quiet}
           variant={composer ? "sheet" : "card"}
           phoneBar={composer ? "inline" : "fixed"}
-          images={captureImages}
+          images={vaultFiles}
         />
       </div>
 

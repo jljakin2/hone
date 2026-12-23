@@ -1,6 +1,6 @@
 "use client";
 
-import { HouseIcon, InboxIcon, NotebookTextIcon, PenLineIcon, SquarePenIcon } from "lucide-react";
+import { HouseIcon, InboxIcon, LibraryIcon, NotebookTextIcon, PenLineIcon, SquarePenIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -32,6 +32,7 @@ const places = [
   { place: "home", href: "/", label: "Home", icon: HouseIcon },
   { place: "inbox", href: "/inbox", label: "Inbox", icon: InboxIcon },
   { place: "notecards", href: "/notecards", label: "Notecards", icon: NotebookTextIcon },
+  { place: "sources", href: "/sources", label: "Sources", icon: LibraryIcon },
   { place: "essays", href: "/essays", label: "Essays", icon: PenLineIcon },
 ] as const satisfies readonly { place: Place; href: string; label: string; icon: unknown }[];
 

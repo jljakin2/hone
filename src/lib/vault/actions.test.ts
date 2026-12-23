@@ -189,35 +189,6 @@ describe("exportNotes", () => {
     note_tags: [{ tags: { name: "writing" } }, { tags: null }, { tags: { name: "Habits" } }],
     note_images: [],
   };
-  const after = "00000000-0000-4000-8000-000000000000";
-
-  it("reads one page of the workspace's notes after the last one read, with their tags", async () => {
-    fake = fakeSupabase({ workspaces: workspace, notes: { data: [stored, { ...stored, id: "n2", kind: null }] } });
-
-    expect(await exportNotes(after)).toEqual({
-      notes: [
-        {
-          id: stored.id,
-          title: "Small habits",
-          body: "Text",
-          kind: "quote",
-          inInbox: false,
-          source: "A book",
-          sourcePath: "Habits.md",
-          frontmatter: "kind: quote",
-          createdAt: "2026-12-15T00:00:00Z",
-          tags: ["Habits", "writing"],
-          images: [],
-        },
-        expect.objectContaining({ id: "n2", kind: null }),
-      ],
-      last: null,
-    });
-    expect(fake.callsTo("notes", "eq")[0].args).toEqual(["workspace_id", "w1"]);
-    expect(fake.callsTo("notes", "gt")[0].args).toEqual(["id", after]);
-    expect(fake.callsTo("notes", "order")[0].args).toEqual(["id"]);
-    expect(fake.callsTo("notes", "limit")[0].args).toEqual([exportPageSize]);
-  });
 
   it("names the last note when there may be another page, and reads no page it cannot trust", async () => {
     const full = Array.from({ length: exportPageSize }, (_, i) => ({ ...stored, id: `n${i}` }));

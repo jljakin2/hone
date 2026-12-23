@@ -16,6 +16,10 @@ export type Card = {
   createdAt: string;
   images: CardImage[];
   previews: LinkPreview[];
+  /** The working folder it sat in, for a capture from a vault's inbox. */
+  group?: string;
+  /** Its path in the vault, which its images are found from. */
+  sourcePath?: string | null;
 };
 
 /** What a card asks of the pile it sits in. */

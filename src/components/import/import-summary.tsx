@@ -1,19 +1,26 @@
 import { useId } from "react";
 
+import { kindPlurals, kinds, sourceTypeLabels, sourceTypes } from "@/lib/notes/kinds";
+import { cn } from "@/lib/utils";
 import { size, type Family } from "@/lib/vault/files";
 import type { Skipped, Unresolved } from "@/lib/vault/plan";
+import type { ShelfCounts } from "@/lib/vault/shelf-counts";
 
 export const number = (n: number) => n.toLocaleString("en-GB");
 
-export type SummaryRow = { label: string; value: string };
+/** `part` is a row that breaks down the one above it. */
+export type SummaryRow = { label: string; value: string; part?: boolean };
 
 /** Label on the left, count on the right, one row each. */
 export function SummaryList({ rows }: { rows: SummaryRow[] }) {
   return (
-    <dl className="flex flex-col divide-y rounded-lg border text-sm">
-      {rows.map(({ label, value }) => (
-        <div key={label} className="flex items-baseline justify-between gap-4 px-4 py-2.5">
-          <dt>{label}</dt>
+    <dl className="flex flex-col rounded-lg border text-sm">
+      {rows.map(({ label, value, part }) => (
+        <div
+          key={label}
+          className={cn("flex items-baseline justify-between gap-4 px-4", part ? "pb-2 ps-8" : "border-t py-2.5 first:border-t-0")}
+        >
+          <dt className={cn(part && "text-muted-foreground")}>{label}</dt>
           <dd className="text-muted-foreground tabular-nums">{value}</dd>
         </div>
       ))}
@@ -21,7 +28,35 @@ export function SummaryList({ rows }: { rows: SummaryRow[] }) {
   );
 }
 
+const sum = (counts: (number | undefined)[]) => counts.reduce<number>((all, n) => all + (n ?? 0), 0);
+
+/** What sits on each of the vault's shelves, a row each, for an import and for the re-sort. None for a vault without them. */
+export function shelfRows(counts: ShelfCounts): SummaryRow[] {
+  const primitives = kinds.filter((kind) => counts.primitives[kind]);
+  const types = sourceTypes.filter((type) => counts.sources[type]);
+  const rows: SummaryRow[] = [];
+  const add = (label: string, n: number, parts: SummaryRow[] = [], note = "") => {
+    if (n) rows.push({ label, value: `${number(n)}${note}` }, ...parts);
+  };
+  add(
+    "Primitives",
+    sum(Object.values(counts.primitives)),
+    primitives.map((kind) => ({ label: kindPlurals[kind], value: number(counts.primitives[kind]!), part: true })),
+  );
+  add("Sources", sum(Object.values(counts.sources)), [
+    ...types.map((type) => ({ label: sourceTypeLabels[type].many, value: number(counts.sources[type]), part: true })),
+    ...(counts.sources.other ? [{ label: "Other sources", value: number(counts.sources.other), part: true }] : []),
+  ]);
+  add("Atomic essays", counts.atomicEssays);
+  add("In the inbox", counts.inbox);
+  add("Tag files", counts.tagFiles, [], ", now tags");
+  add("Templates", counts.templates, [], ", not notes; kept for export");
+  if (rows.length) add("Other notes", counts.other);
+  return rows;
+}
+
 export type Counts = {
+  shelves: ShelfCounts;
   notes: number;
   alreadyHere: number;
   tags: number;
@@ -57,6 +92,7 @@ export function summaryRows(counts: Counts, done: boolean): SummaryRow[] {
   const images = counts.files || counts.filesAlreadyHere;
   return [
     { label: "Notes", value: `${number(counts.notes)} ${done ? "brought in" : "new"}${alreadyHere(counts.alreadyHere)}` },
+    ...shelfRows(counts.shelves),
     ...(images
       ? [
           {

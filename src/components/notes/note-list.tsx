@@ -1,7 +1,7 @@
 import Link from "next/link";
 
-import { kindLabels } from "@/lib/notes/kinds";
-import type { NoteSummary } from "@/lib/notes/queries";
+import { kindLabels, sourceTypeLabels } from "@/lib/notes/kinds";
+import type { MixedNote, NoteSummary } from "@/lib/notes/queries";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -10,7 +10,17 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
-export function NoteList({ notes, empty }: { notes: NoteSummary[]; empty: React.ReactNode }) {
+/** `sourceType` and `inInbox` come only with a list that mixes notes, sources and captures. */
+type Row = NoteSummary & Partial<Pick<MixedNote, "sourceType" | "inInbox">>;
+
+/** What a note is, in a word or two: a source by its type, a capture by where it waits. */
+export function whatItIs({ kind, sourceType, inInbox }: Pick<Row, "kind" | "sourceType" | "inInbox">): string | null {
+  if (inInbox) return "In the inbox";
+  if (sourceType) return sourceTypeLabels[sourceType].one;
+  return kind && kindLabels[kind];
+}
+
+export function NoteList({ notes, empty }: { notes: Row[]; empty: React.ReactNode }) {
   if (!notes.length) {
     return <p className="px-3 py-8 text-sm text-muted-foreground">{empty}</p>;
   }
@@ -27,7 +37,8 @@ export function NoteList({ notes, empty }: { notes: NoteSummary[]; empty: React.
 }
 
 /** One note in a list, opening it. `when` stands in for the date it was made. */
-export function NoteRow({ note, when }: { note: NoteSummary; when?: React.ReactNode }) {
+export function NoteRow({ note, when }: { note: Row; when?: React.ReactNode }) {
+  const is = whatItIs(note);
   return (
     <Link
       href={`/notes/${note.id}`}
@@ -35,9 +46,9 @@ export function NoteRow({ note, when }: { note: NoteSummary; when?: React.ReactN
     >
       <span className="truncate text-sm font-medium">{note.title}</span>
       <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-        {note.kind && (
+        {is && (
           <>
-            <span>{kindLabels[note.kind]}</span>
+            <span>{is}</span>
             <span aria-hidden="true">·</span>
           </>
         )}

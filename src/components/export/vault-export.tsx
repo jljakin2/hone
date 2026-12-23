@@ -7,12 +7,13 @@ import { useEffect, useId, useState } from "react";
 import { Listing, number, SummaryList } from "@/components/import/import-summary";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { exportFiles, exportLinks, exportNotes, exportTags } from "@/lib/vault/actions";
+import { exportFiles, exportLinks, exportNotes, exportTags, exportTexts } from "@/lib/vault/actions";
 import {
   buildExport,
   fetchImages,
   type Export,
   type ExportNote,
+  type ExportText,
   type ExportVaultFile,
   type Missing,
 } from "@/lib/vault/export";
@@ -37,6 +38,12 @@ async function readWorkspace(onPage: (read: number) => void) {
     onPage(notes.length);
     after = page.last;
   } while (after);
+  const texts: ExportText[] = [];
+  do {
+    const page = await exportTexts(after);
+    texts.push(...page.texts);
+    after = page.last;
+  } while (after);
   const vaultFiles: ExportVaultFile[] = [];
   do {
     const page = await exportFiles(after);
@@ -44,7 +51,7 @@ async function readWorkspace(onPage: (read: number) => void) {
     after = page.last;
   } while (after);
   const [links, tags] = await Promise.all([exportLinks(), exportTags()]);
-  const exported = await buildExport({ notes, links, tags, vaultFiles });
+  const exported = await buildExport({ notes, texts, links, tags, vaultFiles });
   const { bytes, missing } = await fetchImages(exported);
   return { exported, images: bytes, missing };
 }
@@ -113,7 +120,7 @@ export function VaultExport() {
 
   const { exported } = step;
   const { counts } = exported;
-  if (counts.notes === 0) return <p className="text-sm text-muted-foreground text-pretty">There are no notes to export yet.</p>;
+  if (counts.notes === 0 && counts.texts === 0) return <p className="text-sm text-muted-foreground text-pretty">There are no notes to export yet.</p>;
 
   const madeInHone = counts.madeInHone ? `, ${number(counts.madeInHone)} made in Hone` : "";
   const tagsLeftOut = counts.tagsLeftOut ? `, ${number(counts.tagsLeftOut)} on no note left out` : "";
@@ -129,6 +136,7 @@ export function VaultExport() {
             { label: "Notes", value: `${number(counts.notes)}${madeInHone}` },
             { label: "Tags", value: `${number(counts.tags)}${tagsLeftOut}` },
             { label: "Links", value: number(counts.links) },
+            ...(counts.texts ? [{ label: "Tag files and templates", value: number(counts.texts) }] : []),
             ...(counts.images ? [{ label: "Images", value: number(counts.images) }] : []),
             ...(counts.vaultFiles
               ? [{ label: "Vault files", value: `${number(counts.vaultFiles - step.missing.length)}${imagesLeftOut}` }]

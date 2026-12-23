@@ -8,22 +8,28 @@ import { InboxCard } from "@/components/inbox/screens";
 import { NoteEditor } from "@/components/notes/note-editor";
 import { NoteShell } from "@/components/notes/note-shell";
 import { LooseEnds } from "@/components/notes/loose-ends";
+import { ChipLinks } from "@/components/notes/chip-links";
+import { FromSource } from "@/components/notes/from-source";
 import { NoteFilters } from "@/components/notes/note-filters";
 import { NoteList } from "@/components/notes/note-list";
 import { nearbyColumn, nearbyGrid } from "@/components/notes/nearby-layout";
+import { SourceGroup } from "@/components/notes/source-group";
 import { SteppingStones } from "@/components/notes/stepping-stones";
 import { TagPicker } from "@/components/notes/tag-picker";
 import { TieItBack } from "@/components/notes/tie-it-back";
 import { UsedIn } from "@/components/notes/used-in";
 import { gatherHref } from "@/components/pieces/gathered-notes";
-import { isKind, kinds } from "@/lib/notes/kinds";
+import { isKind, kindPlurals, kinds, sourceTypeLabels, sourceTypes, type Kind } from "@/lib/notes/kinds";
 import { noteLabel } from "@/lib/notes/label";
 import { isUuid, looseEndsParam, param } from "@/lib/notes/note-input";
 import {
   getLinkedNotes,
   getLinksFrom,
   getNote,
+  getTagged,
+  listFromSource,
   listNotes,
+  listSourceNames,
   listSources,
   listTags,
 } from "@/lib/notes/queries";
@@ -93,6 +99,75 @@ export async function Notecards({
   );
 }
 
+/** A tag's page: everything under it, with a chip for each kind of thing there. */
+export async function TagScreen({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
+  const id = (await params).id.toLowerCase();
+  if (!isUuid(id)) notFound();
+  const tagged = await getTagged(await createClient(), id);
+  if (!tagged) notFound();
+
+  const { tag, notes } = tagged;
+  const shelf = (note: (typeof notes)[number]) => (note.inInbox ? "inbox" : note.kind);
+  const labels: [Kind | "inbox", string][] = [
+    ...[...kinds, "source" as const].map((kind): [Kind, string] => [kind, kindPlurals[kind]]),
+    ["inbox", "In the inbox"],
+  ];
+  const chips = labels
+    .map(([value, label]) => ({ value, label, count: notes.filter((note) => shelf(note) === value).length }))
+    .filter((chip) => chip.count > 0);
+  const asked = param((await searchParams).kind);
+  const current = chips.find((chip) => chip.value === asked)?.value;
+
+  return (
+    <>
+      <h1 className="text-xl font-semibold tracking-tight text-balance wrap-anywhere">#{tag.name}</h1>
+      <div className="flex flex-col gap-3">
+        <ChipLinks label="Kinds" name="kind" path={`/tags/${tag.id}`} total={notes.length} chips={chips} current={current} />
+        <NoteList
+          notes={current ? notes.filter((note) => shelf(note) === current) : notes}
+          empty="Nothing has this tag yet."
+        />
+      </div>
+    </>
+  );
+}
+
+/** Every source, under a heading for each type, with a chip to see one type alone. */
+export async function Sources({ searchParams }: { searchParams: SearchParams }) {
+  const sources = await listSources(await createClient());
+  if (!sources.length) {
+    return (
+      <p className="px-3 py-8 text-sm text-pretty text-muted-foreground">
+        No sources yet. The files in your vault’s Source folder come in here.
+      </p>
+    );
+  }
+
+  const groups = [...sourceTypes.map((type) => ({ type, label: sourceTypeLabels[type].many })), { type: null, label: "Other sources" }]
+    .map(({ type, label }) => ({ value: type ?? "other", label, sources: sources.filter((source) => source.type === type) }))
+    .filter((group) => group.sources.length > 0);
+  const asked = param((await searchParams).type);
+  const current = groups.find((group) => group.value === asked)?.value;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <ChipLinks
+        label="Types"
+        name="type"
+        path="/sources"
+        total={sources.length}
+        chips={groups.map(({ value, label, sources }) => ({ value, label, count: sources.length }))}
+        current={current}
+      />
+      {groups
+        .filter((group) => !current || group.value === current)
+        .map(({ value, label, sources }) => (
+          <SourceGroup key={value} id={`sources-${value}`} label={label} sources={sources} />
+        ))}
+    </div>
+  );
+}
+
 // A note opened from a piece leads back to it. Kept apart from the note itself,
 // which must not depend on the query string.
 export async function BackToPiece({
@@ -144,14 +219,15 @@ export async function NoteScreen({
     listTags(supabase),
     getLinkedNotes(supabase, id),
     listEssaysUsing(supabase, id),
-    listSources(supabase),
+    listSourceNames(supabase),
   ]);
   if (!note) notFound();
-  const [farLinks, opened] = await Promise.all([
+  const [farLinks, fromSource, opened] = await Promise.all([
     getLinksFrom(
       supabase,
       linked.slice(0, nearMax).map((other) => other.id),
     ),
+    note.kind === "source" ? listFromSource(supabase, id) : null,
     // A filed note's images come with it, so the editor draws them from its first paint. A capture's come with its card.
     !note.inInbox && embedTargetsIn(note.body).length
       ? workspaceId(supabase)
@@ -172,7 +248,7 @@ export async function NoteScreen({
       <UsedIn essays={essays} />
     </div>
   );
-  const marked = <MarkPlace place={note.inInbox ? "inbox" : "notecards"} />;
+  const marked = <MarkPlace place={note.inInbox ? "inbox" : note.kind === "source" ? "sources" : "notecards"} />;
 
   // A capture keeps the inbox's way of writing until it is filed.
   if (note.inInbox) {
@@ -214,10 +290,14 @@ export async function NoteScreen({
                 body: note.body,
                 createdAt: note.createdAt,
                 sourcePath: note.sourcePath,
+                sourceId: note.sourceId,
+                sourceType: note.sourceType,
               }}
               opened={opened}
               sources={sources}
-            />
+            >
+              {fromSource && <FromSource notes={fromSource} />}
+            </NoteEditor>
             {tie}
           </div>
           <aside aria-label="Nearby" className={cn("gap-8", nearbyColumn)}>

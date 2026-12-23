@@ -1,5 +1,7 @@
 import { fileKind, limitFor, tooLarge, type PlannedFile } from "./files";
-import { parseNoteFile, type VaultNote } from "./parse";
+import { findTagLinks, parseNoteFile, type VaultNote } from "./parse";
+import { byPath, resolver } from "./resolve";
+import { sortVault, type SortedNote, type VaultText } from "./sort";
 
 // Works out, in the browser, what a folder will bring in before anything is
 // saved: which files become notes, which tags are new, which links are made,
@@ -8,21 +10,31 @@ import { parseNoteFile, type VaultNote } from "./parse";
 
 export type VaultFile = { path: string; size: number; text: () => Promise<string>; blob: () => Promise<Blob> };
 export type Skipped = { path: string; reason: string };
-export type Vault = { notes: VaultNote[]; files: PlannedFile[]; skipped: Skipped[] };
+export type Vault = { notes: SortedNote[]; texts: VaultText[]; files: PlannedFile[]; skipped: Skipped[] };
 
-/** What is in the workspace already: imported note paths, tag names and vault file paths. */
-export type AlreadyHere = { paths: string[]; tags: string[]; files: string[] };
+/** What is in the workspace already: imported paths, of notes and of the tag files and templates kept beside them, tag names and vault file paths. */
+export type AlreadyHere = {
+  paths: string[];
+  tags: string[];
+  files: string[];
+  /** Notes here with a source that is not tied to one of the workspace's own: path and source. */
+  unmatched?: [string, string][];
+};
 
 export type Unresolved = { path: string; title: string; target: string };
 
 export type ImportPlan = {
   /** Notes to add, each with its path in the vault. */
-  notes: VaultNote[];
-  /** Files whose path is already in the workspace. They are left exactly as they are. */
+  notes: SortedNote[];
+  /** Tag files and templates to keep, none of them a note. */
+  texts: VaultText[];
+  /** Notes, tag files and templates whose path is already in the workspace. They are left exactly as they are. */
   alreadyHere: number;
   newTags: string[];
   /** Pairs of vault paths to link. Each pair touches at least one new note. */
   links: [string, string][];
+  /** Each note's path, the path of the source it came from, and the source as it says it. */
+  sources: [string, string, string][];
   /** Images, videos, PDFs and audio to send, each with its path in the vault. */
   files: PlannedFile[];
   /** Their bytes, all together. */
@@ -31,13 +43,6 @@ export type ImportPlan = {
   filesAlreadyHere: number;
   unresolved: Unresolved[];
   skipped: Skipped[];
-};
-
-export const byPath = (a: string, b: string) => {
-  const one = a.toLowerCase();
-  const other = b.toLowerCase();
-  if (one !== other) return one < other ? -1 : 1;
-  return a < b ? -1 : a > b ? 1 : 0;
 };
 
 /** Paths relative to the picked folder: its own name is dropped when every file sits in it. */
@@ -51,7 +56,7 @@ export function stripCommonRoot(paths: string[]): string[] {
 /** Reads every file in the folder. Nothing is left out without a line saying why. */
 export async function readVault(files: VaultFile[]): Promise<Vault> {
   const paths = stripCommonRoot(files.map((file) => file.path));
-  const notes: VaultNote[] = [];
+  const parsedFiles: VaultNote[] = [];
   const kept: PlannedFile[] = [];
   const skipped: Skipped[] = [];
   const hiddenFolders = new Map<string, number>();
@@ -84,7 +89,7 @@ export async function readVault(files: VaultFile[]): Promise<Vault> {
       }
       const parsed = parseNoteFile(path, text);
       if (!parsed.ok) return skipped.push({ path, reason: parsed.reason });
-      notes.push(parsed.note);
+      parsedFiles.push(parsed.note);
       for (const tag of parsed.droppedTags ?? []) {
         skipped.push({ path, reason: `Tag #${tag} is over 60 characters, so it was left off.` });
       }
@@ -94,7 +99,7 @@ export async function readVault(files: VaultFile[]): Promise<Vault> {
   for (const [path, files] of hiddenFolders) {
     skipped.push({ path, reason: `Hidden folder, ${files} ${files === 1 ? "file" : "files"}.` });
   }
-  notes.sort((a, b) => byPath(a.path, b.path));
+  parsedFiles.sort((a, b) => byPath(a.path, b.path));
   // Paths that differ only in case are one file on most computers: the first one comes in.
   kept.sort((a, b) => byPath(a.path, b.path));
   const images = kept.filter((file, index) => {
@@ -103,49 +108,7 @@ export async function readVault(files: VaultFile[]): Promise<Vault> {
     return !twin;
   });
   skipped.sort((a, b) => byPath(a.path, b.path) || (a.reason < b.reason ? -1 : 1));
-  return { notes, files: images, skipped };
-}
-
-function folderOf(path: string): string {
-  return path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-}
-
-/** Joins a relative path onto a folder, reading . and .. as a file system does. */
-function join(folder: string, relative: string): string | null {
-  const parts = folder ? folder.split("/") : [];
-  for (const part of relative.split("/")) {
-    if (part === "" || part === ".") continue;
-    if (part === "..") {
-      if (!parts.length) return null;
-      parts.pop();
-    } else {
-      parts.push(part);
-    }
-  }
-  return parts.join("/");
-}
-
-/**
- * Finds the file a link points at, as Obsidian does: first beside the linking
- * note, then from the top of the vault, then any file whose path ends with the
- * link, the shortest first. Case does not matter. A link to a note may leave
- * off its `.md`; a link to any other file, such as an image, names it whole.
- */
-export function resolver(files: { path: string }[], { notes = true } = {}) {
-  const byLowerPath = new Map(files.map((file) => [file.path.toLowerCase(), file.path]));
-  const shortestFirst = [...byLowerPath.keys()].sort((a, b) => a.length - b.length || byPath(a, b));
-
-  return (from: string, target: string): string | null => {
-    const file = !notes || /\.md$/i.test(target) ? target : `${target}.md`;
-    const candidates = file.startsWith("/") ? [join("", file)] : [join(folderOf(from), file), join("", file)];
-    for (const candidate of candidates) {
-      const found = candidate && byLowerPath.get(candidate.toLowerCase());
-      if (found) return found;
-    }
-    const tail = `/${file.replace(/^[./]+/, "").toLowerCase()}`;
-    const match = shortestFirst.find((path) => `/${path}`.endsWith(tail));
-    return match ? byLowerPath.get(match)! : null;
-  };
+  return { ...sortVault(parsedFiles), files: images, skipped };
 }
 
 export function planImport(vault: Vault, here: AlreadyHere): ImportPlan {
@@ -154,17 +117,23 @@ export function planImport(vault: Vault, here: AlreadyHere): ImportPlan {
 
   const knownTags = new Set(here.tags.map((tag) => tag.toLowerCase()));
   const newTags = new Map<string, string>();
-  for (const tag of notes.flatMap((note) => note.tags)) {
+  const texts = vault.texts.filter((text) => !herePaths.has(text.path));
+  // A tag file spells its tag, whatever the notes write.
+  for (const tag of [...texts.flatMap((text) => text.tag ?? []), ...notes.flatMap((note) => note.tags)]) {
     const key = tag.toLowerCase();
     if (!knownTags.has(key) && !newTags.has(key)) newTags.set(key, tag);
   }
 
-  const resolve = resolver(vault.notes);
+  const resolve = resolver([...vault.notes, ...vault.texts]);
+  const textPaths = new Set(vault.texts.map((text) => text.path));
   const links = new Map<string, [string, string]>();
   const unresolved = new Map<string, Unresolved>();
   for (const note of vault.notes) {
+    const shownAs = findTagLinks(note.body);
     for (const target of note.links) {
       const found = resolve(note.path, target);
+      // A link to a tag is on the note as a tag, and a template is not a note.
+      if (found ? textPaths.has(found) : shownAs.has(target.toLowerCase())) continue;
       if (!found) {
         const key = `${note.path}\n${target.toLowerCase()}`;
         if (!unresolved.has(key)) unresolved.set(key, { path: note.path, title: note.title, target });
@@ -178,12 +147,22 @@ export function planImport(vault: Vault, here: AlreadyHere): ImportPlan {
     }
   }
 
+  // An import that stopped early left notes here untied, so those are matched too.
+  const unmatched = new Map(here.unmatched);
+  const sources = vault.notes.flatMap((note): [string, string, string][] =>
+    note.sourcePath && note.source && (!herePaths.has(note.path) || unmatched.get(note.path) === note.source)
+      ? [[note.path, note.sourcePath, note.source]]
+      : [],
+  );
+
   const hereFiles = new Set(here.files.map((path) => path.toLowerCase()));
   const files = vault.files.filter((file) => !hereFiles.has(file.path.toLowerCase()));
 
   return {
     notes,
-    alreadyHere: vault.notes.length - notes.length,
+    texts,
+    sources,
+    alreadyHere: vault.notes.length - notes.length + vault.texts.length - texts.length,
     files,
     fileBytes: files.reduce((sum, file) => sum + file.size, 0),
     filesAlreadyHere: vault.files.length - files.length,

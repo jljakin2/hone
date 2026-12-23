@@ -1,9 +1,11 @@
-import { isKind, kindLabels, type Kind } from "@/lib/notes/kinds";
+import { kindLabels, type Kind } from "@/lib/notes/kinds";
 import { parseTagName, sourceMax, sourcePageMax } from "@/lib/notes/note-input";
 
 import { insideFolder as fileInsideFolder } from "./files";
-import { findInlineTags, findLinks, fits, readFrontmatter, splitFrontmatter } from "./parse";
-import { byPath, planImport, readVault, resolver } from "./plan";
+import { findInlineTags, findLinks, fits, kindBeforeSorting, readFrontmatter, readNote, splitFrontmatter } from "./parse";
+import { planImport, readVault } from "./plan";
+import { byPath, resolver } from "./resolve";
+import { sortVault, type SortedNote } from "./sort";
 
 // Writes a workspace's notes back out as an Obsidian vault: one Markdown file
 // per note, tags in the frontmatter or as #tags in the text, links as
@@ -23,6 +25,8 @@ export type ExportNote = {
   sourcePage: string | null;
   /** Notes made in Hone are named in the order they were made. */
   createdAt: string;
+  /** False for a note imported before Hone knew the vault's folders, until the writer re-sorts. */
+  sorted: boolean;
   /** Where the note came from in a vault; null for a note made in Hone. */
   sourcePath: string | null;
   frontmatter: string | null;
@@ -30,6 +34,9 @@ export type ExportNote = {
   /** Its images, in the order they were added. */
   images: ExportImage[];
 };
+
+/** A tag file or template from a vault: not a note, kept so that it goes back. */
+export type ExportText = { id: string; path: string; title: string; body: string; frontmatter: string | null; createdAt: string };
 
 /** An image's file name in the attachments folder, and where its bytes are read from. */
 export type ExportImage = { name: string; url: string };
@@ -42,6 +49,8 @@ export const attachmentsFolder = "attachments";
 
 export type ExportData = {
   notes: ExportNote[];
+  /** Tag files and templates. */
+  texts: ExportText[];
   /** Pairs of note ids. */
   links: [string, string][];
   /** Every tag in the workspace, on a note or not. */
@@ -73,6 +82,8 @@ export type Export = {
     tags: number;
     tagsLeftOut: number;
     links: number;
+    /** Tag files and templates. */
+    texts: number;
     images: number;
     vaultFiles: number;
     differences: number;
@@ -146,10 +157,11 @@ const sameIgnoringCase = (one: string[], other: string[]) => {
 
 /**
  * The note's frontmatter: as it was imported, with only the title, tags, kind,
- * source and page lines rewritten, and only where they no longer say what the
- * note says.
+ * source and page lines rewritten, and only where the file no longer says what
+ * the note says. `inline` are the tags its text gives it, and `file` is what
+ * the import reads in it as it stands.
  */
-function frontmatterOf(note: ExportNote, path: string, tags: string[], inline: string[]) {
+function frontmatterOf(note: ExportNote, path: string, tags: string[], inline: string[], file: SortedNote | undefined) {
   let blocks = note.frontmatter === null ? [] : blocksOf(note.frontmatter);
   const read = note.frontmatter === null ? { tags: [] } : readFrontmatter(note.frontmatter);
   const changed: string[] = [];
@@ -168,15 +180,15 @@ function frontmatterOf(note: ExportNote, path: string, tags: string[], inline: s
     changed.push("tags");
   }
 
-  const readKind = read.kind?.toLowerCase();
-  const kind = note.kind ?? "idea";
-  if ((isKind(readKind) ? readKind : "idea") !== kind) {
+  const was = note.sorted && file ? file.kind : kindBeforeSorting(note.frontmatter);
+  const kind = note.kind ?? (was === null ? null : "idea");
+  if (kind !== null && was !== kind) {
     setKey(blocks, "kind", [`kind: ${kind}`], "end");
     changed.push("kind");
   }
 
   for (const [key, value, was] of [
-    ["source", note.source, fits(read.source, sourceMax)],
+    ["source", note.source, note.sorted && file ? file.source : fits(read.source, sourceMax)],
     ["page", note.sourcePage, fits(read.page, sourcePageMax)],
   ] as const) {
     // One taken off in Hone stays as the vault wrote it; the difference list says it comes back.
@@ -246,11 +258,24 @@ function linkText(from: string, to: string, unique: boolean, resolve: (from: str
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** What the import reads in each imported file as the notes stand, before the export adds anything to it. */
+function filesAsTheyStand(notes: ExportNote[], paths: Map<string, Placed>) {
+  const files = notes.map((note) => readNote(paths.get(note.id)!.path, note.frontmatter, note.body).note);
+  const { notes: read, linkedTagsOf } = sortVault(files);
+  return {
+    asTheyStand: new Map(read.map((note) => [note.path, note])),
+    // A tag file or template can be a note here, and its text tags it all the same.
+    linkedTags: new Map(files.map((file) => [file.path, linkedTagsOf(file)])),
+  };
+}
+
 /** Writes each note's file, and says what writing it changed. */
 function writeFiles(notes: ExportNote[], paths: Map<string, Placed>, links: [string, string][]) {
   const pathOf = (id: string) => paths.get(id)!.path;
   const byFilePath = new Map(notes.map((note) => [pathOf(note.id), note]));
   const resolve = resolver([...byFilePath.keys()].map((path) => ({ path })));
+
+  const { asTheyStand, linkedTags } = filesAsTheyStand(notes, paths);
 
   const nameCount = new Map<string, number>();
   for (const path of byFilePath.keys()) {
@@ -281,7 +306,9 @@ function writeFiles(notes: ExportNote[], paths: Map<string, Placed>, links: [str
     if (placed.renamed === "path") changes.push(`Saved as “${path}”: “${note.sourcePath}” is not a path inside the folder.`);
 
     const tags = note.tags.map(obsidianTag);
-    const { yaml, changed } = frontmatterOf(note, path, tags, findInlineTags(note.body));
+    const file = asTheyStand.get(path);
+    const inline = [...findInlineTags(note.body), ...linkedTags.get(path)!.map(obsidianTag)];
+    const { yaml, changed } = frontmatterOf(note, path, tags, inline, file);
     if (note.sourcePath !== null && changed.length) {
       changes.push(
         note.frontmatter === null
@@ -289,7 +316,7 @@ function writeFiles(notes: ExportNote[], paths: Map<string, Placed>, links: [str
           : `Frontmatter: ${listed(changed)} updated.`,
       );
     }
-    if (note.inInbox) changes.push(`In the inbox: it comes back filed${note.kind === null ? " as an idea" : ""}.`);
+    if (note.inInbox && !file?.inInbox) changes.push(`In the inbox: it comes back filed${note.kind === null ? " as an idea" : ""}.`);
 
     let body = note.body;
     const targets = (added.get(path) ?? []).sort(byPath);
@@ -321,11 +348,18 @@ function writeFiles(notes: ExportNote[], paths: Map<string, Placed>, links: [str
 const pairKey = (a: string, b: string) => [a, b].sort().join("\n");
 
 export async function buildExport(data: ExportData): Promise<Export> {
-  const notes = [...data.notes].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : byPath(a.id, b.id)));
-  const paths = pathsOf(notes);
+  // A tag file or template is written as a note is, so its path and its title are kept the same way.
+  const kept = new Set(data.texts.map((text) => text.id));
+  const asNotes = data.texts.map(({ path, ...text }): ExportNote => {
+    const { kind, tags } = readNote(path, text.frontmatter, text.body).note;
+    return { ...text, kind, source: null, sourcePage: null, tags, inInbox: false, sorted: true, sourcePath: path, images: [] };
+  });
+  const everything = [...data.notes, ...asNotes].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : byPath(a.id, b.id)));
+  const notes = everything.filter((note) => !kept.has(note.id));
+  const paths = pathsOf(everything);
   // A link read after one of its notes was deleted has nothing to point at.
   const links = data.links.filter(([a, b]) => paths.has(a) && paths.has(b));
-  const written = writeFiles(notes, paths, links);
+  const written = writeFiles(everything, paths, links);
 
   // Card 6's import, run over the files into an empty workspace.
   // In the folder the zip unzips to, as the writer would pick it.
@@ -339,14 +373,16 @@ export async function buildExport(data: ExportData): Promise<Export> {
   );
   const plan = planImport(vault, { paths: [], tags: [], files: [] });
   const back = new Map(vault.notes.map((note) => [note.path, note]));
+  const textsBack = new Map(vault.texts.map((text) => [text.path, text]));
   const spelling = new Map(plan.newTags.map((tag) => [lower(tag), tag]));
-  const resolve = resolver(vault.notes);
+  const resolve = resolver([...vault.notes, ...vault.texts]);
   const idAt = new Map(written.map(({ note, path }) => [path, note.id]));
   const titleAt = new Map(written.map(({ note, path }) => [path, note.title]));
 
   const notices: string[] = [];
   const onNotes = new Set(notes.flatMap((note) => note.tags.map(lower)));
-  const leftOut = data.tags.filter((tag) => !onNotes.has(lower(tag))).sort((a, b) => a.localeCompare(b));
+  const withFiles = new Set(vault.texts.flatMap((text) => (text.tag ? [lower(text.tag)] : [])));
+  const leftOut = data.tags.filter((tag) => !onNotes.has(lower(tag)) && !withFiles.has(lower(tag))).sort((a, b) => a.localeCompare(b));
   if (leftOut.length) notices.push(`Tags on no note aren’t exported: ${leftOut.join(", ")}. A vault keeps tags only on notes.`);
 
   const recased = new Map<string, string>();
@@ -370,13 +406,22 @@ export async function buildExport(data: ExportData): Promise<Export> {
   const differences: Difference[] = [];
   for (const { note, path, body, changes } of written) {
     const again = back.get(path);
-    if (!again) {
+    const text = textsBack.get(path);
+    if (text) {
+      // One not re-sorted yet, or kept as a note by an essay or an image, is still a note here.
+      if (!kept.has(note.id)) changes.push(`It comes back as a ${text.shelf}, not a note.`);
+      if (text.title !== note.title) changes.push(`It comes back titled “${text.title}”.`);
+      if (text.body !== body) changes.push("Its text comes back changed.");
+    } else if (!again) {
       const reasons = vault.skipped.filter((skipped) => skipped.path === path).map((skipped) => skipped.reason);
       changes.push(`It does not come back on import: ${reasons.join(" ")}`);
     } else {
       if (again.title !== note.title) changes.push(`It comes back titled “${again.title}”.`);
-      const kind = note.kind ?? "idea";
-      if (again.kind !== kind) changes.push(`It comes back as ${kindLabels[again.kind].toLowerCase()}, not ${kindLabels[kind].toLowerCase()}.`);
+      const kind = note.kind ?? (again.inInbox ? null : "idea");
+      if (again.kind !== kind && again.kind) {
+        changes.push(`It comes back as ${kindLabels[again.kind].toLowerCase()}, not ${kind ? kindLabels[kind].toLowerCase() : "a capture"}.`);
+      }
+      if (again.inInbox && !note.inInbox) changes.push("It comes back in the inbox: its file is in the vault’s Inbox folder.");
       if (again.body !== body) changes.push("Its text comes back changed.");
       if (again.source !== note.source) changes.push(again.source === null ? "Its source does not come back." : `Its source comes back as “${again.source}”.`);
       if (again.page !== note.sourcePage) changes.push(again.page === null ? "Its page does not come back." : `Its page comes back as “${again.page}”.`);
@@ -404,15 +449,20 @@ export async function buildExport(data: ExportData): Promise<Export> {
     for (const [a, b] of links) {
       if (plannedLinks.has(pairKey(a, b)) || (a !== note.id && b !== note.id)) continue;
       const other = a === note.id ? b : a;
-      changes.push(`The link to ${notes.find((n) => n.id === other)!.title} does not come back on import.`);
+      // A link to a tag file comes back as a tag, which the tag's own line says.
+      if (text || textsBack.has(paths.get(other)!.path)) continue;
+      changes.push(`The link to ${everything.find((n) => n.id === other)!.title} does not come back on import.`);
     }
     changes.push(...(extra.get(path) ?? []));
     if (changes.length) differences.push({ path, title: note.title, changes });
   }
 
   for (const [tag, found] of [...recased].sort(([a], [b]) => a.localeCompare(b))) {
-    const first = plan.notes.find((planned) => planned.tags.includes(found))!;
-    notices.push(`Tag “${tag}” comes back as “${found}”: ${titleAt.get(first.path)} is the first note to write it that way.`);
+    const file = plan.texts.find((planned) => planned.tag === found);
+    const first = plan.notes.find((planned) => planned.tags.includes(found));
+    notices.push(
+      `Tag “${tag}” comes back as “${found}”: ${file ? `its file is ${file.path}` : `${titleAt.get(first!.path)} is the first note to write it that way`}.`,
+    );
   }
 
   differences.sort((a, b) => byPath(a.path, b.path));
@@ -447,6 +497,7 @@ export async function buildExport(data: ExportData): Promise<Export> {
       tags: onNotes.size,
       tagsLeftOut: leftOut.length,
       links: links.length,
+      texts: data.texts.length,
       images: notes.reduce((sum, note) => sum + note.images.length, 0),
       vaultFiles: data.vaultFiles.length,
       differences: differences.length + notices.length,
