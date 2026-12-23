@@ -2,7 +2,7 @@
 
 Hone is a standalone writing tool. A person collects notes, ties them to each other, then writes one piece at a time in four steps: ideas, gather, arrange, write. The assistant helps them think; the writer gets better. Read `docs/product.md` before any product work and `docs/design.md` before any screen.
 
-This file is the owner's. Agents never edit it, `docs/product.md`, or `.claude/`. Propose a change in your report instead.
+This file and `docs/product.md` are kept current by agents: when the owner decides something in a session, write it into them in the same pull request as the work, and say so in the report. Never ask the owner to edit them. Agents never edit `.claude/`; propose a change there in your report instead.
 
 ## The one product rule
 

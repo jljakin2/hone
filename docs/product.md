@@ -1,6 +1,6 @@
 # Hone: product context
 
-The owner's decisions, recorded 2026-12-09 to 2026-12-11. Agents read this; only the owner changes it. What each screen holds is in `docs/design.md`.
+The owner's decisions, recorded 2026-12-09 to 2026-12-11. Agents read this, and keep it current: when the owner decides something in a session, the agent writes it here in the same pull request as the work. What each screen holds is in `docs/design.md`.
 
 ## Why it exists
 
@@ -21,14 +21,20 @@ A test must fail if the assistant ever returns prose for the writer to keep. Tha
 
 ## Collecting
 
-- **Notes.** A note has a title, a body, an optional source, tags, and a kind: idea, question, quote, story or experiment. The kind exists so a note can be found later; it is not a stage a note moves through.
+- **Three things, as the owner keeps them.** Hone is opinionated about how he works (decided 2026-12-23).
+  - **Sources.** A book, article, course, podcast or video. A source's page lists the primitives taken from it.
+  - **Primitives.** The lowest-level container of an idea that came from a source: an idea, question, quote, story or experiment. A primitive has a title, a body, its source and tags. The kind exists so it can be found later; it is not a stage. Finer grouping inside a kind is done with tags, not folders. Older text and code call these notes.
+  - **Atomic essays.** The owner's own thinking, pieced together from primitives and his own thoughts, each about the size of one index card.
 - **Inbox.** The quick dump for when the writer is out and hears or thinks of something.
-- **Tags.** The writer picks from the tags they already have, and can add new ones.
+- **Tags.** The writer picks from the tags they already have, and can add new ones. Every tag has a page listing everything tagged. A tag is never a note and never a node in the graph.
 - **Links.** A link is a link. There are no link types.
 - **Tying a note back.** The point of a new note is to connect it to as many relevant notes as possible, including ones that cut against it. The writer's order is: think of connections from memory, then look under tags, then walk the graph. Suggestions from Hone are available alongside; nothing is locked.
-- **Stepping stones.** The graph is local: the current note or piece in the middle and its linked notes two steps out, with readable labels. Picking two notes starts a piece from them. There is no view of the whole graph; the owner finds it useless.
+- **Stepping stones.** The graph is local: the current note or piece in the middle and its linked notes two steps out, with readable labels. Picking two notes starts a piece from them. 
+- **The whole graph.** Essential (decided 2026-12-23; the earlier "no whole graph" was a mistake). Sources, primitives and atomic essays all appear in it. It works like a map, not like Obsidian's graph of small dots and overlapping titles: positions stay put, zooming out shows a higher level that is still useful, and zooming in shows individual items and their links. The three types are told apart by more than colour and size.
 
-## Writing a piece
+## Writing an atomic essay
+
+What the writer makes in Hone is an atomic essay (decided 2026-12-23): the Essays section is rescoped to them. Rewriting sentences is still the main honing. The aim is to get atomic essays out often.
 
 Four steps, and the writer can move between them freely.
 
@@ -78,4 +84,4 @@ A thinking tool is a structure the writer fills in. The assistant never fills it
 
 ## Naming
 
-The product is Hone. What a writer makes is called a "piece" in code and docs until the owner picks the word users see.
+The product is Hone. What a writer makes is an atomic essay. Older code and docs call it a "piece". What a writer collects is a primitive; older code and docs call it a note.
