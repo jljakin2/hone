@@ -11,9 +11,9 @@ import { ShapeCard } from "@/components/ui/shape-card";
 import { type GraphTag, type PlacedItem, tally } from "@/lib/graph/graph";
 import { cn } from "@/lib/utils";
 
-import { stickyColour } from "@/components/ui/board-item";
 import { isStill } from "./graph-map";
 import { KindLine } from "./map-panels";
+import { ShapeMark } from "./shape";
 
 type Side = "left" | "right" | "below";
 type Group = { side: Side; title: string; none?: string; items: PlacedItem[] };
@@ -88,10 +88,10 @@ type Lines = {
 };
 
 /**
- * One item with everything it is tied to, drawn out of the board: where it
+ * One item with everything it is tied to, drawn out of the graph: where it
  * came from on the left, the atomic essays that use it on the right, the
  * primitives linked to it below. Any of them can be put in the middle in turn.
- * The board stays where it was behind it.
+ * The graph stays where it was behind it.
  */
 export function FocusView({
   item,
@@ -104,7 +104,7 @@ export function FocusView({
   tags: GraphTag[];
   onFocus: (item: PlacedItem) => void;
   onBack: () => void;
-  /** Where an item is in the window on the board, for its card to come from. */
+  /** Where an item is in the window on the graph, for its card to come from. */
   spotOf: (item: PlacedItem) => { x: number; y: number };
 }) {
   const [wider, setWider] = useState<Record<string, boolean>>({});
@@ -120,7 +120,7 @@ export function FocusView({
 
   useEffect(() => back.current?.focus({ preventScroll: true }), []);
 
-  // The cards come from their places on the board to their places here.
+  // The cards come from their places on the graph to their places here.
   useLayoutEffect(() => {
     const area = board.current;
     if (!area) return;
@@ -141,7 +141,7 @@ export function FocusView({
       if (isStill()) continue;
       const was = stood.current.get(id) ?? (first ? spot.current(near.get(id)!) : null);
       const [dx, dy] = was ? [was.x - to.x, was.y - to.y] : [0, 0];
-      // One from far across the board comes from its direction, not the whole way.
+      // One from far across the graph comes from its direction, not the whole way.
       const share = Math.min(1, 360 / Math.max(1, Math.hypot(dx, dy)));
       card.animate(
         [
@@ -174,7 +174,8 @@ export function FocusView({
       const wide = getComputedStyle(area).getPropertyValue("--focus-lines").trim() === "1";
       if (!middle || !wide) return setLines(null);
       const centre = middle.y + middle.height / 2;
-      const across = (x1: number, y1: number, x2: number, y2: number) => `M${x1} ${y1}C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`;
+      // Straight, as every line of the graph is.
+      const across = (x1: number, y1: number, x2: number, y2: number) => `M${x1} ${y1}L${x2} ${y2}`;
       const left = cardsOn("left").map((card) => across(card.x + card.width, card.y + card.height / 2, middle.x, centre));
       const right = cardsOn("right").map((card) => across(middle.x + middle.width, centre, card.x, card.y + card.height / 2));
       // Lines go down to the first row only, so none crosses a card on its way to the next.
@@ -185,7 +186,7 @@ export function FocusView({
         .filter((card) => card.y - top < 4)
         .map((card) => {
           const to = card.x + card.width / 2;
-          return `M${x} ${y}C${x} ${(y + top) / 2 + 12} ${to} ${(y + top) / 2 - 12} ${to} ${top}`;
+          return across(x, y, to, top);
         });
       setLines({
         width: origin.width,
@@ -203,15 +204,12 @@ export function FocusView({
 
   const card = (one: PlacedItem, side: Side) => (
     <li key={one.id} className={side === "below" ? "w-full @3xl:w-52" : undefined}>
-      <ShapeCard
-        shape={one.shape}
-        data-focus-item={one.id}
-        data-focus-side={side}
-        onClick={() => onFocus(one)}
-        className={cn("flex-col gap-1.5", one.shape === "primitive" && stickyColour[one.kind ?? "plain"])}
-      >
-        <span className={cn("line-clamp-3 leading-snug wrap-anywhere", one.shape === "primitive" ? "font-medium" : "font-semibold")}>{one.title}</span>
-        <span className={cn("mt-auto text-xs", one.shape === "primitive" ? "opacity-70" : "text-muted-foreground")}>{noteOf(one)}</span>
+      <ShapeCard data-focus-item={one.id} data-focus-side={side} onClick={() => onFocus(one)}>
+        <ShapeMark item={one} className="mt-px" />
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className="line-clamp-3 leading-snug font-medium wrap-anywhere">{one.title}</span>
+          <span className="text-xs text-muted-foreground">{noteOf(one)}</span>
+        </span>
       </ShapeCard>
     </li>
   );
@@ -248,11 +246,11 @@ export function FocusView({
   };
 
   return (
-    <section aria-label={`Focus on ${item.title}`} data-focus-view className="absolute inset-0 z-20 overflow-y-auto bg-board">
+    <section aria-label={`Focus on ${item.title}`} data-focus-view className="absolute inset-0 z-20 overflow-y-auto bg-graph-board">
       <div className="sticky top-0 z-10 flex w-fit p-3">
         <Button ref={back} variant="outline" onClick={onBack}>
           <ArrowLeftIcon data-icon="inline-start" aria-hidden="true" />
-          Back to the board
+          Back to the graph
           <Kbd className="max-md:hidden">Esc</Kbd>
         </Button>
       </div>
@@ -265,16 +263,14 @@ export function FocusView({
               height={lines.height}
               className="pointer-events-none absolute start-0 top-0 fill-none motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in"
             >
-              <path d={lines.below} strokeWidth="1.5" strokeLinecap="round" className="stroke-foreground/30" />
-              <path d={lines.left} strokeWidth="1.5" strokeLinecap="round" className="stroke-foreground/60" />
-              <path d={lines.right} strokeWidth="1.5" strokeLinecap="round" className="stroke-clay" />
+              <path d={lines.below + lines.left + lines.right} strokeWidth="1.25" strokeLinecap="round" className="stroke-graph-line" />
             </svg>
           )}
           <article
             data-focus-item={item.id}
             data-focus-side="middle"
             aria-labelledby="focus-title"
-            className="relative flex flex-col gap-2.5 rounded-xl bg-card p-5 text-card-foreground shadow-lg ring-1 shadow-foreground/8 ring-foreground/10 @3xl:col-start-2 @3xl:row-start-1"
+            className="relative flex flex-col gap-2.5 rounded-xl border border-graph-line bg-card p-5 text-card-foreground @3xl:col-start-2 @3xl:row-start-1"
           >
             <KindLine item={item} />
             <h2 id="focus-title" className="line-clamp-6 text-xl leading-snug font-semibold tracking-tight text-balance wrap-anywhere">

@@ -70,10 +70,10 @@ export function MapSearch({ items, tags, onPick, onTag }: { items: PlacedItem[];
         variant="inline"
         shouldFilter={false}
         vimBindings={false}
-        label="Find on the board"
+        label="Find on the graph"
         onKeyDown={(event) => {
           if (event.key !== "Escape") return;
-          // The first Escape is the field's own; the board's comes after.
+          // The first Escape is the field's own; the graph's comes after.
           event.stopPropagation();
           setOpen(false);
           input.current?.blur();

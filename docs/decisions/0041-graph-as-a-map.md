@@ -1,14 +1,13 @@
-# 0041: The graph is a board
+# 0041: The graph is a map of blocks
 
-Date: 2026-12-23. Third try. The scatter with zones was rejected twice; this is a plain board in the manner of Mural.
+Date: 2026-12-23. Fourth try. The grey scatter, the tinted zones and the board of stickies were all rejected. The style comes from the owner's own reference picture: round flat pastel nodes, one thin charcoal outline, thin straight lines, white ground.
 
-- **Three objects, told apart by shape, size and colour:** a source is a wide white card with a book, a primitive a square sticky in the colour of its kind (with the kind written on it), an atomic essay an index card under a clay rule. A sticky an essay uses has a clay corner.
-- **A tidy grid, not a scatter.** Each source sits over its stickies; stickies with no source sit under "No source", by kind; empty sources and atomic essays have rows of their own. Headings are the writer's titles or plain facts.
-- **Places are kept in `map_places`**, worked out once, without chance, and never moved. A new item takes the first free cell after its own kind or source. Only when more items are new than placed is the board laid out again.
-- **No lines until asked.** Pointing at or picking an item draws its links as curves and fades the rest.
-- **Three zoom levels:** blocks with source and essay names (ranked, none overlapping), then sticky titles, then first lines. Text too small to read is hidden.
-- **Tags are never objects.** Search finds titles and tags; a picked tag, or one choice from "Show", fades the rest and counts.
-- **Chrome is two pills and a card:** search and Show top left, zoom bottom right. No legend, no minimap: the kind headings are the key.
-- **React Flow is only the camera;** objects are page elements, so tokens and dark mode apply. No new dependency. Context7 was over its limit: library facts came from the installed types.
-- **From Mobbin:** flat board and stickies ([Mural](https://mobbin.com/screens/3c89befa-941e-437a-921c-7718a0bc6acf)), floating pills ([Confluence](https://mobbin.com/screens/a5b3aaf9-3cca-466e-ad8c-14656922fad8)), curved connectors ([FigJam](https://mobbin.com/screens/8713f933-59a3-424f-b2a6-9347299667c5)), zoom control ([ClickUp](https://mobbin.com/screens/569bde32-22c9-447e-b9ca-a9c86be310fe)).
-- **Rejected:** regions, relief and tag zoom levels (invented, and `region_tag_id` is dropped); a force layout; lines always on; a legend panel.
+- **Three kinds, told apart by shape, size and colour:** a primitive is a circle in its kind's pastel, a source a larger rounded square with a glyph for its type, an atomic essay the largest, a terracotta hexagon. Size grows gently with links. Tags are never nodes.
+- **Lines are real links only:** primitive to source, primitive to primitive, atomic essay to its primitives. Straight, thin, no shadow, gradient or glow anywhere.
+- **Places never move.** A force layout is worked out once from a fixed seed and kept in `map_places`; a new item is placed beside what it links to. Items linked to nothing sit in a tidy field to one side, in blocks by kind. A new migration only clears the sticky board's places.
+- **It behaves like a map.** Far out, nearby items are one circle with a count and a pie of its kinds, with thicker lines between clusters; they split smoothly on the way in ([H&M store finder](https://mobbin.com/screens/faaa387d-1b69-47e5-93e9-6b31f5e1e614)). No cluster gets an invented name: it may show its most linked item's title.
+- **Titles are place names:** ranked by links, never overlapping a node or each other, haloed, 12px, hidden rather than squeezed; beside the node as in [Causal](https://mobbin.com/screens/326201b9-be93-4a3a-a3b4-c80ca911a52c), from which the plain node-and-line look was also taken.
+- **Layers is the key and the control** ([Felt](https://mobbin.com/screens/1d05b832-d8fe-4fd8-a9ea-962c2e68a615)): each row shows the shape, colour and count and switches it off. Under it, three questions keep their items at full strength: linked to nothing, not in an atomic essay, empty sources. The choice shows as a chip over the map ([Kayak](https://mobbin.com/screens/0082bbcc-9755-4f61-92c9-3a9a4f971d42)).
+- **Pointing or picking fades the rest;** picking an atomic essay shows all it draws on. Search flies to a title or lights a tag with its count. Focus mode, the item card and Open stay.
+- **Drawn on one canvas under React Flow's camera,** colours read from tokens; 60 frames a second panning and zooming 686 items. No new dependency. Context7 was over its limit: library facts came from the installed types.
+- **Rejected:** stickies and cards as objects; a legend apart from the control; a minimap; map tiles (nothing here is a picture to tile); curved lines; named regions.
