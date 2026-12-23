@@ -109,11 +109,41 @@ jobs:
         if: ${{ always() && github.event_name == 'pull_request' }}
         run: supabase stop --no-backup
 
-  # The macOS app, packaged on every pull request so the owner can download it
-  # from the run. Ad-hoc signed, with no signing identity and no secrets.
+  # Mac runners are scarce, so desktop-mac runs only when the pull request
+  # changes something the Mac app is built from. See docs/checks.md.
+  mac-changes:
+    name: mac-changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needed: ${{ steps.diff.outputs.needed }}
+    steps:
+      # A pull request is checked out as its merge commit: depth 2 also brings
+      # the base branch's tip, its first parent.
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+
+      # --no-renames lists a file moved out of desktop/ under its old path too.
+      - name: See whether the Mac app's inputs changed
+        id: diff
+        shell: bash
+        run: |
+          changed=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          inputs='^(desktop/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.npmrc$|\.nvmrc$|\.github/workflows/checks\.yml$)'
+          if grep -E "$inputs" <<< "$changed"; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The macOS app, packaged so the owner can download it from the run.
+  # Ad-hoc signed, with no signing identity and no secrets.
   desktop-mac:
     name: desktop-mac
-    if: github.event_name == 'pull_request'
+    needs: mac-changes
+    if: needs.mac-changes.outputs.needed == 'true'
     runs-on: macos-latest
     timeout-minutes: 20
     env:

@@ -1,6 +1,6 @@
 # Checks
 
-Every check runs by hand and in CI on every pull request. Four of them also run in a git hook on every commit. On every push to `main`, CI runs those four. Nothing runs on push from a machine.
+Every check runs by hand and in CI on every pull request, except the macOS build, which runs only when a pull request changes what the Mac app is built from. Four of them also run in a git hook on every commit. On every push to `main`, CI runs those four. Nothing runs on push from a machine.
 
 A check either blocks or reports. A blocking check that fails refuses the commit or the merge. A reporting check that fails leaves the run green with a warning naming it; the proof for what a card does is a separate agent using the running app (see `AGENTS.md`). The owner chose this on 19 December 2026: the browser suite was costing more in flaky runs than it caught.
 
@@ -15,7 +15,7 @@ A check either blocks or reports. A blocking check that fails refuses the commit
 | Second-account and vault round-trip tests | A failing test in `e2e/rls.spec.ts`, `e2e/import.spec.ts` or `e2e/export.spec.ts` | `pnpm test:e2e:blocking`, with a throwaway Supabase running (see below). One worker: the import and export tests bring in the same vault |
 | Browser and database tests (reports) | A failing test against the production build and a throwaway Supabase, or a run with more sign-ins than the budget | `pnpm test:e2e`, with a throwaway Supabase running (see below). The speed budgets run only in CI, or by name |
 | Desktop shell test (reports) | The desktop window failing to open the production build, sign in, stay signed in after a relaunch, or keep outside links out of the window | `pnpm test:desktop`, with a throwaway Supabase running; on Linux, `xvfb-run -a pnpm test:desktop` |
-| macOS build | A Mac app that does not package, carries no signature, or quits within 15 seconds of starting | CI only, on a Mac runner; `pnpm desktop:build` on a Mac packages it |
+| macOS build | A Mac app that does not package, carries no signature, or quits within 15 seconds of starting | CI only, on a Mac runner, when the app's inputs change (see The macOS build); `pnpm desktop:build` on a Mac packages it |
 
 `pnpm check` runs the first five in order: the blocking ones a machine can run. `pnpm test:coverage` prints coverage; there is no floor.
 
@@ -25,7 +25,7 @@ A check either blocks or reports. A blocking check that fails refuses the commit
 |---|---|
 | On commit (`.githooks/pre-commit`) | Secret scan of what is staged, type-check, lint, unit tests |
 | On push | None |
-| In CI (`.github/workflows/checks.yml`), on a pull request | All eight. The full browser suite and the desktop shell test report and do not block. The browser, database and desktop shell tests run against a throwaway Supabase started inside the `checks` job. The macOS build runs in a job of its own, `desktop-mac`, and its app is attached to the run as `Hone-mac` |
+| In CI (`.github/workflows/checks.yml`), on a pull request | All eight, the macOS build only when the app's inputs change. The full browser suite and the desktop shell test report and do not block. The browser, database and desktop shell tests run against a throwaway Supabase started inside the `checks` job. The macOS build runs in a job of its own, `desktop-mac`, and its app is attached to the run as `Hone-mac` |
 | In CI, on a push to `main` | Secret scan, type-check, lint, unit tests. Not the browser, desktop shell or macOS checks: the commit that lands is the one that passed them on its pull request |
 
 The browser tests and the desktop shell test run only in CI, or by hand. The test suite never uses the hosted Supabase project: in CI and on a machine it runs against a throwaway Supabase built from `supabase/migrations`.
@@ -193,7 +193,9 @@ The config refuses to start unless `NEXT_PUBLIC_SUPABASE_URL` is an `http://127.
 
 ### The macOS build
 
-The `desktop-mac` job runs on a Mac runner on every pull request. `pnpm desktop:build` compiles the shell and packages it with electron-builder, from `desktop/electron-builder.yml`, as one universal zip for Apple Silicon and Intel. The app is signed ad hoc, with no Apple identity and no secrets: Apple Silicon will not start an app with no signature at all. The job checks the signature, starts the app and fails if it quits within 15 seconds, then attaches the zip to the run as `Hone-mac`.
+The `desktop-mac` job runs on a Mac runner only on a pull request that changes what the app is built from: anything under `desktop/`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc`, `.nvmrc` or `.github/workflows/checks.yml`. The `mac-changes` job, on Linux, reads the changed files and skips `desktop-mac` otherwise, so that run attaches no `Hone-mac`. `src/` is not on the list: the packaged app holds none of it and opens production. When the build starts to read another file, add it to the list in `mac-changes`.
+
+`pnpm desktop:build` compiles the shell and packages it with electron-builder, from `desktop/electron-builder.yml`, as one universal zip for Apple Silicon and Intel. The app is signed ad hoc, with no Apple identity and no secrets: Apple Silicon will not start an app with no signature at all. The job checks the signature, starts the app and fails if it quits within 15 seconds, then attaches the zip to the run as `Hone-mac`.
 
 ## What the hooks cannot see
 
