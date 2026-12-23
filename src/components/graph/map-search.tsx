@@ -58,10 +58,10 @@ export function MapSearch({
 
   const searching = open && text.trim() !== "";
   return (
-    // Its own height is held, so the list opens over the map and moves nothing.
-    <div className="relative h-11.5 w-full sm:w-72">
-      <div data-map-panel className={cn(panelClass, "absolute inset-x-0 top-0 z-10 overflow-hidden")}>
+    <div className="relative w-full shrink-0 sm:w-60">
+      <div>
         <Command
+          variant="inline"
           shouldFilter={false}
           vimBindings={false}
           label="Find on the map"
@@ -77,6 +77,7 @@ export function MapSearch({
           }}
         >
           <CommandInput
+            variant="inline"
             ref={input}
             value={text}
             onValueChange={(value) => {
@@ -86,8 +87,9 @@ export function MapSearch({
             onFocus={() => setOpen(true)}
             placeholder="Find a title or tag"
           />
-          {!text && <Kbd className="absolute end-3.5 top-3 max-md:hidden">F</Kbd>}
+          {!text && <Kbd className="absolute end-1.5 top-1/2 -translate-y-1/2 max-md:hidden">F</Kbd>}
           {searching && (
+            <div data-map-panel className={cn(panelClass, "absolute inset-x-0 top-full z-20 mt-2.5 p-1 sm:w-80")}>
             <CommandList>
               <CommandEmpty>No title or tag matches</CommandEmpty>
               {found.map((item) => (
@@ -106,6 +108,7 @@ export function MapSearch({
                 </CommandItem>
               ))}
             </CommandList>
+            </div>
           )}
         </Command>
       </div>

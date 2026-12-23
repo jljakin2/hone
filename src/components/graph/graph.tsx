@@ -2,6 +2,7 @@
 
 import { WaypointsIcon } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { type Graph as GraphData, type Place, placeItems } from "@/lib/graph/gra
 import { cn } from "@/lib/utils";
 
 import { GraphMap } from "./graph-map";
+import { LookContext, lookOf } from "./look";
 import { panelClass } from "./map-panels";
 
 /** The ground, before there is a map to draw on it. */
@@ -27,7 +29,18 @@ export function MapSkeleton({ children }: { children?: React.ReactNode }) {
  * The whole graph as a map (decision 0041). Anything new since the map was
  * last open is given a place first, and saved; everything else is where it was.
  */
-export function Graph({ graph, places: saved }: { graph: GraphData; places: Place[] }) {
+export function Graph(props: { graph: GraphData; places: Place[] }) {
+  const look = lookOf(useSearchParams().get("look"));
+  return (
+    <LookContext value={look}>
+      <div data-look={look} className="contents">
+        <WholeGraph {...props} />
+      </div>
+    </LookContext>
+  );
+}
+
+function WholeGraph({ graph, places: saved }: { graph: GraphData; places: Place[] }) {
   const [settled, setSettled] = useState<Place[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
@@ -109,7 +122,7 @@ export function Graph({ graph, places: saved }: { graph: GraphData; places: Plac
     <>
       <GraphMap items={items} tags={graph.tags} />
       {failed && (
-        <div role="alert" className={cn(panelClass, "absolute inset-x-3 top-32 z-10 mx-auto flex w-fit max-w-full items-center gap-3 py-1.5 ps-3 pe-1.5 text-sm sm:top-17")}>
+        <div role="alert" className={cn(panelClass, "absolute inset-x-3 top-42 z-10 mx-auto flex w-fit max-w-full items-center gap-3 py-1.5 ps-3 pe-1.5 text-sm sm:top-18")}>
           <p className="text-pretty">{missing === 1 ? "1 new item isn’t" : `${missing} new items aren’t`} on the map yet.</p>
           <Button size="sm" variant="outline" onClick={again}>
             Try again

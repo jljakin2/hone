@@ -1,24 +1,64 @@
 import { passes, type Filter, type PlacedItem, type Shape } from "@/lib/graph/graph";
-import type { Loop } from "@/lib/graph/land";
-import { type Label, type LabelSet, leading, markSize, tallyGap, tallyMark } from "@/lib/graph/labels";
+import type { Land, Loop } from "@/lib/graph/land";
+import { type Label, type LabelSet, type LabelStyle, leading, type Line, regionFace, tallyGap, tallyMark } from "@/lib/graph/labels";
 
-// Draws one frame of the map on a canvas. Every colour is a design token, read
-// from the page (see map-view.ts), so the map follows the theme.
+// Draws one frame of the map on a canvas. What is drawn, and in what order, is
+// here; how each thing looks is the look's. Every colour is a design token,
+// read from the page (see map-view.ts), so the map follows the theme.
 
-export type Colours = { background: string; foreground: string; muted: string; quiet: string; ring: string };
+export const colourNames = ["ground", "shallow", "line", "card", "ink", "quiet", "primitive", "clay", "clay-deep", "clay-soft", "clay-foreground", "shade", "light"] as const;
+export type Colours = Record<(typeof colourNames)[number], string> & {
+  /** By tint: the land, words and edges on it, and the notes on it. */
+  land: string[];
+  deep: string[];
+  note: string[];
+};
 
 export type Camera = { x: number; y: number; zoom: number };
+type Ctx = CanvasRenderingContext2D;
+type Size = { width: number; height: number };
+type At = { x: number; y: number };
 
-export type Frame = {
+export type Scene = {
   camera: Camera;
   width: number;
   height: number;
   colours: Colours;
+  level: LabelSet["level"];
+};
+
+/** One way of drawing the map. */
+export type Look = {
+  style: LabelStyle;
+  /** Works out once what the ground needs; again when the land or the theme changes. */
+  survey: (land: Land<PlacedItem>, colours: Colours) => {
+    /** What is under everything, and stays behind the focus view. */
+    base: (ctx: Ctx, scene: Scene) => void;
+    /** The regions. `clear` is everywhere but where the names are. */
+    land: (ctx: Ctx, scene: Scene, clear: Path2D) => void;
+  };
+  /** An item's mark. `used` is a primitive in an atomic essay. */
+  mark: (ctx: Ctx, shape: Shape, at: At, size: Size, colours: Colours, extra: { used: boolean; tint: number; seed: number; level: LabelSet["level"] }) => void;
+  /** The card an item becomes close to. */
+  card: (ctx: Ctx, item: PlacedItem, box: At & Size, colours: Colours, extra: { tint: number; picked: boolean; seed: number }) => void;
+  /** A link: `to` an atomic essay, or picked, it is stronger. */
+  link: (ctx: Ctx, a: At, b: At, colours: Colours, extra: { picked: boolean; essay: boolean; seed: number }) => void;
+  ring: (ctx: Ctx, at: At, colours: Colours) => void;
+  /** What goes behind a region's or a tag's name, if anything does. */
+  plate?: (ctx: Ctx, box: At & Size, colours: Colours, tint: number) => void;
+  /** The colour of a line of words. */
+  ink: (label: Label, line: Line, colours: Colours, tint: number) => string;
+};
+
+export type Frame = Scene & {
+  look: Look;
+  ground: ReturnType<Look["survey"]>;
+  items: PlacedItem[];
+  tintOf: (regionId: string | null) => number;
+  tints: number[];
   font: string;
-  coast: Path2D;
-  borders: Path2D;
   set: LabelSet;
-  /** The names to draw, clear of the panels, and the essays whose card gave way to one. */
+  /** The names to draw, clear of the panels, and the items whose card gave way to one. */
   labels: Label[];
   bare: Set<string>;
   selected: PlacedItem | null;
@@ -51,60 +91,46 @@ export function pathOf(loops: Loop[]): Path2D {
   return path;
 }
 
-/** A book standing up, a ring that fills once an atomic essay uses it, or an index card. */
-export function drawShape(
-  ctx: CanvasRenderingContext2D,
-  shape: Shape,
-  x: number,
-  y: number,
-  { width, height }: { width: number; height: number },
-  { foreground, background }: Pick<Colours, "foreground" | "background">,
-  filled = false,
-) {
-  ctx.fillStyle = foreground;
-  ctx.strokeStyle = foreground;
-  ctx.lineWidth = 1.5;
-  const [left, top] = [x - width / 2, y - height / 2];
-  if (shape === "primitive") {
-    ctx.beginPath();
-    ctx.arc(x, y, width / 2 - 0.75, 0, Math.PI * 2);
-    ctx.fillStyle = filled ? foreground : background;
-    ctx.fill();
-    ctx.stroke();
-    return;
-  }
+/** Runs a drawing in map units. */
+export function onMap(ctx: Ctx, { x, y, zoom }: Camera, draw: () => void) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(zoom, zoom);
+  draw();
+  ctx.restore();
+}
+
+/** A number of an item's own, 0 to 1, the same every time: for a tilt or a wobble that never changes. */
+export function seedOf(id: string): number {
+  let sum = 7;
+  for (let at = 0; at < id.length; at++) sum = (sum * 31 + id.charCodeAt(at)) % 9973;
+  return sum / 9973;
+}
+
+/** Three lines of writing on an index card. */
+export function ruled(ctx: Ctx, left: number, top: number, { width, height }: Size, count: number) {
   ctx.beginPath();
-  if (shape === "source") {
-    ctx.roundRect(left, top, width, height, 1.5);
-    ctx.fill();
-    ctx.fillStyle = background;
-    ctx.fillRect(left + width * 0.26, top + 1, 1, height - 2);
-    return;
+  for (let line = 0; line < count; line++) {
+    const y = top + ((line + 1) * height) / (count + 1);
+    ctx.moveTo(left, y);
+    ctx.lineTo(left + width * (line === count - 1 && count > 1 ? 0.6 : 1), y);
   }
-  ctx.roundRect(left + 0.75, top + 0.75, width - 1.5, height - 1.5, 2);
-  ctx.fillStyle = background;
-  ctx.fill();
-  ctx.stroke();
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(left + 4, y - height * 0.12);
-  ctx.lineTo(left + width - 4, y - height * 0.12);
-  ctx.moveTo(left + 4, y + height * 0.2);
-  ctx.lineTo(left + width - 7, y + height * 0.2);
   ctx.stroke();
 }
 
-export function drawMap(ctx: CanvasRenderingContext2D, frame: Frame) {
-  const { camera, width, height, colours, set, selected, filter, back, bare } = frame;
+export function drawMap(ctx: Ctx, frame: Frame) {
+  const { camera, width, height, colours, set, selected, filter, back, bare, look, tintOf } = frame;
   const { zoom } = camera;
-  const at = (item: { x: number; y: number }) => ({ x: item.x * zoom + camera.x, y: item.y * zoom + camera.y });
+  const at = (item: At) => ({ x: item.x * zoom + camera.x, y: item.y * zoom + camera.y });
   const inView = (x: number, y: number, room = 24) => x > -room && y > -room && x < width + room && y < height + room;
 
   ctx.globalAlpha = 1;
-  ctx.fillStyle = colours.muted;
+  ctx.fillStyle = colours.ground;
   ctx.fillRect(0, 0, width, height);
+  frame.ground.base(ctx, frame);
 
   const front = 1 - back;
+  if (front === 0) return;
   // The card beside the item picked says its name.
   const labels = frame.labels.filter((label) => label.type !== "item" || label.item !== selected || label.card);
 
@@ -112,37 +138,23 @@ export function drawMap(ctx: CanvasRenderingContext2D, frame: Frame) {
   // of running through it. No two names are near enough for these boxes to meet.
   const clear = new Path2D();
   clear.rect(0, 0, width, height);
-  for (const label of labels) {
+  const boxes = labels.map((label) => {
     const { x, y } = at(label);
-    clear.rect(x + label.left - 1.5, y + label.top - 1, label.right - label.left + 3, label.bottom - label.top + 2);
-  }
+    return { left: x + label.left - 2, top: y + label.top - 2, right: x + label.right + 2, bottom: y + label.bottom + 2 };
+  });
+  for (const { left, top, right, bottom } of boxes) clear.rect(left, top, right - left, bottom - top);
 
-  // The land. It goes with the rest of the map behind the focus view.
   ctx.save();
   ctx.globalAlpha = front;
-  ctx.translate(camera.x, camera.y);
-  ctx.scale(zoom, zoom);
-  ctx.fillStyle = colours.background;
-  ctx.fill(frame.coast);
-  ctx.restore();
-  ctx.save();
-  ctx.clip(clear, "evenodd");
-  ctx.translate(camera.x, camera.y);
-  ctx.scale(zoom, zoom);
-  ctx.strokeStyle = colours.ring;
-  ctx.lineWidth = 1 / zoom;
-  ctx.globalAlpha = front * 0.55;
-  ctx.stroke(frame.borders);
-  ctx.globalAlpha = front;
-  ctx.stroke(frame.coast);
+  frame.ground.land(ctx, frame, clear);
   ctx.restore();
 
   const near = selected ? new Set([selected, ...selected.near]) : null;
   const bright = (item: PlacedItem) => (near ? near.has(item) : passes(filter, item));
-  const faint = near ? 0.3 : 0.18;
+  const faint = near ? 0.28 : 0.16;
 
   // The links.
-  if (front > 0 && (set.level === "titles" || selected)) {
+  if (set.level === "titles" || selected) {
     ctx.save();
     ctx.clip(clear, "evenodd");
     for (const [one, other] of frame.links) {
@@ -151,35 +163,53 @@ export function drawMap(ctx: CanvasRenderingContext2D, frame: Frame) {
       const [a, b] = [at(one), at(other)];
       const [seen, met] = [inView(a.x, a.y), inView(b.x, b.y)];
       if (!seen && !met) continue;
-      ctx.strokeStyle = picked ? colours.foreground : colours.ring;
-      ctx.lineWidth = picked ? 1.5 : 1;
-      ctx.globalAlpha = front * (picked ? 1 : bright(one) && bright(other) ? 0.75 : 0.2);
-      ctx.beginPath();
-      if (picked || (seen && met)) {
-        ctx.setLineDash([]);
-        ctx.moveTo(a.x, a.y);
-        ctx.quadraticCurveTo((a.x + b.x) / 2 - (b.y - a.y) * 0.08, (a.y + b.y) / 2 + (b.x - a.x) * 0.08, b.x, b.y);
-      } else {
-        // One end is off the screen: a short dashed line points the way.
+      const extra = { picked, essay: one.shape === "essay" || other.shape === "essay", seed: seedOf(one.id + other.id) };
+      ctx.globalAlpha = front * (picked ? 1 : bright(one) && bright(other) ? 0.8 : 0.2);
+      if (picked || (seen && met)) look.link(ctx, a, b, colours, extra);
+      else {
+        // One end is off the screen: the link sets off that way and fades out.
         const [from, to] = seen ? [a, b] : [b, a];
-        const away = Math.hypot(to.x - from.x, to.y - from.y);
-        const reach = Math.min(1, 64 / away);
-        ctx.setLineDash([2, 3]);
+        const reach = Math.min(1, 90 / Math.hypot(to.x - from.x, to.y - from.y));
+        const end = { x: from.x + (to.x - from.x) * reach, y: from.y + (to.y - from.y) * reach };
+        ctx.beginPath();
+        const fade = ctx.createLinearGradient(from.x, from.y, end.x, end.y);
+        const colour = extra.essay ? colours.clay : colours.line;
+        fade.addColorStop(0, colour);
+        fade.addColorStop(1, `color-mix(in oklab, ${colour} 0%, transparent)`);
+        ctx.strokeStyle = fade;
+        ctx.lineWidth = 1.25;
         ctx.moveTo(from.x, from.y);
-        ctx.lineTo(from.x + (to.x - from.x) * reach, from.y + (to.y - from.y) * reach);
+        ctx.lineTo(end.x, end.y);
+        ctx.stroke();
       }
-      ctx.stroke();
     }
     ctx.restore();
   }
 
+  const mark = (item: PlacedItem, x: number, y: number) =>
+    look.mark(ctx, item.shape, { x, y }, set.size(item), colours, { used: item.essays.length > 0, tint: tintOf(item.regionId), seed: seedOf(item.id), level: set.level });
+
+  // From far off, everything there is, as a texture: what each region holds is
+  // seen before it is read. A mark that would sit under a name is left out.
+  if (set.level === "topics") {
+    const own = new Set(set.marks);
+    const order: Record<Shape, number> = { primitive: 0, source: 1, essay: 2 };
+    for (const item of [...frame.items].sort((a, b) => order[a.shape] - order[b.shape])) {
+      if (own.has(item)) continue;
+      const { x, y } = at(item);
+      if (!inView(x, y) || boxes.some((box) => x > box.left - 4 && x < box.right + 4 && y > box.top - 3 && y < box.bottom + 3)) continue;
+      ctx.globalAlpha = front * (bright(item) ? 1 : faint);
+      mark(item, x, y);
+    }
+  }
+
   // The marks.
-  for (const item of front > 0 ? set.marks : []) {
+  for (const item of set.marks) {
     const { x, y } = at(item);
     if (!inView(x, y) || (set.cards.has(item.id) && !bare.has(item.id))) continue;
     ctx.globalAlpha = (bright(item) ? 1 : faint) * front * frame.shown(`mark:${item.id}`);
-    if (item === selected) ring(ctx, x, y, colours);
-    drawShape(ctx, item.shape, x, y, markSize(item, set.level, set.markScale), colours, item.essays.length > 0);
+    if (item === selected) look.ring(ctx, { x, y }, colours);
+    mark(item, x, y);
   }
 
   // The names.
@@ -188,7 +218,11 @@ export function drawMap(ctx: CanvasRenderingContext2D, frame: Frame) {
     const dim = label.type === "item" ? (bright(label.item) ? 1 : faint) : near ? 0.4 : 1;
     ctx.globalAlpha = front * dim * frame.shown(label.key);
     if (ctx.globalAlpha === 0) continue;
-    if (label.type === "item" && label.card) card(ctx, label, x, y, colours, label.item === selected);
+    if (label.type === "item" && label.card) {
+      const { item } = label;
+      const box = { x: x + label.left, y: y + label.top, width: label.right - label.left, height: label.bottom - label.top };
+      look.card(ctx, item, box, colours, { tint: tintOf(item.regionId), picked: item === selected, seed: seedOf(item.id) });
+    }
     words(ctx, label, x, y, frame);
   }
 
@@ -202,64 +236,53 @@ export function drawMap(ctx: CanvasRenderingContext2D, frame: Frame) {
   ctx.globalAlpha = 1;
 }
 
-function ring(ctx: CanvasRenderingContext2D, x: number, y: number, colours: Colours) {
-  ctx.beginPath();
-  ctx.arc(x, y, 14, 0, Math.PI * 2);
-  ctx.fillStyle = colours.background;
-  ctx.fill();
-  ctx.strokeStyle = colours.foreground;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-}
-
-function card(ctx: CanvasRenderingContext2D, label: Label, x: number, y: number, colours: Colours, picked: boolean) {
-  ctx.beginPath();
-  ctx.roundRect(x + label.left, y + label.top, label.right - label.left, label.bottom - label.top, 6);
-  ctx.fillStyle = colours.background;
-  ctx.fill();
-  ctx.strokeStyle = colours.foreground;
-  ctx.lineWidth = picked ? 2.5 : 1.5;
-  ctx.stroke();
-}
-
-function words(ctx: CanvasRenderingContext2D, label: Label, x: number, y: number, frame: Frame) {
-  const { colours, font } = frame;
-  const inset = label.type === "item" && label.card ? 12 : 0;
-  ctx.textAlign = label.align === "middle" ? "center" : label.align;
-  ctx.textBaseline = "alphabetic";
-  const from = label.align === "start" ? x + label.left + inset : label.align === "end" ? x + label.right : x + (label.left + label.right) / 2;
-  let down = y + label.top + (inset ? 9 : 0);
-  ctx.lineJoin = "round";
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = colours.background;
-  for (const line of label.lines) {
-    ctx.font = `${line.weight} ${line.size}px ${font}`;
-    ctx.fillStyle = line.tone === "strong" ? colours.foreground : colours.quiet;
-    const base = down + line.size * (leading / 2 + 0.36);
-    if (!inset) ctx.strokeText(line.text, from, base);
-    ctx.fillText(line.text, from, base);
-    down += line.size * leading;
+function words(ctx: Ctx, label: Label, x: number, y: number, frame: Frame) {
+  const { colours, font, look } = frame;
+  const tint = label.type === "item" ? frame.tintOf(label.item.regionId) : frame.tints[label.region];
+  const form = label.type === "item" ? label.card : null;
+  const { padX, padY } = regionFace(look.style, frame.set.small);
+  const pad = label.type === "region" ? padY : 0;
+  let down = y + label.top + (form ? form.top : pad);
+  if (label.type === "region" && look.plate) {
+    const tall = label.lines.filter((line) => line.tone === "strong").reduce((sum, line) => sum + line.size * leading, 0) + 2 * pad;
+    const wide = Math.max(...label.lines.map((line) => frame.measure(line.text, line.size, line.weight))) + 2 * padX;
+    look.plate(ctx, { x: x + (label.left + label.right - wide) / 2, y: y + label.top, width: wide, height: tall }, colours, tint);
   }
+  ctx.textBaseline = "alphabetic";
+  label.lines.forEach((line, index) => {
+    ctx.font = `${line.weight} ${line.size}px ${font}`;
+    ctx.letterSpacing = `${(line.tracking ?? 0) * line.size}px`;
+    ctx.fillStyle = look.ink(label, line, colours, tint);
+    ctx.textAlign = label.align === "middle" ? "center" : label.align;
+    const from = form ? x + label.left + form.left : label.align === "start" ? x + label.left : label.align === "end" ? x + label.right : x + (label.left + label.right) / 2;
+    // A card's last line, what it is, sits at its foot.
+    const foot = form && index === label.lines.length - 1 ? y + label.bottom - form.bottom - line.size * leading : down;
+    ctx.fillText(line.text, from, foot + line.size * (leading / 2 + 0.36));
+    down += line.size * leading;
+    if (line.tone === "strong" && label.lines[index + 1]?.tone !== "strong") down += pad;
+  });
+  ctx.letterSpacing = "0px";
   if (label.type !== "region") return;
+  down += look.plate ? 2 : 0;
   let across = x + label.left;
   const wide = label.tallies.reduce(
-    (sum, { shape, count }, at) => sum + (at ? tallyGap.next : 0) + tallyMark[shape] + tallyGap.mark + frame.measure(String(count), 12, 400),
+    (sum, { shape, count }, at) => sum + (at ? tallyGap.next : 0) + tallyMark[shape] + tallyGap.mark + frame.measure(String(count), 12, 500),
     0,
   );
   across += (label.right - label.left - wide) / 2;
-  ctx.font = `400 12px ${font}`;
+  ctx.font = `500 12px ${font}`;
   ctx.textAlign = "start";
   for (const { shape, count } of label.tallies) {
-    const size = { primitive: { width: 9, height: 9 }, source: { width: 8, height: 12 }, essay: { width: 15, height: 10 } }[shape];
-    drawShape(ctx, shape, across + tallyMark[shape] / 2, down + 9, size, colours);
+    const size = { primitive: { width: 8, height: 8 }, source: { width: 7, height: 11 }, essay: { width: 14, height: 10 } }[shape];
+    look.mark(ctx, shape, { x: across + tallyMark[shape] / 2, y: down + 9 }, size, colours, { used: false, tint, seed: 0.5, level: "tags" });
     across += tallyMark[shape] + tallyGap.mark;
-    ctx.fillStyle = colours.quiet;
+    ctx.fillStyle = look.ink(label, { text: "", size: 12, weight: 500, tone: "quiet" }, colours, tint);
     ctx.fillText(String(count), across, down + 13.3);
-    across += frame.measure(String(count), 12, 400) + tallyGap.next;
+    across += frame.measure(String(count), 12, 500) + tallyGap.next;
   }
 }
 
-function flag(ctx: CanvasRenderingContext2D, item: PlacedItem, { x, y }: { x: number; y: number }, frame: Frame) {
+function flag(ctx: Ctx, item: PlacedItem, { x, y }: At, frame: Frame) {
   const { colours, font, width } = frame;
   const text = item.title.length > 90 ? `${item.title.slice(0, 89).trimEnd()}…` : item.title;
   const wide = frame.measure(text, 13, 500) + 16;
@@ -268,9 +291,9 @@ function flag(ctx: CanvasRenderingContext2D, item: PlacedItem, { x, y }: { x: nu
   ctx.globalAlpha = 1;
   ctx.beginPath();
   ctx.roundRect(left, top, wide, 26, 6);
-  ctx.fillStyle = colours.foreground;
+  ctx.fillStyle = colours.ink;
   ctx.fill();
-  ctx.fillStyle = colours.background;
+  ctx.fillStyle = colours.ground;
   ctx.font = `500 13px ${font}`;
   ctx.textAlign = "start";
   ctx.textBaseline = "alphabetic";

@@ -31,7 +31,21 @@ export function levelOf(step: number): Level {
 
 export type Measure = (text: string, size: number, weight: number) => number;
 export type Tone = "strong" | "quiet";
-export type Line = { text: string; size: number; weight: number; tone: Tone };
+/** `tracking` is the space added between letters, as a share of their size. */
+export type Line = { text: string; size: number; weight: number; tone: Tone; tracking?: number };
+
+type Face = { weight: number; caps?: boolean; tracking?: number };
+/** An item drawn as a card with its title on it: how wide and long the title may run, and the room round it. */
+export type CardForm = { text: number; most: number; size: number; left: number; right: number; top: number; bottom: number; width?: number; height?: number };
+/** What a look decides about names and marks, before they are placed. */
+export type LabelStyle = {
+  /** `by` is the size of a region's name against its usual size; the pads are room for a plate behind it. */
+  region: Face & { by: number; padX: number; padY: number };
+  tag: Face;
+  /** The shapes that become cards close to. */
+  cards: Partial<Record<Shape, CardForm>>;
+  mark: (item: PlacedItem, level: Level) => { width: number; height: number };
+};
 
 /** A box pinned to a point on the map, its edges in pixels from that point. */
 type Box = Point & { left: number; top: number; right: number; bottom: number };
@@ -43,25 +57,16 @@ export type Label = Box & {
 } & (
     | { type: "region"; region: number; tallies: { shape: Shape; count: number }[] }
     | { type: "tag"; tagId: string; region: number }
-    // `card` is an atomic essay drawn as an index card with its title on it.
-    | { type: "item"; item: PlacedItem; card: boolean }
+    // `card` is an item drawn as a card with its title on it.
+    | { type: "item"; item: PlacedItem; card: CardForm | null }
   );
 
-/** `markScale` is how much smaller the marks are drawn, on a small window with all of the map in it. */
-export type LabelSet = { labels: Label[]; level: Level; marks: PlacedItem[]; cards: Set<string>; markScale: number };
+/** `size` is how big an item's mark is drawn: smaller on a small window with all of the map in it. */
+export type LabelSet = { labels: Label[]; level: Level; marks: PlacedItem[]; cards: Set<string>; small: boolean; size: (item: PlacedItem) => { width: number; height: number } };
 
-/** How big an item's mark is drawn, in pixels. */
-export function markSize(item: PlacedItem, level: Level, scale = 1): { width: number; height: number } {
-  const { width, height } = fullMark(item, level);
-  return { width: width * scale, height: height * scale };
-}
-
-function fullMark(item: PlacedItem, level: Level) {
-  if (item.shape === "essay") return level === "titles" ? { width: 21, height: 14 } : { width: 18, height: 12 };
-  if (item.shape === "primitive") return level === "titles" ? { width: 11, height: 11 } : { width: 8, height: 8 };
-  // A source that gave more stands taller.
-  const height = level === "titles" ? 20 : Math.min(20, 13 + item.primitives.length);
-  return { width: Math.round(height * 0.7), height };
+/** The space between a region's letters and round its name, drawn in on a small window. */
+export function regionFace({ region: { tracking = 0, padX, padY } }: LabelStyle, small: boolean) {
+  return small ? { tracking: tracking / 3, padX: padX / 2.5, padY: padY / 4 } : { tracking, padX, padY };
 }
 
 /** The boxes already taken, found by where on the map they reach. */
@@ -93,12 +98,14 @@ class Taken {
     }
   }
 
-  free(box: Box, pad = 3): boolean {
+  /** `own` is a card asking, which may cover the mark it stands for. */
+  free(box: Box, pad = 3, own = false): boolean {
     const { from, to } = this;
     const [left, top, right, bottom] = this.cover(box, pad);
     for (let x = left; x <= right; x++) {
       for (let y = top; y <= bottom; y++) {
         for (const other of this.cells.get(`${x},${y}`) ?? []) {
+          if (own && other.x === box.x && other.y === box.y) continue;
           const [dx, dy] = [other.x - box.x, other.y - box.y];
           // Clear on the same side at both ends of the step is clear all the way.
           const before = (gap: number, a: number, b: number) => a + pad <= b + gap * from && a + pad <= b + gap * to;
@@ -141,7 +148,7 @@ export function wrap(text: string, size: number, weight: number, width: number, 
 
 function sizeOf(lines: Line[], measure: Measure) {
   return {
-    width: Math.max(...lines.map((line) => measure(line.text, line.size, line.weight))),
+    width: Math.max(...lines.map((line) => measure(line.text, line.size, line.weight) + (line.tracking ?? 0) * line.size * line.text.length)),
     height: lines.reduce((sum, line) => sum + line.size * leading, 0),
   };
 }
@@ -155,6 +162,7 @@ export type LabelRequest = {
   /** The item picked, named before anything else, with what it is linked to. */
   selected: PlacedItem | null;
   measure: Measure;
+  style: LabelStyle;
 };
 
 export type TagSpot = Point & { tagId: string; region: number; count: number };
@@ -184,7 +192,7 @@ export function tagSpots(land: Land<PlacedItem>): TagSpot[] {
 }
 
 export function placeLabels(request: LabelRequest & { spots: TagSpot[] }): LabelSet {
-  const { step, items, land, filter, selected, measure } = request;
+  const { step, items, land, filter, selected, measure, style } = request;
   const [from, to] = [stepStart(step), stepStart(step + 1)];
   const level = levelOf(step);
   const taken = new Taken(from, to);
@@ -206,14 +214,16 @@ export function placeLabels(request: LabelRequest & { spots: TagSpot[] }): Label
   const nameRegion = (region: (typeof land.regions)[number], index: number, by: number, boxes: Taken): Label | null => {
     const tallies = level === "topics" && !small ? regionTallies(region.items, filter) : [];
     const note = countOf(region);
-    const size = Math.max(10, Math.round(nameSize(region.items.length) * scale * by));
+    const { weight, caps } = style.region;
+    const { tracking, padX, padY } = regionFace(style, small);
+    const size = Math.max(style.region.by < 1 && small ? 9 : 10, Math.round(nameSize(region.items.length) * scale * by * style.region.by));
     // On its spot, or a little off it, or without its count.
     for (const under of note ? [note, null] : [null]) {
-      const lines: Line[] = wrap(region.name, size, 600, size * nameLine * 0.6, 2, measure).map((text) => ({ text, size, weight: 600, tone: "strong" }));
-      if (under) lines.push({ text: under, size: Math.min(12, size), weight: 400, tone: "quiet" });
+      const lines: Line[] = wrap(caps ? region.name.toUpperCase() : region.name, size, weight, size * nameLine * 0.6, 2, measure).map((text) => ({ text, size, weight, tracking, tone: "strong" }));
+      if (under) lines.push({ text: under, size: Math.min(12, size + 1), weight: 400, tone: "quiet" });
       const { width, height } = sizeOf(lines, measure);
-      const wide = Math.max(width, tallyWidth(tallies, measure));
-      const tall = height + (tallies.length ? 18 : 0);
+      const wide = Math.max(width + 2 * padX, tallyWidth(tallies, measure));
+      const tall = height + 2 * padY + (tallies.length ? 18 : 0);
       for (const [dx, dy] of [[0, 0], [0, -10], [0, 10], [-12, 0], [12, 0], [0, -20], [0, 20], [-20, -12], [20, -12], [-20, 12], [20, 12]]) {
         const label: Label = {
           type: "region",
@@ -251,10 +261,14 @@ export function placeLabels(request: LabelRequest & { spots: TagSpot[] }): Label
   // writer asked about are drawn, and the ones named below.
   const near = selected ? new Set([selected, ...selected.near]) : null;
   const asked = (item: PlacedItem) => (near ? near.has(item) : filter !== "everything" && passes(filter, item));
-  const markScale = level === "topics" ? Math.min(1, Math.max(0.6, from / land.zoom)) : 1;
+  const markScale = level === "topics" ? Math.min(1, Math.max(0.5, from / land.zoom)) : 1;
+  const sizeFor = (item: PlacedItem) => {
+    const { width, height } = style.mark(item, level);
+    return { width: width * markScale, height: height * markScale };
+  };
   const marked = level === "topics" ? items.filter(asked) : items;
   const markBox = (item: PlacedItem): Box => {
-    const { width, height } = markSize(item, level, markScale);
+    const { width, height } = sizeFor(item);
     return { x: item.x, y: item.y, left: -width / 2, right: width / 2, top: -height / 2, bottom: height / 2 };
   };
   // A mark under a region's name, as can happen on a small window, gives way to it.
@@ -264,18 +278,26 @@ export function placeLabels(request: LabelRequest & { spots: TagSpot[] }): Label
   const shown = marked.filter((item) => near?.has(item) || covered.free(markBox(item), 2));
 
   const ranked = [...items].sort(byWeight);
+  // Seen from far off, the source that gave the most stands for its region.
+  const landmarks =
+    level === "topics" && !small && !near && filter === "everything"
+      ? land.regions.flatMap(({ items: own }) => ranked.filter((item) => item.shape === "source" && item.primitives.length > 1 && own.includes(item)).sort((a, b) => b.primitives.length - a.primitives.length).slice(0, 1))
+      : [];
   if (level === "titles") {
-    // Close to, an atomic essay is an index card with its title on it.
+    // Close to, an item is a card with its title on it, wherever there is room for one.
     const others = new Taken(from, to);
-    shown.filter((item) => item.shape !== "essay").forEach((item) => others.add(markBox(item)));
-    for (const item of ranked) {
-      if (item.shape !== "essay") continue;
-      const lines = titleLines(item, 150, 3, level, measure);
+    shown.forEach((item) => others.add(markBox(item)));
+    for (const item of [...ranked].sort((a, b) => Number(b === selected) - Number(a === selected) || Number(near?.has(b) ?? 0) - Number(near?.has(a) ?? 0))) {
+      const form = style.cards[item.shape];
+      if (!form) continue;
+      const lines = titleLines(item, form.text, form.most, level, measure, form.size);
       const { width, height } = sizeOf(lines, measure);
-      const box = { x: item.x, y: item.y, left: -width / 2 - 12, right: width / 2 + 12, top: -height / 2 - 9, bottom: height / 2 + 9 };
-      if (!taken.free(box) || !others.free(box)) continue;
+      const wide = Math.max(form.width ?? 0, width + form.left + form.right);
+      const tall = Math.max(form.height ?? 0, height + form.top + form.bottom);
+      const box = { x: item.x, y: item.y, left: -wide / 2, right: wide / 2, top: -tall / 2, bottom: tall / 2 };
+      if (!taken.free(box) || !others.free(box, 3, true)) continue;
       cards.add(item.id);
-      keep({ ...box, type: "item", key: `item:${item.id}`, item, card: true, lines, align: "start" });
+      keep({ ...box, type: "item", key: `item:${item.id}`, item, card: form, lines, align: "start" });
     }
   }
   for (const item of shown) if (!cards.has(item.id)) taken.add(markBox(item));
@@ -284,12 +306,12 @@ export function placeLabels(request: LabelRequest & { spots: TagSpot[] }): Label
   /** Tries every side of an item, with the whole title, then a narrower one, then a cut one. */
   const nameItem = (item: PlacedItem, allowed: (box: Box) => boolean = () => true) => {
     if (titled.has(item.id)) return true;
-    const mark = item === selected ? { width: 24, height: 24 } : markSize(item, level, markScale);
-    // Seen from far off, a title is whole or not there.
-    const shapes = { titles: [[168, 3], [112, 3], [112, 1]], tags: [[150, 2], [104, 3], [96, 1]], topics: [[150, 2], [104, 3]] }[level];
+    const mark = item === selected ? { width: 24, height: 24 } : sizeFor(item);
+    // Seen from further off, a title is whole or not there.
+    const shapes = { titles: [[168, 3], [112, 3], [112, 1]], tags: [[150, 2], [104, 3]], topics: [[150, 2], [104, 3]] }[level];
     for (const [wide, most] of shapes) {
       const lines = titleLines(item, wide, most, level, measure);
-      if (level === "topics" && lines.some((line) => line.text.endsWith("…"))) continue;
+      if (level !== "titles" && lines.some((line) => line.text.endsWith("…"))) continue;
       // Cut to a word like "The…" it would say nothing.
       if (lines[0].text.endsWith("…") && lines[0].text.length < 9) continue;
       const { width, height } = sizeOf(lines, measure);
@@ -297,7 +319,7 @@ export function placeLabels(request: LabelRequest & { spots: TagSpot[] }): Label
         const box = { x: item.x, y: item.y, left, top, right: left + width, bottom: top + height };
         if (!taken.free(box) || !allowed(box)) continue;
         titled.add(item.id);
-        keep({ ...box, type: "item", key: `item:${item.id}`, item, card: false, lines, align });
+        keep({ ...box, type: "item", key: `item:${item.id}`, item, card: null, lines, align });
         return true;
       }
     }
@@ -306,12 +328,22 @@ export function placeLabels(request: LabelRequest & { spots: TagSpot[] }): Label
 
   // 3. The item picked and everything it is linked to.
   if (selected) [selected, ...selected.near].forEach((item) => nameItem(item));
+  // Its name stays on its own ground, so it is never read as the next region's.
+  for (const item of landmarks) {
+    const home = land.regionAt(item.x, item.y);
+    nameItem(item, (box) =>
+      [box.left, 0, box.right].every((x) => [box.top, box.bottom].every((y) => land.regionAt(item.x + x / from, item.y + y / from) === home)),
+    );
+  }
 
   // 4. The tags inside the regions.
   if (level !== "topics") {
     for (const spot of request.spots) {
-      const size = level === "tags" ? 13 : 15;
-      const lines: Line[] = [{ text: `${request.tagName(spot.tagId)} ${spot.count}`, size, weight: 600, tone: "quiet" }];
+      const { weight, caps, tracking } = style.tag;
+      // A tag with more under it is written bigger.
+      const size = Math.round((level === "tags" ? 12 + Math.min(4, spot.count / 6) : 15) - (caps ? 1.5 : 0));
+      const name = request.tagName(spot.tagId);
+      const lines: Line[] = [{ text: `${caps ? name.toUpperCase() : name} ${spot.count}`, size, weight, tracking, tone: "quiet" }];
       const { width, height } = sizeOf(lines, measure);
       // Out from where its items gather, in a spiral, to the first clear spot.
       for (let turn = 0; turn < 48; turn++) {
@@ -328,7 +360,7 @@ export function placeLabels(request: LabelRequest & { spots: TagSpot[] }): Label
   // From far off there is none: a few titles would say those items matter more than the rest.
   if (level !== "topics") {
     // Halfway in, a primitive waits its turn until it has links to speak of.
-    const links = level === "titles" ? 0 : step < 3 ? 3 : 1;
+    const links = level === "titles" ? 0 : step < 3 ? 3 : 2;
     const bright = (item: PlacedItem) => passes(filter, item);
     for (const item of ranked) {
       if (selected && level === "tags") break;
@@ -337,7 +369,7 @@ export function placeLabels(request: LabelRequest & { spots: TagSpot[] }): Label
       nameItem(item);
     }
   }
-  return { labels, level, marks: shown, cards, markScale };
+  return { labels, level, marks: [...shown, ...landmarks.filter((item) => titled.has(item.id))], cards, small, size: sizeFor };
 }
 
 export type Rect = { left: number; top: number; right: number; bottom: number };
@@ -374,7 +406,7 @@ export function clearOfPanels(
   const taken = labels.map(rectOf);
   const markRect = (item: PlacedItem): Rect => {
     const { x, y } = at(item);
-    const { width, height } = markSize(item, set.level, set.markScale);
+    const { width, height } = set.size(item);
     return { left: x - width / 2, top: y - height / 2, right: x + width / 2, bottom: y + height / 2 };
   };
   const marks = set.marks.flatMap((item) => {
@@ -406,7 +438,7 @@ export function clearOfPanels(
         bare.add(label.item.id);
         continue;
       }
-      spots.push(...sides(width, height, markSize(label.item, set.level, set.markScale)));
+      spots.push(...sides(width, height, set.size(label.item)));
     }
     const { x, y } = at(label);
     const spot = spots.find(({ left, top }) => free({ left: x + left, top: y + top, right: x + left + width, bottom: y + top + height }));
@@ -435,11 +467,10 @@ function sides(width: number, height: number, mark: { width: number; height: num
   ).map(([left, top, align]) => ({ left, top, align }));
 }
 
-function titleLines(item: PlacedItem, width: number, most: number, level: Level, measure: Measure): Line[] {
-  const size = level === "titles" ? 13 : 12;
+function titleLines(item: PlacedItem, width: number, most: number, level: Level, measure: Measure, size = level === "titles" ? 13 : level === "tags" ? 12 : 11): Line[] {
   const weight = item.shape === "source" ? 600 : item.shape === "essay" ? 500 : 400;
   const lines: Line[] = wrap(item.title, size, weight, width, most, measure).map((text) => ({ text, size, weight, tone: "strong" }));
-  if (level === "titles") lines.push({ text: note(item), size: 12, weight: 400, tone: "quiet" });
+  if (level === "titles") lines.push({ text: note(item), size: size - 1.5, weight: 400, tone: "quiet" });
   return lines;
 }
 

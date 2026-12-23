@@ -14,7 +14,11 @@ import { cn } from "@/lib/utils";
 
 import type { Camera } from "./draw";
 import { FocusView } from "./focus-view";
-import { ItemCard, MapFilters, MapLegend, MapZoom, MiniMap, panelClass } from "./map-panels";
+import { useLook } from "./look";
+import { atlas } from "./look-atlas";
+import { canvas as board } from "./look-canvas";
+import { crisp } from "./look-crisp";
+import { ItemCard, MapBar, MapFilters, MapLegend, MapWays, MiniMap, panelClass } from "./map-panels";
 import { MapSearch } from "./map-search";
 import { isStill, MapView } from "./map-view";
 
@@ -26,13 +30,15 @@ const easeInOut = (t: number) => (t < 0.5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 /
 const easeOut = (t: number) => 1 - (1 - t) ** 4;
 
 // The room the panels take round the map when all of it is in view.
-const edges = (width: number) => (width < phone ? { x: 16, top: 176, bottom: 72 } : { x: 56, top: 72, bottom: 40 });
+const edges = (width: number, rail: number) => (width < phone ? { left: 16, right: 16, top: 150, bottom: 92 } : { left: rail || 56, right: rail ? 40 : 56, top: 72, bottom: 40 });
+
+const drawings = { 1: atlas, 2: board, 3: crisp };
 
 const phone = 640;
 const handful = 40;
-const cardSize = { width: 288, height: 270 };
+const cardSize = { width: 288, height: 290 };
 // The most of a phone's screen the card at its foot takes.
-const dockedRoom = 390;
+const dockedRoom = 406;
 
 /** The map with everything over it. React Flow is the camera; the drawing is MapView's. */
 export function GraphMap(props: { items: PlacedItem[]; tags: GraphTag[] }) {
@@ -46,9 +52,12 @@ export function GraphMap(props: { items: PlacedItem[]; tags: GraphTag[] }) {
 function MapScreen({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
   const { setViewport } = useReactFlow();
   const { resolvedTheme } = useTheme();
+  const lookId = useLook();
   const names = useMemo(() => new Map(tags.map((tag) => [tag.id, tag.name])), [tags]);
   const tagName = useCallback((id: string) => names.get(id) ?? "", [names]);
   const land = useMemo(() => surveyLand(items, (id) => names.get(id)), [items, names]);
+
+  const tintOf = useCallback((item: PlacedItem) => land.tints[land.regions.findIndex(({ id }) => id === item.regionId)] ?? 0, [land]);
 
   const [pickedId, setPicked] = useState<string | null>(null);
   const [focusedId, setFocused] = useState<string | null>(null);
@@ -73,20 +82,20 @@ function MapScreen({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
   const { extent } = land;
   /** The camera that puts a part of the map in the middle of the room between the panels. */
   const framing = useCallback(
-    (area: { left: number; top: number; width: number; height: number }, most: number, room = edges(view.current?.width ?? 0)): Camera => {
+    (area: { left: number; top: number; width: number; height: number }, most: number, room = edges(view.current?.width ?? 0, lookId === 2 ? 116 : 0)): Camera => {
       const { width, height } = view.current!;
       const zoom = Math.min(
         most,
-        Math.max(80, width - 2 * room.x) / Math.max(area.width + 240, 1),
+        Math.max(80, width - room.left - room.right) / Math.max(area.width + 240, 1),
         Math.max(80, height - room.top - room.bottom) / Math.max(area.height + 160, 1),
       );
       return {
         zoom,
-        x: width / 2 - (area.left + area.width / 2) * zoom,
+        x: room.left + (width - room.left - room.right) / 2 - (area.left + area.width / 2) * zoom,
         y: room.top + (height - room.top - room.bottom) / 2 - (area.top + area.height / 2) * zoom,
       };
     },
-    [],
+    [lookId],
   );
   // All of the map. A handful of items opens close enough to read; a real vault opens on its topics.
   const whole = useCallback(() => framing(extent, items.length < handful ? 1.2 : stepStart(0) * 0.98), [framing, extent, items]);
@@ -135,7 +144,7 @@ function MapScreen({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
   // The drawing, made again only when what is on the map changes.
   useEffect(() => {
     const area = frame.current!;
-    const map = new MapView(canvas.current!, items, land, tagName);
+    const map = new MapView(canvas.current!, items, land, tagName, drawings[lookId]);
     view.current = map;
     map.panels = panelsNow;
     map.onFrame = () => {
@@ -177,7 +186,7 @@ function MapScreen({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
       map.destroy();
       view.current = null;
     };
-  }, [items, land, tagName, whole, setViewport, panelsNow]);
+  }, [items, land, tagName, whole, setViewport, panelsNow, lookId]);
 
   // The theme's class goes on the page just after this runs, so the colours are read a frame later.
   useEffect(() => {
@@ -186,7 +195,7 @@ function MapScreen({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
   }, [resolvedTheme]);
   useEffect(() => {
     view.current?.ask({ selected: focused ? null : picked, filter, quiet: focused !== null });
-  }, [picked, filter, focused, items, land, tagName]);
+  }, [picked, filter, focused, items, land, tagName, lookId]);
 
   const look = useCallback((to: Camera) => {
     camera.current = to;
@@ -205,7 +214,7 @@ function MapScreen({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
       const spot = (one: { x: number; y: number }) => ({ x: one.x * to.zoom + to.x, y: one.y * to.zoom + to.y });
       const at = spot(item);
       // An atomic essay can be an index card with its title on it.
-      const [aside, above] = item.shape === "essay" ? [102, 58] : [28, 28];
+      const [aside, above] = drawings[lookId].style.cards[item.shape] ? [102, 58] : [28, 28];
       const panels = panelsNow(false);
       const top = 12 + Math.max(0, ...panels.filter((panel) => panel.bottom < height / 3).map((panel) => panel.bottom));
       const low = panels.filter((panel) => panel.top > height / 2);
@@ -250,7 +259,7 @@ function MapScreen({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
       setPicked(item.id);
       if (to !== camera.current || best.dx || best.dy) go({ zoom: to.zoom, x: to.x + best.dx, y: to.y + best.dy }, duration);
     },
-    [go, panelsNow],
+    [go, panelsNow, lookId],
   );
 
   /** Search takes the map to an item, close enough to read what is round it. */
@@ -374,11 +383,12 @@ function MapScreen({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
       aria-label="Map of your sources, primitives and atomic essays. Arrow keys move it, plus and minus zoom, and F finds an item."
       onKeyDown={press}
       data-map
-      className="absolute inset-0 overflow-hidden bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+      className="absolute inset-0 overflow-hidden bg-(--map-ground) outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
     >
       <canvas ref={canvas} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full" />
       <ReactFlow
-        className="[--xy-attribution-background-color:transparent] [--xy-background-color:transparent]"
+        className="[--xy-attribution-background-color:transparent] [--xy-background-color:transparent] data-[look=3]:[&_[class*=attribution]]:-translate-x-66"
+        data-look={narrow ? undefined : lookId}
         minZoom={0.03}
         maxZoom={closest}
         translateExtent={[
@@ -394,48 +404,51 @@ function MapScreen({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
         multiSelectionKeyCode={null}
         panActivationKeyCode={null}
         zoomActivationKeyCode={null}
-        attributionPosition="bottom-center"
+        attributionPosition={narrow ? "bottom-center" : lookId === 3 ? "bottom-right" : lookId === 2 ? "bottom-left" : "bottom-center"}
       />
 
       <div inert={focused !== null} className={cn("pointer-events-none absolute inset-0 transition-opacity duration-200", focused && "opacity-0")}>
-        <div className="absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2">
-          <MapSearch items={items} tagName={tagName} onPick={fly} />
-          <MapFilters items={items} filter={filter} onFilter={setFilter} size={narrow ? "tap" : "sm"} />
-        </div>
-        {here && (
-          <p data-map-panel className={cn(panelClass, "absolute start-3 top-32 max-w-64 truncate px-2.5 py-1 text-sm sm:top-17")}>
-            <span className={here.tag ? "text-muted-foreground" : "font-medium"}>{here.region}</span>
+        <MapBar
+          search={<MapSearch items={items} tagName={tagName} onPick={fly} />}
+          here={here}
+          filters={<MapFilters items={items} filter={filter} onFilter={setFilter} size={narrow ? "tap" : "sm"} />}
+        />
+        {here && narrow && (
+          <p data-map-panel className={cn(panelClass, "absolute start-3 top-29 max-w-64 truncate rounded-lg px-2.5 py-1 text-sm")}>
+            <span className={here.tag ? "text-(--map-quiet)" : "font-medium"}>{here.region}</span>
             {here.tag && (
               <>
-                <span className="text-muted-foreground"> / </span>
+                <span className="text-(--map-quiet)"> / </span>
                 <span className="font-medium">{here.tag}</span>
               </>
             )}
           </p>
         )}
-        <div className="absolute start-3 bottom-3">
+        <div className={cn("absolute start-3", lookId === 2 && !narrow ? "top-1/2 -translate-y-1/2" : narrow ? "bottom-6" : "bottom-3")}>
           <MapLegend items={items} folded={narrow} />
         </div>
-        <div className="absolute end-3 bottom-3 flex items-end gap-2">
-          {miniMap && <MiniMap land={land} boxRef={box} onGo={(at) => goTo(at, camera.current!.zoom, step)} />}
-          <MapZoom levels={items.length < handful ? levels.slice(1) : levels} level={level} onLevel={toLevel} onZoom={zoomBy} />
+        <div className={cn("absolute end-3", narrow ? "bottom-6" : "bottom-3")}>
+          <MapWays levels={items.length < handful ? levels.slice(1) : levels} level={level} onLevel={toLevel} onZoom={zoomBy} size={narrow ? "tap" : "sm"}>
+            {miniMap && <MiniMap land={land} boxRef={box} onGo={(at) => goTo(at, camera.current!.zoom, step)} />}
+          </MapWays>
         </div>
         {picked && (
           <ItemCard
             ref={card}
             item={picked}
             tagName={tagName}
+            tint={tintOf(picked)}
             size={narrow ? "tap" : "sm"}
             onFocus={() => setFocused(picked.id)}
             onClose={() => setPicked(null)}
             // On a phone it sits at the foot of the screen, by the thumb.
-            className={narrow ? "absolute inset-x-2 bottom-2" : "absolute start-0 top-0 w-72"}
+            className={narrow ? "absolute inset-x-2 bottom-6" : "absolute start-0 top-0 w-72"}
           />
         )}
       </div>
 
       {focused && (
-        <FocusView item={focused} tagName={tagName} onFocus={(item) => setFocused(item.id)} onBack={backToMap} spotOf={(item) => view.current!.toScreen(item)} />
+        <FocusView tintOf={tintOf} item={focused} tagName={tagName} onFocus={(item) => setFocused(item.id)} onBack={backToMap} spotOf={(item) => view.current!.toScreen(item)} />
       )}
     </div>
   );

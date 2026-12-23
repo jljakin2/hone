@@ -1,8 +1,8 @@
 import type { Filter, PlacedItem } from "@/lib/graph/graph";
-import type { Land } from "@/lib/graph/land";
-import { clearOfPanels, type Label, type LabelSet, type Level, levelOf, markSize, type Measure, placeLabels, type Rect, stepOf, type TagSpot, tagSpots } from "@/lib/graph/labels";
+import { type Land, tintCount } from "@/lib/graph/land";
+import { clearOfPanels, type Label, type LabelSet, type Level, levelOf, type Measure, placeLabels, type Rect, stepOf, type TagSpot, tagSpots } from "@/lib/graph/labels";
 
-import { type Camera, type Colours, drawMap, pathOf } from "./draw";
+import { type Camera, colourNames, type Colours, drawMap, type Look } from "./draw";
 
 export const isStill = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -35,8 +35,8 @@ export class MapView {
   private asked: Asked = { selected: null, hovered: null, filter: "everything", quiet: false };
   private colours!: Colours;
   private font!: string;
-  private coast: Path2D;
-  private borders: Path2D;
+  private ground!: ReturnType<Look["survey"]>;
+  private tints: Map<string | null, number>;
   private spots: TagSpot[];
   private links: [PlacedItem, PlacedItem][];
   private sets = new Map<string, LabelSet>();
@@ -54,10 +54,10 @@ export class MapView {
     readonly items: PlacedItem[],
     readonly land: Land<PlacedItem>,
     private tagName: (id: string) => string,
+    private drawing: Look,
   ) {
     this.ctx = canvas.getContext("2d")!;
-    this.coast = pathOf(land.coast);
-    this.borders = pathOf(land.regions.flatMap((region) => region.outline));
+    this.tints = new Map(land.regions.map((region, index) => [region.id, land.tints[index]]));
     this.spots = tagSpots(land);
     this.links = items.flatMap((item) => item.near.filter((other) => item.id < other.id).map((other): [PlacedItem, PlacedItem] => [item, other]));
     this.readTheme();
@@ -67,13 +67,14 @@ export class MapView {
   readTheme() {
     const style = getComputedStyle(this.canvas);
     const token = (name: string) => style.getPropertyValue(name).trim();
+    const byTint = (name: string) => Array.from({ length: tintCount + 1 }, (_, tint) => token(`--map-${name}-${tint}`) || token(`--map-${name}-0`));
     this.colours = {
-      background: token("--background"),
-      foreground: token("--foreground"),
-      muted: token("--muted"),
-      quiet: token("--muted-foreground"),
-      ring: token("--ring"),
+      ...(Object.fromEntries(colourNames.map((name) => [name, token(`--map-${name}`)])) as Pick<Colours, (typeof colourNames)[number]>),
+      land: byTint("land"),
+      deep: byTint("deep"),
+      note: byTint("note"),
     };
+    this.ground = this.drawing.survey(this.land, this.colours);
     this.font = style.fontFamily;
     this.widths.clear();
     this.sets.clear();
@@ -135,7 +136,7 @@ export class MapView {
     let least = reach;
     for (const item of current.marks) {
       const spot = this.toScreen(item);
-      const size = markSize(item, current.level, current.markScale);
+      const size = current.size(item);
       const away = Math.hypot(Math.max(0, Math.abs(spot.x - x) - size.width / 2), Math.max(0, Math.abs(spot.y - y) - size.height / 2));
       if (away < least) [least, nearest] = [away, item];
     }
@@ -173,7 +174,7 @@ export class MapView {
     let set = this.sets.get(key);
     if (!set) {
       const { items, land, spots, tagName, measure } = this;
-      set = placeLabels({ step, items, land, spots, tagName, filter, selected, measure });
+      set = placeLabels({ step, items, land, spots, tagName, filter, selected, measure, style: this.drawing.style });
       // What is picked changes all day; only the last few hundred are worth keeping.
       if (this.sets.size > 200) this.sets.clear();
       this.sets.set(key, set);
@@ -236,9 +237,16 @@ export class MapView {
     };
     const back = this.backNow();
     this.drawn = clearOfPanels(set, (point) => this.toScreen(point), this, this.panels());
-    const { camera, width, height, colours, font, coast, borders, links, measure } = this;
+    const { camera, width, height, colours, font, ground, items, links, measure } = this;
     const { selected, hovered, filter } = this.asked;
-    drawMap(this.ctx, { camera, width, height, colours, font, coast, borders, links, measure, selected, hovered, filter, set, shown, back, ...this.drawn });
+    drawMap(this.ctx, {
+      camera, width, height, colours, font, ground, items, links, measure, selected, hovered, filter, set, shown, back,
+      level: set.level,
+      look: this.drawing,
+      tints: this.land.tints,
+      tintOf: (regionId) => this.tints.get(regionId) ?? 0,
+      ...this.drawn,
+    });
     if (moving || back !== this.back.to) this.request();
     else this.back.from = this.back.to;
   }

@@ -12,6 +12,7 @@ import type { PlacedItem } from "@/lib/graph/graph";
 import { tally } from "@/lib/graph/labels";
 import { cn } from "@/lib/utils";
 
+import { useLook } from "./look";
 import { KindLine } from "./map-panels";
 import { isStill } from "./map-view";
 import { ShapeMark } from "./shape";
@@ -50,7 +51,10 @@ function noteOf(item: PlacedItem) {
   return `${item.label} · ${item.essays.length ? `in ${tally(item.essays.length, "essay")}` : "not in an atomic essay yet"}`;
 }
 
-type Lines = { width: number; height: number; strong: string; quiet: string };
+type Lines = { width: number; height: number; left: string; right: string; below: string };
+
+// The same tilt each time for a note on the whiteboard.
+const tilts = ["-rotate-1", "rotate-1", "-rotate-[0.5deg]", "rotate-[0.75deg]"];
 
 /**
  * One item with everything it is tied to, drawn out of the map: where it came
@@ -61,17 +65,20 @@ type Lines = { width: number; height: number; strong: string; quiet: string };
 export function FocusView({
   item,
   tagName,
+  tintOf,
   onFocus,
   onBack,
   spotOf,
 }: {
   item: PlacedItem;
   tagName: (id: string) => string;
+  tintOf: (item: PlacedItem) => number;
   onFocus: (item: PlacedItem) => void;
   onBack: () => void;
   /** Where an item is in the window on the map, for its card to come from. */
   spotOf: (item: PlacedItem) => { x: number; y: number };
 }) {
+  const look = useLook();
   const [wider, setWider] = useState<Record<string, boolean>>({});
   const [lines, setLines] = useState<Lines | null>(null);
   const board = useRef<HTMLDivElement>(null);
@@ -131,22 +138,19 @@ export function FocusView({
       if (!middle || !wide) return setLines(null);
       const centre = middle.y + middle.height / 2;
       const across = (x1: number, y1: number, x2: number, y2: number) => `M${x1} ${y1}C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`;
-      const strong = [
-        ...cardsOn("left").map((card) => across(card.x + card.width, card.y + card.height / 2, middle.x, centre)),
-        ...cardsOn("right").map((card) => across(middle.x + middle.width, centre, card.x, card.y + card.height / 2)),
-      ];
-      // One line down to the first row, so none crosses a card on its way to the next.
-      const below = cardsOn("below");
-      const top = Math.min(...below.map((card) => card.y));
-      const from = middle.x + middle.width / 2;
-      const bar = top - 14;
-      const quiet = below
+      const left = cardsOn("left").map((card) => across(card.x + card.width, card.y + card.height / 2, middle.x, centre));
+      const right = cardsOn("right").map((card) => across(middle.x + middle.width, centre, card.x, card.y + card.height / 2));
+      // Lines go down to the first row only, so none crosses a card on its way to the next.
+      const low = cardsOn("below");
+      const top = Math.min(...low.map((card) => card.y));
+      const [x, y] = [middle.x + middle.width / 2, middle.y + middle.height];
+      const below = low
         .filter((card) => card.y - top < 4)
         .map((card) => {
-          const x = card.x + card.width / 2;
-          return `M${from} ${middle.y + middle.height}V${bar}H${x}V${card.y}`;
+          const to = card.x + card.width / 2;
+          return `M${x} ${y}C${x} ${(y + top) / 2 + 12} ${to} ${(y + top) / 2 - 12} ${to} ${top}`;
         });
-      setLines({ width: origin.width, height: area.scrollHeight, strong: strong.join(""), quiet: quiet.join("") });
+      setLines({ width: origin.width, height: area.scrollHeight, left: left.join(""), right: right.join(""), below: below.join("") });
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -155,14 +159,14 @@ export function FocusView({
   }, [item, wider]);
 
   const card = (one: PlacedItem, side: Side) => (
-    <li key={one.id} className={side === "below" ? "w-full @3xl:w-52" : undefined}>
-      <ShapeCard shape={one.shape} data-focus-item={one.id} data-focus-side={side} onClick={() => onFocus(one)}>
+    <li key={one.id} data-tint={tintOf(one)} className={side === "below" ? "w-full @3xl:w-52" : undefined}>
+      <ShapeCard shape={one.shape} data-focus-item={one.id} data-focus-side={side} onClick={() => onFocus(one)} sticky={look === 2 && one.shape === "primitive"} className={cn(look === 2 && one.shape === "primitive" && ["min-h-24", tilts[one.title.length % 4]])}>
         <span className="mt-0.5 flex">
           <ShapeMark shape={one.shape} filled={one.essays.length > 0} />
         </span>
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className={cn("line-clamp-3 wrap-anywhere", one.shape !== "primitive" && "font-medium")}>{one.title}</span>
-          <span className="text-xs text-muted-foreground">{noteOf(one)}</span>
+          <span className="text-xs text-(--map-quiet)">{noteOf(one)}</span>
         </span>
       </ShapeCard>
     </li>
@@ -176,18 +180,18 @@ export function FocusView({
     if (!items.length && !none) return null;
     return (
       <section key={side} aria-label={title} className={cn("relative flex min-w-0 flex-col gap-2", row)}>
-        <h3 className={cn("text-sm font-medium text-balance", side === "below" && "@3xl:mb-5")}>
+        <h3 className={cn("text-sm font-medium text-balance", side === "below" && "@3xl:sr-only")}>
           {title} {items.length > 0 && <span className="font-normal text-muted-foreground tabular-nums">{items.length}</span>}
         </h3>
         {items.length > 0 ? (
-          <ul aria-label={title} className={side === "below" ? "flex flex-wrap gap-3" : "flex flex-col gap-3"}>
+          <ul aria-label={title} className={side === "below" ? "flex flex-wrap justify-center gap-3" : "flex flex-col gap-3"}>
             {shown.map((one) => card(one, side))}
           </ul>
         ) : (
-          <p className="text-sm text-pretty text-muted-foreground">{none}</p>
+          <p className={cn("text-sm text-pretty text-(--map-quiet)", side === "below" && "@3xl:text-center")}>{none}</p>
         )}
         {!all && (
-          <Button size="sm" variant="muted" className="self-start" onClick={() => setWider((current) => ({ ...current, [key]: true }))}>
+          <Button size="sm" variant="muted" className={side === "below" ? "self-center" : "self-start"} onClick={() => setWider((current) => ({ ...current, [key]: true }))}>
             {items.length - shown.length} more
           </Button>
         )}
@@ -204,10 +208,10 @@ export function FocusView({
           <Kbd className="max-md:hidden">Esc</Kbd>
         </Button>
       </div>
-      <div className="@container mx-auto w-full max-w-6xl px-4 pb-10 md:px-8">
+      <div className="@container mx-auto flex min-h-[calc(100%-3.5rem)] w-full max-w-6xl flex-col px-4 pb-16 md:justify-center md:px-8">
         <div
           ref={board}
-          className="relative grid gap-8 @3xl:min-h-96 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)] @3xl:items-center @3xl:gap-x-14 @3xl:gap-y-10 @3xl:[--focus-lines:1]"
+          className="relative grid gap-8 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)] @3xl:items-center @3xl:gap-x-14 @3xl:gap-y-16 @3xl:[--focus-lines:1]"
         >
           {lines && (
             <svg
@@ -216,18 +220,24 @@ export function FocusView({
               height={lines.height}
               className="pointer-events-none absolute start-0 top-0 fill-none motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in"
             >
-              <path d={lines.quiet} strokeWidth="1.25" className="stroke-ring" />
-              <path d={lines.strong} strokeWidth="1.5" className="stroke-foreground" />
+              <path d={lines.below} strokeWidth={look === 2 ? 2.25 : 1.5} strokeLinecap="round" className="stroke-(--map-line)" />
+              <path d={lines.left} strokeWidth={look === 2 ? 2.5 : 1.75} strokeLinecap="round" className="stroke-(--map-ink)" />
+              <path d={lines.right} strokeWidth={look === 2 ? 2.5 : 1.75} strokeLinecap="round" className="stroke-(--map-clay)" />
             </svg>
           )}
           <article
             data-focus-item={item.id}
             data-focus-side="middle"
+            data-tint={tintOf(item)}
             aria-labelledby="focus-title"
-            className="relative flex flex-col gap-2 rounded-xl border-2 border-foreground bg-card p-4 @3xl:col-start-2 @3xl:row-start-1"
+            className={cn(
+              "relative flex flex-col gap-2.5 rounded-xl bg-(--map-card) p-5 text-(--map-ink) shadow-lg ring-2 shadow-foreground/8 ring-(--map-clay) @3xl:col-start-2 @3xl:row-start-1",
+              look === 2 && "rounded-sm",
+              look === 2 && item.shape === "primitive" && "bg-(--map-note)/55",
+            )}
           >
             <KindLine item={item} />
-            <h2 id="focus-title" className="line-clamp-6 text-lg leading-snug font-semibold text-balance wrap-anywhere">
+            <h2 id="focus-title" className="line-clamp-6 text-xl leading-snug font-semibold tracking-tight text-balance wrap-anywhere">
               {item.title}
             </h2>
             {item.tagIds.length > 0 && (
@@ -242,7 +252,7 @@ export function FocusView({
                   ))}
               </ul>
             )}
-            <Link href={item.href} className={cn(buttonVariants({ size: "sm", variant: "outline" }), "mt-1 self-start")}>
+            <Link href={item.href} className={cn(buttonVariants({ size: "sm", variant: "outline" }), "mt-1.5 self-start")}>
               Open
             </Link>
           </article>

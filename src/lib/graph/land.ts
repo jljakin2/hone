@@ -24,7 +24,15 @@ export type Land<T> = {
   zoom: number;
   /** The region at a point, or -1 off the land. */
   regionAt: (x: number, y: number) => number;
+  /** Which of the map's tints each region has, never the same as a neighbour's. 0 is for no shared tag. */
+  tints: number[];
+  grid: Grid;
 };
+
+/** The ground as a grid of cells: whose each one is, and how firmly (0 at a border, 1 deep inside). */
+export type Grid = { across: number; down: number; cell: number; left: number; top: number; owner: Int16Array; hold: Float32Array };
+
+export const tintCount = 5;
 
 // How far an item's hold on the ground reaches; wider than tall, as the map is.
 const reach = { x: 150, y: 98 };
@@ -112,16 +120,61 @@ export function surveyLand<T extends Point & { regionId: string | null }>(items:
   }));
   const coast = outline((at) => owner[at] >= 0);
 
+  const hold = new Float32Array(across * down);
+  for (let at = 0; at < hold.length; at++) {
+    if (owner[at] < 0) continue;
+    const mine = holds[owner[at]][at];
+    let next = 0;
+    for (let index = 0; index < holds.length; index++) if (index !== owner[at]) next = Math.max(next, holds[index][at]);
+    hold[at] = mine > 0 ? (mine - next) / (mine + next) : 0;
+  }
+
   return {
     regions,
     coast,
     extent,
     zoom,
+    tints: tintsOf(groups.map(({ id }) => id), owner, across),
+    grid: { across, down, cell, left, top, owner, hold },
     regionAt: (x, y) => {
       const [column, row] = [Math.round((x - left) / cell), Math.round((y - top) / cell)];
       return column < 0 || row < 0 || column >= across || row >= down ? -1 : owner[row * across + column];
     },
   };
+}
+
+/** The biggest region first, each takes the tint used least so far that no neighbour has. */
+function tintsOf(ids: (string | null)[], owner: Int16Array, across: number): number[] {
+  const beside = ids.map(() => new Set<number>());
+  for (let at = 0; at + across < owner.length; at++) {
+    for (const next of [at + 1, at + across]) {
+      const [a, b] = [owner[at], owner[next]];
+      if (a < 0 || b < 0 || a === b) continue;
+      beside[a].add(b);
+      beside[b].add(a);
+    }
+  }
+  const tints: number[] = [];
+  const used = new Array<number>(tintCount + 1).fill(0);
+  ids.forEach((id, index) => {
+    if (id === null) return void (tints[index] = 0);
+    const near = new Set([...beside[index]].map((other) => tints[other]));
+    const all = Array.from({ length: tintCount }, (_, at) => at + 1);
+    const open = all.filter((tint) => !near.has(tint));
+    const tint = (open.length ? open : all).sort((a, b) => used[a] - used[b] || a - b)[0];
+    used[tint] += 1;
+    tints[index] = tint;
+  });
+  return tints;
+}
+
+/** The edges of everywhere on a grid that reaches a level, as smooth-running loops in map units. */
+export function contour({ across, down, cell, left, top }: Omit<Grid, "owner" | "hold">, field: Float32Array, level: number): Loop[] {
+  const crossing = (from: number, to: number) => (field[from] === field[to] ? 0.5 : (level - field[from]) / (field[to] - field[from]));
+  return loops({ inside: (at) => field[at] >= level, across, down, crossing, isCorner: () => false }).map((loop) =>
+    // Every third point is enough for the curve through them, and keeps it from showing the grid.
+    (loop.length > 24 ? loop.filter((_, at) => at % 3 === 0) : loop).map(({ x, y }) => ({ x: left + x * cell, y: top + y * cell })),
+  );
 }
 
 type Ground = {
