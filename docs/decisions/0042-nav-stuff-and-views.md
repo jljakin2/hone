@@ -7,7 +7,7 @@ Date: 2026-12-23.
 - **On the icon rail a divider stands in for each label.** The label has no room there. Tooltips, the inbox count and the essays in progress are as before.
 - **The command menu uses the same headings.** "Go to" keeps Home, then Library, then Views, then Commands.
 - **The loading skeleton has the same groups, and holds room for the essays in progress.** The sidebar notes on the device how many it listed, and the skeleton shows that many rows before it is painted, so Views does not move when the sidebar arrives. On a device's first load, or when the number changed elsewhere, it moves once.
-- **Graph links to `/graph`**, the address the graph card (`graph-as-a-map`) gives its page. Until that card merges the link has no page.
+- **Graph links to `/graph`**, the page the graph card (`graph-as-a-map`, decision 0041) built. That card listed Graph last in the one flat list; merged here, it is the one row under Views.
 
 **Rejected.** Collapsible groups: six rows do not need hiding. Upper-case labels: nothing else in Hone shouts. A heading-less Home row in the command menu: it read as one of the recent notes above it.
 
