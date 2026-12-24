@@ -174,7 +174,7 @@ export function CommandMenu() {
       ],
     },
     {
-      heading: "Stuff",
+      heading: "Library",
       items: [
         { id: "inbox", label: "Inbox", icon: InboxIcon, run: () => router.push("/inbox") },
         { id: "sources", label: "Sources", icon: LibraryIcon, run: () => router.push("/sources") },

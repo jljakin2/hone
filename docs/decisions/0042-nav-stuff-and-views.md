@@ -1,11 +1,11 @@
-# 0042: The sidebar in two groups, Stuff and Views
+# 0042: The sidebar in two groups, Library and Views
 
 Date: 2026-12-23.
 
-- **Home stands alone, then two named groups.** Stuff holds Inbox, Sources, Primitives and Atomic Essays: what the writer collects and makes. Views holds Graph: ways of looking at it, with more to come. The labels are the owner's words.
-- **shadcn's own group parts.** Each group is a `SidebarGroup` named by its `SidebarGroupLabel`, so a screen reader announces "Stuff" and "Views". All three sit in the one "Sections" navigation, in reading order.
+- **Home stands alone, then two named groups.** Library holds Inbox, Sources, Primitives and Atomic Essays: what the writer collects and makes. Views holds Graph: ways of looking at it, with more to come. Views is the owner's word. Library stands for his working word "stuff", which he did not mean as a label (lesson of 2026-12-24).
+- **shadcn's own group parts.** Each group is a `SidebarGroup` named by its `SidebarGroupLabel`, so a screen reader announces "Library" and "Views". All three sit in the one "Sections" navigation, in reading order.
 - **On the icon rail a divider stands in for each label.** The label has no room there. Tooltips, the inbox count and the essays in progress are as before.
-- **The command menu uses the same headings.** "Go to" keeps Home, then Stuff, then Views, then Commands.
+- **The command menu uses the same headings.** "Go to" keeps Home, then Library, then Views, then Commands.
 - **The loading skeleton has the same groups, and holds room for the essays in progress.** The sidebar notes on the device how many it listed, and the skeleton shows that many rows before it is painted, so Views does not move when the sidebar arrives. On a device's first load, or when the number changed elsewhere, it moves once.
 - **Graph links to `/graph`**, the address the graph card (`graph-as-a-map`) gives its page. Until that card merges the link has no page.
 

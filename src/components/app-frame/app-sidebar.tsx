@@ -48,7 +48,7 @@ const home: PlaceLink = { place: "home", href: "/", label: "Home", icon: HouseIc
 // What the writer collects and makes, then the ways of looking at it.
 const groups: { label: string; places: PlaceLink[] }[] = [
   {
-    label: "Stuff",
+    label: "Library",
     places: [
       { place: "inbox", href: "/inbox", label: "Inbox", icon: InboxIcon },
       { place: "sources", href: "/sources", label: "Sources", icon: LibraryIcon },
