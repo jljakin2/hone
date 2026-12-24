@@ -40,6 +40,7 @@ const tables = [
   "piece_paragraphs",
   "paragraph_sentences",
   "sentence_tries",
+  "map_places",
 ] as const;
 
 /** Where the app keeps a vault image: fixed by its lower-case path in the vault. */
@@ -232,6 +233,16 @@ test.describe("row-level security and the database's rules", () => {
       .insert({ piece_id: pieceId, workspace_id: firstWorkspaceId, from_card: firstCards[0], to_card: firstCards[1] });
     if (arrow.error) throw arrow.error;
 
+    // A note and the piece, each with its place on the map.
+    const mapped = await asFirst.rpc("save_map_places", {
+      p_workspace_id: firstWorkspaceId,
+      p_places: [
+        { note_id: noteId, x: 10, y: 20 },
+        { piece_id: pieceId, x: 30, y: 40 },
+      ],
+    });
+    if (mapped.error) throw mapped.error;
+
     // Two imported notes.
     const imported = await asFirst.rpc("import_vault_notes", { p_workspace_id: firstWorkspaceId, p_notes: vault });
     if (imported.error) throw imported.error;
@@ -391,6 +402,7 @@ test.describe("row-level security and the database's rules", () => {
       client.rpc("start_piece_from_notes", { note_ids: firstNotes.slice(0, 2) }),
       client.rpc("reorder_piece_ideas", { piece: pieceId, idea_ids: [ideaId] }),
       client.rpc("save_paragraph", written.save([], 1)),
+      client.rpc("save_map_places", { p_workspace_id: firstWorkspaceId, p_places: [{ note_id: noteId, x: 1, y: 1 }] }),
       client.rpc("delete_note", { note: noteId }),
       client.rpc("restore_note", { snapshot: { note: { id: randomUUID(), workspace_id: firstWorkspaceId, title: "Planted" } } }),
     ];
@@ -699,6 +711,43 @@ test.describe("row-level security and the database's rules", () => {
     expect(cards.data).toEqual(spot.data);
     const arrows = await admin.from("board_arrows").select("id").eq("piece_id", pieceId);
     expect(arrows.data).toHaveLength(1);
+  });
+
+  test("R18 a second account cannot read, add to, move or clear the first account's map", async () => {
+    const admin = adminClient();
+    const placesOf = async () => {
+      const { data } = await admin.from("map_places").select("note_id, piece_id, x, y").eq("workspace_id", firstWorkspaceId).order("x");
+      return data;
+    };
+    const before = await placesOf();
+    expect(before).toEqual([
+      { note_id: noteId, piece_id: null, x: 10, y: 20 },
+      { note_id: null, piece_id: pieceId, x: 30, y: 40 },
+    ]);
+
+    const read = await asSecond.from("map_places").select("*").eq("workspace_id", firstWorkspaceId);
+    expect(read.data ?? []).toEqual([]);
+    const moved = await asSecond.from("map_places").update({ x: 999 }).eq("workspace_id", firstWorkspaceId).select();
+    expect(moved.data ?? []).toEqual([]);
+    const cleared = await asSecond.from("map_places").delete().eq("workspace_id", firstWorkspaceId).select();
+    expect(cleared.data ?? []).toEqual([]);
+
+    // Not on the first account's map, nor one of the first account's notes on their own.
+    const spot = { x: 1, y: 1 };
+    const inserts: Record<string, string | number>[] = [
+      { ...spot, workspace_id: firstWorkspaceId, note_id: firstNotes[1] },
+      { ...spot, workspace_id: secondWorkspaceId, note_id: firstNotes[1] },
+      { ...spot, workspace_id: secondWorkspaceId, piece_id: pieceId },
+    ];
+    for (const row of inserts) expect((await asSecond.from("map_places").insert(row)).error).not.toBeNull();
+    // Three new against two placed would lay the map out again, for its own writer.
+    const over = await asSecond.rpc("save_map_places", {
+      p_workspace_id: firstWorkspaceId,
+      p_places: firstNotes.map((note_id) => ({ note_id, x: 1, y: 1 })),
+    });
+    expect(over.error).not.toBeNull();
+
+    expect(await placesOf()).toEqual(before);
   });
 
   test("R9 a second account cannot read, save into or change the first account's paragraphs", async () => {

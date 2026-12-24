@@ -148,6 +148,59 @@ export type Database = {
           },
         ];
       };
+      map_places: {
+        Row: {
+          created_at: string;
+          id: string;
+          note_id: string | null;
+          piece_id: string | null;
+          workspace_id: string;
+          x: number;
+          y: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          note_id?: string | null;
+          piece_id?: string | null;
+          workspace_id: string;
+          x: number;
+          y: number;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          note_id?: string | null;
+          piece_id?: string | null;
+          workspace_id?: string;
+          x?: number;
+          y?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "map_places_note_id_workspace_id_fkey";
+            columns: ["note_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "notes";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "map_places_piece_id_workspace_id_fkey";
+            columns: ["piece_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "pieces";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "map_places_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       note_images: {
         Row: {
           byte_size: number;
@@ -817,6 +870,10 @@ export type Database = {
         // Generated as string; the function takes null for a paragraph under an idea, or under a note.
         Args: { idea: string | null; note: string | null; paragraph: string; piece: string; seen: number; sentences: Json };
         Returns: number;
+      };
+      save_map_places: {
+        Args: { p_places: Json; p_workspace_id: string };
+        Returns: undefined;
       };
       sort_vault_notes: {
         Args: { p_sort: Json; p_workspace_id: string };
