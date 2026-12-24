@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 
-import { frameColumnClass, wideColumnClass } from "@/components/app-frame/frame-skeleton";
+import { frameColumnClass, fullColumnClass, wideColumnClass } from "@/components/app-frame/frame-skeleton";
 
 /**
  * Pages with side columns on a wide screen: an open note, and every page of a
@@ -20,5 +20,8 @@ export function isWidePath(pathname: string): boolean {
  * document, hidden, and they must not widen the one they are on.
  */
 export function FrameColumn({ children }: { children: React.ReactNode }) {
-  return <div className={isWidePath(usePathname()) ? wideColumnClass : frameColumnClass}>{children}</div>;
+  const pathname = usePathname();
+  // The map runs to every edge.
+  if (pathname === "/graph") return <div className={fullColumnClass}>{children}</div>;
+  return <div className={isWidePath(pathname) ? wideColumnClass : frameColumnClass}>{children}</div>;
 }

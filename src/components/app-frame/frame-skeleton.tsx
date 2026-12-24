@@ -44,6 +44,8 @@ export const frameHeaderClass = "flex h-12 shrink-0 items-center gap-2 border-b 
 export const frameColumnClass = "mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6 md:px-6";
 // For a page with a side column on a wide screen. See FrameColumn.
 export const wideColumnClass = `${frameColumnClass} lg:max-w-6xl`;
+// For the graph, which fills the window. See FrameColumn.
+export const fullColumnClass = "relative flex min-h-0 w-full flex-1 flex-col";
 
 /**
  * The logo at the top of the sidebar: the wordmark when it is open, the h when

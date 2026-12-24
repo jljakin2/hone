@@ -1,0 +1,340 @@
+"use client";
+
+import { ChevronRightIcon, LayersIcon, MinusIcon, PlusIcon, ScanIcon, XIcon } from "lucide-react";
+import Link from "next/link";
+import { useId } from "react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Separator } from "@/components/ui/separator";
+import { Slider } from "@/components/ui/slider";
+import { type Filter, filterLabels, filters, type GraphTag, type Layer, layerLabels, layerOf, layers, passes, type PlacedItem, tally } from "@/lib/graph/graph";
+import { type Depth, depths, type Shared } from "@/lib/graph/steps";
+import { cn } from "@/lib/utils";
+
+import { LayerMark, ShapeMark } from "./shape";
+
+// What floats over the graph, all of one make: a white pill with a soft shadow.
+
+/** One press of a zoom button. */
+export const stride = 1.5;
+
+/** How the graph is drawn and how it settles, as the writer has set it: each a share of the usual. */
+export type Display = { size: number; line: number; pull: number };
+export const usual: Display = { size: 1, line: 1, pull: 1 };
+
+const settings: { key: keyof Display; name: string; min: number; max: number }[] = [
+  { key: "size", name: "Node size", min: 0.5, max: 2 },
+  { key: "line", name: "Line thickness", min: 0.5, max: 2.5 },
+  { key: "pull", name: "Pull between linked items", min: 0.4, max: 2.5 },
+];
+
+export const panelClass = "pointer-events-auto rounded-xl bg-popover text-popover-foreground shadow-md ring-1 shadow-foreground/5 ring-foreground/10";
+
+// The buttons over the graph are bigger on a phone, for a thumb.
+type Size = "sm" | "tap";
+
+const rowClass = "flex min-h-8 cursor-pointer items-center gap-2.5 rounded-md px-2 py-1 hover:bg-muted max-sm:min-h-11";
+
+/**
+ * The graph's layers and its key: each row is one sort of node, drawn as it is
+ * on the graph, with how many there are and a switch. Under them, the three
+ * things worth looking for, which fade everything else, and the settings
+ * Obsidian's graph has that are worth having: how large, how thick, how tight.
+ */
+export function LayersMenu({
+  items,
+  off,
+  onOff,
+  filter,
+  onFilter,
+  display,
+  onDisplay,
+  size,
+}: {
+  items: PlacedItem[];
+  off: ReadonlySet<Layer>;
+  onOff: (off: ReadonlySet<Layer>) => void;
+  filter: Filter | null;
+  onFilter: (filter: Filter | null) => void;
+  display: Display;
+  onDisplay: (display: Display) => void;
+  size: Size;
+}) {
+  const id = useId();
+  const counts = new Map<Layer, number>();
+  for (const item of items) counts.set(layerOf(item), (counts.get(layerOf(item)) ?? 0) + 1);
+  // A primitive with no kind is rare: its row is there only when one is.
+  const rows = layers.filter((layer) => layer !== "plain" || counts.has(layer));
+  const on = rows.filter((layer) => !off.has(layer)).length;
+  return (
+    <Popover>
+      <div className={cn(panelClass, "shrink-0 p-1")}>
+        <Button render={<PopoverTrigger />} size={size === "tap" ? "tap" : "default"} variant="ghost">
+          <LayersIcon data-icon="inline-start" aria-hidden="true" className="text-muted-foreground" />
+          Layers
+          {on < rows.length && (
+            <span className="font-normal text-muted-foreground tabular-nums">
+              {on} of {rows.length}
+            </span>
+          )}
+        </Button>
+      </div>
+      <PopoverContent align="start" sideOffset={8} className="max-h-[calc(100dvh-8rem)] w-64 gap-1 overflow-y-auto">
+        <ul aria-label="Layers">
+          {rows.map((layer) => (
+            <li key={layer}>
+              <label className={rowClass}>
+                <Checkbox checked={!off.has(layer)} onCheckedChange={(checked) => onOff(new Set(checked ? [...off].filter((one) => one !== layer) : [...off, layer]))} />
+                <LayerMark layer={layer} />
+                <span className="flex-1">{layerLabels[layer]}</span>
+                <span className="text-muted-foreground tabular-nums">{counts.get(layer) ?? 0}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+        <Separator />
+        <p id={id} className="px-2 pt-1.5 text-xs font-medium text-pretty text-muted-foreground">
+          Keep at full strength
+        </p>
+        <RadioGroup aria-labelledby={id} value={filter ?? "everything"} onValueChange={(value) => onFilter(value === "everything" ? null : (value as Filter))} className="gap-0">
+          {(["everything", ...filters] as const).map((one) => (
+            <label key={one} className={rowClass}>
+              <RadioGroupItem value={one} />
+              <span className="flex-1">{one === "everything" ? "Everything" : filterLabels[one]}</span>
+              {one !== "everything" && <span className="text-muted-foreground tabular-nums">{items.filter((item) => passes(one, item)).length}</span>}
+            </label>
+          ))}
+        </RadioGroup>
+        <Separator />
+        <div className="flex items-center justify-between px-2 pt-1.5">
+          <p className="text-xs font-medium text-muted-foreground">Display</p>
+          {settings.some(({ key }) => display[key] !== usual[key]) && (
+            <Button size="xs" variant="muted" onClick={() => onDisplay(usual)} className="-my-1 -me-1.5">
+              Reset
+            </Button>
+          )}
+        </div>
+        <div className="flex flex-col gap-2.5 px-2 pt-1 pb-1.5">
+          {settings.map(({ key, name, min, max }) => (
+            <div key={key} className="flex flex-col gap-1.5">
+              <span id={`${id}-${key}`}>{name}</span>
+              <Slider aria-labelledby={`${id}-${key}`} value={[display[key]]} min={min} max={max} step={0.05} onValueChange={(value) => onDisplay({ ...display, [key]: Array.isArray(value) ? value[0] : value })} />
+            </div>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** The tag or the filter that is fading the rest, with how many items it keeps and a way to let it go. */
+export function FilterPill({ name, count, clear, onClear, size }: { name: string; count: number; clear: string; onClear: () => void; size: Size }) {
+  return (
+    <p className={cn(panelClass, "flex min-h-10 min-w-0 shrink items-center gap-1.5 py-1 ps-3 pe-1 text-sm")}>
+      <span className="truncate font-medium">{name}</span>
+      <span className="text-muted-foreground tabular-nums">{count}</span>
+      <Button size={size === "tap" ? "icon-tap" : "icon-sm"} variant="muted" aria-label={clear} onClick={onClear}>
+        <XIcon aria-hidden="true" />
+      </Button>
+    </p>
+  );
+}
+
+/** Out, how far in the graph is, in, and all of it. The number is written by the graph as it moves. */
+export function ZoomPill({ percent, onZoom, onFit, size }: { percent: React.Ref<HTMLSpanElement>; onZoom: (by: number) => void; onFit: () => void; size: Size }) {
+  const icon = size === "tap" ? "icon-tap" : "icon-sm";
+  return (
+    <div role="group" aria-label="Zoom" className={cn(panelClass, "flex items-center gap-0.5 p-1")}>
+      <Button size={icon} variant="muted" aria-label="Zoom out" onClick={() => onZoom(1 / stride)}>
+        <MinusIcon aria-hidden="true" />
+      </Button>
+      <span ref={percent} className="w-11 text-center text-xs text-muted-foreground tabular-nums" />
+      <Button size={icon} variant="muted" aria-label="Zoom in" onClick={() => onZoom(stride)}>
+        <PlusIcon aria-hidden="true" />
+      </Button>
+      <span aria-hidden="true" className="mx-1 h-4 w-px bg-border" />
+      <Button size={icon} variant="muted" aria-label="Fit the whole graph" onClick={onFit}>
+        <ScanIcon aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}
+
+/** "Idea", "Book" or "Atomic essay", beside its mark. */
+export function KindLine({ item }: { item: PlacedItem }) {
+  return (
+    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <ShapeMark item={item} />
+      {item.label}
+    </p>
+  );
+}
+
+type Row = { name: string; value: string; none?: boolean };
+
+function rowsOf(item: PlacedItem): Row[] {
+  const titles = (list: PlacedItem[]) => list.map((one) => one.title).join(", ");
+  const count = (name: string, shape: "primitive" | "essay", list: PlacedItem[]): Row => ({ name, value: tally(list.length, shape), none: !list.length });
+  if (item.shape === "source") {
+    return [count("Gave", "primitive", item.primitives), ...(item.sources.length ? [{ name: "Linked to", value: titles(item.sources) }] : [])];
+  }
+  return [count(item.shape === "essay" ? "Uses" : "Linked to", "primitive", item.primitives), count(item.shape === "essay" ? "Linked to" : "Used in", "essay", item.essays)];
+}
+
+/**
+ * What the picked item is and what it is tied to, with the ways on from it:
+ * the path walked to it, its source, how many steps of links the graph shows
+ * round it, and what two steps off is reached through two or more of its
+ * links. Those are counts of the writer's own links; the card says nothing of
+ * what one means.
+ */
+export function ItemCard({
+  item,
+  tags,
+  size,
+  depth,
+  onDepth,
+  shared,
+  trail,
+  onPick,
+  onEndTrail,
+  onTag,
+  onFocus,
+  onClose,
+  ref,
+  className,
+}: {
+  item: PlacedItem;
+  tags: GraphTag[];
+  size: Size;
+  depth: Depth;
+  onDepth: (depth: Depth) => void;
+  shared: Shared[];
+  trail: PlacedItem[];
+  onPick: (item: PlacedItem) => void;
+  onEndTrail: () => void;
+  onTag: (tag: GraphTag) => void;
+  onFocus: () => void;
+  onClose: () => void;
+  ref: React.Ref<HTMLElement>;
+  className?: string;
+}) {
+  const id = useId();
+  return (
+    <section ref={ref} tabIndex={-1} aria-labelledby="map-card-title" data-map-card data-map-cover className={cn(panelClass, "flex flex-col overflow-hidden p-3.5 text-sm shadow-lg outline-none", className)}>
+      <div className="flex shrink-0 items-center justify-between">
+        <KindLine item={item} />
+        <Button size="icon-xs" variant="muted" aria-label="Close" onClick={onClose} className="-me-1.5 -mt-1">
+          <XIcon aria-hidden="true" />
+        </Button>
+      </div>
+      {trail.length > 1 && (
+        <nav aria-label="Path walked" className="mt-2 flex flex-col items-start gap-1.5 border-b pb-2.5 text-xs">
+          <ol className="flex w-full min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
+            {trail.map((one, at) => (
+              <li key={one.id} className="flex min-w-0 items-center gap-0.5">
+                {at > 0 && <ChevronRightIcon aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />}
+                {one === item ? (
+                  <span aria-current="step" className="max-w-32 truncate font-medium">
+                    {one.title}
+                  </span>
+                ) : (
+                  <Button size="xs" variant="muted" onClick={() => onPick(one)} className="-mx-2 max-w-32 min-w-0 justify-start">
+                    <span className="truncate">{one.title}</span>
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ol>
+          <Button size="xs" variant="outline" onClick={onEndTrail}>
+            End path
+          </Button>
+        </nav>
+      )}
+      <h2 id="map-card-title" className="mt-1.5 line-clamp-4 shrink-0 text-base leading-snug font-semibold tracking-tight text-pretty wrap-anywhere">
+        {item.title}
+      </h2>
+      {/* What it is and the ways on from it scroll between its title and the two actions, which are always in reach. */}
+      <div className="-mx-3.5 mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain border-t px-3.5 pb-3">
+        <dl className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 pt-3">
+          {item.shape !== "source" && (
+            <div className="col-span-2 grid grid-cols-subgrid">
+              <dt className="text-muted-foreground">{item.sources.length > 1 ? "Sources" : "Source"}</dt>
+              <dd className={cn("flex flex-col items-start gap-1", !item.sources.length && "text-muted-foreground")}>
+                {item.sources.length
+                  ? item.sources.map((source) => (
+                      <span key={source.id} className="flex flex-col items-start gap-1">
+                        <span className="line-clamp-2 wrap-anywhere">{source.title}</span>
+                        <Button size="xs" variant="outline" aria-label={`Go to source: ${source.title}`} onClick={() => onPick(source)}>
+                          Go to source
+                        </Button>
+                      </span>
+                    ))
+                  : "None"}
+              </dd>
+            </div>
+          )}
+          {rowsOf(item).map(({ name, value, none }) => (
+            <div key={name} className="col-span-2 grid grid-cols-subgrid">
+              <dt className="text-muted-foreground">{name}</dt>
+              <dd className={cn("line-clamp-2 wrap-anywhere tabular-nums", none && "text-muted-foreground")}>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {tags.length > 0 && (
+          <ul aria-label="Tags" className="mt-3 flex shrink-0 flex-wrap gap-1">
+            {tags.map((tag) => (
+              <li key={tag.id}>
+                <Badge variant="secondary" render={<button type="button" aria-label={`Show everything tagged ${tag.name}`} onClick={() => onTag(tag)} />}>
+                  #{tag.name}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="mt-3 flex items-center justify-between gap-3 border-t pt-3">
+          <span id={`${id}-depth`} className="text-muted-foreground">
+            Steps of links shown
+          </span>
+          <div role="group" aria-labelledby={`${id}-depth`} className="flex gap-0.5 rounded-lg bg-muted p-0.5">
+            {depths.map((one) => (
+              <Button key={one} size={size === "tap" ? "icon" : "icon-xs"} variant="segment" aria-pressed={one === depth} onClick={() => onDepth(one)}>
+                <span className="tabular-nums">{one}</span>
+              </Button>
+            ))}
+          </div>
+        </div>
+        {shared.length > 0 && (
+          <div className="mt-3 border-t pt-3">
+            <h3 id={`${id}-shared`} className="text-xs font-medium text-pretty text-muted-foreground">
+              Two steps away, through two or more of its links
+            </h3>
+            <ul aria-labelledby={`${id}-shared`} className="-mx-2 mt-1 max-h-36 overflow-y-auto">
+              {shared.map(({ item: other, through }) => (
+                <li key={other.id}>
+                  <Button size={size === "tap" ? "tap" : "sm"} variant="ghost" onClick={() => onPick(other)} className="w-full min-w-0 justify-start">
+                    <ShapeMark item={other} className="size-4" />
+                    <span className="min-w-0 flex-1 truncate text-start font-normal">{other.title}</span>
+                    <span className="text-xs font-normal text-muted-foreground tabular-nums">through {through}</span>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+      <div className="-mx-3.5 flex shrink-0 gap-1.5 border-t px-3.5 pt-3">
+        <Button size={size} onClick={onFocus} className="flex-1">
+          Focus
+        </Button>
+        <Link href={item.href} className={cn(buttonVariants({ size, variant: "outline" }), "flex-1")}>
+          Open
+        </Link>
+      </div>
+    </section>
+  );
+}

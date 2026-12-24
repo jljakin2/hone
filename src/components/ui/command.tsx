@@ -15,13 +15,16 @@ import { SearchIcon, CheckIcon } from "lucide-react"
 
 function Command({
   className,
+  variant = "default",
   ...props
-}: React.ComponentProps<typeof CommandPrimitive>) {
+}: React.ComponentProps<typeof CommandPrimitive> & { variant?: "default" | "inline" }) {
   return (
     <CommandPrimitive
       data-slot="command"
       className={cn(
-        "flex size-full flex-col overflow-hidden rounded-xl! bg-popover p-1 text-popover-foreground",
+        "flex size-full flex-col",
+        // Inline, it is a field inside another bar and brings no surface of its own.
+        variant === "default" && "overflow-hidden rounded-xl! bg-popover p-1 text-popover-foreground",
         className
       )}
       {...props}
@@ -65,11 +68,12 @@ function CommandDialog({
 
 function CommandInput({
   className,
+  variant = "default",
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Input>) {
+}: React.ComponentProps<typeof CommandPrimitive.Input> & { variant?: "default" | "inline" }) {
   return (
-    <div data-slot="command-input-wrapper" className="p-1 pb-0">
-      <InputGroup className="h-8! rounded-lg! border-input/30 bg-input/30 shadow-none! *:data-[slot=input-group-addon]:ps-2!">
+    <div data-slot="command-input-wrapper" className={cn(variant === "default" && "p-1 pb-0")}>
+      <InputGroup className={cn("h-8! rounded-lg!", variant === "default" ? "border-input/30 bg-input/30" : "border-transparent bg-transparent dark:bg-transparent", " shadow-none! *:data-[slot=input-group-addon]:ps-2!")}>
         <CommandPrimitive.Input
           data-slot="command-input"
           className={cn(
