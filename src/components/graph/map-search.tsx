@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { panelClass } from "./map-panels";
 import { ShapeMark } from "./shape";
 
-const most = { tags: 3, items: 7 };
+const most = { tags: 3, items: 7, used: 8 };
 
 /** Tags and titles that hold every word typed, those starting with it first. */
 function find(items: PlacedItem[], tags: GraphTag[], text: string) {
@@ -45,8 +45,19 @@ export function MapSearch({ items, tags, onPick, onTag }: { items: PlacedItem[];
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const found = open ? find(items, tags, text) : { tags: [], items: [] };
   const tagged = (tag: GraphTag) => items.filter((item) => item.tagIds.includes(tag.id)).length;
+  // With nothing typed, the tags used most: where a subject sits on the graph is one press away.
+  const empty = text.trim() === "";
+  const used =
+    open && empty
+      ? tags
+          .map((tag) => ({ tag, count: tagged(tag) }))
+          .filter(({ count }) => count)
+          .sort((a, b) => b.count - a.count || a.tag.name.localeCompare(b.tag.name))
+          .slice(0, most.used)
+          .map(({ tag }) => tag)
+      : [];
+  const found = open ? (empty ? { tags: used, items: [] } : find(items, tags, text)) : { tags: [], items: [] };
 
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
@@ -63,7 +74,7 @@ export function MapSearch({ items, tags, onPick, onTag }: { items: PlacedItem[];
     setOpen(false);
     setText("");
   };
-  const searching = open && text.trim() !== "";
+  const searching = open && (!empty || used.length > 0);
   return (
     <div className={cn(panelClass, "relative min-w-0 flex-1 p-1 max-sm:p-2.5 sm:w-72 sm:flex-none")}>
       <Command
@@ -99,7 +110,7 @@ export function MapSearch({ items, tags, onPick, onTag }: { items: PlacedItem[];
             <CommandList>
               <CommandEmpty>No title or tag matches</CommandEmpty>
               {found.tags.length > 0 && (
-                <CommandGroup heading="Tags">
+                <CommandGroup heading={empty ? "Most used tags" : "Tags"}>
                   {found.tags.map((tag) => (
                     <CommandItem
                       key={tag.id}

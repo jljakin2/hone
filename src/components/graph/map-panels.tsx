@@ -1,7 +1,7 @@
 "use client";
 
 import { useViewport } from "@xyflow/react";
-import { LayersIcon, MinusIcon, PlusIcon, ScanIcon, XIcon } from "lucide-react";
+import { ChevronRightIcon, LayersIcon, MinusIcon, PlusIcon, ScanIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useId } from "react";
 
@@ -13,6 +13,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { type Filter, filterLabels, filters, type GraphTag, type Layer, layerLabels, layerOf, layers, passes, type PlacedItem, tally } from "@/lib/graph/graph";
 import { stride } from "@/lib/graph/levels";
+import { type Depth, depths, type Shared } from "@/lib/graph/steps";
 import { cn } from "@/lib/utils";
 
 import { LayerMark, ShapeMark } from "./shape";
@@ -37,6 +38,8 @@ export function LayersMenu({
   onOff,
   filter,
   onFilter,
+  byCount,
+  onByCount,
   size,
 }: {
   items: PlacedItem[];
@@ -44,6 +47,8 @@ export function LayersMenu({
   onOff: (off: ReadonlySet<Layer>) => void;
   filter: Filter | null;
   onFilter: (filter: Filter | null) => void;
+  byCount: boolean;
+  onByCount: (byCount: boolean) => void;
   size: Size;
 }) {
   const id = useId();
@@ -88,6 +93,24 @@ export function LayersMenu({
               <RadioGroupItem value={one} />
               <span className="flex-1">{one === "everything" ? "Everything" : filterLabels[one]}</span>
               {one !== "everything" && <span className="text-muted-foreground tabular-nums">{items.filter((item) => passes(one, item)).length}</span>}
+            </label>
+          ))}
+        </RadioGroup>
+        <Separator />
+        <p id={`${id}-size`} className="px-2 pt-1.5 text-xs font-medium text-pretty text-muted-foreground">
+          Size from far off
+        </p>
+        <RadioGroup aria-labelledby={`${id}-size`} value={byCount ? "count" : "links"} onValueChange={(value) => onByCount(value === "count")} className="gap-0">
+          {(
+            [
+              ["count", "By count", "how many"],
+              ["links", "By links", "how connected"],
+            ] as const
+          ).map(([value, name, what]) => (
+            <label key={value} className={rowClass}>
+              <RadioGroupItem value={value} />
+              <span className="flex-1">{name}</span>
+              <span className="text-muted-foreground">{what}</span>
             </label>
           ))}
         </RadioGroup>
@@ -148,22 +171,26 @@ function rowsOf(item: PlacedItem): Row[] {
   if (item.shape === "source") {
     return [count("Gave", "primitive", item.primitives), ...(item.sources.length ? [{ name: "Linked to", value: titles(item.sources) }] : [])];
   }
-  return [
-    {
-      name: item.sources.length > 1 ? "Sources" : "Source",
-      value: titles(item.sources) || "None",
-      none: !item.sources.length,
-    },
-    count(item.shape === "essay" ? "Uses" : "Linked to", "primitive", item.primitives),
-    count(item.shape === "essay" ? "Linked to" : "Used in", "essay", item.essays),
-  ];
+  return [count(item.shape === "essay" ? "Uses" : "Linked to", "primitive", item.primitives), count(item.shape === "essay" ? "Linked to" : "Used in", "essay", item.essays)];
 }
 
-/** What the picked item is and what it is tied to, with the ways on from it. */
+/**
+ * What the picked item is and what it is tied to, with the ways on from it:
+ * the path walked to it, its source, how many steps of links the graph shows
+ * round it, and what two steps off is reached through two or more of its
+ * links. Those are counts of the writer's own links; the card says nothing of
+ * what one means.
+ */
 export function ItemCard({
   item,
   tags,
   size,
+  depth,
+  onDepth,
+  shared,
+  trail,
+  onPick,
+  onEndTrail,
   onTag,
   onFocus,
   onClose,
@@ -173,24 +200,78 @@ export function ItemCard({
   item: PlacedItem;
   tags: GraphTag[];
   size: Size;
+  depth: Depth;
+  onDepth: (depth: Depth) => void;
+  shared: Shared[];
+  trail: PlacedItem[];
+  onPick: (item: PlacedItem) => void;
+  onEndTrail: () => void;
   onTag: (tag: GraphTag) => void;
   onFocus: () => void;
   onClose: () => void;
   ref: React.Ref<HTMLElement>;
   className?: string;
 }) {
+  const id = useId();
   return (
-    <section ref={ref} tabIndex={-1} aria-labelledby="map-card-title" data-map-card data-map-cover className={cn(panelClass, "flex flex-col p-3.5 text-sm shadow-lg outline-none", className)}>
+    <section
+      ref={ref}
+      tabIndex={-1}
+      aria-labelledby="map-card-title"
+      data-map-card
+      data-map-cover
+      className={cn(panelClass, "flex max-h-[calc(100%-1.5rem)] flex-col overflow-y-auto p-3.5 text-sm shadow-lg outline-none max-sm:max-h-80", className)}
+    >
       <div className="flex items-center justify-between">
         <KindLine item={item} />
         <Button size="icon-xs" variant="muted" aria-label="Close" onClick={onClose} className="-me-1.5 -mt-1">
           <XIcon aria-hidden="true" />
         </Button>
       </div>
+      {trail.length > 1 && (
+        <nav aria-label="Path walked" className="mt-2 flex flex-col items-start gap-1.5 border-b pb-2.5 text-xs">
+          <ol className="flex w-full min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
+            {trail.map((one, at) => (
+              <li key={one.id} className="flex min-w-0 items-center gap-0.5">
+                {at > 0 && <ChevronRightIcon aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />}
+                {one === item ? (
+                  <span aria-current="step" className="max-w-32 truncate font-medium">
+                    {one.title}
+                  </span>
+                ) : (
+                  <Button size="xs" variant="muted" onClick={() => onPick(one)} className="-mx-2 max-w-32 min-w-0 justify-start">
+                    <span className="truncate">{one.title}</span>
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ol>
+          <Button size="xs" variant="outline" onClick={onEndTrail}>
+            End path
+          </Button>
+        </nav>
+      )}
       <h2 id="map-card-title" className="mt-1.5 line-clamp-4 text-base leading-snug font-semibold tracking-tight text-pretty wrap-anywhere">
         {item.title}
       </h2>
       <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-t pt-3">
+        {item.shape !== "source" && (
+          <div className="col-span-2 grid grid-cols-subgrid">
+            <dt className="text-muted-foreground">{item.sources.length > 1 ? "Sources" : "Source"}</dt>
+            <dd className={cn("flex flex-col items-start gap-1", !item.sources.length && "text-muted-foreground")}>
+              {item.sources.length
+                ? item.sources.map((source) => (
+                    <span key={source.id} className="flex flex-col items-start gap-1">
+                      <span className="line-clamp-2 wrap-anywhere">{source.title}</span>
+                      <Button size="xs" variant="outline" aria-label={`Go to source: ${source.title}`} onClick={() => onPick(source)}>
+                        Go to source
+                      </Button>
+                    </span>
+                  ))
+                : "None"}
+            </dd>
+          </div>
+        )}
         {rowsOf(item).map(({ name, value, none }) => (
           <div key={name} className="col-span-2 grid grid-cols-subgrid">
             <dt className="text-muted-foreground">{name}</dt>
@@ -198,8 +279,38 @@ export function ItemCard({
           </div>
         ))}
       </dl>
+      <div className="mt-3 flex items-center justify-between gap-3 border-t pt-3">
+        <span id={`${id}-depth`} className="text-muted-foreground">
+          Steps of links shown
+        </span>
+        <div role="group" aria-labelledby={`${id}-depth`} className="flex gap-0.5 rounded-lg bg-muted p-0.5">
+          {depths.map((one) => (
+            <Button key={one} size={size === "tap" ? "icon" : "icon-xs"} variant="segment" aria-pressed={one === depth} onClick={() => onDepth(one)}>
+              <span className="tabular-nums">{one}</span>
+            </Button>
+          ))}
+        </div>
+      </div>
+      {shared.length > 0 && (
+        <div className="mt-3 border-t pt-3">
+          <h3 id={`${id}-shared`} className="text-xs font-medium text-pretty text-muted-foreground">
+            Two steps away, through two or more of its links
+          </h3>
+          <ul aria-labelledby={`${id}-shared`} className="-mx-2 mt-1 max-h-36 overflow-y-auto">
+            {shared.map(({ item: other, through }) => (
+              <li key={other.id}>
+                <Button size={size === "tap" ? "tap" : "sm"} variant="ghost" onClick={() => onPick(other)} className="w-full min-w-0 justify-start">
+                  <ShapeMark item={other} className="size-4" />
+                  <span className="min-w-0 flex-1 truncate text-start font-normal">{other.title}</span>
+                  <span className="text-xs font-normal text-muted-foreground tabular-nums">through {through}</span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {tags.length > 0 && (
-        <ul aria-label="Tags" className="mt-3 flex max-h-12 flex-wrap gap-1 overflow-hidden">
+        <ul aria-label="Tags" className="mt-3 flex max-h-12 shrink-0 flex-wrap gap-1 overflow-hidden">
           {tags.map((tag) => (
             <li key={tag.id}>
               <Badge variant="secondary" render={<button type="button" aria-label={`Show everything tagged ${tag.name}`} onClick={() => onTag(tag)} />}>
@@ -209,7 +320,7 @@ export function ItemCard({
           ))}
         </ul>
       )}
-      <div className="mt-3.5 flex gap-1.5">
+      <div className="mt-3.5 flex shrink-0 gap-1.5">
         <Button size={size} onClick={onFocus} className="flex-1">
           Focus
         </Button>

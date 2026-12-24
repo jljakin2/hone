@@ -1,5 +1,5 @@
-import { type Layer, layerOf, layers, type PlacedItem } from "@/lib/graph/graph";
-import { alone, type Cluster, type Level, type Rank, reachOf, strengthOf } from "@/lib/graph/levels";
+import { type Layer, layerLabels, layerOf, layers, type PlacedItem } from "@/lib/graph/graph";
+import { alone, type Cluster, type Level, type Rank, sizeOf, strengthOf } from "@/lib/graph/levels";
 import { type Name, nameLeading, nameSize } from "@/lib/graph/names";
 
 import { fillToken, glyphs, hexagon, squareHalf } from "./shapes";
@@ -7,7 +7,7 @@ import { fillToken, glyphs, hexagon, squareHalf } from "./shapes";
 // The graph is drawn on one canvas, in the manner of the owner's picture: flat
 // pastel blocks, one thin charcoal line round each and between them, nothing
 // else. What is drawn depends on the zoom, as on a map: from far off only the
-// blocks, then the heavy lines between places, then the lines inside them, and
+// landmarks and the blocks between them, then the heavy lines between places, then the lines inside them, and
 // closest every line. Only what is in view is drawn, so 700 items cost what
 // the screen holds.
 
@@ -36,14 +36,6 @@ export function readPaint(element: HTMLElement): Paint {
   };
 }
 
-/** How far a mark reaches from its middle on screen, in pixels. */
-export function sizeOf(cluster: Cluster, zoom: number): number {
-  if (cluster.items.length === 1) return Math.max(cluster.lead.r * zoom, 4.5);
-  const size = reachOf(cluster.items.length);
-  // From very far off the field's blocks draw closer than their counts would have them: they shrink sooner than touch.
-  return cluster.room ? Math.min(size, Math.max(5, cluster.room * zoom * 0.46)) : size;
-}
-
 export type DrawnName = Name & { alpha: number };
 
 export type View = {
@@ -60,10 +52,16 @@ export type View = {
   /** The level being left or joined while clusters split or merge; `split` runs from 0, all merged, to 1. */
   coarse: Level | null;
   split: number;
-  /** By item number: what the item pointed at or picked lights up. Null when nothing is. */
+  /** The reach of one item when sizes are by count; 0 when they are by links. */
+  mass: number;
+  /** By item number: what the item pointed at or picked lights up, as how many steps of links off it is, the item itself counting as one step. Zero is unlit; null when nothing is lit. */
   lit: Uint8Array | null;
-  /** The lines that stay full under `lit`, for a level: keys of `a * clusters + b`. */
-  litLines: (level: Level) => Set<number>;
+  /** The lines kept under `lit`, for a level: keys of `a * clusters + b`, each with the step it is. */
+  litLines: (level: Level) => Map<number, number>;
+  /** By item number: two steps from what is picked and reached through this many of what it is linked to. */
+  shared: Uint8Array | null;
+  /** The path walked from item to item, the first walked first. */
+  trail: PlacedItem[];
   /** How far the rest has faded, from 0 to 1. */
   dim: number;
   /** By item number: what a tag or a filter keeps at full strength. Null when neither is on. */
@@ -77,6 +75,8 @@ export type View = {
 type Box = [left: number, top: number, right: number, bottom: number];
 
 const faded = 0.14;
+/** How strongly what is lit is drawn, by its step: the first full, the second lighter, the third lighter still. */
+const stepTone = [1, 1, 0.58, 0.36];
 const glyphPaths = new Map<string, Path2D>();
 
 type Mark = {
@@ -86,6 +86,8 @@ type Mark = {
   size: number;
   alpha: number;
   strong: boolean;
+  /** Under a light: the nearest step of what it holds, or 0 for none. */
+  step: number;
   count: number;
 };
 
@@ -101,9 +103,11 @@ function marksOf(view: View, level: Level, other: Level | null, fine: boolean): 
       else if (!same && twin) [x, y, alpha] = [twin.x + (cluster.x - twin.x) * split, twin.y + (cluster.y - twin.y) * split, 1 - (1 - split) ** 2];
     }
     let count = cluster.items.length;
-    let strong = true;
-    if (lit) strong = cluster.items.some((item) => lit[item.index]);
-    else if (bright) {
+    let [strong, step] = [true, 0];
+    if (lit) {
+      for (const item of cluster.items) if (lit[item.index] && (!step || lit[item.index] < step)) step = lit[item.index];
+      strong = step > 0;
+    } else if (bright) {
       count = cluster.items.reduce((sum, item) => sum + bright[item.index], 0);
       strong = count > 0;
     }
@@ -111,9 +115,10 @@ function marksOf(view: View, level: Level, other: Level | null, fine: boolean): 
       cluster,
       x: x * camera.zoom + camera.x,
       y: y * camera.zoom + camera.y,
-      size: sizeOf(cluster, camera.zoom),
+      size: sizeOf(cluster, camera.zoom, view.mass),
       alpha,
       strong,
+      step,
       count,
     };
   });
@@ -121,7 +126,7 @@ function marksOf(view: View, level: Level, other: Level | null, fine: boolean): 
 
 function outline(pen: CanvasRenderingContext2D, { cluster, x, y, size }: Mark) {
   pen.beginPath();
-  const shape = cluster.items.length === 1 ? cluster.lead.shape : "primitive";
+  const shape = cluster.items.length === 1 || cluster.row ? cluster.lead.shape : "primitive";
   if (shape === "source") {
     const half = size * squareHalf;
     pen.roundRect(x - half, y - half, half * 2, half * 2, half * 0.36);
@@ -157,26 +162,35 @@ function penOf(rank: Rank, count: number, zoom: number, long: number): { wide: n
   }
   // Close in the lines are the point and are drawn at full strength; further out a long one is lighter than a short one.
   const close = Math.min(1, Math.max(0, (zoom - 0.6) / (alone - 0.6)));
-  const far = Math.min(1, Math.max(0, (long - 110) / 200)) * (1 - close);
-  if (rank === "street") return { wide: 1.5, tone: (0.62 + 0.38 * close) * (1 - 0.85 * far) };
-  return { wide: 1, tone: 0.78 * (1 - 0.85 * far) };
+  const far = Math.min(1, Math.max(0, (long - 110) / 230)) * (1 - close);
+  if (rank === "street") return { wide: 1.5, tone: (0.62 + 0.38 * close) * (1 - far) };
+  return { wide: 1, tone: 0.78 * (1 - far) };
 }
 
 function linesOf(pen: CanvasRenderingContext2D, paint: Paint, view: View, level: Level, marks: Mark[], alpha: number) {
   if (alpha <= 0.01) return;
   const { width, height, camera, lit, bright, dim } = view;
   const kept = lit ? view.litLines(level) : null;
-  const shown = { highway: strengthOf("highway", camera.zoom, view.whole), street: strengthOf("street", camera.zoom, view.whole), alley: strengthOf("alley", camera.zoom, view.whole) };
+  const shown = {
+    highway: strengthOf("highway", camera.zoom, view.whole),
+    street: strengthOf("street", camera.zoom, view.whole),
+    alley: strengthOf("alley", camera.zoom, view.whole),
+  };
   // One path for each width and strength of line, so a thousand lines are a few strokes.
   const paths = new Map<number, { path: Path2D; wide: number; tone: number }>();
+  /** How far inside the screen a mark is: below zero, that far outside it. */
+  const inside = (mark: Mark) => Math.min(mark.x, width - mark.x, mark.y, height - mark.y);
   for (const { a, b, count, rank } of level.lines) {
     const [from, to] = [marks[a], marks[b]];
     if (!from.alpha || !to.alpha) continue;
     if (Math.max(from.x, to.x) < 0 || Math.min(from.x, to.x) > width || Math.max(from.y, to.y) < 0 || Math.min(from.y, to.y) > height) continue;
     let { wide, tone } = penOf(rank, count, camera.zoom, Math.hypot(to.x - from.x, to.y - from.y));
     tone *= shown[rank];
+    // A street or an alley that leaves the screen is lighter the further off its other end is: where it goes cannot be read here.
+    if (rank !== "highway") tone *= Math.min(1, Math.max(0.3, 1 + Math.min(inside(from), inside(to)) / 90));
     // What is pointed at or picked shows every line of its own at any zoom; the rest fade under it.
-    if (kept?.has(a * level.clusters.length + b)) [wide, tone] = [wide + 0.5, tone + (1 - tone) * dim];
+    const step = kept?.get(a * level.clusters.length + b);
+    if (step) [wide, tone] = [wide + (step === 1 ? 0.5 : 0), tone + (stepTone[step] * (step === 1 ? 1 : 0.8) - tone) * dim];
     else if (kept) tone *= 1 - (1 - faded * 0.6) * dim;
     else if (bright && !(from.strong && to.strong)) tone *= faded * 0.6;
     tone = Math.round(tone * 20);
@@ -200,13 +214,15 @@ function linesOf(pen: CanvasRenderingContext2D, paint: Paint, view: View, level:
 function nodesOf(pen: CanvasRenderingContext2D, paint: Paint, view: View, level: Level, marks: Mark[]) {
   const { width, height, lit, bright, dim, picked, hovered } = view;
   const pickedAt = picked ? level.of[picked.index] : -1;
-  // What has faded goes under what has not.
-  const order = marks.map((_, at) => at).sort((a, b) => Number(marks[a].strong) - Number(marks[b].strong));
+  // What has faded goes under what has not, and a block under a landmark.
+  const order = marks.map((_, at) => at).sort((a, b) => Number(marks[a].strong) - Number(marks[b].strong) || Number(marks[a].cluster.landmark ?? false) - Number(marks[b].cluster.landmark ?? false));
   for (const at of order) {
     const mark = marks[at];
     const { cluster, x, y, size, alpha, strong } = mark;
     if (alpha <= 0.01 || x < -size - 4 || x > width + size + 4 || y < -size - 4 || y > height + size + 4) continue;
-    const strength = strong ? 1 : 1 - (1 - faded) * (lit ? dim : 1);
+    const strength = lit ? 1 - (1 - (strong ? stepTone[mark.step] : faded)) * dim : strong ? 1 : faded;
+    // Two steps off and reached through two or more of what the picked item is linked to: a heavier line round it.
+    const marked = view.shared && cluster.items.length === 1 && view.shared[cluster.lead.index] > 0;
     outline(pen, mark);
     if (strength < 1 || alpha < 1) {
       // The ground first, so no line shows through a faded block.
@@ -215,13 +231,25 @@ function nodesOf(pen: CanvasRenderingContext2D, paint: Paint, view: View, level:
       pen.fill();
     }
     pen.globalAlpha = alpha * strength;
-    pen.fillStyle = paint.fill[cluster.items.length === 1 ? layerOf(cluster.lead) : mostOf(cluster, lit ? null : bright)];
+    pen.fillStyle = paint.fill[cluster.items.length === 1 || cluster.row ? layerOf(cluster.lead) : mostOf(cluster, lit ? null : bright)];
     pen.fill();
     pen.strokeStyle = paint.line;
-    pen.lineWidth = at === pickedAt ? 3 : cluster === hovered ? 2.25 : size < 6 ? 1 : 1.5;
+    pen.lineWidth = at === pickedAt ? 3 : marked ? 2.75 : cluster === hovered ? 2.25 : size < 6 ? 1 : 1.5;
+    if (marked) pen.globalAlpha = alpha;
     pen.stroke();
+    pen.globalAlpha = alpha * strength;
 
-    if (cluster.items.length > 1) {
+    if (cluster.row) {
+      // The sort and its count beside the mark, as a key gives them.
+      const sort = layerLabels[layerOf(cluster.lead)];
+      pen.font = `500 ${nameSize}px ${paint.family}`;
+      pen.textAlign = "left";
+      pen.textBaseline = "middle";
+      pen.fillStyle = paint.text;
+      pen.fillText(sort, x + size + 8, y + 0.5);
+      pen.fillStyle = paint.muted;
+      pen.fillText(String(mark.count), x + size + 14 + pen.measureText(sort).width, y + 0.5);
+    } else if (cluster.items.length > 1) {
       // A cluster with nothing left at full strength has no count to give, and one drawn very small no room for it.
       if (!mark.count || size < 9) continue;
       pen.fillStyle = paint.ink;
@@ -257,6 +285,19 @@ export function draw(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
   const merged = coarse ? marksOf(view, coarse, level, false) : null;
   if (coarse && merged) linesOf(pen, paint, view, coarse, merged, (1 - split) ** 2);
   linesOf(pen, paint, view, level, marks, coarse ? 1 - (1 - split) ** 2 : 1);
+  // The path walked, over the other lines and under the nodes: one heavier line from item to item.
+  if (view.trail.length > 1) {
+    pen.beginPath();
+    view.trail.forEach((item, at) => {
+      const mark = marks[level.of[item.index]];
+      if (mark) pen[at ? "lineTo" : "moveTo"](mark.x, mark.y);
+    });
+    pen.globalAlpha = 1;
+    pen.strokeStyle = paint.ink;
+    pen.lineWidth = 4;
+    pen.lineCap = pen.lineJoin = "round";
+    pen.stroke();
+  }
   if (coarse && merged) nodesOf(pen, paint, view, coarse, merged);
   nodesOf(pen, paint, view, level, marks);
 
@@ -264,7 +305,7 @@ export function draw(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
   pen.textBaseline = "top";
   pen.lineJoin = "round";
   pen.font = `500 ${nameSize}px ${paint.family}`;
-  for (const { x, y, drop, shift, words, alpha } of view.names) {
+  for (const { x, y, drop, shift, words, crossed, alpha } of view.names) {
     const [middle, top] = [x * camera.zoom + camera.x, y * camera.zoom + camera.y + drop];
     if (middle < 0 || middle > width || top < -40 || top > height + 10) continue;
     // A title is never cut by the edge of the screen: it moves in a little under its node, or is left out.
@@ -274,6 +315,13 @@ export function draw(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
     const box: Box = [left - half, top - 2, left + half, top + words.lines.length * nameLeading + 2];
     if (view.covers.some((cover) => box[0] < cover[2] && cover[0] < box[2] && box[1] < cover[3] && cover[1] < box[3])) continue;
     pen.globalAlpha = alpha;
+    // A title with no place clear of the lines breaks them: a plate of the ground under it.
+    if (crossed) {
+      pen.fillStyle = paint.board;
+      pen.beginPath();
+      pen.roundRect(left - words.width / 2 - 4, top - 3, words.width + 8, words.lines.length * nameLeading + 3, 4);
+      pen.fill();
+    }
     // A halo of the ground behind the words, as a map sets a place name over its roads.
     pen.strokeStyle = paint.board;
     pen.lineWidth = 4;
@@ -283,11 +331,11 @@ export function draw(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
   }
   if (view.caption) {
     pen.globalAlpha = 1;
-    pen.textAlign = "center";
+    pen.textAlign = "left";
     pen.textBaseline = "alphabetic";
     pen.fillStyle = paint.muted;
-    const half = pen.measureText(view.caption.text).width / 2 + 8;
-    pen.fillText(view.caption.text, Math.min(width - half, Math.max(half, view.caption.x * camera.zoom + camera.x)), view.caption.y * camera.zoom + camera.y);
+    const wide = pen.measureText(view.caption.text).width + 8;
+    pen.fillText(view.caption.text, Math.min(width - wide, Math.max(8, view.caption.x * camera.zoom + camera.x)), view.caption.y * camera.zoom + camera.y - 10);
   }
   pen.globalAlpha = 1;
 }

@@ -27,6 +27,8 @@ export type Name = {
   /** From there to the middle of the title, in pixels: 0 unless the title is to one side of its node. */
   shift: number;
   words: Words;
+  /** No side of its node was clear of the lines: it sits over one. */
+  crossed: boolean;
 };
 
 /** Breaks a title into at most two lines, the second cut short with an ellipsis if it must be. */
@@ -95,6 +97,22 @@ function ground<Kept extends Box | Stroke>(touches: (kept: Kept, box: Box) => bo
 const overlaps = (other: Box, box: Box) => box[0] < other[2] && other[0] < box[2] && box[1] < other[3] && other[1] < box[3];
 
 const sides = ["under", "over", "right", "left"] as const;
+const toward: Record<(typeof sides)[number], [number, number]> = {
+  under: [0, 1],
+  over: [0, -1],
+  right: [1, 0],
+  left: [-1, 0],
+};
+
+/** Which way an item's own lines leave it, taken together. */
+function pullOf(item: PlacedItem): [number, number] {
+  let [x, y] = [0, 0];
+  for (const other of item.near) {
+    const long = Math.hypot(other.x - item.x, other.y - item.y) || 1;
+    [x, y] = [x + (other.x - item.x) / long, y + (other.y - item.y) / long];
+  }
+  return [x, y];
+}
 
 /**
  * The titles that fit at a zoom. `marks` are the nodes drawn, each with its
@@ -102,14 +120,21 @@ const sides = ["under", "over", "right", "left"] as const;
  * gives the item a node is named for, or none; `ask.solid` says which nodes
  * are in a title's way; `ask.always` is named whatever is in its way. A title
  * goes under its node, or over it or to one side when that keeps it off a
- * line or is all that is free.
+ * line; with no side clear of the lines, on the free side its node's own
+ * lines leave least.
  */
 export function fitNames(
   marks: { cluster: Cluster; size: number }[],
   strokes: Stroke[],
   zoom: number,
   wordsOf: (item: PlacedItem) => Words,
-  ask: { most: number; named: (cluster: Cluster) => PlacedItem | null; solid: (cluster: Cluster) => boolean; always?: Cluster | null },
+  ask: {
+    most: number;
+    named: (cluster: Cluster) => PlacedItem | null;
+    solid: (cluster: Cluster) => boolean;
+    always?: Cluster | null;
+    first?: (a: PlacedItem, b: PlacedItem) => number;
+  },
 ): Name[] {
   const taken = ground(overlaps);
   const lined = ground(crosses);
@@ -121,7 +146,18 @@ export function fitNames(
     const shift = beside ? (side === "right" ? 1 : -1) * (size + drop + 2 + words.width / 2) : 0;
     const fall = beside ? -tall / 2 : side === "over" ? -size - drop - tall : size + drop;
     const [x, top] = [cluster.x * zoom + shift, cluster.y * zoom + fall];
-    return { name: { key: item.id, x: cluster.x, y: cluster.y, drop: fall, shift, words }, box: [x - words.width / 2 - 4, top - 1, x + words.width / 2 + 4, top + tall + 2] };
+    return {
+      name: {
+        key: item.id,
+        x: cluster.x,
+        y: cluster.y,
+        drop: fall,
+        shift,
+        words,
+        crossed: false,
+      },
+      box: [x - words.width / 2 - 4, top - 1, x + words.width / 2 + 4, top + tall + 2],
+    };
   };
 
   const names: Name[] = [];
@@ -133,25 +169,30 @@ export function fitNames(
   if (forced) {
     const { name, box } = fit(forced.cluster, forced.item, forced.size, wordsOf(forced.item), "under");
     taken.add(box);
-    names.push(name);
+    names.push({ ...name, crossed: lined.isTaken(box) });
   }
-  wanted.sort((a, b) => byWeight(a.item, b.item));
+  wanted.sort((a, b) => (ask.first ?? byWeight)(a.item, b.item));
   for (const { cluster, size, item } of wanted) {
     if (names.length >= ask.most) break;
     if (cluster === ask.always) continue;
     const words = wordsOf(item);
-    // The first side that is free and off every line; failing that, the first that is free.
+    // The first side that is free and off every line; failing that, the free side furthest from the node's own lines.
     let best: ReturnType<typeof fit> | null = null;
+    let [crossed, furthest] = [true, -Infinity];
+    const pull = cluster.items.length === 1 ? pullOf(item) : [0, 0];
     for (const side of sides) {
       const tried = fit(cluster, item, size, words, side);
       if (taken.isTaken(tried.box)) continue;
-      const clear = !lined.isTaken(tried.box);
-      if (clear || !best) best = tried;
-      if (clear) break;
+      if (!lined.isTaken(tried.box)) {
+        [best, crossed] = [tried, false];
+        break;
+      }
+      const off = -(pull[0] * toward[side][0] + pull[1] * toward[side][1]);
+      if (off > furthest) [best, furthest] = [tried, off];
     }
     if (!best) continue;
     taken.add(best.box);
-    names.push(best.name);
+    names.push({ ...best.name, crossed });
   }
   return names;
 }
