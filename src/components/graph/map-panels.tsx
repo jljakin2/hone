@@ -1,6 +1,5 @@
 "use client";
 
-import { useViewport } from "@xyflow/react";
 import { ChevronRightIcon, LayersIcon, MinusIcon, PlusIcon, ScanIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useId } from "react";
@@ -11,14 +10,27 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
+import { Slider } from "@/components/ui/slider";
 import { type Filter, filterLabels, filters, type GraphTag, type Layer, layerLabels, layerOf, layers, passes, type PlacedItem, tally } from "@/lib/graph/graph";
-import { stride } from "@/lib/graph/levels";
 import { type Depth, depths, type Shared } from "@/lib/graph/steps";
 import { cn } from "@/lib/utils";
 
 import { LayerMark, ShapeMark } from "./shape";
 
 // What floats over the graph, all of one make: a white pill with a soft shadow.
+
+/** One press of a zoom button. */
+export const stride = 1.5;
+
+/** How the graph is drawn and how it settles, as the writer has set it: each a share of the usual. */
+export type Display = { size: number; line: number; pull: number };
+export const usual: Display = { size: 1, line: 1, pull: 1 };
+
+const settings: { key: keyof Display; name: string; min: number; max: number }[] = [
+  { key: "size", name: "Node size", min: 0.5, max: 2 },
+  { key: "line", name: "Line thickness", min: 0.5, max: 2.5 },
+  { key: "pull", name: "Pull between linked items", min: 0.4, max: 2.5 },
+];
 
 export const panelClass = "pointer-events-auto rounded-xl bg-popover text-popover-foreground shadow-md ring-1 shadow-foreground/5 ring-foreground/10";
 
@@ -28,9 +40,10 @@ type Size = "sm" | "tap";
 const rowClass = "flex min-h-8 cursor-pointer items-center gap-2.5 rounded-md px-2 py-1 hover:bg-muted max-sm:min-h-11";
 
 /**
- * The graph's layers, as a map has them, and its key: each row is one sort of
- * node, drawn as it is on the graph, with how many there are and a switch.
- * Under them, the three things worth looking for, which fade everything else.
+ * The graph's layers and its key: each row is one sort of node, drawn as it is
+ * on the graph, with how many there are and a switch. Under them, the three
+ * things worth looking for, which fade everything else, and the settings
+ * Obsidian's graph has that are worth having: how large, how thick, how tight.
  */
 export function LayersMenu({
   items,
@@ -38,8 +51,8 @@ export function LayersMenu({
   onOff,
   filter,
   onFilter,
-  byCount,
-  onByCount,
+  display,
+  onDisplay,
   size,
 }: {
   items: PlacedItem[];
@@ -47,8 +60,8 @@ export function LayersMenu({
   onOff: (off: ReadonlySet<Layer>) => void;
   filter: Filter | null;
   onFilter: (filter: Filter | null) => void;
-  byCount: boolean;
-  onByCount: (byCount: boolean) => void;
+  display: Display;
+  onDisplay: (display: Display) => void;
   size: Size;
 }) {
   const id = useId();
@@ -70,7 +83,7 @@ export function LayersMenu({
           )}
         </Button>
       </div>
-      <PopoverContent align="start" sideOffset={8} className="w-64 gap-1">
+      <PopoverContent align="start" sideOffset={8} className="max-h-[calc(100dvh-8rem)] w-64 gap-1 overflow-y-auto">
         <ul aria-label="Layers">
           {rows.map((layer) => (
             <li key={layer}>
@@ -97,23 +110,22 @@ export function LayersMenu({
           ))}
         </RadioGroup>
         <Separator />
-        <p id={`${id}-size`} className="px-2 pt-1.5 text-xs font-medium text-pretty text-muted-foreground">
-          Size from far off
-        </p>
-        <RadioGroup aria-labelledby={`${id}-size`} value={byCount ? "count" : "links"} onValueChange={(value) => onByCount(value === "count")} className="gap-0">
-          {(
-            [
-              ["count", "By count", "how many"],
-              ["links", "By links", "how connected"],
-            ] as const
-          ).map(([value, name, what]) => (
-            <label key={value} className={rowClass}>
-              <RadioGroupItem value={value} />
-              <span className="flex-1">{name}</span>
-              <span className="text-muted-foreground">{what}</span>
-            </label>
+        <div className="flex items-center justify-between px-2 pt-1.5">
+          <p className="text-xs font-medium text-muted-foreground">Display</p>
+          {settings.some(({ key }) => display[key] !== usual[key]) && (
+            <Button size="xs" variant="muted" onClick={() => onDisplay(usual)} className="-my-1 -me-1.5">
+              Reset
+            </Button>
+          )}
+        </div>
+        <div className="flex flex-col gap-2.5 px-2 pt-1 pb-1.5">
+          {settings.map(({ key, name, min, max }) => (
+            <div key={key} className="flex flex-col gap-1.5">
+              <span id={`${id}-${key}`}>{name}</span>
+              <Slider aria-labelledby={`${id}-${key}`} value={[display[key]]} min={min} max={max} step={0.05} onValueChange={(value) => onDisplay({ ...display, [key]: Array.isArray(value) ? value[0] : value })} />
+            </div>
           ))}
-        </RadioGroup>
+        </div>
       </PopoverContent>
     </Popover>
   );
@@ -132,16 +144,15 @@ export function FilterPill({ name, count, clear, onClear, size }: { name: string
   );
 }
 
-/** Out, how far in the graph is, in, and all of it. One press is one level of the clusters. */
-export function ZoomPill({ onZoom, onFit, size }: { onZoom: (by: number) => void; onFit: () => void; size: Size }) {
-  const { zoom } = useViewport();
+/** Out, how far in the graph is, in, and all of it. The number is written by the graph as it moves. */
+export function ZoomPill({ percent, onZoom, onFit, size }: { percent: React.Ref<HTMLSpanElement>; onZoom: (by: number) => void; onFit: () => void; size: Size }) {
   const icon = size === "tap" ? "icon-tap" : "icon-sm";
   return (
     <div role="group" aria-label="Zoom" className={cn(panelClass, "flex items-center gap-0.5 p-1")}>
       <Button size={icon} variant="muted" aria-label="Zoom out" onClick={() => onZoom(1 / stride)}>
         <MinusIcon aria-hidden="true" />
       </Button>
-      <span className="w-11 text-center text-xs text-muted-foreground tabular-nums">{Math.round(zoom * 100)}%</span>
+      <span ref={percent} className="w-11 text-center text-xs text-muted-foreground tabular-nums" />
       <Button size={icon} variant="muted" aria-label="Zoom in" onClick={() => onZoom(stride)}>
         <PlusIcon aria-hidden="true" />
       </Button>
@@ -251,7 +262,7 @@ export function ItemCard({
           </Button>
         </nav>
       )}
-      <h2 id="map-card-title" className="mt-1.5 line-clamp-4 text-base leading-snug font-semibold tracking-tight text-pretty wrap-anywhere">
+      <h2 id="map-card-title" className="mt-1.5 line-clamp-4 shrink-0 text-base leading-snug font-semibold tracking-tight text-pretty wrap-anywhere">
         {item.title}
       </h2>
       <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-t pt-3">

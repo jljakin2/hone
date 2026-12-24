@@ -1,54 +1,53 @@
 "use client";
 
-import "@xyflow/react/style.css";
-
-import { ReactFlow, ReactFlowProvider, useOnViewportChange, useReactFlow, type Viewport } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { isEditable } from "@/components/inbox/editable";
-import { byWeight, type Filter, filterLabels, type GraphTag, type Layer, layerOf, passes, type PlacedItem } from "@/lib/graph/graph";
-import { pitch } from "@/lib/graph/layout";
-import { alone, buildLevels, type Cluster, type Level, levelAt, sizeOf, strengthOf, stride } from "@/lib/graph/levels";
-import { breakTitle, fitNames, nameSize, type Stroke, type Words } from "@/lib/graph/names";
+import { saveMapPlaces } from "@/lib/graph/actions";
+import { type Filter, filterLabels, type GraphTag, type Layer, layerOf, passes, type PlacedItem } from "@/lib/graph/graph";
+import { grab, isWarm, makeSim, release, rest, settle, type Sim, stir, tick } from "@/lib/graph/sim";
 import { type Depth, depths, sharedFrom, stepsFrom } from "@/lib/graph/steps";
+import { type Box, breakTitle, fitTitles, type Spot, titleFrom, titleSize, type Wanted, type Words } from "@/lib/graph/titles";
 import { cn } from "@/lib/utils";
 
-import { draw, type DrawnName, type Paint, readPaint } from "./draw";
+import { type Camera, draw, type DrawnTitle, type Links, type Paint, reachOf, readPaint, stepsIn } from "./draw";
 import { FocusView } from "./focus-view";
-import { FilterPill, ItemCard, LayersMenu, ZoomPill } from "./map-panels";
+import { type Display, FilterPill, ItemCard, LayersMenu, stride, usual, ZoomPill } from "./map-panels";
 import { MapSearch } from "./map-search";
 
 // The curve and times of the motion skills: a flight across the graph eases in
-// and out, since it moves what is already there; a step of the zoom, a cluster
-// splitting and a fade are short and ease out.
+// and out, since it moves what is already there; a step of the zoom and a fade
+// are short and ease out. A node under the finger has no curve at all: it is
+// where the finger is, and the springs do the rest when it is let go.
 const flight = 520;
 const step = 220;
-const splitTime = 260;
-const fadeTime = 140;
+const fadeTime = 150;
+/** The wheel's zoom closes on where it was sent by this share each 70ms: soft, and never behind the hand. */
+const glide = 70;
 const easeInOut = (t: number) => (t < 0.5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2);
 const easeOut = (t: number) => 1 - (1 - t) ** 4;
 export const isStill = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const closest = 2.5;
-const furthest = 0.05;
-/** Search flies in at least this close: every node alone, the titles round it readable. */
-const reading = 1.3;
-/** A pick draws the graph back no further than this to show all its steps: further out, what it shows would be lost in clusters. */
-const nearby = 0.74;
-/** How many titles a level shows from far off: a few place names, not a list. Close in, as many as fit. */
-const namesAt = (level: number) => (level ? Math.max(8, 44 - 9 * level) : Infinity);
-/** The room the list of what is linked to nothing takes from its corner: a mark and the longest sort's name and count. */
-const listRoom = 132;
+const closest = 5;
+/** The furthest out, as a share of the zoom that shows the whole graph. */
+const furthest = 0.6;
+/** The whole graph is never shown larger than this: a few items are not blown up to fill a screen. */
+const largest = 1.6;
+/** Search flies in at least this many doublings from the whole graph: the titles round an item readable. */
+const reading = 2.3;
+/** The most a pick draws the graph back to fit what it shows. */
+const drawBack = 2.2;
+/** A pointer that has moved this far has dragged, not pressed. */
+const slop = { mouse: 3, touch: 8 };
 
 const phone = 640;
 const cardWidth = 288;
 // The most of a phone's screen the card at its foot takes.
 const dockedRoom = 330;
 
-/** Where the depth chosen is kept between visits. */
+/** Where the depth and the display chosen are kept between visits. */
 const depthKey = "hone:graph:depth";
-/** By count, the reach of one item on a screen that shows the whole graph at a fifth of its size or more; less on a smaller one. */
-const massOf = (whole: number) => 4.6 * Math.min(1, Math.max(0.5, whole / 0.2));
+const displayKey = "hone:graph:display";
 
 function keptDepth(): Depth {
   try {
@@ -59,145 +58,112 @@ function keptDepth(): Depth {
   }
 }
 
+function keptDisplay(): Display {
+  try {
+    const kept = JSON.parse(window.localStorage.getItem(displayKey) ?? "{}") as Partial<Display>;
+    const within = (value: unknown, otherwise: number) => (typeof value === "number" && value >= 0.3 && value <= 3 ? value : otherwise);
+    return { size: within(kept.size, usual.size), line: within(kept.line, usual.line), pull: within(kept.pull, usual.pull) };
+  } catch {
+    return usual;
+  }
+}
+
+function keep(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // A browser that keeps nothing: the choice lasts for this visit.
+  }
+}
+
 /** What is pointed at or picked, and what it lights up: itself, what is within so many steps of links of it, and the lines between. */
 type Light = {
   /** By item number: 0 for unlit, else the step, the item itself counting as one step. */
   lit: Uint8Array;
-  /** Two items' numbers and the step of the line between them. */
-  pairs: [number, number, number][];
-  lines: Map<Level, Map<number, number>>;
+  /** By link number: 0 for unlit, else the step of the line. */
+  links: Uint8Array;
   /** By item number: two steps off and reached through this many of what the picked item is linked to. */
   shared: Uint8Array | null;
 };
 
-function lightOf(target: PlacedItem | Cluster, size: number, depth: number, isOn: (item: PlacedItem) => boolean): Light {
-  const pairs: [number, number, number][] = [];
-  if ("items" in target) {
-    // A cluster pointed at shows one step: what it holds and what that is linked to.
-    const lit = new Uint8Array(size);
-    for (const item of target.items) {
-      lit[item.index] = 1;
-      for (const other of item.near) {
-        lit[other.index] = 1;
-        pairs.push([item.index, other.index, 1]);
-      }
-    }
-    return { lit, pairs, lines: new Map(), shared: null };
-  }
-  const { steps, reached } = stepsFrom(target, size, depth, isOn);
-  for (const item of reached) {
-    if (steps[item.index] >= depth) continue;
-    // Each link once, from its nearer end; one between two items of the same step is of the next.
-    for (const other of item.near) {
-      const [from, to] = [steps[item.index], steps[other.index]];
-      if (to > from || (to === from && item.index < other.index)) pairs.push([item.index, other.index, from + 1]);
-    }
-  }
+function lightOf(target: PlacedItem, size: number, links: Links, depth: number, isOn: (item: PlacedItem) => boolean): Light {
+  const { steps } = stepsFrom(target, size, depth, isOn);
+  // Each line is of the step after its nearer end; one between two items of the last step is not shown.
+  const lines = Uint8Array.from(links.from, (a, at) => {
+    const [from, to] = [steps[a], steps[links.to[at]]];
+    return from < 0 || to < 0 || Math.min(from, to) >= depth ? 0 : Math.min(from, to) + 1;
+  });
   const shared = new Uint8Array(size);
   for (const { item, through } of sharedFrom(target, steps)) shared[item.index] = Math.min(255, through);
-  return { lit: Uint8Array.from(steps, (step) => (step < 0 ? 0 : Math.max(1, step))), pairs, lines: new Map(), shared };
+  return { lit: Uint8Array.from(steps, (one) => (one < 0 ? 0 : Math.max(1, one))), links: lines, shared: depth > 1 ? shared : null };
 }
 
-/** The lines of a level that a light keeps, each with its step: keys of `a * clusters + b`. */
-function litLines(light: Light, level: Level): Map<number, number> {
-  let lines = light.lines.get(level);
-  if (!lines) {
-    lines = new Map();
-    for (const [i, j, step] of light.pairs) {
-      const [a, b] = [level.of[i], level.of[j]];
-      if (a < 0 || b < 0 || a === b) continue;
-      const key = Math.min(a, b) * level.clusters.length + Math.max(a, b);
-      lines.set(key, Math.min(step, lines.get(key) ?? step));
-    }
-    light.lines.set(level, lines);
+type Extent = { left: number; top: number; right: number; bottom: number };
+
+function extentOf(sim: Sim): Extent {
+  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let at = 0; at < sim.size; at += 1) {
+    left = Math.min(left, sim.x[at] - sim.r[at]);
+    right = Math.max(right, sim.x[at] + sim.r[at]);
+    top = Math.min(top, sim.y[at] - sim.r[at]);
+    bottom = Math.max(bottom, sim.y[at] + sim.r[at]);
   }
-  return lines;
+  return { left, top, right, bottom };
 }
 
-/** The graph with everything over it. React Flow is the camera; the graph is drawn on a canvas under it. */
-export function GraphMap(props: { items: PlacedItem[]; tags: GraphTag[] }) {
-  return (
-    <ReactFlowProvider>
-      <Board {...props} />
-    </ReactFlowProvider>
-  );
-}
+type Gesture =
+  | { kind: "pan"; id: number; x: number; y: number; from: Camera; moved: boolean }
+  | { kind: "node"; id: number; x: number; y: number; item: PlacedItem; dx: number; dy: number; moved: boolean }
+  | { kind: "pinch"; apart: number; zoom: number };
 
-function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
-  const { setViewport } = useReactFlow();
+/** The graph with everything over it: one canvas, a camera of its own, and a simulation that runs while anything is moving. */
+export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
   const byId = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
 
   // The path walked from item to item: the last is the one picked.
   const [trail, setTrail] = useState<string[]>([]);
   const pickedId = trail[trail.length - 1] ?? null;
-  // How many steps of links a picked item shows, remembered between visits.
+  // How many steps of links a picked item shows, and how the graph is drawn: both remembered between visits.
   const [depth, setDepth] = useState<Depth>(keptDepth);
-  const [byCount, setByCount] = useState(true);
+  const [display, setDisplay] = useState<Display>(keptDisplay);
   const [focusedId, setFocused] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter | null>(null);
   const [tagId, setTag] = useState<string | null>(null);
   const [off, setOff] = useState<ReadonlySet<Layer>>(new Set());
   const [narrow, setNarrow] = useState(false);
-  // The zoom that shows the whole graph, once the screen has been measured: the far view is made for it.
-  const [wholeZoom, setWholeZoom] = useState(1);
   // A layer switched off takes what was picked from it too.
   const picked = (pickedId && byId.get(pickedId)) || null;
   const pickedShown = picked && !off.has(layerOf(picked)) ? picked : null;
   const focused = (focusedId && byId.get(focusedId)) || null;
   const tag = tags.find((one) => one.id === tagId) ?? null;
 
-  // The field of what is linked to nothing: where it is, which does not change with the layers.
-  const field = useMemo(() => {
-    const loose = items.filter((item) => !item.near.length);
-    if (!loose.length) return null;
-    const xs = loose.flatMap((item) => [item.x - pitch[item.shape] / 2, item.x + pitch[item.shape] / 2]);
+  const isOn = useCallback((item: PlacedItem) => !off.has(layerOf(item)), [off]);
+  const hidden = useMemo(() => Uint8Array.from(items, (item) => Number(off.has(layerOf(item)))), [items, off]);
+  // Every link once, with how well linked its two ends are: what the zoom draws first.
+  const links = useMemo((): Links => {
+    const pairs = items.flatMap((item) => item.near.filter((other) => item.index < other.index).map((other) => [item, other] as const));
     return {
-      left: Math.min(...xs),
-      right: Math.max(...xs),
-      top: Math.min(...loose.map((item) => item.y - pitch[item.shape] / 2)),
+      from: Uint32Array.from(pairs, ([a]) => a.index),
+      to: Uint32Array.from(pairs, ([, b]) => b.index),
+      weight: Float32Array.from(pairs, ([a, b]) => Math.min(1, Math.log(Math.sqrt(a.near.length * b.near.length)) / Math.log(7))),
     };
   }, [items]);
-  const mass = byCount ? massOf(wholeZoom) : 0;
-  const isOn = useCallback((item: PlacedItem) => !off.has(layerOf(item)), [off]);
   // What the picked item shows: everything within the depth chosen, and of that what two or more of its links share.
   const shared = useMemo(() => (pickedShown && depth > 1 ? sharedFrom(pickedShown, stepsFrom(pickedShown, items.length, depth, isOn).steps) : []), [pickedShown, items, depth, isOn]);
   const walked = useMemo(() => trail.flatMap((id) => byId.get(id) ?? []), [trail, byId]);
-  const levels = useMemo(
-    () =>
-      buildLevels(
-        items.filter((item) => !off.has(layerOf(item))),
-        items.length,
-        furthest,
-        wholeZoom,
-        { x: field?.left ?? 0, y: field?.top ?? 0 },
-        mass,
-      ),
-    [items, off, wholeZoom, field, mass],
-  );
-  const extent = useMemo(() => {
-    const [left, top] = [Math.min(...items.map((item) => item.x - item.r)), Math.min(...items.map((item) => item.y - item.r)) - 40];
-    const [right, bottom] = [Math.max(...items.map((item) => item.x + item.r)), Math.max(...items.map((item) => item.y + item.r)) + 24];
-    return {
-      left,
-      top,
-      right,
-      bottom,
-      width: right - left,
-      height: bottom - top,
-    };
-  }, [items]);
   // What a tag or a filter keeps at full strength, by item number.
   const bright = useMemo(
     () => (filter || tagId ? Uint8Array.from(items, (item) => Number((!filter || passes(filter, item)) && (!tagId || item.tagIds.includes(tagId)))) : null),
     [items, filter, tagId],
   );
-  // It says what it is, once, over its corner; with none of it switched on there is nothing to name.
-  const caption = useMemo(() => (field && levels[0].clusters.some((cluster) => cluster.loose) ? { x: field.left, y: field.top, text: filterLabels.unlinked } : null), [field, levels]);
+
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const surface = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLElement>(null);
   const panels = useRef<HTMLDivElement>(null);
-  const camera = useRef<Viewport | null>(null);
+  const percent = useRef<HTMLSpanElement>(null);
+  const camera = useRef<Camera | null>(null);
   const size = useRef({ width: 0, height: 0 });
   const focusCard = useRef(false);
   // What the drawing keeps between frames. None of it is the page's state: it changes many times a second.
@@ -205,50 +171,121 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
     paint: null as Paint | null,
     request: 0,
     last: 0,
-    levels: null as Level[] | null,
-    from: 0,
-    to: 0,
-    since: 0,
-    hovered: null as Cluster | null,
+    sim: null as Sim | null,
+    extent: { left: -1, top: -1, right: 1, bottom: 1 } as Extent,
+    whole: 1,
+    /** The camera has not been moved by hand: it stays on the whole graph as the screen changes. */
+    untouched: true,
+    flight: null as { from: Camera; to: Camera; since: number; duration: number } | null,
+    /** Where the wheel has sent the zoom, and the point of the screen that stays put. */
+    zoomTo: null as { zoom: number; x: number; y: number } | null,
+    hovered: null as PlacedItem | null,
+    gesture: null as Gesture | null,
+    pointers: new Map<number, { x: number; y: number }>(),
     light: null as Light | null,
     shownLight: null as Light | null,
     dim: 0,
     words: new Map<string, Words>(),
-    names: new Map<string, DrawnName & { on: boolean }>(),
-    named: "",
-    namedZoom: 0,
-    whole: 1,
-    covers: [] as [number, number, number, number][],
+    titles: new Map<string, DrawnTitle>(),
+    refit: true,
+    fitted: { x: NaN, y: NaN, zoom: NaN },
+    covers: [] as Box[],
+    /** Something has moved since the places were last kept. */
+    moved: false,
+    saving: 0,
   });
-  const live = useRef({ levels, bright, caption, picked: pickedShown, depth, isOn, walked, mass });
+  const live = useRef({ items, links, hidden, bright, picked: pickedShown, depth, isOn, walked, display });
 
   const painter = useRef<FrameRequestCallback>(() => {});
+  const redraw = useCallback(() => {
+    scene.current.request ||= requestAnimationFrame((now) => painter.current(now));
+  }, []);
+
+  /** The camera that shows the whole graph between the panels. */
+  const whole = useCallback((): Camera => {
+    const { width, height } = size.current;
+    const { left, top, right, bottom } = scene.current.extent;
+    const room = width < phone ? { x: 20, top: 76, bottom: 84 } : { x: 36, top: 64, bottom: 40 };
+    const zoom = Math.min(largest, (width - 2 * room.x) / (right - left), (height - room.top - room.bottom) / (bottom - top));
+    return {
+      zoom,
+      x: room.x + (width - 2 * room.x - (right - left) * zoom) / 2 - left * zoom,
+      y: room.top + (height - room.top - room.bottom - (bottom - top) * zoom) / 2 - top * zoom,
+    };
+  }, []);
+
+  /** Keeps where everything is, a moment after it has come to rest. */
+  const save = useCallback(() => {
+    const state = scene.current;
+    window.clearTimeout(state.saving);
+    state.saving = 0;
+    if (!state.moved) return;
+    state.moved = false;
+    const round = (value: number) => Math.round(value * 100) / 100;
+    void saveMapPlaces(live.current.items.map(({ id, x, y, piece }) => ({ id, x: round(x), y: round(y), piece })))
+      .catch(() => ({ error: "" }))
+      .then((result) => {
+        // Not kept: it is tried again the next time the graph comes to rest.
+        if ("error" in result) state.moved = true;
+      });
+  }, []);
+
   useEffect(() => {
     function paintFrame(now: number) {
       const state = scene.current;
       state.request = 0;
-      const [pen, view, paint] = [canvas.current?.getContext("2d"), camera.current, state.paint];
-      const { levels, bright, caption, picked, walked, mass } = live.current;
-      if (!pen || !view || !paint || !size.current.width) return;
+      const [pen, paint, sim] = [canvas.current?.getContext("2d"), state.paint, state.sim];
+      const { items, links, hidden, bright, picked, walked, display } = live.current;
+      const { width, height } = size.current;
+      // Nothing runs while the tab or the page is hidden: it picks up when it is seen again.
+      if (!pen || !camera.current || !paint || !sim || !width || document.hidden || !frame.current?.offsetParent) {
+        state.last = 0;
+        return;
+      }
       const still = isStill();
-      const passed = Math.min(64, now - (state.last || now));
+      const passed = Math.min(64, now - (state.last || now - 16));
       state.last = now;
       let again = false;
+      let ticked = false;
+      let view = camera.current;
 
-      // Crossing into another level, its clusters split or merge over a moment.
-      const target = levelAt(levels, view.zoom);
-      if (state.levels !== levels) [state.levels, state.from, state.to] = [levels, target, target];
-      if (target !== state.to) [state.from, state.to, state.since] = [still ? target : state.to, target, now];
-      let [level, coarse, split] = [levels[state.to], null as Level | null, 1];
-      if (state.from !== state.to) {
-        const done = (now - state.since) / splitTime;
-        if (done >= 1) state.from = state.to;
+      // The simulation: a step a frame, two if the last frame was long, until it has cooled.
+      if (isWarm(sim)) {
+        for (let steps = passed > 25 ? 2 : 1; steps > 0; steps -= 1) tick(sim);
+        for (const item of items) [item.x, item.y] = [sim.x[item.index], sim.y[item.index]];
+        state.moved = ticked = true;
+        if (isWarm(sim)) again = true;
         else {
-          const [near, far] = [Math.min(state.from, state.to), Math.max(state.from, state.to)];
-          [level, coarse, split] = [levels[near], levels[far], state.to < state.from ? easeOut(done) : 1 - easeOut(done)];
-          again = true;
+          rest(sim);
+          state.extent = extentOf(sim);
+          state.whole = whole().zoom;
+          state.saving ||= window.setTimeout(save, 700);
         }
       }
+
+      // The camera: a flight to somewhere, or the wheel's zoom closing on where it was sent.
+      if (state.flight) {
+        const { from, to, since, duration } = state.flight;
+        const done = still ? 1 : Math.min(1, (now - since) / duration);
+        if (done >= 1) [view, state.flight] = [to, null];
+        else {
+          const eased = duration === flight ? easeInOut(done) : easeOut(done);
+          const zoom = from.zoom * (to.zoom / from.zoom) ** eased;
+          const middle = (at: Camera, long: number, key: "x" | "y") => (long / 2 - at[key]) / at.zoom;
+          const [x, y] = [middle(from, width, "x") + (middle(to, width, "x") - middle(from, width, "x")) * eased, middle(from, height, "y") + (middle(to, height, "y") - middle(from, height, "y")) * eased];
+          view = { zoom, x: width / 2 - x * zoom, y: height / 2 - y * zoom };
+          again = true;
+        }
+      } else if (state.zoomTo) {
+        const { zoom: to, x, y } = state.zoomTo;
+        const near = Math.abs(Math.log(to / view.zoom)) < 0.004;
+        const zoom = still || near ? to : view.zoom * (to / view.zoom) ** (1 - Math.exp(-passed / glide));
+        view = { zoom, x: x - ((x - view.x) / view.zoom) * zoom, y: y - ((y - view.y) / view.zoom) * zoom };
+        if (still || near) state.zoomTo = null;
+        else again = true;
+      }
+      camera.current = view;
+      if (percent.current) percent.current.textContent = `${Math.round(view.zoom * 100)}%`;
 
       // The rest fades as something is lit, and comes back when nothing is.
       const wanted = state.light ? 1 : 0;
@@ -259,196 +296,169 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
       }
       if (!state.dim) state.shownLight = null;
       const light = state.shownLight;
+      const grip = sim.grip >= 0 ? items[sim.grip] : null;
 
-      // Titles are fitted again when the level, the zoom or what is lit has changed.
-      const named = `${state.to} ${state.light ? state.light.pairs.length : ""} ${state.hovered?.lead.id ?? ""} ${picked?.id ?? ""}`;
-      if (named !== state.named || Math.abs(Math.log(view.zoom / (state.namedZoom || 1))) > 0.03) {
-        [state.named, state.namedZoom] = [named, view.zoom];
+      // Titles are fitted again whenever anything they depend on has moved.
+      if (state.refit || ticked || view.x !== state.fitted.x || view.y !== state.fitted.y || view.zoom !== state.fitted.zoom) {
+        [state.refit, state.fitted] = [false, view];
+        const inward = stepsIn(view.zoom, state.whole);
         const lit = state.light?.lit;
-        const pickedIn = picked ? levels[state.to].clusters[levels[state.to].of[picked.index]] : null;
-        const isStrong = lit ? (item: PlacedItem) => Boolean(lit[item.index]) : bright ? (item: PlacedItem) => Boolean(bright[item.index]) : null;
-        // The lines a title keeps off: those drawn at this zoom, or those of what is lit.
-        const [here, strokes] = [levels[state.to], [] as Stroke[]];
-        const kept = state.light ? litLines(state.light, here) : null;
-        for (const { a, b, rank } of here.lines) {
-          if (kept ? !kept.has(a * here.clusters.length + b) : strengthOf(rank, view.zoom, state.whole) < 0.3) continue;
-          const [from, to] = [here.clusters[a], here.clusters[b]];
-          strokes.push([from.x * view.zoom, from.y * view.zoom, to.x * view.zoom, to.y * view.zoom]);
+        const [spots, asked] = [[] as Spot[], [] as (Wanted & { order: number })[]];
+        for (const item of items) {
+          if (hidden[item.index]) continue;
+          const [x, y] = [item.x * view.zoom + view.x, item.y * view.zoom + view.y];
+          if (x < -90 || x > width + 90 || y < -40 || y > height + 20) continue;
+          const spot = { item, x, y, reach: reachOf(item, view.zoom, display.size) };
+          // What is pointed at, held or picked is always named. Under a light, all it lights is offered, the nearest step first; otherwise titles come by weight as the zoom grows.
+          const forced = item === state.hovered || item === picked || item === grip;
+          const far = lit ? lit[item.index] : bright ? bright[item.index] : 1;
+          // What has faded is in no title's way.
+          if (far || forced) spots.push(spot);
+          let order = item.rank - (state.titles.get(item.id)?.on ? items.length / 4 : 0);
+          if (forced) order = -Infinity;
+          else if (!far || (!lit && inward < titleFrom(item.rank, items.length))) continue;
+          else if (lit) order += (far - 3) * items.length;
+          let words = state.words.get(item.id);
+          if (!words) {
+            pen.font = `500 ${titleSize}px ${paint.family}`;
+            state.words.set(item.id, (words = breakTitle(item.title, (text) => pen.measureText(text).width)));
+          }
+          asked.push({ ...spot, words, order, forced });
         }
-        const fitted = fitNames(
-          here.clusters.map((cluster) => ({
-            cluster,
-            size: sizeOf(cluster, view.zoom, mass),
-          })),
-          strokes,
-          view.zoom,
-          (item) => {
-            let words = state.words.get(item.id);
-            if (!words) {
-              pen.font = `500 ${nameSize}px ${paint.family}`;
-              state.words.set(item.id, (words = breakTitle(item.title, (text) => pen.measureText(text).width)));
-            }
-            return words;
-          },
-          {
-            most: lit || here.far ? Infinity : namesAt(state.to),
-            // From far off the atomic essays are named first, by how many primitives each uses, then the sources.
-            first: here.far ? (a, b) => Number(b.shape === "essay") - Number(a.shape === "essay") || b.primitives.length - a.primitives.length || byWeight(a, b) : undefined,
-            // A cluster is named for its most linked item, of those still at full strength. A row of the list has its sort beside it, and a block of the far view or of the field no name at all.
-            named: (cluster) => {
-              if (cluster.row) return null;
-              if (cluster === pickedIn && picked && (isStrong?.(picked) ?? true)) return picked;
-              if (here.far && !cluster.landmark) return null;
-              if (cluster.loose && cluster.items.length > 1 && cluster !== state.hovered) return null;
-              if (!isStrong) return cluster.lead;
-              return cluster.items.reduce<PlacedItem | null>((best, item) => (isStrong(item) && (!best || byWeight(item, best) < 0) ? item : best), null);
-            },
-            solid: (cluster) => !isStrong || cluster.items.some(isStrong),
-            always: state.hovered ?? pickedIn,
-          },
-        );
-        // What is pointed at, two steps off: under its title, how many of the picked item's links it is reached through.
-        const through = state.hovered?.items.length === 1 ? state.light?.shared?.[state.hovered.lead.index] : 0;
-        const pointed = through ? fitted.find((name) => name.key === state.hovered!.lead.id) : null;
-        if (pointed) {
-          const line = `through ${through} of its links`;
-          pen.font = `500 ${nameSize}px ${paint.family}`;
-          pointed.words = { lines: [...pointed.words.lines, line], width: Math.max(pointed.words.width, pen.measureText(line).width) };
+        asked.sort((a, b) => (a.order === b.order ? 0 : a.order - b.order));
+        for (const title of state.titles.values()) title.on = false;
+        for (const { item, words } of fitTitles(asked, spots, state.covers, width, height)) {
+          const strong = item === state.hovered || item === picked || item === grip || Boolean(lit?.[item.index]);
+          state.titles.set(item.id, { item, words, alpha: state.titles.get(item.id)?.alpha ?? 0, on: true, strong });
         }
-        for (const name of state.names.values()) name.on = false;
-        for (const name of fitted)
-          state.names.set(name.key, {
-            ...name,
-            alpha: state.names.get(name.key)?.alpha ?? 0,
-            on: true,
-          });
       }
-      for (const [key, name] of state.names) {
-        name.alpha = still ? Number(name.on) : name.on ? Math.min(1, name.alpha + passed / fadeTime) : Math.max(0, name.alpha - passed / (fadeTime * 0.7));
-        if (!name.on && name.alpha <= 0) state.names.delete(key);
-        else again ||= name.alpha !== Number(name.on);
+      for (const [key, title] of state.titles) {
+        title.alpha = still ? Number(title.on) : title.on ? Math.min(1, title.alpha + passed / fadeTime) : Math.max(0, title.alpha - passed / (fadeTime * 0.7));
+        if (!title.on && title.alpha <= 0) state.titles.delete(key);
+        else again ||= title.alpha !== Number(title.on);
       }
 
       draw(pen, paint, {
-        ...size.current,
-        ratio: canvas.current!.width / size.current.width,
+        width,
+        height,
+        ratio: canvas.current!.width / width,
         camera: view,
-        level,
-        coarse,
-        split,
-        lit: light?.lit ?? null,
         whole: state.whole,
-        covers: state.covers,
-        litLines: (of) => litLines(light!, of),
-        mass,
-        shared: light?.shared ?? null,
+        items,
+        links,
+        off: hidden,
+        bright,
+        lit: light?.lit ?? null,
+        litLinks: light?.links ?? null,
+        shared: picked ? (light?.shared ?? null) : null,
         trail: picked ? walked : [],
         dim: state.dim,
-        bright,
         picked,
-        hovered: state.hovered,
-        names: [...state.names.values()],
-        caption,
+        hovered: grip ?? state.hovered,
+        titles: [...state.titles.values()],
+        nodeSize: display.size,
+        lineWidth: display.line,
       });
       if (again) state.request = requestAnimationFrame(paintFrame);
       else state.last = 0;
     }
     const state = scene.current;
     painter.current = paintFrame;
+    // Back from another tab: carry on from where it stopped.
+    const seen = () => {
+      if (!document.hidden) redraw();
+    };
+    document.addEventListener("visibilitychange", seen);
     return () => {
+      document.removeEventListener("visibilitychange", seen);
       cancelAnimationFrame(state.request);
       state.request = 0;
     };
-  }, []);
-  const redraw = useCallback(() => {
-    scene.current.request ||= requestAnimationFrame((now) => painter.current(now));
-  }, []);
+  }, [redraw, save, whole]);
 
-  /** Lights what is pointed at, or else what is picked. Pointing at something with no links fades nothing. */
+  // The simulation is made once for the items. Where they were left, they are; a graph seen for the first time settles from a fixed start.
+  useEffect(() => {
+    const state = scene.current;
+    const pull = live.current.display.pull;
+    let sim: Sim = makeSim(items, pull);
+    if (isWarm(sim)) {
+      // Where it will come to rest is learnt first, so the camera is on the whole of it from the start, and a reader who has asked for no motion sees it already there.
+      const rested = makeSim(items, pull);
+      settle(rested);
+      state.extent = extentOf(rested);
+      if (isStill()) sim = rested;
+      state.moved = true;
+      if (!isWarm(sim)) state.saving ||= window.setTimeout(save, 700);
+    } else state.extent = extentOf(sim);
+    for (const item of items) [item.x, item.y] = [sim.x[item.index], sim.y[item.index]];
+    [state.sim, state.hovered, state.light, state.refit] = [sim, null, null, true];
+    state.titles.clear();
+    state.words.clear();
+    if (size.current.width) {
+      state.whole = whole().zoom;
+      if (state.untouched) camera.current = whole();
+    }
+    redraw();
+    return () => {
+      // Leaving with something moved and not yet kept: it is kept now.
+      if (state.moved) save();
+    };
+  }, [items, redraw, save, whole]);
+
+  /** Lights what is picked to the depth chosen, or else what is pointed at and what it is linked to, as Obsidian does. Pointing at something with no links fades nothing. */
   const relight = useCallback(() => {
     const state = scene.current;
-    const pointed = state.hovered && state.hovered.items.some((item) => item.near.length) ? state.hovered : null;
-    // With an item picked its light stays: what is pointed at is named, and can be walked to.
-    const { picked, depth, isOn } = live.current;
-    const target = picked ?? pointed;
-    state.light = target ? lightOf(target, items.length, depth, isOn) : null;
+    const { items, links, picked, depth, isOn } = live.current;
+    const pointed = state.sim && state.sim.grip >= 0 ? items[state.sim.grip] : state.hovered;
+    const target = picked ?? (pointed?.near.length ? pointed : null);
+    state.light = target ? lightOf(target, items.length, links, picked ? depth : 1, isOn) : null;
+    state.refit = true;
     redraw();
-  }, [items, redraw]);
+  }, [redraw]);
 
   useEffect(() => {
-    live.current = { levels, bright, caption, picked: pickedShown, depth, isOn, walked, mass };
-    // A cluster of the levels before is no longer on the graph.
-    if (scene.current.levels !== levels) scene.current.hovered = null;
-    scene.current.named = "";
+    live.current = { items, links, hidden, bright, picked: pickedShown, depth, isOn, walked, display };
     relight();
-  }, [levels, bright, caption, pickedShown, depth, isOn, walked, mass, relight]);
+  }, [items, links, hidden, bright, pickedShown, depth, isOn, walked, display, relight]);
+
+  // How strongly linked items pull together is the one setting that moves the graph: it settles again.
+  const pull = useRef(display.pull);
+  useEffect(() => {
+    const sim = scene.current.sim;
+    if (!sim || pull.current === display.pull) return;
+    pull.current = sim.pull = display.pull;
+    stir(sim, 0.5);
+    if (isStill()) settle(sim);
+    for (const item of live.current.items) [item.x, item.y] = [sim.x[item.index], sim.y[item.index]];
+    scene.current.moved = true;
+    if (!isWarm(sim)) scene.current.saving ||= window.setTimeout(save, 700);
+    redraw();
+  }, [display.pull, redraw, save]);
 
   // The colours are the theme's, read again when it changes; the titles are measured again when the type arrives.
   useEffect(() => {
     const read = () => {
       scene.current.paint = readPaint(frame.current!);
       scene.current.words.clear();
-      scene.current.named = "";
+      scene.current.titles.clear();
+      scene.current.refit = true;
       redraw();
     };
     read();
     void document.fonts.ready.then(read);
     const observer = new MutationObserver(read);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class", "style"],
-    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
     return () => observer.disconnect();
   }, [redraw]);
 
-  const look = useCallback(
-    (to: Viewport) => {
-      camera.current = to;
+  const go = useCallback(
+    (to: Camera, duration = flight) => {
+      const state = scene.current;
+      [state.zoomTo, state.untouched] = [null, false];
+      state.flight = { from: camera.current!, to, since: performance.now(), duration };
       redraw();
     },
     [redraw],
-  );
-  // The graph moving under a still pointer is not the pointer resting on a node.
-  const point = useCallback(
-    (cluster: Cluster | null) => {
-      if (scene.current.hovered === cluster) return;
-      scene.current.hovered = cluster;
-      // React Flow's pane is what the pointer is over: its cursor says a node can be pressed.
-      frame.current?.querySelector<HTMLElement>(".react-flow__pane")?.style.setProperty("cursor", cluster ? "pointer" : "");
-      relight();
-    },
-    [relight],
-  );
-  useOnViewportChange({ onStart: () => point(null), onChange: look });
-
-  /** The camera that shows the whole graph between the panels. */
-  const whole = useCallback((): Viewport => {
-    const { width, height } = size.current;
-    const room = width < phone ? { x: 28, top: 84, bottom: 88 } : { x: 44, top: 72, bottom: 48 };
-    const fitIn = (wide: number) => Math.min(1, wide / extent.width, (height - room.top - room.bottom) / extent.height);
-    // From far off the field is a list, which may be wider than the field itself is there.
-    const list = field ? Math.max(0, listRoom - (field.right - field.left) * fitIn(width - 2 * room.x)) : 0;
-    const fit = fitIn(width - 2 * room.x - list);
-    return {
-      zoom: fit,
-      x: room.x + (width - 2 * room.x - list - extent.width * fit) / 2 - extent.left * fit,
-      y: room.top + (height - room.top - room.bottom - extent.height * fit) / 2 - extent.top * fit,
-    };
-  }, [extent, field]);
-  const go = useCallback(
-    (to: Viewport, duration = flight) => {
-      void setViewport(
-        to,
-        isStill()
-          ? undefined
-          : {
-              duration,
-              ease: duration === flight ? easeInOut : easeOut,
-              interpolate: "smooth",
-            },
-      );
-    },
-    [setViewport],
   );
 
   useEffect(() => {
@@ -459,22 +469,17 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
       if (!width || !height) return;
       size.current = { width, height };
       const ratio = Math.min(2, window.devicePixelRatio || 1);
-      Object.assign(canvas.current!, {
-        width: Math.round(width * ratio),
-        height: Math.round(height * ratio),
-      });
+      Object.assign(canvas.current!, { width: Math.round(width * ratio), height: Math.round(height * ratio) });
       setNarrow(width < phone);
       scene.current.whole = whole().zoom;
-      setWholeZoom(scene.current.whole);
-      // Again each time the page comes back: React Flow has gone back to its start.
-      camera.current ??= whole();
-      void setViewport(camera.current);
-      look(camera.current);
+      if (scene.current.untouched || !camera.current) camera.current = whole();
+      scene.current.refit = true;
+      redraw();
     };
     const observer = new ResizeObserver(measure);
     observer.observe(area);
     return () => observer.disconnect();
-  }, [whole, setViewport, look]);
+  }, [whole, redraw]);
 
   // Where the panels float, so no title is drawn under one. They come and go with what is picked and shown.
   useEffect(() => {
@@ -483,53 +488,52 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
       const { left, top, right, bottom } = panel.getBoundingClientRect();
       return [left - box.left - 4, top - box.top - 4, right - box.left + 4, bottom - box.top + 4];
     });
+    scene.current.refit = true;
     redraw();
   });
 
-  /** The cluster or node under a point of the window, if any. */
-  const hit = useCallback((event: { clientX: number; clientY: number }): Cluster | null => {
-    const [view, level, box] = [camera.current, scene.current.levels?.[scene.current.to], frame.current?.getBoundingClientRect()];
-    if (!view || !level || !box) return null;
+  /** The node under a point of the window, if any: the nearest whose edge is within a little of it. */
+  const hit = useCallback((event: { clientX: number; clientY: number }, slack: number): PlacedItem | null => {
+    const [view, box] = [camera.current, frame.current?.getBoundingClientRect()];
+    if (!view || !box) return null;
+    const { items, hidden, display } = live.current;
     const [x, y] = [event.clientX - box.left, event.clientY - box.top];
-    let [best, nearest] = [null as Cluster | null, Infinity];
-    for (const cluster of level.clusters) {
-      const away = Math.hypot(cluster.x * view.zoom + view.x - x, cluster.y * view.zoom + view.y - y);
-      if (away > sizeOf(cluster, view.zoom, live.current.mass) + 4 || away >= nearest) continue;
-      [best, nearest] = [cluster, away];
+    let [best, nearest] = [null as PlacedItem | null, slack];
+    for (const item of items) {
+      if (hidden[item.index]) continue;
+      const away = Math.hypot(item.x * view.zoom + view.x - x, item.y * view.zoom + view.y - y) - reachOf(item, view.zoom, display.size);
+      if (away < nearest) [best, nearest] = [item, away];
     }
     return best;
   }, []);
 
-  /** Moves the graph, and draws it back if it must, so an item and what it shows at a depth are clear of the card. */
+  const point = useCallback(
+    (item: PlacedItem | null) => {
+      if (scene.current.hovered === item) return;
+      scene.current.hovered = item;
+      surface.current?.style.setProperty("cursor", item ? "pointer" : "");
+      relight();
+    },
+    [relight],
+  );
+
+  /** Moves the graph, and draws it back if it must, so an item and what it is linked to are clear of the card. */
   const show = useCallback(
-    (item: PlacedItem, to: Viewport = camera.current!, duration = step, deep: number = depth) => {
+    (item: PlacedItem, to: Camera = camera.current!, duration = step, deep: number = depth) => {
       const { width, height } = size.current;
       const docked = width < phone;
       // The room left by the panels, less what a title takes beside a node.
-      const room = {
-        left: 76,
-        top: 96,
-        right: (docked ? 16 : cardWidth + 28) + 76,
-        bottom: (docked ? dockedRoom : 40) + 40,
-      };
+      const room = { left: 70, top: 92, right: (docked ? 12 : cardWidth + 24) + 70, bottom: (docked ? dockedRoom : 36) + 36 };
       const [wide, tall] = [width - room.left - room.right, height - room.top - room.bottom];
       const boxOf = (around: PlacedItem[]) => {
         const [left, top] = [Math.min(...around.map((one) => one.x - one.r)), Math.min(...around.map((one) => one.y - one.r))];
-        return {
-          left,
-          top,
-          wide: Math.max(...around.map((one) => one.x + one.r)) - left,
-          tall: Math.max(...around.map((one) => one.y + one.r)) - top,
-        };
+        return { left, top, wide: Math.max(...around.map((one) => one.x + one.r)) - left, tall: Math.max(...around.map((one) => one.y + one.r)) - top };
       };
-      // Never closer for a pick. All that is shown where that fits without drawing far back; else the first step, no further out than where every item stands alone; else the item.
+      // Never closer for a pick, and never drawn back far: what was being read stays readable. All that is shown, where that fits; else its first step; else the item.
       let [box, zoom] = [boxOf([item]), to.zoom];
-      for (const [around, furthest] of [
-        [stepsFrom(item, items.length, deep, isOn).reached, nearby],
-        [[item, ...item.near.filter(isOn)], alone],
-      ] satisfies [PlacedItem[], number][]) {
-        const [all, fit] = [boxOf(around), Math.min(to.zoom, furthest)];
-        const least = Math.max(Math.min(to.zoom, wide / all.wide, tall / all.tall), fit);
+      for (const around of [stepsFrom(item, items.length, deep, isOn).reached, [item, ...item.near.filter(isOn)]]) {
+        const all = boxOf(around);
+        const least = Math.max(Math.min(to.zoom, wide / all.wide, tall / all.tall), scene.current.whole, to.zoom / drawBack);
         if (all.wide * least > wide || all.tall * least > tall) continue;
         [box, zoom] = [all, least];
         break;
@@ -550,7 +554,7 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
    * any other starts a new path.
    */
   const pick = useCallback(
-    (item: PlacedItem, to?: Viewport, duration?: number) => {
+    (item: PlacedItem, to?: Camera, duration?: number) => {
       setTrail((was) => {
         const at = was.indexOf(item.id);
         if (at >= 0) return was.slice(0, at + 1);
@@ -562,18 +566,18 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
   );
   function choose(deep: Depth) {
     setDepth(deep);
-    try {
-      window.localStorage.setItem(depthKey, String(deep));
-    } catch {
-      // A browser that keeps nothing: the choice lasts for this visit.
-    }
+    keep(depthKey, String(deep));
     if (pickedShown) show(pickedShown, undefined, undefined, deep);
+  }
+  function set(next: Display) {
+    setDisplay(next);
+    keep(displayKey, JSON.stringify(next));
   }
 
   /** Search takes the graph to an item, close enough to read it and what is round it. */
   function fly(item: PlacedItem) {
     const { width, height } = size.current;
-    const zoom = Math.max(camera.current!.zoom, reading);
+    const zoom = Math.min(closest, Math.max(camera.current!.zoom, scene.current.whole * 2 ** reading));
     setFocused(null);
     setOff((was) => (was.has(layerOf(item)) ? new Set([...was].filter((layer) => layer !== layerOf(item))) : was));
     focusCard.current = true;
@@ -586,37 +590,131 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
     card.current?.focus({ preventScroll: true });
   }, [pickedId, focusedId]);
 
-  /** A cluster opens as a map's marker does: the graph goes in on it, just far enough for it to split. */
-  function open(cluster: Cluster) {
-    const { width, height } = size.current;
-    const all = scene.current.levels!;
-    let at = scene.current.to;
-    while (at > 0 && all[at].clusters[all[at].of[cluster.lead.index]].items.length >= cluster.items.length) at -= 1;
-    const zoom = Math.min(closest, all[at].zoom * 1.04);
-    const [xs, ys] = [cluster.items.map((item) => item.x), cluster.items.map((item) => item.y)];
-    go({
-      zoom,
-      x: width / 2 - ((Math.min(...xs) + Math.max(...xs)) / 2) * zoom,
-      y: height / 2 - ((Math.min(...ys) + Math.max(...ys)) / 2) * zoom,
-    });
-  }
-
   const zoomBy = useCallback(
     (by: number) => {
       const { width, height } = size.current;
-      const { x, y, zoom } = camera.current!;
-      const next = Math.min(closest, Math.max(whole().zoom * 0.8, zoom * by));
-      go(
-        {
-          zoom: next,
-          x: width / 2 - ((width / 2 - x) / zoom) * next,
-          y: height / 2 - ((height / 2 - y) / zoom) * next,
-        },
-        step,
-      );
+      const { x, y, zoom } = scene.current.flight?.to ?? camera.current!;
+      const next = Math.min(closest, Math.max(scene.current.whole * furthest, zoom * by));
+      go({ zoom: next, x: width / 2 - ((width / 2 - x) / zoom) * next, y: height / 2 - ((height / 2 - y) / zoom) * next }, step);
     },
-    [go, whole],
+    [go],
   );
+
+  // The wheel zooms about the pointer, as Obsidian's does, and a pinch on a trackpad the same.
+  useEffect(() => {
+    const area = surface.current!;
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const state = scene.current;
+      const [view, box] = [camera.current, area.getBoundingClientRect()];
+      if (!view) return;
+      const lines = event.deltaMode === 1 ? 16 : 1;
+      const from = state.zoomTo?.zoom ?? view.zoom;
+      const zoom = Math.min(closest, Math.max(state.whole * furthest, from * Math.exp(-event.deltaY * lines * (event.ctrlKey ? 0.01 : 0.0022))));
+      [state.flight, state.untouched] = [null, false];
+      state.zoomTo = { zoom, x: event.clientX - box.left, y: event.clientY - box.top };
+      // The graph moving under a still pointer is not the pointer resting on a node.
+      point(null);
+      redraw();
+    };
+    area.addEventListener("wheel", wheel, { passive: false });
+    return () => area.removeEventListener("wheel", wheel);
+  }, [point, redraw]);
+
+  /** Where a pointer is on the graph itself. */
+  const placeOf = (event: { clientX: number; clientY: number }) => {
+    const [view, box] = [camera.current!, surface.current!.getBoundingClientRect()];
+    return { x: (event.clientX - box.left - view.x) / view.zoom, y: (event.clientY - box.top - view.y) / view.zoom };
+  };
+  function down(event: React.PointerEvent) {
+    const state = scene.current;
+    if (!camera.current || (event.pointerType === "mouse" && event.button !== 0)) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    state.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    [state.flight, state.zoomTo] = [null, null];
+    if (state.pointers.size === 2) {
+      // A second finger: whatever the first was doing, the two now pinch.
+      letGo();
+      const [one, other] = [...state.pointers.values()];
+      state.gesture = { kind: "pinch", apart: Math.hypot(one.x - other.x, one.y - other.y), zoom: camera.current.zoom };
+      return;
+    }
+    const item = hit(event, event.pointerType === "mouse" ? 4 : 12);
+    const start = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+    if (item) {
+      const at = placeOf(event);
+      state.gesture = { kind: "node", ...start, item, dx: item.x - at.x, dy: item.y - at.y };
+    } else state.gesture = { kind: "pan", ...start, from: camera.current };
+  }
+  /** Lets go of a node that was held: the springs take it from there. */
+  function letGo() {
+    const sim = scene.current.sim;
+    if (!sim || sim.grip < 0) return;
+    release(sim);
+    surface.current?.style.setProperty("cursor", "");
+    relight();
+  }
+  function move(event: React.PointerEvent) {
+    const state = scene.current;
+    const [view, sim, gesture] = [camera.current, state.sim, state.gesture];
+    if (!view || !sim) return;
+    if (!gesture) {
+      if (event.pointerType === "mouse") point(hit(event, 4));
+      return;
+    }
+    if (!state.pointers.has(event.pointerId)) return;
+    state.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (gesture.kind === "pinch") {
+      const [one, other] = [...state.pointers.values()];
+      if (!other) return;
+      const box = surface.current!.getBoundingClientRect();
+      const [x, y] = [(one.x + other.x) / 2 - box.left, (one.y + other.y) / 2 - box.top];
+      const zoom = Math.min(closest, Math.max(scene.current.whole * furthest, (gesture.zoom * Math.hypot(one.x - other.x, one.y - other.y)) / gesture.apart));
+      camera.current = { zoom, x: x - ((x - view.x) / view.zoom) * zoom, y: y - ((y - view.y) / view.zoom) * zoom };
+      state.untouched = false;
+      return redraw();
+    }
+    if (gesture.id !== event.pointerId) return;
+    const far = Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y);
+    if (!gesture.moved && far < slop[event.pointerType === "mouse" ? "mouse" : "touch"]) return;
+    gesture.moved = true;
+    if (gesture.kind === "pan") {
+      camera.current = { zoom: view.zoom, x: gesture.from.x + event.clientX - gesture.x, y: gesture.from.y + event.clientY - gesture.y };
+      state.untouched = false;
+      surface.current!.style.setProperty("cursor", "grabbing");
+    } else {
+      // The node is where the pointer is, with no easing: its neighbours follow on their springs.
+      const at = placeOf(event);
+      if (sim.grip < 0) {
+        grab(sim, gesture.item.index);
+        state.hovered = gesture.item;
+        surface.current!.style.setProperty("cursor", "grabbing");
+        relight();
+      }
+      [sim.gripX, sim.gripY] = [at.x + gesture.dx, at.y + gesture.dy];
+    }
+    redraw();
+  }
+  function up(event: React.PointerEvent) {
+    const state = scene.current;
+    state.pointers.delete(event.pointerId);
+    const gesture = state.gesture;
+    if (!gesture) return;
+    if (gesture.kind === "pinch") {
+      if (!state.pointers.size) state.gesture = null;
+      return;
+    }
+    if (gesture.id !== event.pointerId) return;
+    state.gesture = null;
+    letGo();
+    // The node may have left the pointer behind, or been carried to another.
+    if (gesture.moved) point(event.pointerType === "mouse" && event.type === "pointerup" ? hit(event, 4) : null);
+    surface.current?.style.setProperty("cursor", state.hovered ? "pointer" : "");
+    if (gesture.moved || event.type === "pointercancel") return;
+    // A press that did not move: on a node it picks it, on the ground it lets go of what was picked.
+    if (gesture.kind === "node") pick(gesture.item);
+    else setTrail([]);
+  }
 
   // Escape goes back one step: out of the focus view, then off the item picked, then off the tag, then off the filter.
   const backToGraph = useCallback(() => {
@@ -645,14 +743,9 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
 
   function press(event: React.KeyboardEvent) {
     if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey || event.altKey) return;
-    const pan = {
-      ArrowLeft: [120, 0],
-      ArrowRight: [-120, 0],
-      ArrowUp: [0, 120],
-      ArrowDown: [0, -120],
-    }[event.key];
-    const { x, y, zoom } = camera.current!;
-    if (pan) void setViewport({ zoom, x: x + pan[0], y: y + pan[1] });
+    const pan = { ArrowLeft: [120, 0], ArrowRight: [-120, 0], ArrowUp: [0, 120], ArrowDown: [0, -120] }[event.key];
+    const { x, y, zoom } = scene.current.flight?.to ?? camera.current!;
+    if (pan) go({ zoom, x: x + pan[0], y: y + pan[1] }, step);
     else if (event.key === "+" || event.key === "=") zoomBy(stride);
     else if (event.key === "-") zoomBy(1 / stride);
     else return;
@@ -660,7 +753,6 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
   }
 
   const control = narrow ? "tap" : "sm";
-  const reach = 1600;
   return (
     <div
       ref={frame}
@@ -671,41 +763,23 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
       data-map
       className="absolute inset-0 overflow-hidden bg-graph-board outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
     >
-      <div inert={focused !== null} className={cn("absolute inset-0 transition-opacity duration-200", focused && "opacity-0")}>
-        <ReactFlow
-          className="[--xy-attribution-background-color:transparent] [--xy-background-color:transparent]"
-          minZoom={furthest}
-          maxZoom={closest}
-          translateExtent={[
-            [extent.left - reach, extent.top - reach],
-            [extent.right + reach, extent.bottom + reach],
-          ]}
-          onPaneClick={(event) => {
-            const cluster = hit(event);
-            if (!cluster) setTrail([]);
-            else if (cluster.items.length === 1) pick(cluster.lead);
-            else open(cluster);
-          }}
-          onPaneMouseMove={(event) => {
-            if (!event.buttons) point(hit(event));
-          }}
-          onPaneMouseLeave={() => point(null)}
-          zoomOnDoubleClick={false}
-          deleteKeyCode={null}
-          selectionKeyCode={null}
-          multiSelectionKeyCode={null}
-          panActivationKeyCode={null}
-          zoomActivationKeyCode={null}
-          attributionPosition="bottom-left"
-        >
-          <canvas ref={canvas} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full" />
-        </ReactFlow>
+      <div
+        ref={surface}
+        inert={focused !== null}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+        onPointerLeave={() => !scene.current.gesture && point(null)}
+        className={cn("absolute inset-0 touch-none transition-opacity duration-200 select-none", focused && "opacity-0")}
+      >
+        <canvas ref={canvas} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full" />
       </div>
 
       <div ref={panels} inert={focused !== null} className={cn("pointer-events-none absolute inset-0 transition-opacity duration-200", focused && "opacity-0")}>
         <div data-map-covers className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-2">
           <MapSearch items={items} tags={tags} onPick={fly} onTag={(one) => setTag(one.id)} />
-          <LayersMenu items={items} off={off} onOff={setOff} filter={filter} onFilter={setFilter} byCount={byCount} onByCount={setByCount} size={control} />
+          <LayersMenu items={items} off={off} onOff={setOff} filter={filter} onFilter={setFilter} display={display} onDisplay={set} size={control} />
           {tag && (
             <FilterPill name={`#${tag.name}`} count={items.filter((item) => item.tagIds.includes(tag.id)).length} clear={`Stop showing ${tag.name}`} onClear={() => setTag(null)} size={control} />
           )}
@@ -720,7 +794,15 @@ function Board({ items, tags }: { items: PlacedItem[]; tags: GraphTag[] }) {
           )}
         </div>
         <div data-map-cover className={cn("absolute end-3", narrow ? "bottom-6" : "bottom-3")}>
-          <ZoomPill onZoom={zoomBy} onFit={() => go(whole())} size={control} />
+          <ZoomPill
+            percent={percent}
+            onZoom={zoomBy}
+            onFit={() => {
+              go(whole());
+              scene.current.untouched = true;
+            }}
+            size={control}
+          />
         </div>
         {pickedShown && (
           <ItemCard

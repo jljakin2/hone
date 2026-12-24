@@ -2,16 +2,14 @@
 
 import { WaypointsIcon } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { settleMap } from "@/lib/graph/actions";
 import { type Graph as GraphData, type Place, placeItems } from "@/lib/graph/graph";
 import { cn } from "@/lib/utils";
 
 import { GraphMap } from "./graph-map";
-import { panelClass } from "./map-panels";
 
 /** The ground, before there is a graph to draw on it. */
 export function MapSkeleton({ children }: { children?: React.ReactNode }) {
@@ -23,41 +21,12 @@ export function MapSkeleton({ children }: { children?: React.ReactNode }) {
 }
 
 /**
- * The whole graph, read like a map (decision 0041). Anything new since it was
- * last open is given a place first, and saved; everything else is where it was.
+ * The whole graph (decision 0041): Obsidian's, with its complaints answered.
+ * Everything is where it was left; anything new since comes in beside what it
+ * is linked to.
  */
-export function Graph({ graph, places: saved }: { graph: GraphData; places: Place[] }) {
-  const [settled, setSettled] = useState<Place[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [tries, setTries] = useState(0);
-
-  const places = settled ?? saved;
-  const placed = useMemo(() => new Set(places.map((place) => place.id)), [places]);
-  const missing = graph.items.filter((item) => !placed.has(item.id)).length;
-  // With more new than placed the graph is about to be laid out again, so the old one is not shown first.
-  const waiting = missing > places.length;
-
-  useEffect(() => {
-    if (!missing) return;
-    let left = false;
-    settleMap()
-      .catch(() => ({ error: "" }))
-      .then((result) => {
-        if (left) return;
-        if ("places" in result) setSettled(result.places);
-        else setFailed(true);
-      });
-    return () => {
-      left = true;
-    };
-  }, [missing, tries]);
-
+export function Graph({ graph, places }: { graph: GraphData; places: Place[] }) {
   const items = useMemo(() => placeItems(graph, places), [graph, places]);
-
-  const again = () => {
-    setFailed(false);
-    setTries((count) => count + 1);
-  };
 
   if (!graph.items.length) {
     return (
@@ -77,41 +46,5 @@ export function Graph({ graph, places: saved }: { graph: GraphData; places: Plac
       </Empty>
     );
   }
-  if (waiting && failed) {
-    return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyTitle>The graph couldn’t be drawn</EmptyTitle>
-          <EmptyDescription>Nothing is lost. Check your connection and try again.</EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
-          <Button variant="outline" onClick={again}>
-            Try again
-          </Button>
-        </EmptyContent>
-      </Empty>
-    );
-  }
-  if (waiting) {
-    return (
-      <MapSkeleton>
-        <p role="status" className="text-sm text-pretty text-muted-foreground">
-          Laying out your graph…
-        </p>
-      </MapSkeleton>
-    );
-  }
-  return (
-    <>
-      <GraphMap items={items} tags={graph.tags} />
-      {failed && (
-        <div role="alert" className={cn(panelClass, "absolute inset-x-3 top-16 z-10 mx-auto flex w-fit max-w-full items-center gap-3 py-1.5 ps-3 pe-1.5 text-sm")}>
-          <p className="text-pretty">{missing === 1 ? "1 new item isn’t" : `${missing} new items aren’t`} on the graph yet.</p>
-          <Button size="sm" variant="outline" onClick={again}>
-            Try again
-          </Button>
-        </div>
-      )}
-    </>
-  );
+  return <GraphMap items={items} tags={graph.tags} />;
 }

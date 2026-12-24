@@ -18,6 +18,7 @@
   --color-graph-board: var(--graph-board);
   --color-graph-line: var(--graph-line);
   --color-graph-ink: var(--graph-ink);
+  --color-graph-accent: var(--graph-accent);
   --color-graph-idea: var(--graph-idea);
   --color-graph-question: var(--graph-question);
   --color-graph-quote: var(--graph-quote);
@@ -93,21 +94,23 @@
      wrote (docs/brand.md). */
   --hone: oklch(0.854 0.157 84.1);
   --hone-foreground: oklch(0.191 0 0);
-  /* The graph, drawn like a set of blocks: a white ground, flat pastel fills
-     (the first four are the owner's: butter, coral, sky, mint) and one thin
-     charcoal line for every outline and every link. Atomic essays take the
-     terracotta. Ink is for a count written on a fill. */
-  --graph-board: oklch(1 0 0);
-  --graph-line: oklch(0.38 0 0);
-  --graph-ink: oklch(0.24 0 0);
-  --graph-idea: oklch(0.94 0.085 100);
-  --graph-question: oklch(0.8 0.095 22);
-  --graph-quote: oklch(0.78 0.085 228);
-  --graph-story: oklch(0.84 0.095 152);
-  --graph-experiment: oklch(0.81 0.075 300);
-  --graph-plain: oklch(0.93 0 0);
-  --graph-source: oklch(0.915 0.03 80);
-  --graph-essay: oklch(0.7 0.115 45);
+  /* The graph, drawn as Obsidian draws its own: filled shapes with no outline
+     on the page's ground, and thin grey lines. A primitive's dot takes its
+     kind's colour, calm and a little muted, each dark enough to be seen as a
+     small dot on white; a source is neutral; an atomic essay and whatever is
+     lit take the terracotta. Ink is for a lit line past the first step. */
+  --graph-board: var(--background);
+  --graph-line: oklch(0.6 0 0);
+  --graph-ink: oklch(0.36 0 0);
+  --graph-accent: oklch(0.6 0.13 45);
+  --graph-idea: oklch(0.63 0.085 250);
+  --graph-question: oklch(0.63 0.11 330);
+  --graph-quote: oklch(0.66 0.09 170);
+  --graph-story: oklch(0.7 0.105 85);
+  --graph-experiment: oklch(0.6 0.12 295);
+  --graph-plain: oklch(0.72 0 0);
+  --graph-source: oklch(0.5 0 0);
+  --graph-essay: oklch(0.62 0.13 45);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
@@ -151,18 +154,19 @@
      the amber deepens to an ochre under the same soft white as all the text. */
   --hone: oklch(0.515 0.108 74);
   --hone-foreground: oklch(0.93 0 0);
-  /* The same blocks at night: deeper fills, and the line and ink turn light. */
-  --graph-board: oklch(0.17 0 0);
-  --graph-line: oklch(0.9 0 0);
-  --graph-ink: oklch(0.98 0 0);
-  --graph-idea: oklch(0.5 0.08 95);
-  --graph-question: oklch(0.5 0.1 22);
-  --graph-quote: oklch(0.5 0.085 232);
-  --graph-story: oklch(0.5 0.085 155);
-  --graph-experiment: oklch(0.5 0.085 300);
-  --graph-plain: oklch(0.42 0 0);
-  --graph-source: oklch(0.46 0.025 80);
-  --graph-essay: oklch(0.51 0.115 45);
+  /* The same graph at night: each colour a step lighter, so a small dot
+     still stands off the dark ground. */
+  --graph-line: oklch(0.62 0 0);
+  --graph-ink: oklch(0.86 0 0);
+  --graph-accent: oklch(0.72 0.12 45);
+  --graph-idea: oklch(0.72 0.085 250);
+  --graph-question: oklch(0.72 0.105 330);
+  --graph-quote: oklch(0.74 0.085 170);
+  --graph-story: oklch(0.78 0.1 85);
+  --graph-experiment: oklch(0.7 0.115 295);
+  --graph-plain: oklch(0.6 0 0);
+  --graph-source: oklch(0.7 0 0);
+  --graph-essay: oklch(0.72 0.12 45);
   --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 15%);
   /* Light enough that a focus ring at half strength still shows on the page. */

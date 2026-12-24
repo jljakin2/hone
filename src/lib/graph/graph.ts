@@ -1,7 +1,7 @@
 // What the graph shows: every source, primitive and atomic essay as a node,
 // and the links between them as lines. A tag is never a node.
 
-import { kindPlurals, primitiveKinds, type SourceType } from "@/lib/notes/kinds";
+import { kindPlurals, primitiveKinds } from "@/lib/notes/kinds";
 
 export type PrimitiveKind = (typeof primitiveKinds)[number];
 
@@ -10,10 +10,8 @@ export type Shape = "source" | "primitive" | "essay";
 export type GraphItem = {
   id: string;
   shape: Shape;
-  /** A primitive's kind, which is the colour of its circle. */
+  /** A primitive's kind, which is the colour of its dot. */
   kind: PrimitiveKind | null;
-  /** A source's type, which is the glyph on its square. */
-  sourceType: SourceType | null;
   /** What it is, in the writer's words: "Idea", "Book", "Atomic essay". */
   label: string;
   title: string;
@@ -42,22 +40,28 @@ export type Graph = {
 export type Place = { id: string; x: number; y: number };
 
 /**
- * How far a node reaches from its centre. The three shapes are three sizes of
- * block, and each grows a little with the number of its links.
+ * How far a node reaches from its centre, before the zoom. A primitive is a
+ * dot, a source a small square and an atomic essay a hexagon a little larger;
+ * each grows with the number of its links, as a note does in Obsidian.
  */
 export function radiusOf(shape: Shape, links: number): number {
   const grown = Math.sqrt(links);
-  if (shape === "essay") return 30 + Math.min(8, 2 * grown);
-  if (shape === "source") return 21 + Math.min(11, 2.3 * grown);
-  return 12 + Math.min(10, 3 * grown);
+  if (shape === "essay") return 6 + Math.min(5, 1.1 * grown);
+  if (shape === "source") return 4.2 + Math.min(7, 1.25 * grown);
+  return 3.1 + Math.min(5, 1.2 * grown);
 }
 
 export type PlacedItem = GraphItem & {
-  /** Its number among the placed items. */
+  /** Its number among the items. */
   index: number;
+  /** Where it is now: the simulation moves it. */
   x: number;
   y: number;
+  /** Whether it came with a place kept from the last visit. */
+  placed: boolean;
   r: number;
+  /** Its number when all are put in order of weight: the most linked is 0. */
+  rank: number;
   /** Everything it is linked to on the graph. */
   near: PlacedItem[];
   sources: PlacedItem[];
@@ -65,19 +69,20 @@ export type PlacedItem = GraphItem & {
   essays: PlacedItem[];
 };
 
-/** Joins the items that have a place to their places and to each other. */
+/** Joins the items to their kept places, where they have one, and to each other. */
 export function placeItems(graph: Graph, places: Place[]): PlacedItem[] {
   const at = new Map(places.map((place) => [place.id, place]));
   const placed = new Map<string, PlacedItem>();
   for (const item of graph.items) {
     const place = at.get(item.id);
-    if (!place) continue;
     placed.set(item.id, {
       ...item,
       index: placed.size,
-      x: place.x,
-      y: place.y,
+      x: place?.x ?? 0,
+      y: place?.y ?? 0,
+      placed: Boolean(place),
       r: 0,
+      rank: 0,
       near: [],
       sources: [],
       primitives: [],
@@ -99,6 +104,9 @@ export function placeItems(graph: Graph, places: Place[]): PlacedItem[] {
   for (const item of items) {
     for (const list of [item.near, item.sources, item.primitives, item.essays]) list.sort(byWeight);
   }
+  [...items].sort(byWeight).forEach((item, rank) => {
+    item.rank = rank;
+  });
   return items;
 }
 

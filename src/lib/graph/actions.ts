@@ -2,34 +2,32 @@
 
 import { signedInClient, workspaceId } from "@/lib/supabase/signed-in";
 
-import type { Place } from "./graph";
-import { settle } from "./layout";
-import { getGraph, getPlaces } from "./queries";
+export type MovedPlace = { id: string; x: number; y: number; piece: boolean };
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const edge = 100000;
 
 /**
- * Gives every item without a place on the graph one, and says where everything
- * then sits. Read back from the database, so two tabs that open the graph
- * together show the same one.
+ * Keeps where everything sits on the graph, so it opens next time as it was
+ * left. The database takes only places for the writer's own notes and atomic
+ * essays, and drops any for one that has gone since.
  */
-export async function settleMap(): Promise<{ places: Place[] } | { error: string }> {
+export async function saveMapPlaces(places: MovedPlace[]): Promise<{ ok: true } | { error: string }> {
   const supabase = await signedInClient();
+  if (!Array.isArray(places) || places.length > 20000) return { error: "The graph's layout couldn't be kept." };
+  const sent = places
+    .filter((place) => typeof place?.id === "string" && uuid.test(place.id) && Number.isFinite(place.x) && Number.isFinite(place.y))
+    .map(({ id, x, y, piece }) => ({
+      note_id: piece ? null : id,
+      piece_id: piece ? id : null,
+      x: Math.min(edge, Math.max(-edge, x)),
+      y: Math.min(edge, Math.max(-edge, y)),
+    }));
   try {
-    const [graph, places] = await Promise.all([getGraph(supabase), getPlaces(supabase)]);
-    const added = settle(graph, places);
-    if (!added.length) return { places };
-    const pieces = new Set(graph.items.filter((item) => item.piece).map((item) => item.id));
-    const { error } = await supabase.rpc("save_map_places", {
-      p_workspace_id: await workspaceId(supabase),
-      p_places: added.map(({ id, x, y }) => ({
-        note_id: pieces.has(id) ? null : id,
-        piece_id: pieces.has(id) ? id : null,
-        x,
-        y,
-      })),
-    });
+    const { error } = await supabase.rpc("save_map_places", { p_workspace_id: await workspaceId(supabase), p_places: sent });
     if (error) throw error;
-    return { places: await getPlaces(supabase) };
+    return { ok: true };
   } catch {
-    return { error: "The graph couldn't be drawn." };
+    return { error: "The graph's layout couldn't be kept." };
   }
 }
