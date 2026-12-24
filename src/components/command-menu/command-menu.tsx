@@ -171,12 +171,20 @@ export function CommandMenu() {
       heading: "Go to",
       items: [
         { id: "home", label: "Home", icon: HouseIcon, run: () => router.push("/") },
+      ],
+    },
+    {
+      heading: "Library",
+      items: [
         { id: "inbox", label: "Inbox", icon: InboxIcon, run: () => router.push("/inbox") },
         { id: "sources", label: "Sources", icon: LibraryIcon, run: () => router.push("/sources") },
         { id: "notecards", label: "Primitives", icon: NotebookTextIcon, run: () => router.push("/notecards") },
         { id: "essays", label: "Atomic Essays", icon: PenLineIcon, run: () => router.push("/essays") },
-        { id: "graph", label: "Graph", icon: WaypointsIcon, run: () => router.push("/graph") },
       ],
+    },
+    {
+      heading: "Views",
+      items: [{ id: "graph", label: "Graph", icon: WaypointsIcon, run: () => router.push("/graph") }],
     },
     {
       heading: "Commands",
