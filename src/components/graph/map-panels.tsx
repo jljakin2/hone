@@ -225,15 +225,8 @@ export function ItemCard({
 }) {
   const id = useId();
   return (
-    <section
-      ref={ref}
-      tabIndex={-1}
-      aria-labelledby="map-card-title"
-      data-map-card
-      data-map-cover
-      className={cn(panelClass, "flex max-h-[calc(100%-1.5rem)] flex-col overflow-y-auto p-3.5 text-sm shadow-lg outline-none max-sm:max-h-80", className)}
-    >
-      <div className="flex items-center justify-between">
+    <section ref={ref} tabIndex={-1} aria-labelledby="map-card-title" data-map-card data-map-cover className={cn(panelClass, "flex flex-col overflow-hidden p-3.5 text-sm shadow-lg outline-none", className)}>
+      <div className="flex shrink-0 items-center justify-between">
         <KindLine item={item} />
         <Button size="icon-xs" variant="muted" aria-label="Close" onClick={onClose} className="-me-1.5 -mt-1">
           <XIcon aria-hidden="true" />
@@ -265,73 +258,76 @@ export function ItemCard({
       <h2 id="map-card-title" className="mt-1.5 line-clamp-4 shrink-0 text-base leading-snug font-semibold tracking-tight text-pretty wrap-anywhere">
         {item.title}
       </h2>
-      <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-t pt-3">
-        {item.shape !== "source" && (
-          <div className="col-span-2 grid grid-cols-subgrid">
-            <dt className="text-muted-foreground">{item.sources.length > 1 ? "Sources" : "Source"}</dt>
-            <dd className={cn("flex flex-col items-start gap-1", !item.sources.length && "text-muted-foreground")}>
-              {item.sources.length
-                ? item.sources.map((source) => (
-                    <span key={source.id} className="flex flex-col items-start gap-1">
-                      <span className="line-clamp-2 wrap-anywhere">{source.title}</span>
-                      <Button size="xs" variant="outline" aria-label={`Go to source: ${source.title}`} onClick={() => onPick(source)}>
-                        Go to source
-                      </Button>
-                    </span>
-                  ))
-                : "None"}
-            </dd>
-          </div>
-        )}
-        {rowsOf(item).map(({ name, value, none }) => (
-          <div key={name} className="col-span-2 grid grid-cols-subgrid">
-            <dt className="text-muted-foreground">{name}</dt>
-            <dd className={cn("line-clamp-2 wrap-anywhere tabular-nums", none && "text-muted-foreground")}>{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="mt-3 flex items-center justify-between gap-3 border-t pt-3">
-        <span id={`${id}-depth`} className="text-muted-foreground">
-          Steps of links shown
-        </span>
-        <div role="group" aria-labelledby={`${id}-depth`} className="flex gap-0.5 rounded-lg bg-muted p-0.5">
-          {depths.map((one) => (
-            <Button key={one} size={size === "tap" ? "icon" : "icon-xs"} variant="segment" aria-pressed={one === depth} onClick={() => onDepth(one)}>
-              <span className="tabular-nums">{one}</span>
-            </Button>
+      {/* What it is and the ways on from it scroll between its title and the two actions, which are always in reach. */}
+      <div className="-mx-3.5 mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain border-t px-3.5 pb-3">
+        <dl className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 pt-3">
+          {item.shape !== "source" && (
+            <div className="col-span-2 grid grid-cols-subgrid">
+              <dt className="text-muted-foreground">{item.sources.length > 1 ? "Sources" : "Source"}</dt>
+              <dd className={cn("flex flex-col items-start gap-1", !item.sources.length && "text-muted-foreground")}>
+                {item.sources.length
+                  ? item.sources.map((source) => (
+                      <span key={source.id} className="flex flex-col items-start gap-1">
+                        <span className="line-clamp-2 wrap-anywhere">{source.title}</span>
+                        <Button size="xs" variant="outline" aria-label={`Go to source: ${source.title}`} onClick={() => onPick(source)}>
+                          Go to source
+                        </Button>
+                      </span>
+                    ))
+                  : "None"}
+              </dd>
+            </div>
+          )}
+          {rowsOf(item).map(({ name, value, none }) => (
+            <div key={name} className="col-span-2 grid grid-cols-subgrid">
+              <dt className="text-muted-foreground">{name}</dt>
+              <dd className={cn("line-clamp-2 wrap-anywhere tabular-nums", none && "text-muted-foreground")}>{value}</dd>
+            </div>
           ))}
-        </div>
-      </div>
-      {shared.length > 0 && (
-        <div className="mt-3 border-t pt-3">
-          <h3 id={`${id}-shared`} className="text-xs font-medium text-pretty text-muted-foreground">
-            Two steps away, through two or more of its links
-          </h3>
-          <ul aria-labelledby={`${id}-shared`} className="-mx-2 mt-1 max-h-36 overflow-y-auto">
-            {shared.map(({ item: other, through }) => (
-              <li key={other.id}>
-                <Button size={size === "tap" ? "tap" : "sm"} variant="ghost" onClick={() => onPick(other)} className="w-full min-w-0 justify-start">
-                  <ShapeMark item={other} className="size-4" />
-                  <span className="min-w-0 flex-1 truncate text-start font-normal">{other.title}</span>
-                  <span className="text-xs font-normal text-muted-foreground tabular-nums">through {through}</span>
-                </Button>
+        </dl>
+        {tags.length > 0 && (
+          <ul aria-label="Tags" className="mt-3 flex shrink-0 flex-wrap gap-1">
+            {tags.map((tag) => (
+              <li key={tag.id}>
+                <Badge variant="secondary" render={<button type="button" aria-label={`Show everything tagged ${tag.name}`} onClick={() => onTag(tag)} />}>
+                  #{tag.name}
+                </Badge>
               </li>
             ))}
           </ul>
+        )}
+        <div className="mt-3 flex items-center justify-between gap-3 border-t pt-3">
+          <span id={`${id}-depth`} className="text-muted-foreground">
+            Steps of links shown
+          </span>
+          <div role="group" aria-labelledby={`${id}-depth`} className="flex gap-0.5 rounded-lg bg-muted p-0.5">
+            {depths.map((one) => (
+              <Button key={one} size={size === "tap" ? "icon" : "icon-xs"} variant="segment" aria-pressed={one === depth} onClick={() => onDepth(one)}>
+                <span className="tabular-nums">{one}</span>
+              </Button>
+            ))}
+          </div>
         </div>
-      )}
-      {tags.length > 0 && (
-        <ul aria-label="Tags" className="mt-3 flex max-h-12 shrink-0 flex-wrap gap-1 overflow-hidden">
-          {tags.map((tag) => (
-            <li key={tag.id}>
-              <Badge variant="secondary" render={<button type="button" aria-label={`Show everything tagged ${tag.name}`} onClick={() => onTag(tag)} />}>
-                #{tag.name}
-              </Badge>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="mt-3.5 flex shrink-0 gap-1.5">
+        {shared.length > 0 && (
+          <div className="mt-3 border-t pt-3">
+            <h3 id={`${id}-shared`} className="text-xs font-medium text-pretty text-muted-foreground">
+              Two steps away, through two or more of its links
+            </h3>
+            <ul aria-labelledby={`${id}-shared`} className="-mx-2 mt-1 max-h-36 overflow-y-auto">
+              {shared.map(({ item: other, through }) => (
+                <li key={other.id}>
+                  <Button size={size === "tap" ? "tap" : "sm"} variant="ghost" onClick={() => onPick(other)} className="w-full min-w-0 justify-start">
+                    <ShapeMark item={other} className="size-4" />
+                    <span className="min-w-0 flex-1 truncate text-start font-normal">{other.title}</span>
+                    <span className="text-xs font-normal text-muted-foreground tabular-nums">through {through}</span>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+      <div className="-mx-3.5 flex shrink-0 gap-1.5 border-t px-3.5 pt-3">
         <Button size={size} onClick={onFocus} className="flex-1">
           Focus
         </Button>

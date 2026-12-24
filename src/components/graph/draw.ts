@@ -20,7 +20,27 @@ export type Paint = {
   muted: string;
   fill: Record<Layer, string>;
   family: string;
+  /** A layer's colour at each strength, already laid on the ground's, so a faded node is painted once and not twice. */
+  toned: Map<string, string>;
 };
+
+/** A layer's colour at some twelfths of its strength, over the ground. */
+function tonedFill(paint: Paint, layer: Layer, level: number): string {
+  if (level >= 12) return paint.fill[layer];
+  const key = `${layer}:${level}`;
+  let colour = paint.toned.get(key);
+  if (!colour) {
+    const pen = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true })!;
+    pen.fillStyle = paint.board;
+    pen.fillRect(0, 0, 1, 1);
+    pen.globalAlpha = level / 12;
+    pen.fillStyle = paint.fill[layer];
+    pen.fillRect(0, 0, 1, 1);
+    const [red, green, blue] = pen.getImageData(0, 0, 1, 1).data;
+    paint.toned.set(key, (colour = `rgb(${red} ${green} ${blue})`));
+  }
+  return colour;
+}
 
 /** The colours and the type, read off the page's tokens, so the theme is the page's. */
 export function readPaint(element: HTMLElement): Paint {
@@ -35,12 +55,14 @@ export function readPaint(element: HTMLElement): Paint {
     muted: token("--muted-foreground"),
     fill: Object.fromEntries(layers.map((layer) => [layer, token(fillToken[layer])])) as Record<Layer, string>,
     family: style.fontFamily,
+    toned: new Map(),
   };
 }
 
 export type Camera = { x: number; y: number; zoom: number };
 
-export type DrawnTitle = { item: PlacedItem; words: Words; alpha: number; on: boolean; strong: boolean };
+/** A title on the graph: `dx` and `dy` are where the middle of its top edge is from the middle of its node. */
+export type DrawnTitle = { item: PlacedItem; words: Words; alpha: number; on: boolean; strong: boolean; dx: number; dy: number; side: number };
 
 /** Every link once: its two ends by item number, and how well linked the two are, from 0 to 1. */
 export type Links = { from: Uint32Array; to: Uint32Array; weight: Float32Array };
@@ -71,6 +93,8 @@ export type View = {
   dim: number;
   picked: PlacedItem | null;
   hovered: PlacedItem | null;
+  /** The node under the writer's finger, which shows it has been taken hold of. */
+  held: PlacedItem | null;
   titles: DrawnTitle[];
   /** The writer's own settings: how large the nodes and how thick the lines, where 1 is the usual. */
   nodeSize: number;
@@ -109,7 +133,7 @@ export function lineLook(weight: number, inward: number): { tone: number; wide: 
   return { tone: shown * light * (tone + (0.85 - tone) * close), wide: wide + (1.1 - wide) * close };
 }
 
-function outline(path: Path2D, shape: PlacedItem["shape"], x: number, y: number, reach: number) {
+function outline(path: CanvasPath, shape: PlacedItem["shape"], x: number, y: number, reach: number) {
   if (shape === "source") {
     const half = reach * squareHalf;
     path.roundRect(x - half, y - half, half * 2, half * 2, half * 0.3);
@@ -124,7 +148,28 @@ function outline(path: Path2D, shape: PlacedItem["shape"], x: number, y: number,
   }
 }
 
-type Stroke = { path: Path2D; wide: number; tone: number };
+// Each line and each node is its own small stroke or fill. One long path of
+// them all, which reads as less work, is several times slower to paint: its
+// bounds are the whole screen, and the painter walks all of it for every edge.
+type Stroke = { ends: number[]; wide: number; tone: number };
+
+function strokeEach(pen: CanvasRenderingContext2D, ends: number[]) {
+  if (pen.lineWidth < 1) {
+    // Hairlines are the one case where a single path is the quicker.
+    pen.beginPath();
+    for (let at = 0; at < ends.length; at += 4) {
+      pen.moveTo(ends[at], ends[at + 1]);
+      pen.lineTo(ends[at + 2], ends[at + 3]);
+    }
+    return pen.stroke();
+  }
+  for (let at = 0; at < ends.length; at += 4) {
+    pen.beginPath();
+    pen.moveTo(ends[at], ends[at + 1]);
+    pen.lineTo(ends[at + 2], ends[at + 3]);
+    pen.stroke();
+  }
+}
 
 function lines(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
   const { width, height, camera, items, links, off, bright, lit, litLinks, dim } = view;
@@ -132,7 +177,7 @@ function lines(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
   // The look of a line is worked out once for each of a few weights, not once a line.
   const looks = Array.from({ length: 9 }, (_, at) => lineLook(at / 8, inward));
   const plain = new Map<number, Stroke>();
-  const steps: (Path2D | null)[] = [null, null, null, null];
+  const steps: (number[] | null)[] = [null, null, null, null];
   for (let at = 0; at < links.from.length; at += 1) {
     const [a, b] = [links.from[at], links.to[at]];
     if (off[a] || off[b]) continue;
@@ -140,10 +185,7 @@ function lines(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
     const [bx, by] = [items[b].x * camera.zoom + camera.x, items[b].y * camera.zoom + camera.y];
     if (Math.max(ax, bx) < 0 || Math.min(ax, bx) > width || Math.max(ay, by) < 0 || Math.min(ay, by) > height) continue;
     const step = litLinks ? litLinks[at] : 0;
-    if (step) {
-      (steps[step] ??= new Path2D()).moveTo(ax, ay);
-      steps[step]!.lineTo(bx, by);
-    }
+    if (step) (steps[step] ??= []).push(ax, ay, bx, by);
     const look = looks[Math.round(links.weight[at] * 8)];
     let tone = look.tone;
     // What is pointed at or picked keeps its own lines at any zoom; the rest fade under it.
@@ -153,26 +195,26 @@ function lines(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
     if (!level) continue;
     const key = Math.round(look.wide * 8) * 32 + level;
     let stroke = plain.get(key);
-    if (!stroke) plain.set(key, (stroke = { path: new Path2D(), wide: look.wide, tone: level / 24 }));
-    stroke.path.moveTo(ax, ay);
-    stroke.path.lineTo(bx, by);
+    if (!stroke) plain.set(key, (stroke = { ends: [], wide: look.wide, tone: level / 24 }));
+    stroke.ends.push(ax, ay, bx, by);
   }
-  pen.lineCap = "round";
+  // Every line ends under a node, so its ends need no rounding.
+  pen.lineCap = "butt";
   pen.strokeStyle = paint.line;
   // The light ones first, so a clear line is never under a faint one.
-  for (const { path, wide, tone } of [...plain.values()].sort((one, other) => one.tone - other.tone)) {
+  for (const { ends, wide, tone } of [...plain.values()].sort((one, other) => one.tone - other.tone)) {
     pen.globalAlpha = tone;
     pen.lineWidth = wide * view.lineWidth;
-    pen.stroke(path);
+    strokeEach(pen, ends);
   }
   // The lit ones over them: the first step in the accent, the further ones in ink and lighter.
   for (let step = 3; step >= 1; step -= 1) {
-    const path = steps[step];
-    if (!path) continue;
+    const ends = steps[step];
+    if (!ends) continue;
     pen.globalAlpha = lineTone[step] * dim;
     pen.strokeStyle = step === 1 ? paint.accent : paint.ink;
     pen.lineWidth = (step === 1 ? 1.5 : 1.1) * view.lineWidth;
-    pen.stroke(path);
+    strokeEach(pen, ends);
   }
   // The path walked, over the other lines and under the nodes: one heavier line from item to item.
   if (view.trail.length > 1) {
@@ -198,10 +240,8 @@ function ring(pen: CanvasRenderingContext2D, view: View, item: PlacedItem, room:
 
 function nodes(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
   const { width, height, camera, items, off, bright, lit, dim } = view;
-  // One path for each colour at each strength; what has faded is drawn first, under what has not.
-  const fills = new Map<number, { path: Path2D; layer: Layer; tone: number }>();
-  const under = new Path2D();
-  let anyUnder = false;
+  // What has faded is drawn first, under what has not, in its colour as it is over the ground, so no line shows through it.
+  const shown: { item: PlacedItem; x: number; y: number; reach: number; level: number }[] = [];
   for (const item of items) {
     if (off[item.index]) continue;
     const reach = reachOf(item, camera.zoom, view.nodeSize);
@@ -210,31 +250,27 @@ function nodes(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
     let tone = 1;
     if (lit) tone = 1 - (1 - (lit[item.index] ? stepTone[lit[item.index]] : faded)) * dim;
     else if (bright && !bright[item.index]) tone = faded;
-    const level = Math.round(tone * 12);
-    const layer = layerOf(item);
-    const key = layers.indexOf(layer) * 16 + level;
-    let fill = fills.get(key);
-    if (!fill) fills.set(key, (fill = { path: new Path2D(), layer, tone: level / 12 }));
-    outline(fill.path, item.shape, x, y, reach);
-    if (level < 12) {
-      // The ground first, so no line shows through a faded node.
-      outline(under, item.shape, x, y, reach);
-      anyUnder = true;
-    }
+    shown.push({ item, x, y, reach, level: Math.round(tone * 12) });
   }
-  if (anyUnder) {
-    pen.globalAlpha = 1;
-    pen.fillStyle = paint.board;
-    pen.fill(under);
-  }
-  for (const { path, layer, tone } of [...fills.values()].sort((one, other) => one.tone - other.tone)) {
-    pen.globalAlpha = tone;
-    pen.fillStyle = paint.fill[layer];
-    pen.fill(path);
+  if (lit || bright) shown.sort((one, other) => one.level - other.level);
+  pen.globalAlpha = 1;
+  for (const one of shown) {
+    pen.fillStyle = tonedFill(paint, layerOf(one.item), one.level);
+    pen.beginPath();
+    outline(pen, one.item.shape, one.x, one.y, one.reach);
+    pen.fill();
   }
   // Two steps off and reached through two or more of the picked item's links: a thin ring. The picked item and the one pointed at: a heavier one.
   if (view.shared && lit) {
     for (const item of items) if (view.shared[item.index] && !off[item.index] && dim > 0.5) ring(pen, view, item, 2.5, 1.25, paint.accent);
+  }
+  if (view.held) {
+    const halo = new Path2D();
+    const reach = reachOf(view.held, camera.zoom, view.nodeSize) + 12;
+    halo.arc(view.held.x * camera.zoom + camera.x, view.held.y * camera.zoom + camera.y, reach, 0, Math.PI * 2);
+    pen.globalAlpha = 0.16;
+    pen.fillStyle = paint.accent;
+    pen.fill(halo);
   }
   if (view.hovered && view.hovered !== view.picked && !off[view.hovered.index]) ring(pen, view, view.hovered, 2.5, 1.5, paint.accent);
   if (view.picked) ring(pen, view, view.picked, 3, 2, paint.accent);
@@ -260,8 +296,8 @@ export function draw(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
     pen.fillStyle = strong ? paint.text : paint.muted;
     for (const title of view.titles) {
       if (title.strong !== strong || title.alpha <= 0.01) continue;
-      const x = title.item.x * camera.zoom + camera.x;
-      const top = title.item.y * camera.zoom + camera.y + reachOf(title.item, camera.zoom, view.nodeSize) + 4;
+      const x = title.item.x * camera.zoom + camera.x + title.dx;
+      const top = title.item.y * camera.zoom + camera.y + title.dy;
       if (x < -80 || x > width + 80 || top < -30 || top > height) continue;
       // A thin halo of the ground, so a title reads where a line or a small dot runs behind it.
       pen.globalAlpha = title.alpha * 0.85;
