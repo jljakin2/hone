@@ -8,7 +8,8 @@ import { isKind } from "@/lib/notes/kinds";
 import { signedInClient, workspaceId } from "@/lib/supabase/signed-in";
 
 import { brainDumpMax, claimMax, ideaMax, parseClaim, parseIdea } from "./piece-input";
-import type { GatheredNote } from "./queries";
+import { firstLine } from "./card-words";
+import type { FoundNote } from "./queries";
 
 export type StartState = { error?: string };
 export type PieceResult = { error?: string };
@@ -269,7 +270,7 @@ const findMax = 8;
 export async function findNotes(
   rawQuery: string,
   leaveOutIds: string[] = [],
-): Promise<{ notes: GatheredNote[]; leftOut: boolean }> {
+): Promise<{ notes: FoundNote[]; leftOut: boolean }> {
   const query = rawQuery.trim().slice(0, titleMax);
   if (!query) return { notes: [], leftOut: false };
   const leaveOut = new Set(leaveOutIds.filter(isUuid).map((id) => id.toLowerCase()));
@@ -277,14 +278,33 @@ export async function findNotes(
   const supabase = await signedInClient();
   const { data, error } = await supabase
     .from("notes")
-    .select("id, title, kind")
+    .select("id, title, kind, source, body")
     .ilike("title", titlePattern(query))
     .order("title")
     .limit(findMax + leaveOut.size);
   if (error) throw error;
   const kept = data.filter((note) => !leaveOut.has(note.id));
   return {
-    notes: kept.slice(0, findMax).map((note) => ({ ...note, kind: isKind(note.kind) ? note.kind : null })),
+    notes: kept.slice(0, findMax).map(({ body, ...note }) => ({
+      ...note,
+      kind: isKind(note.kind) ? note.kind : null,
+      line: firstLine(body ?? "", note.title),
+    })),
     leftOut: kept.length < data.length,
   };
+}
+
+const linesMax = 60;
+
+/**
+ * The source and the first line of the writer's own notes, by id, for a list
+ * that has only their titles: a title alone seldom says which note it is.
+ */
+export async function noteLines(ids: string[]): Promise<Record<string, { source: string | null; line: string }>> {
+  const wanted = [...new Set(ids.filter(isUuid).map((id) => id.toLowerCase()))].slice(0, linesMax);
+  if (!wanted.length) return {};
+  const supabase = await signedInClient();
+  const { data, error } = await supabase.from("notes").select("id, title, source, body").in("id", wanted);
+  if (error) throw error;
+  return Object.fromEntries(data.map((note) => [note.id, { source: note.source, line: firstLine(note.body ?? "", note.title) }]));
 }

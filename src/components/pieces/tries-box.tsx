@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { addTry, chooseTry, type Sentence } from "@/lib/pieces/sentences";
+import { cn } from "@/lib/utils";
 
 const newId = () => crypto.randomUUID();
 
@@ -18,10 +19,11 @@ type TriesProps = {
 };
 
 /**
- * Every try the writer wrote at one sentence, opened directly under it, in
- * the page's own type. The writer writes another, and picks the one that goes
- * in the piece. Done, Escape or a press on the page's words closes it. Hone
- * writes nothing here.
+ * Every try the writer wrote at one sentence, as plain lines directly under
+ * it, in the page's own type: the one that goes in the piece reads at full
+ * strength, the rest quieter. A press, or its number typed into the empty
+ * line, picks one; the last line is where another is written. Escape, Done
+ * or a press on the page's words closes them. Hone writes nothing here.
  */
 export function TriesBox({ sentence, onAdd, onChoose, onClose }: TriesProps) {
   const [draft, setDraft] = useState("");
@@ -35,11 +37,13 @@ export function TriesBox({ sentence, onAdd, onChoose, onClose }: TriesProps) {
     setDraft("");
   }
 
+  const choose = (id: string) => onChoose(chooseTry(sentence, id));
+
   return (
     <section
       data-tries=""
       aria-labelledby={headingId}
-      className="my-step-3 flex flex-col gap-step-2 rounded-lg bg-muted/60 p-step-3 font-normal whitespace-normal motion-safe:animate-in motion-safe:duration-150 motion-safe:fade-in-0"
+      className="my-step-2 flex flex-col font-normal whitespace-normal motion-safe:animate-in motion-safe:duration-150 motion-safe:fade-in-0"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
@@ -54,74 +58,76 @@ export function TriesBox({ sentence, onAdd, onChoose, onClose }: TriesProps) {
       <RadioGroup
         aria-label="Which try goes in the atomic essay"
         value={sentence.chosen}
-        onValueChange={(value) =>
-          onChoose(chooseTry(sentence, value as string))
-        }
+        onValueChange={(value) => choose(value as string)}
         className="gap-0"
       >
         {sentence.tries.map((one, i) => (
           <label
             key={one.id}
-            className="-mx-step-2 flex min-h-touch cursor-pointer items-start gap-step-3 rounded-md px-step-2 py-step-2 text-muted-foreground hover:bg-accent has-data-checked:text-foreground md:min-h-0"
+            className="group/try relative flex min-h-touch cursor-pointer items-start gap-step-2 rounded-sm py-step-1 text-muted-foreground hover:text-foreground has-data-checked:text-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring/60 md:min-h-0"
           >
-            <span className="flex h-[calc(var(--reading-size)*var(--reading-leading))] items-center">
-              <RadioGroupItem
-                value={one.id}
-                aria-label={`Try ${i + 1}: ${one.body}`}
-              />
-            </span>
+            <RadioGroupItem unseen value={one.id} aria-label={`Try ${i + 1}: ${one.body}`} />
+            {/* The one that goes in the piece: its number stands at full strength, with a rule beside the line. */}
+            <span
+              aria-hidden="true"
+              className="absolute inset-y-step-1 -start-step-3 hidden w-0.5 rounded-full bg-foreground group-has-data-checked/try:block"
+            />
+            <span className={cn(numberClass, "group-has-data-checked/try:font-medium group-has-data-checked/try:text-foreground")}>{i + 1}</span>
             <span className="min-w-0 flex-1 text-reading">{one.body}</span>
-            <span className="flex h-[calc(var(--reading-size)*var(--reading-leading))] shrink-0 items-center text-caption text-muted-foreground tabular-nums">
-              {i + 1}
-            </span>
           </label>
         ))}
       </RadioGroup>
 
-      <div className="flex flex-col gap-step-2 border-t pt-step-2">
+      {/* A thumb anywhere on the line lands in the field. */}
+      <div
+        className="flex items-start gap-step-2 text-reading md:py-step-1"
+        onClick={(event) => event.currentTarget.querySelector("textarea")?.focus()}
+      >
         <Label htmlFor={fieldId} className="sr-only">
           Write another try
         </Label>
-        {/* A thumb anywhere on the line lands in the field. */}
-        <div className="flex min-h-touch items-center text-reading md:min-h-0" onClick={(event) => event.currentTarget.querySelector("textarea")?.focus()}>
-          <Textarea
-            id={fieldId}
-            autoFocus
-            rows={1}
-            value={draft}
-            variant="page"
-            placeholder="Write another try"
-            onChange={(event) =>
-              setDraft(event.target.value.replace(/[\r\n]+/g, " "))
+        <span aria-hidden="true" className={cn(numberClass, "max-md:mt-step-2")}>
+          +
+        </span>
+        <Textarea
+          id={fieldId}
+          autoFocus
+          rows={1}
+          value={draft}
+          variant="try"
+          placeholder="Write another try"
+          onChange={(event) => setDraft(event.target.value.replace(/[\r\n]+/g, " "))}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              add();
+              return;
             }
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                add();
-              }
-            }}
-          />
-        </div>
-        <div className="flex items-center justify-between gap-step-2">
-          <p className="text-caption text-muted-foreground text-pretty">
-            Enter adds it. Pick the one that stays.{" "}
-            <span className="max-md:hidden">Esc closes.</span>
-          </p>
-          <div className="flex shrink-0 gap-step-1">
-            <Button
-              size="tap"
-              variant="ghost"
-              disabled={!draft.trim()}
-              onClick={add}
-            >
-              Add try
-            </Button>
-            <Button size="tap" variant="outline" onClick={onClose}>
-              Done
-            </Button>
-          </div>
-        </div>
+            // In the empty line a try's number picks it, and the arrows move the choice.
+            if (draft || event.metaKey || event.ctrlKey || event.altKey) return;
+            const at = sentence.tries.findIndex((one) => one.id === sentence.chosen);
+            const to = /^[1-9]$/.test(event.key)
+              ? sentence.tries[Number(event.key) - 1]
+              : event.key === "ArrowUp"
+                ? sentence.tries[at - 1]
+                : event.key === "ArrowDown"
+                  ? sentence.tries[at + 1]
+                  : undefined;
+            if (!to) return;
+            event.preventDefault();
+            choose(to.id);
+          }}
+        />
+        <span className="flex h-[calc(var(--reading-size)*var(--reading-leading))] shrink-0 items-center max-md:mt-step-2">
+          <Button size="tap" variant="quiet" onClick={onClose}>
+            Done
+          </Button>
+        </span>
       </div>
     </section>
   );
 }
+
+// A try's number, on the first line of its words.
+const numberClass =
+  "flex h-[calc(var(--reading-size)*var(--reading-leading))] w-step-4 shrink-0 items-center text-caption text-muted-foreground tabular-nums";

@@ -78,6 +78,7 @@ export async function PieceCrumb({
       title={piece.claim}
       untitled="No claim yet"
       follow='textarea[name="claim"]'
+      cut="end"
     >
       Atomic Essays
     </Crumb>

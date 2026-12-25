@@ -13,6 +13,7 @@ export function Crumb({
   title,
   untitled,
   follow,
+  cut,
 }: {
   href: string;
   /** The list's name. */
@@ -23,6 +24,8 @@ export function Crumb({
   untitled?: string;
   /** A selector for the field on the page that holds the title, so the bar follows it as it is typed. */
   follow?: string;
+  /** Where a long title gives way: its middle, or its end. */
+  cut?: "middle" | "end";
 }) {
   return (
     <span className="flex max-w-full min-w-0 items-center gap-step-1">
@@ -37,7 +40,7 @@ export function Crumb({
           <span aria-hidden="true" className="shrink-0 px-step-1 font-normal text-muted-foreground/60">
             /
           </span>
-          <BarTitle title={title} untitled={untitled} follow={follow} />
+          <BarTitle title={title} untitled={untitled} follow={follow} cut={cut} />
         </>
       )}
     </span>

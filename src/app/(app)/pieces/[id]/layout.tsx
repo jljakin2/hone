@@ -26,8 +26,8 @@ export default function PieceLayout({
       <PageBar
         type="list"
         heading={false}
-        // A phone's bar has room for the steps or the title, and the steps are how the essay is moved through.
-        steadyTitle
+        // One bar for four pages of different types: it runs full width on each, so nothing in it moves between steps.
+        spread
         title={
           <Suspense fallback={<Crumb href="/essays">Atomic Essays</Crumb>}>
             <PieceCrumb params={params} />

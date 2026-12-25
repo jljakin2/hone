@@ -16,6 +16,7 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
@@ -71,7 +72,7 @@ type EditorProps = {
  * the sentence starts and ends, and can fix it. Another try at the sentence
  * opens directly under it. The line under the paragraph is the space before
  * the next one, and holds what this one needs only while it is being written:
- * the sentence's tools, what was taken out, and whether it is saved.
+ * a way to another try, a menu for the rest, and whether it is saved.
  */
 export function ParagraphEditor({
   pieceId,
@@ -112,7 +113,8 @@ export function ParagraphEditor({
   const marks = useMemo(() => {
     const drawn: FieldMark[] = [];
     sentenceRanges(paragraph.placed).forEach(({ start, end }, i) => {
-      if (paragraph.placed[i].tries.length > 1) drawn.push({ from: start, to: end, className: triesMark });
+      // Only where the writer is: a page being read is its words alone.
+      if (focused && paragraph.placed[i].tries.length > 1) drawn.push({ from: start, to: end, className: triesMark });
       if (i === index && focused) drawn.push({ from: start, to: end, className: currentMark, attributes: { "data-sentence": "current" } });
     });
     return drawn;
@@ -155,6 +157,7 @@ export function ParagraphEditor({
   }
 
   const tries = sentence?.tries.length ?? 0;
+  const canJoinBefore = Boolean(sentence) && index > 0;
   const canJoinNext = Boolean(sentence) && index < paragraph.placed.length - 1;
   const canSplit =
     Boolean(sentence) &&
@@ -185,7 +188,11 @@ export function ParagraphEditor({
         </div>
       ) : (
         <div
-          className="relative text-reading"
+          // An empty paragraph is one line: on a phone a thumb anywhere in a taller place lands in it.
+          className={cn("relative text-reading", !text && "max-md:flex max-md:min-h-touch max-md:flex-col max-md:justify-center")}
+          onClick={(event) => {
+            if (!text && event.target === event.currentTarget) field.current?.focusAt(0);
+          }}
           onFocus={(event) => {
             // Not from a drawer the field opened, which sits elsewhere in the page.
             if (!event.currentTarget.contains(event.target)) return;
@@ -216,7 +223,7 @@ export function ParagraphEditor({
             backdrop={() => (
               <div className="min-h-full whitespace-pre-wrap break-words text-transparent">
                 {paragraph.placed.map((one, i) => (
-                  <SentenceMark key={one.id} sentence={one} current={i === index && focused} />
+                  <SentenceMark key={one.id} sentence={one} current={i === index && focused} tried={focused && one.tries.length > 1} />
                 ))}
               </div>
             )}
@@ -230,7 +237,7 @@ export function ParagraphEditor({
       )}
 
       {/* The space between two paragraphs. It is always this tall, so nothing moves when its tools come and go. */}
-      <div className="-ms-step-2 flex min-h-touch items-center gap-step-1 text-caption text-muted-foreground md:min-h-9">
+      <div className="-ms-step-2 mb-step-3 flex min-h-touch items-center gap-step-1 text-caption text-muted-foreground md:min-h-9">
         {mark}
         {current && visited && openIndex < 0 && (
           <div
@@ -238,91 +245,65 @@ export function ParagraphEditor({
             role="toolbar"
             aria-label="This sentence"
           >
-            <Button
-              size="tap"
-              variant="quiet"
-              disabled={!sentence}
-              onClick={openTries}
-              aria-label="Another try"
-              aria-keyshortcuts="Control+Enter Meta+Enter"
-            >
-              {tries > 1 ? `${tries} tries` : "Another try"}
-              <Kbd className="ms-step-1 max-md:hidden">Ctrl ↵</Kbd>
-            </Button>
-            {/* With room, the three ways to move a sentence's edge are named; on a narrow page they are in a menu. */}
-            <span className="hidden items-center gap-step-1 @min-[36rem]/essay:flex">
+            {sentence && (
               <Button
                 size="tap"
                 variant="quiet"
-                disabled={index < 1}
-                onClick={() => joinWith(index - 1)}
+                onClick={openTries}
+                aria-label="Another try"
+                aria-keyshortcuts="Control+Enter Meta+Enter"
               >
-                Join with previous
+                {tries > 1 ? `${tries} tries` : "Another try"}
+                <Kbd className="ms-step-1 max-md:hidden">Ctrl ↵</Kbd>
               </Button>
-              <Button
-                size="tap"
-                variant="quiet"
-                disabled={!canJoinNext}
-                onClick={() => joinWith(index + 1)}
-              >
-                Join with next
-              </Button>
-              <Button
-                size="tap"
-                variant="quiet"
-                disabled={!canSplit}
-                onClick={splitHere}
-              >
-                Split here
-              </Button>
-            </span>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    size="icon-tap"
-                    variant="quiet"
-                    aria-label="More for this sentence"
-                    className="@min-[36rem]/essay:hidden"
-                  />
-                }
-              >
-                <EllipsisIcon aria-hidden="true" strokeWidth={1.5} />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="start"
-                aria-label="More for this sentence"
-              >
-                <DropdownMenuGroup>
-                  <DropdownMenuItem
-                    disabled={index < 1}
-                    onClick={() => joinWith(index - 1)}
-                  >
-                    Join with the sentence before
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={!canJoinNext}
-                    onClick={() => joinWith(index + 1)}
-                  >
-                    Join with the sentence after
-                  </DropdownMenuItem>
-                  <DropdownMenuItem disabled={!canSplit} onClick={splitHere}>
-                    Split at the cursor
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            )}
+            {/* Everything else a sentence or its paragraph offers, asked for. Only what can be done now is listed. */}
+            {(canJoinBefore || canJoinNext || canSplit || paragraph.taken.length > 0) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      size="icon-tap"
+                      variant="quiet"
+                      aria-label="More for this paragraph"
+                    />
+                  }
+                >
+                  <EllipsisIcon aria-hidden="true" strokeWidth={1.5} />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="start"
+                  aria-label="More for this paragraph"
+                >
+                  {(canJoinBefore || canJoinNext || canSplit) && (
+                    <DropdownMenuGroup>
+                      {canJoinBefore && (
+                        <DropdownMenuItem onClick={() => joinWith(index - 1)}>
+                          Join with the sentence before
+                        </DropdownMenuItem>
+                      )}
+                      {canJoinNext && (
+                        <DropdownMenuItem onClick={() => joinWith(index + 1)}>
+                          Join with the sentence after
+                        </DropdownMenuItem>
+                      )}
+                      {canSplit && <DropdownMenuItem onClick={splitHere}>Split at the cursor</DropdownMenuItem>}
+                    </DropdownMenuGroup>
+                  )}
+                  {paragraph.taken.length > 0 && (
+                    <>
+                      {(canJoinBefore || canJoinNext || canSplit) && <DropdownMenuSeparator />}
+                      <DropdownMenuGroup>
+                        <DropdownMenuItem onClick={() => setShowTaken(!showTaken)}>
+                          {showTaken ? "Hide" : "Show"} what was taken out ({paragraph.taken.length})
+                        </DropdownMenuItem>
+                      </DropdownMenuGroup>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
-        )}
-        {paragraph.taken.length > 0 && (
-          <Button
-            size="tap"
-            variant="quiet"
-            aria-expanded={showTaken}
-            onClick={() => setShowTaken(!showTaken)}
-          >
-            Taken out ({paragraph.taken.length})
-          </Button>
         )}
         <div className="ms-auto flex items-center gap-step-2">
           <p
@@ -384,12 +365,12 @@ export function ParagraphEditor({
  * sentences; the rest keep their objects and are not drawn again, so typing
  * keeps up in a long piece.
  */
-const SentenceMark = memo(function SentenceMark({ sentence, current }: { sentence: Sentence; current: boolean }) {
+const SentenceMark = memo(function SentenceMark({ sentence, current, tried }: { sentence: Sentence; current: boolean; tried: boolean }) {
   return (
     <span>
       <span
         data-sentence={current ? "current" : undefined}
-        className={cn(current ? currentMark : "rounded-sm", sentence.tries.length > 1 && triesMark)}
+        className={cn(current ? currentMark : "rounded-sm", tried && triesMark)}
       >
         {textOf(sentence)}
       </span>

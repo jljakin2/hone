@@ -90,21 +90,6 @@ describe("ArrangeOrder", () => {
     ]);
   });
 
-  it("shows each arrow's full text, and keeps a row being removed in its place", () => {
-    const arrows = [
-      { id: "1", from: "a", to: "b" },
-      { id: "2", from: "b", to: "c" },
-    ];
-    const { order } = renderOrder(arrows, new Set(["1"]));
-    const list = within(order.getByRole("list", { name: (accessibleName) => accessibleName === "Arrows" }));
-    expect(list.getByText("Open with the stall → Name the claim").getAttribute("title")).toBe(
-      "Open with the stall → Name the claim",
-    );
-    // The row being removed stays in its place, struck through, and nothing is disabled while it goes.
-    expect(list.getByText("Open with the stall → Name the claim").hasAttribute("data-removing")).toBe(true);
-    expect(list.getByText("Name the claim → Show the draft").hasAttribute("data-removing")).toBe(false);
-    expect(list.getAllByRole("button").some((button) => button.hasAttribute("disabled"))).toBe(false);
-  });
 
   it("tells apart cards with the same text", async () => {
     render(

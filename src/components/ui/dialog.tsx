@@ -58,13 +58,18 @@ function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
 
 function DialogOverlay({
   className,
+  clear = false,
   ...props
-}: DialogPrimitive.Backdrop.Props) {
+}: DialogPrimitive.Backdrop.Props & {
+  /** Dims the page without blurring it, as a drawer does: for a finder, which the writer reads the page beside. */
+  clear?: boolean
+}) {
   return (
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-foreground/10 transition-opacity duration-100 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-xs",
+        "fixed inset-0 isolate z-50 bg-foreground/10 transition-opacity duration-100 data-ending-style:opacity-0 data-starting-style:opacity-0",
+        !clear && "supports-backdrop-filter:backdrop-blur-xs",
         className
       )}
       {...props}
@@ -85,6 +90,9 @@ const dialogContentVariants = cva(
         // A finder: a search field over a long list that scrolls inside it, with a foot. No padding of its own.
         finder:
           "top-[10vh] left-1/2 h-[min(40rem,80vh)] max-w-[calc(100%-2rem)] -translate-x-1/2 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden rounded-xl p-0 data-ending-style:scale-95 data-starting-style:scale-95 sm:max-w-180",
+        // A finder with nothing under its list: as tall as what it has found, up to a finder's height.
+        palette:
+          "top-[10vh] left-1/2 max-h-[min(40rem,80vh)] max-w-[calc(100%-2rem)] -translate-x-1/2 grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-xl p-0 data-ending-style:scale-95 data-starting-style:scale-95 sm:max-w-180",
       },
     },
     defaultVariants: {
@@ -117,7 +125,7 @@ function DialogContent({
   }
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay clear={variant === "finder" || variant === "palette"} />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(dialogContentVariants({ variant }), className)}
@@ -163,8 +171,10 @@ function PhoneDialogContent({
         "px-3 pb-[max(--spacing(3),env(safe-area-inset-bottom))] [&>[data-slot=drawer-content]]:gap-3",
         "bottom-(--keyboard-inset)! max-h-[calc(100dvh-6rem-var(--keyboard-inset))]!",
         // Quick entry: nearly the whole screen, to write in.
-        (variant === "quick" || variant === "finder") &&
-          "[--drawer-content-height:calc(100dvh-2rem-var(--keyboard-inset))]! max-h-none!",
+        variant === "quick" && "[--drawer-content-height:calc(100dvh-2rem-var(--keyboard-inset))]! max-h-none!",
+        // A finder: all the screen under the page's bar, which stays whole above it.
+        (variant === "finder" || variant === "palette") &&
+          "[--drawer-content-height:calc(100dvh-3.5rem-var(--keyboard-inset))]! max-h-none!",
         className
       )}
       style={{ "--keyboard-inset": `${keyboard}px`, ...style } as React.CSSProperties}

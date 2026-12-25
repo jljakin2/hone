@@ -8,7 +8,7 @@ import {
   SplitIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { SidePanel, usePanel } from "@/components/shell/side-panel";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/popover";
 import { noteLine, thingOf } from "@/lib/notes/kinds";
 import type { BoardArrow } from "@/lib/pieces/board-order";
+import { cardWords } from "@/lib/pieces/card-words";
 import type { BoardCard } from "@/lib/pieces/queries";
 import type { Paragraph } from "@/lib/pieces/sentences";
 import type { ParagraphPlace } from "@/lib/pieces/write-actions";
@@ -400,8 +401,17 @@ export function Write({
 
 /** One quiet mark where the arrows leave the order open, explained when it is pointed at, pressed or reached with Tab. */
 function OrderMark({ pieceId, open }: { pieceId: string; open: string[] }) {
+  const [shown, setShown] = useState(false);
+  // Closed with Escape, focus is back on the mark: it stays closed until the writer comes to it again.
+  const dismissed = useRef(false);
   return (
-    <Popover>
+    <Popover
+      open={shown}
+      onOpenChange={(next) => {
+        if (!next) dismissed.current = true;
+        setShown(next);
+      }}
+    >
       <PopoverTrigger
         openOnHover
         delay={150}
@@ -410,25 +420,31 @@ function OrderMark({ pieceId, open }: { pieceId: string; open: string[] }) {
             variant="quiet"
             size="icon-tap"
             aria-label="The order is open here"
+            onFocus={(event) => {
+              if (!dismissed.current && event.currentTarget.matches(":focus-visible")) setShown(true);
+            }}
+            onBlur={() => {
+              dismissed.current = false;
+            }}
           />
         }
       >
         <SplitIcon aria-hidden="true" strokeWidth={1.5} />
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-80">
+      <PopoverContent side="top" align="start" className="w-80" initialFocus={false}>
         <div className="flex flex-col gap-step-2 text-ui">
-        {open.map((text) => (
-          <p key={text} className="text-pretty">
-            {text}
-          </p>
-        ))}
-        <Link
-          href={`/pieces/${pieceId}/arrange`}
-          className="self-start rounded-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
-        >
-          Check the order on Arrange
-        </Link>
-      </div>
+          {open.map((text) => (
+            <p key={text} className="text-pretty">
+              {text}
+            </p>
+          ))}
+          <Link
+            href={`/pieces/${pieceId}/arrange`}
+            className="self-start rounded-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+          >
+            Check the order on Arrange
+          </Link>
+        </div>
       </PopoverContent>
     </Popover>
   );
@@ -493,6 +509,7 @@ function PointBlock({
 /** An idea, or a gathered note with its body, to read while writing. */
 function CardView({ item, pieceId, noteBody }: { item: WriteItem; pieceId: string; noteBody: string | undefined }) {
   const Icon = item.kind === "idea" ? LightbulbIcon : FileTextIcon;
+  const words = noteBody ? cardWords(noteBody, item.text) : "";
   return (
     <article
       aria-label={item.kind === "idea" ? `Idea: ${item.text}` : `${noteLine(item.noteKind)}: ${item.text}`}
@@ -521,9 +538,9 @@ function CardView({ item, pieceId, noteBody }: { item: WriteItem; pieceId: strin
       </p>
       {item.kind === "note" && (
         <>
-          {noteBody && (
+          {words && (
             <div className="max-h-[40vh] overflow-y-auto text-ui leading-relaxed whitespace-pre-wrap">
-              {noteBody}
+              {words}
             </div>
           )}
           <Link

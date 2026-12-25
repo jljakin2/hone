@@ -104,13 +104,18 @@ export function ArrangeOrder({ order, arrows, names: texts, removing, onDraw, on
           <h3 className="text-xs font-medium text-muted-foreground">Arrows</h3>
           <ul aria-label="Arrows" className="flex flex-col gap-px">
             {arrows.map((arrow) => (
-              <li key={arrow.id} className="flex items-center gap-2 text-sm">
+              <li key={arrow.id} className="flex items-start gap-step-2 border-t py-step-1 text-ui first:border-t-0">
+                {/* Both ends in full, one over the other: an arrow cut off before the card it leads to says nothing. */}
                 <span
-                  className="min-w-0 flex-1 truncate data-removing:text-muted-foreground data-removing:line-through"
+                  className="flex min-w-0 flex-1 flex-col py-step-1 text-pretty data-removing:text-muted-foreground data-removing:line-through"
                   data-removing={removing.has(arrow.id) || undefined}
-                  title={`${name(arrow.from)} → ${name(arrow.to)}`}
                 >
-                  {name(arrow.from)} → {name(arrow.to)}
+                  <span>{name(arrow.from)}</span>
+                  <span className="text-muted-foreground">
+                    <span aria-hidden="true">→ </span>
+                    <span className="sr-only">to </span>
+                    {name(arrow.to)}
+                  </span>
                 </span>
                 <Button
                   variant="quiet"

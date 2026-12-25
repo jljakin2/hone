@@ -22,6 +22,8 @@ export type PieceSummary = {
 export type Idea = { id: string; body: string };
 
 export type GatheredNote = { id: string; title: string; kind: Kind | null };
+/** A note found for a list to pick from, with what tells it from its neighbours: where it is from and how it starts. */
+export type FoundNote = GatheredNote & { source?: string | null; line?: string };
 /** A note with the ids of its tags. */
 export type TaggedNote = GatheredNote & { tagIds: string[] };
 

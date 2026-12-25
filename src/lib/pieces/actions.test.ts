@@ -330,8 +330,8 @@ describe("findNotes", () => {
     });
     expect(await findNotes(" 100% ")).toEqual({
       notes: [
-        { id: noteA, title: "100% paper", kind: "story" },
-        { id: noteB, title: "100% screens", kind: null },
+        { id: noteA, title: "100% paper", kind: "story", line: "" },
+        { id: noteB, title: "100% screens", kind: null, line: "" },
       ],      leftOut: false,
     });
     expect(fake.callsTo("notes", "ilike")[0].args).toEqual(["title", "%100\\%%"]);

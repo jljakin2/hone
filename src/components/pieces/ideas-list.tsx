@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { showStatus } from "@/components/shell/bar-status";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -57,7 +58,18 @@ const oneLine = (value: string) => value.replace(/[\r\n]+/g, " ");
  * Nothing waits on the server (decision 0017): an idea gets its id here, so it
  * is a real row at once, and every change is sent behind the one before it.
  */
-export function IdeasList({ pieceId, ideas, autoFocus }: { pieceId: string; ideas: Idea[]; autoFocus?: boolean }) {
+export function IdeasList({
+  pieceId,
+  ideas,
+  autoFocus,
+  undoFor = 8000,
+}: {
+  pieceId: string;
+  ideas: Idea[];
+  autoFocus?: boolean;
+  /** How long a removed idea can be taken back, in milliseconds. */
+  undoFor?: number;
+}) {
   const [rows, setRows] = useState<Row[]>(ideas);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string>();
@@ -131,21 +143,50 @@ export function IdeasList({ pieceId, ideas, autoFocus }: { pieceId: string; idea
     later(() => addNow(toAdd.current.splice(0)));
   }
 
+  // An idea taken out leaves the list at once, and the bar offers it back.
+  // It leaves the server only once that offer has passed, since its card,
+  // its arrows and the paragraph under it go with it there and nothing could
+  // bring those back. Until then, leaving the page asks first.
+  const leaving = useRef<{ go: () => void } | null>(null);
+  useEffect(() => () => leaving.current?.go(), []);
+
   function remove(id: string) {
     const index = current.current.findIndex((row) => row.id === id);
     const row = current.current[index];
+    if (!row) return;
+    // One taken out before this goes now: the bar offers one idea back.
+    leaving.current?.go();
     update((all) => all.filter((one) => one.id !== id));
     newRef.current?.focus();
-    later(async () => {
-      if (!landed.current.has(id)) return;
-      const result = await send(() => removeIdea(pieceId, id));
-      if (!result.error) {
-        landed.current.delete(id);
-        return;
-      }
-      setError(result.error);
+
+    const release = holdLeaving();
+    const offer = { message: "Idea removed", undo: () => back() };
+    const settled = () => {
+      clearTimeout(timer);
+      leaving.current = null;
+      release();
+      showStatus((said) => (said === offer ? null : said));
+    };
+    const back = () => {
+      settled();
       update((all) => [...all.slice(0, index), row, ...all.slice(index)]);
-    });
+    };
+    const go = () => {
+      settled();
+      later(async () => {
+        if (!landed.current.has(id)) return;
+        const result = await send(() => removeIdea(pieceId, id));
+        if (!result.error) {
+          landed.current.delete(id);
+          return;
+        }
+        setError(result.error);
+        update((all) => [...all.slice(0, index), row, ...all.slice(index)]);
+      });
+    };
+    const timer = setTimeout(go, undoFor);
+    leaving.current = { go };
+    showStatus(offer);
   }
 
   function save(id: string, body: string) {

@@ -33,7 +33,7 @@ const values = () => screen.queryAllByRole("textbox", { name: /^Idea \d+$/ }).ma
 
 describe("IdeasList", () => {
   it("adds an idea on Enter as a real row at once, with its own id, and keeps the cursor in the blank row", async () => {
-    render(<IdeasList pieceId="p1" ideas={ideas} />);
+    render(<IdeasList pieceId="p1" ideas={ideas} undoFor={0} />);
     fireEvent.change(newIdea(), { target: { value: " Paper first " } });
     fireEvent.keyDown(newIdea(), { key: "Enter" });
 
@@ -55,7 +55,7 @@ describe("IdeasList", () => {
   });
 
   it("does nothing on Enter in an empty blank row", () => {
-    render(<IdeasList pieceId="p1" ideas={[]} />);
+    render(<IdeasList pieceId="p1" ideas={[]} undoFor={0} />);
     expect(newIdea().placeholder).toBe("A loose idea, one line");
     fireEvent.keyDown(newIdea(), { key: "Enter" });
     expect(addIdeas).not.toHaveBeenCalled();
@@ -64,7 +64,7 @@ describe("IdeasList", () => {
 
   it("asks before leaving while an idea is refused, and sends it again unchanged on Enter", async () => {
     addIdeas.mockResolvedValueOnce({ error: "That didn't save. Try again." });
-    render(<IdeasList pieceId="p1" ideas={[]} />);
+    render(<IdeasList pieceId="p1" ideas={[]} undoFor={0} />);
     fireEvent.change(newIdea(), { target: { value: "Paper first" } });
     fireEvent.keyDown(newIdea(), { key: "Enter" });
     await waitFor(() => expect(idea(1).getAttribute("aria-invalid")).toBe("true"));
@@ -90,7 +90,7 @@ describe("IdeasList", () => {
     vi.useFakeTimers();
     try {
       addIdeas.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce({});
-      render(<IdeasList pieceId="p1" ideas={[]} />);
+      render(<IdeasList pieceId="p1" ideas={[]} undoFor={0} />);
       fireEvent.change(newIdea(), { target: { value: "Paper first" } });
       fireEvent.keyDown(newIdea(), { key: "Enter" });
       await act(async () => vi.advanceTimersByTimeAsync(0));
@@ -114,7 +114,7 @@ describe("IdeasList", () => {
 
   it("keeps an idea the server refuses, and says why under it", async () => {
     addIdeas.mockResolvedValueOnce({ error: "Keep an idea under 500 characters." });
-    render(<IdeasList pieceId="p1" ideas={[]} />);
+    render(<IdeasList pieceId="p1" ideas={[]} undoFor={0} />);
     fireEvent.change(newIdea(), { target: { value: "Paper first" } });
     fireEvent.keyDown(newIdea(), { key: "Enter" });
     await waitFor(() => expect(idea(1).getAttribute("aria-invalid")).toBe("true"));
@@ -126,7 +126,7 @@ describe("IdeasList", () => {
   it("sends the ideas added while another change is on its way together, in order", async () => {
     let finish = () => {};
     addIdeas.mockImplementationOnce(() => new Promise((done) => (finish = () => done({}))));
-    render(<IdeasList pieceId="p1" ideas={[]} />);
+    render(<IdeasList pieceId="p1" ideas={[]} undoFor={0} />);
     for (const body of ["One", "Two", "Three"]) {
       fireEvent.change(newIdea(), { target: { value: body } });
       fireEvent.keyDown(newIdea(), { key: "Enter" });
@@ -142,7 +142,7 @@ describe("IdeasList", () => {
   });
 
   it("saves an edited idea when the writer moves on, and removes one left empty", async () => {
-    render(<IdeasList pieceId="p1" ideas={ideas} />);
+    render(<IdeasList pieceId="p1" ideas={ideas} undoFor={0} />);
     fireEvent.change(idea(1), { target: { value: "Drafts stall early" } });
     fireEvent.keyDown(idea(1), { key: "Enter" });
     expect(document.activeElement).toBe(idea(2));
@@ -163,7 +163,7 @@ describe("IdeasList", () => {
   });
 
   it("moves ideas with the buttons or Alt and an arrow, and removes one", async () => {
-    render(<IdeasList pieceId="p1" ideas={[...ideas, { id: "i3", body: "Paper first" }]} />);
+    render(<IdeasList pieceId="p1" ideas={[...ideas, { id: "i3", body: "Paper first" }]} undoFor={0} />);
     expect(
       (
         screen.getByRole("button", {
@@ -199,7 +199,7 @@ describe("IdeasList", () => {
 
   it("says why under an edit the server refuses", async () => {
     updateIdea.mockResolvedValue({ error: "Keep an idea under 500 characters." });
-    render(<IdeasList pieceId="p1" ideas={ideas} />);
+    render(<IdeasList pieceId="p1" ideas={ideas} undoFor={0} />);
     fireEvent.change(idea(1), { target: { value: "Changed" } });
     fireEvent.blur(idea(1));
     await waitFor(() => expect(idea(1).getAttribute("aria-invalid")).toBe("true"));
@@ -211,7 +211,7 @@ describe("IdeasList", () => {
   it("puts an idea back when the server refuses to remove or move it", async () => {
     removeIdea.mockResolvedValue({ error: "That idea is gone." });
     reorderIdeas.mockResolvedValue({ error: "Those ideas changed." });
-    render(<IdeasList pieceId="p1" ideas={ideas} />);
+    render(<IdeasList pieceId="p1" ideas={ideas} undoFor={0} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Remove idea 1" }));
     expect(values()).toEqual(["A claim is a bet"]);
@@ -225,7 +225,7 @@ describe("IdeasList", () => {
   it("sends the order the server can take, with ideas added meanwhile and none it refused", async () => {
     let finish = () => {};
     addIdeas.mockImplementationOnce(() => new Promise((done) => (finish = () => done({}))));
-    render(<IdeasList pieceId="p1" ideas={ideas} />);
+    render(<IdeasList pieceId="p1" ideas={ideas} undoFor={0} />);
     const enter = async (body: string) => {
       fireEvent.change(newIdea(), { target: { value: body } });
       fireEvent.keyDown(newIdea(), { key: "Enter" });
@@ -248,7 +248,7 @@ describe("IdeasList", () => {
     );
     let finish = () => {};
     updateIdea.mockImplementationOnce(() => new Promise((done) => (finish = () => done({}))));
-    render(<IdeasList pieceId="p1" ideas={ideas} />);
+    render(<IdeasList pieceId="p1" ideas={ideas} undoFor={0} />);
     // Something on its way, so the next two go together.
     fireEvent.change(idea(1), { target: { value: "Changed" } });
     fireEvent.blur(idea(1));
@@ -279,8 +279,10 @@ describe("IdeasList", () => {
     removeIdea.mockImplementationOnce(() => new Promise((done) => (refuse = () => done({ error: "That idea is gone." }))));
     let land = () => {};
     addIdeas.mockImplementationOnce(() => new Promise((done) => (land = () => done({}))));
-    render(<IdeasList pieceId="p1" ideas={ideas} />);
+    render(<IdeasList pieceId="p1" ideas={ideas} undoFor={0} />);
     fireEvent.click(screen.getByRole("button", { name: "Remove idea 1" }));
+    // The offer to take it back passes, and the removal is on its way.
+    await act(async () => new Promise<void>((done) => setTimeout(done)));
     fireEvent.change(newIdea(), { target: { value: "Added meanwhile" } });
     fireEvent.keyDown(newIdea(), { key: "Enter" });
     expect(values()).toEqual(["A claim is a bet", "Added meanwhile"]);
@@ -297,7 +299,7 @@ describe("IdeasList", () => {
   it("keeps sending changes after one that the server answered with a redirect", async () => {
     const redirected = Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;push;/sign-in;307;" });
     addIdeas.mockRejectedValueOnce(redirected).mockResolvedValueOnce({});
-    render(<IdeasList pieceId="p1" ideas={[]} />);
+    render(<IdeasList pieceId="p1" ideas={[]} undoFor={0} />);
     fireEvent.change(newIdea(), { target: { value: "Paper first" } });
     fireEvent.keyDown(newIdea(), { key: "Enter" });
     await waitFor(() => expect(addIdeas).toHaveBeenCalledTimes(1));
@@ -308,7 +310,7 @@ describe("IdeasList", () => {
 
   it("sends nothing to remove an idea the server never had", async () => {
     addIdeas.mockResolvedValue({ error: "Keep an idea under 500 characters." });
-    render(<IdeasList pieceId="p1" ideas={[]} />);
+    render(<IdeasList pieceId="p1" ideas={[]} undoFor={0} />);
     fireEvent.change(newIdea(), { target: { value: "Refused" } });
     fireEvent.keyDown(newIdea(), { key: "Enter" });
     await waitFor(() => expect(idea(1).getAttribute("aria-invalid")).toBe("true"));

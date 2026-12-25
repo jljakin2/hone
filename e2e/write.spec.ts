@@ -117,10 +117,16 @@ test("A14 a writer types under each point in the board's order, keeps every try 
   await selectIn(field, 13, 32);
   await field.press("Backspace");
   await hasWords(field, "First draft. Last one.");
-  await expect(point(page, "Show the draft").getByText("Taken out (1)")).toBeVisible();
+  // What was taken out is listed from the paragraph's menu.
+  const more = point(page, "Show the draft").getByRole("button", { name: "More for this paragraph" });
+  await more.click();
+  await expect(page.getByRole("menuitem", { name: "Show what was taken out (1)" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await saved(page, "Show the draft");
   await page.reload();
-  await point(page, "Show the draft").getByText("Taken out (1)").click();
+  await field.click();
+  await more.click();
+  await page.getByRole("menuitem", { name: "Show what was taken out (1)" }).click();
   const taken = point(page, "Show the draft").getByRole("list", { name: "Taken out" });
   await expect(taken).toContainText("The middle, again.");
   await expect(taken).toContainText("3 tries");

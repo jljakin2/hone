@@ -53,10 +53,12 @@ const buttonVariants = cva(
         bar: "h-control gap-step-1 px-step-2 text-ui [&_svg:not([class*='size-'])]:size-3.5",
         // A choice in a list: as tall as its words, a thumb's height on a phone, a row's on a computer.
         option: "h-auto min-h-touch w-full items-start gap-step-2 px-step-2 py-step-2 text-body md:min-h-row md:text-ui",
+        // A found thing in a finder's list: one line, its parts on the same baseline.
+        found: "h-auto min-h-touch w-full items-center gap-step-3 px-step-2 py-step-1 text-body md:min-h-row md:text-ui",
         // A point's number in the page's margin: figures that line up down the page.
         margin: "h-7 w-10 justify-end px-step-1 text-ui tabular-nums",
         // One of the bar's views where a phone shows them too: a thumb's height there.
-        "bar-tab": "h-control gap-step-1 px-step-2 text-ui max-md:h-touch max-md:px-step-1",
+        "bar-tab": "h-control gap-step-1 px-step-2 text-ui max-md:h-touch max-md:px-step-1 max-md:min-w-touch",
         // A quiet control in the bar with its name beside its icon: the icon alone, a thumb wide, on a phone.
         "bar-panel": "h-control gap-step-1 px-step-2 text-ui max-md:size-touch max-md:px-0 [&_svg:not([class*='size-'])]:size-4",
         // The bar's one primary action: its icon alone on a phone.

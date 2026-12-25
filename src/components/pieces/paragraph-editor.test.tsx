@@ -268,15 +268,18 @@ describe("ParagraphEditor", () => {
 
   it("joins a sentence with the one before or after, and splits one where the cursor is", async () => {
     const { field } = setup({ placed: [sentence("s1", ["Mr."]), sentence("s2", ["Smith came home."], "")], taken: [] });
-    const tools = () => within(screen.getByRole("toolbar", { name: "This sentence" }));
+    // The ways to move a sentence's edge are in the paragraph's menu.
+    const more = async (name: string) => {
+      fireEvent.click(screen.getByRole("button", { name: "More for this paragraph" }));
+      return screen.findByRole("menuitem", { name });
+    };
 
     cursorAt(field, 6);
-    expect((tools().getByRole("button", { name: "Join with next" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(tools().getByRole("button", { name: "Join with previous" }));
+    fireEvent.click(await more("Join with the sentence before"));
     await waitFor(() => expect(lastSaved().placed.map((one) => one.tries[0].body)).toEqual(["Mr. Smith came home."]));
 
     cursorAt(field, "Mr. Smith ".length);
-    fireEvent.click(tools().getByRole("button", { name: "Split here" }));
+    fireEvent.click(await more("Split at the cursor"));
     await waitFor(() =>
       expect(lastSaved().placed.map((one) => one.tries.find((t) => t.id === one.chosen)?.body)).toEqual([
         "Mr. Smith",
@@ -284,20 +287,22 @@ describe("ParagraphEditor", () => {
       ]),
     );
     cursorAt(field, 0);
-    fireEvent.click(tools().getByRole("button", { name: "Join with next" }));
+    fireEvent.click(await more("Join with the sentence after"));
     await waitFor(() => expect(lastSaved().placed).toHaveLength(1));
   });
 
   it("shows sentences taken out of the text, and puts one back with its tries", async () => {
     const { field } = setup();
-    fireEvent.click(screen.getByText("Taken out (1)"));
+    cursorAt(field, 0);
+    fireEvent.click(screen.getByRole("button", { name: "More for this paragraph" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Show what was taken out (1)" }));
     const taken = screen.getByRole("list", { name: "Taken out" });
     expect(taken.textContent).toContain("Four.");
     expect(taken.textContent).toContain("2 tries");
     cursorAt(field, 0);
     fireEvent.click(within(taken).getByRole("button", { name: "Put back" }));
     expect(field.value).toBe("One. Four. Two. Three.");
-    expect(screen.queryByText(/Taken out/)).toBeNull();
+    expect(screen.queryByRole("list", { name: "Taken out" })).toBeNull();
     await waitFor(() => expect(lastSaved().taken).toEqual([]));
   });
 

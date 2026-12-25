@@ -45,7 +45,7 @@ export function PageBar({
   heading = true,
   status = true,
   end = false,
-  steadyTitle = false,
+  spread = false,
 }: {
   type: PageType;
   title: React.ReactNode;
@@ -61,8 +61,14 @@ export function PageBar({
   status?: boolean;
   /** Leaves an empty place at the right end, named `barEndId`, for the page below to fill. */
   end?: boolean;
-  /** Holds the title to one width, whatever it says, so the views after it stay put as titles load and change. A phone drops it. */
-  steadyTitle?: boolean;
+  /**
+   * For a thing with views of different page types, such as an essay's steps:
+   * the bar runs the page's full width on every one of them, the title by the
+   * sidebar's toggle, the views in the middle and the rest at the right, so
+   * nothing in it moves from view to view or as a title loads. A phone's bar
+   * has room for the views or the title, and drops the title.
+   */
+  spread?: boolean;
 }) {
   const Title = heading ? "h1" : "p";
   return (
@@ -70,13 +76,13 @@ export function PageBar({
       data-page-bar=""
       className="sticky top-0 z-20 flex h-bar shrink-0 items-center border-b bg-background"
     >
-      <div className="absolute inset-y-0 start-step-2 z-10 flex items-center">
+      <div className="absolute inset-y-0 start-0 z-10 flex items-center md:start-step-2">
         <SidebarToggle />
       </div>
       <div
         className={cn(
           "relative flex h-full min-w-0 items-center gap-step-2 pe-step-2",
-          type === "canvas" ? "w-full ps-11" : cn(listColumn, wordsInset, "md:pe-step-5"),
+          spread ? "w-full ps-11 md:pe-step-3" : type === "canvas" ? "w-full ps-11" : cn(listColumn, wordsInset, "md:pe-step-5"),
         )}
       >
         {/* A list's name is short and never gives way; the title of what is open is long and does. */}
@@ -84,7 +90,7 @@ export function PageBar({
           className={cn(
             "flex min-w-0 shrink items-baseline gap-step-2",
             count !== undefined && "md:shrink-0",
-            steadyTitle && "max-md:hidden md:w-104",
+            spread && "max-md:hidden md:flex-1 md:basis-0",
           )}
         >
           <Title data-page-title="" className="min-w-0 truncate text-ui font-medium">
@@ -97,8 +103,18 @@ export function PageBar({
           )}
         </div>
         {views}
-        {status && <BarStatus />}
-        {children}
+        {spread ? (
+          // As wide as the title's side, so the views between them sit on the page's centre line.
+          <div className="flex min-w-0 flex-1 basis-0 items-center justify-end gap-step-2">
+            {status && <BarStatus />}
+            {children}
+          </div>
+        ) : (
+          <>
+            {status && <BarStatus />}
+            {children}
+          </>
+        )}
         {end && <div id={barEndId} className="flex shrink-0 items-center gap-step-1" />}
       </div>
     </header>

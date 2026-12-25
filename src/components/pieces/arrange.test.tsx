@@ -29,8 +29,11 @@ vi.mock("@xyflow/react", async () => {
   return {
     ...actual,
     ReactFlowProvider: ({ children }: { children: React.ReactNode }) => children,
-    useReactFlow: () => ({ screenToFlowPosition: (point: { x: number; y: number }) => point, fitView: flow.fitView }),
+    useReactFlow: () => ({ screenToFlowPosition: (point: { x: number; y: number }) => point, fitView: flow.fitView, setViewport: vi.fn() }),
     useViewport: () => ({ x: 0, y: 0, zoom: 1 }),
+    // No card is measured here, so the board is never framed, and every card has room over it.
+    useNodesInitialized: () => false,
+    useViewportStore: () => false,
     Panel: ({ children }: { children: React.ReactNode }) => children,
     // A card's own actions, which the board shows over it once it is picked.
     NodeToolbar: ({ children }: { children: React.ReactNode }) => children,

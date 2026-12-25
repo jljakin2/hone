@@ -12,20 +12,13 @@ import {
   SearchIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSelectedLayoutSegment } from "next/navigation";
+import { useSelectedLayoutSegment } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
 
 import { showStatus } from "@/components/shell/bar-status";
 import { BarAction } from "@/components/shell/list-controls";
 import { togglePanel, usePanel } from "@/components/shell/side-panel";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,8 +35,7 @@ import { type Step, stepHref, stepPaths, steps } from "@/lib/pieces/step";
 import { cn } from "@/lib/utils";
 
 import { BrainDump, type DumpState } from "./brain-dump";
-import { noteFromPiece } from "./gathered-notes";
-import { NoteSearch } from "./open-note";
+import { OpenPrimitive } from "./open-primitive";
 import { PieceSources } from "./piece-sources";
 
 /** The panels an essay's steps keep until they are asked for, by the name each is opened with. */
@@ -52,6 +44,16 @@ export const essayPanels = {
   order: "essay-order",
   outline: "essay-outline",
 } as const;
+
+// A step's name takes the room of its heavier form, so the steps keep their places whichever is the current one.
+const label = (step: Step) => (
+  <span className="grid">
+    <span className="col-start-1 row-start-1">{step}</span>
+    <span aria-hidden="true" className="invisible col-start-1 row-start-1 font-medium">
+      {step}
+    </span>
+  </span>
+);
 
 function useStep(): Step {
   const segment = useSelectedLayoutSegment();
@@ -75,12 +77,12 @@ export function EssaySteps({
   return (
     <nav
       aria-label="Steps"
-      className="flex shrink-0 items-center md:ms-step-2 md:gap-step-1"
+      className="flex shrink-0 items-center md:gap-step-1"
     >
       {steps.map((step) => {
         const mark = step === reached && (
           <>
-            <span aria-hidden="true" className="absolute end-0.5 top-1/2 size-1 -translate-y-2 rounded-full bg-graph-essay" />
+            <span aria-hidden="true" className="absolute end-1 top-1/2 size-1 -translate-y-2 rounded-full bg-graph-essay" />
             <span className="sr-only">, where you left off</span>
           </>
         );
@@ -91,7 +93,7 @@ export function EssaySteps({
             aria-current={step === current ? "step" : undefined}
             className={cn(buttonVariants({ variant: "tab", size: "bar-tab" }), "relative")}
           >
-            {step}
+            {label(step)}
             {mark}
           </Link>
         ) : (
@@ -100,7 +102,7 @@ export function EssaySteps({
             aria-current={step === current ? "step" : undefined}
             className={cn(buttonVariants({ variant: "tab", size: "bar-tab" }), "relative")}
           >
-            {step}
+            {label(step)}
           </span>
         );
       })}
@@ -139,7 +141,6 @@ export function EssayActions({
 }) {
   const step = useStep();
   const panel = usePanel();
-  const router = useRouter();
   const [shownDone, setShownDone] = useOptimistic(done);
   const [, startTransition] = useTransition();
   const [open, setOpen] = useState<"dump" | "sources" | "primitive" | null>(
@@ -286,27 +287,11 @@ export function EssayActions({
         open={open === "sources"}
         onOpenChange={(next) => setOpen(next ? "sources" : null)}
       />
-      <Dialog
+      <OpenPrimitive
+        pieceId={pieceId}
         open={open === "primitive"}
         onOpenChange={(next) => setOpen(next ? "primitive" : null)}
-      >
-        <DialogContent variant="quick">
-          <DialogHeader>
-            <DialogTitle>Open a primitive</DialogTitle>
-            <DialogDescription>
-              In case one sparked this atomic essay. It opens with the way back
-              here.
-            </DialogDescription>
-          </DialogHeader>
-          <NoteSearch
-            label="Open a primitive"
-            onPick={(note) => {
-              setOpen(null);
-              router.push(noteFromPiece(note.id, pieceId));
-            }}
-          />
-        </DialogContent>
-      </Dialog>
+      />
     </div>
   );
 }

@@ -8,12 +8,12 @@ import {
   SearchIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { StoneMap } from "@/components/notes/stone-map";
 import { showStatus } from "@/components/shell/bar-status";
 import { ListEmpty } from "@/components/shell/list-empty";
-import { Mark, markOf } from "@/components/shell/mark";
+import { markOf } from "@/components/shell/mark";
 import { Rows, type RowItem } from "@/components/shell/row";
 import { showPanel, usePanel } from "@/components/shell/side-panel";
 import { Button } from "@/components/ui/button";
@@ -35,9 +35,11 @@ import {
 import {
   findNotes,
   gatherNote,
+  noteLines,
   removeGatheredNote,
 } from "@/lib/pieces/actions";
 import type {
+  FoundNote,
   GatheredNote,
   Idea,
   TagCount,
@@ -46,6 +48,7 @@ import type {
 
 import { saveInOrder } from "./attempt";
 import { essayPanels } from "./essay-bar";
+import { FoundPrimitive, moveThroughRows } from "./found-primitive";
 import { gatherHref, noteFromPiece } from "./gathered-notes";
 
 type GatherProps = {
@@ -248,7 +251,7 @@ export function Gather({
   );
 }
 
-type Found = { query: string; notes: GatheredNote[]; failed?: boolean };
+type Found = { query: string; notes: FoundNote[]; failed?: boolean };
 
 const searchDelay = 150;
 
@@ -283,7 +286,6 @@ function Finder({
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Found>({ query: "", notes: [] });
   const [walking, setWalking] = useState(false);
-  const list = useRef<HTMLDivElement>(null);
   const tagsId = useId();
   const notesId = useId();
 
@@ -322,30 +324,35 @@ function Finder({
           (note) => !underTags.some((one) => one.id === note.id),
         )
       : [];
-  const notes: GatheredNote[] = [...underTags, ...byTitle];
+  const notes: FoundNote[] = [...underTags, ...byTitle];
   const searching = Boolean(typed) && found.query !== typed;
   const tagName = (id: string) => tags.find((tag) => tag.id === id)?.name ?? "";
 
-  // Down from the field goes into the list, and up and down move through it.
-  function move(event: React.KeyboardEvent) {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    const rows = [
-      ...(list.current?.querySelectorAll<HTMLElement>("[data-finder-row]") ??
-        []),
-    ];
-    const at = rows.indexOf(document.activeElement as HTMLElement);
-    const to =
-      event.key === "ArrowDown"
-        ? rows[at + 1]
-        : at <= 0
-          ? list.current
-              ?.closest("[data-finder]")
-              ?.querySelector<HTMLElement>("input")
-          : rows[at - 1];
-    if (!to) return;
-    event.preventDefault();
-    to.focus();
-  }
+  // A title alone seldom says which primitive it is: where each is from and
+  // how it starts are asked for as it comes into the list, and kept.
+  const [lines, setLines] = useState<Record<string, { source: string | null; line: string }>>({});
+  const missing = open
+    ? notes
+        .filter((note) => note.line === undefined && !(note.id in lines))
+        .slice(0, 60)
+        .map((note) => note.id)
+        .join(" ")
+    : "";
+  useEffect(() => {
+    if (!missing) return;
+    let current = true;
+    const ids = missing.split(" ");
+    void noteLines(ids).then(
+      (got) => {
+        // One that is gone is not asked for again.
+        if (current) setLines((had) => ({ ...Object.fromEntries(ids.map((id) => [id, { source: null, line: "" }])), ...had, ...got }));
+      },
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [missing]);
 
   return (
     <Dialog
@@ -353,7 +360,7 @@ function Finder({
       onOpenChange={(next) => showPanel(next ? essayPanels.finder : null)}
     >
       <DialogContent variant="finder" showCloseButton={false}>
-        <div data-finder="" className="contents" onKeyDown={move}>
+        <div data-finder="" className="contents" onKeyDown={moveThroughRows}>
           <div className="flex flex-col border-b md:px-step-4">
             <DialogTitle className="sr-only">Add primitives</DialogTitle>
             <DialogDescription className="sr-only">
@@ -419,7 +426,6 @@ function Finder({
           </div>
 
           <div
-            ref={list}
             className="flex min-h-0 flex-col gap-step-4 overflow-y-auto overscroll-contain py-step-2 md:px-step-2"
           >
             {walking ? (
@@ -479,18 +485,14 @@ function Finder({
                                 type="button"
                                 data-finder-row=""
                                 variant="option"
-                                size="option"
+                                size="found"
                                 aria-pressed={added}
                                 aria-label={`${added ? "Remove" : "Add"} ${note.title}`}
-                                className="items-center gap-step-3"
                                 onClick={() =>
                                   added ? onRemove(note.id) : onAdd(note)
                                 }
                               >
-                                <Mark of={markOf({ kind: note.kind })} />
-                                <span className="min-w-0 flex-1">
-                                  {note.title}
-                                </span>
+                                <FoundPrimitive note={{ ...lines[note.id], ...note }} />
                                 {added ? (
                                   <span className="flex shrink-0 items-center gap-step-1 text-caption text-muted-foreground">
                                     <CheckIcon
