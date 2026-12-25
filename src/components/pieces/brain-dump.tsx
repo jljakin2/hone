@@ -1,122 +1,46 @@
 "use client";
 
 import { cn } from "cn";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useSyncExternalStore } from "react";
 
+import { KeptAside } from "@/components/saving/kept-aside";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { saveBrainDump } from "@/lib/pieces/actions";
 import { brainDumpMax } from "@/lib/pieces/piece-input";
-import { saveBeforeLeaving } from "@/lib/save-before-leaving";
+import { useKept } from "@/lib/use-kept";
 
-import { holdLeaving, persist } from "./attempt";
-import { typingPause } from "./use-paragraph-save";
-
-type Status = "idle" | "saving" | "retrying" | "saved" | "failed";
+import { typingPause } from "./paragraph-editor";
+import { dumpStore } from "./piece-store";
 
 /**
  * The writer's brain dump for this piece: a long, messy text, pasted or typed,
  * kept exactly as it is. It opens beside any step without leaving it. Hone
  * never changes it and makes nothing from it.
  *
- * It saves a moment after typing stops, when the field or the panel is left,
- * and before back or forward by key. One save is sent at a time; words typed
- * meanwhile follow it. A save that does not reach the server is sent again on
- * its own. Until the newest words land, closing the page asks first. Words
- * past the limit are kept in the field, never cut, and not saved until the
+ * Every change is kept on this device at once and sent a moment after typing
+ * stops, so nothing typed offline or just before leaving is lost. Words past
+ * the limit stay in the field, never cut, and the server takes them once the
  * writer makes the text shorter.
  */
 export function BrainDump({ pieceId, text }: { pieceId: string; text: string }) {
-  const [value, setValue] = useState(text);
-  const [status, setStatus] = useState<Status>("idle");
-  const [error, setError] = useState<string>();
-  // Typed since the last save landed.
-  const [unsaved, setUnsaved] = useState(false);
+  const kept = useKept(dumpStore, pieceId, { text }, typingPause);
+  const value = kept.value.text;
   const id = useId();
   const statusId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
-
-  const waiting = useRef<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const sending = useRef<Promise<boolean> | null>(null);
-  const retrying = useRef(false);
-  const release = useRef<(() => void) | null>(null);
-
-  async function sendAll(): Promise<boolean> {
-    for (let next = waiting.current; next !== null; next = waiting.current) {
-      // Too long: kept here, and sent once the writer makes it shorter.
-      if (next.length > brainDumpMax) return false;
-      const sent = next;
-      waiting.current = null;
-      setStatus("saving");
-      const result = await persist(
-        () => saveBrainDump(pieceId, sent),
-        (now) => {
-          retrying.current = now;
-          setStatus(now ? "retrying" : "saving");
-        },
-      );
-      if (result.error) {
-        // The newest words wait for the next try.
-        waiting.current ??= sent;
-        setError(result.error);
-        setStatus("failed");
-        return false;
-      }
-    }
-    release.current?.();
-    release.current = null;
-    setUnsaved(false);
-    setStatus("saved");
-    return true;
-  }
-
-  /** Sends what is waiting now: true once the newest words have landed. */
-  function flush(): Promise<boolean> {
-    clearTimeout(timer.current);
-    if (waiting.current === null && !sending.current) return Promise.resolve(true);
-    sending.current ??= sendAll().finally(() => (sending.current = null));
-    return sending.current;
-  }
-
-  const flushNow = useRef(flush);
-  useEffect(() => {
-    flushNow.current = flush;
-  });
-  useEffect(() => {
-    const stopSaving = saveBeforeLeaving(async () => {
-      if (retrying.current) return false;
-      await flushNow.current();
-      return waiting.current === null;
-    });
-    return () => {
-      stopSaving();
-      void flushNow.current();
-    };
-  }, []);
-
-  function change(next: string) {
-    setValue(next);
-    setError(undefined);
-    setStatus("idle");
-    setUnsaved(true);
-    waiting.current = next;
-    release.current ??= holdLeaving();
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => void flush(), typingPause);
-  }
+  const waiting = useSyncExternalStore(dumpStore.onRetrying, () => dumpStore.isRetrying(pieceId) || dumpStore.isUnkept(pieceId), () => false);
 
   const over = value.length - brainDumpMax;
-  const failing = over > 0 || status === "retrying" || status === "failed";
+  const failing = over > 0 || waiting || Boolean(kept.refusal);
 
   return (
-    <Sheet onOpenChange={(open) => !open && void flush()}>
+    <Sheet onOpenChange={(open) => !open && kept.flush()}>
       <SheetTrigger render={<Button variant="muted" size="xs" />}>
         Brain dump
-        {unsaved && (
+        {failing && (
           <>
-            <span aria-hidden="true" className={cn("size-1.5 rounded-full", failing ? "bg-destructive" : "bg-muted-foreground")} />
+            <span aria-hidden="true" className={cn("size-1.5 rounded-full", over > 0 || kept.refusal ? "bg-destructive" : "bg-muted-foreground")} />
             <span className="sr-only">(not saved yet)</span>
           </>
         )}
@@ -145,8 +69,8 @@ export function BrainDump({ pieceId, text }: { pieceId: string; text: string }) 
             variant="panel"
             value={value}
             aria-describedby={statusId}
-            onChange={(event) => change(event.target.value)}
-            onBlur={() => void flush()}
+            onChange={(event) => kept.change({ text: event.target.value })}
+            onBlur={kept.flush}
           />
           <p id={statusId} aria-live="polite" className="text-xs text-muted-foreground text-pretty">
             {over > 0 ? (
@@ -154,14 +78,14 @@ export function BrainDump({ pieceId, text }: { pieceId: string; text: string }) 
                 {over.toLocaleString("en")} characters over the {brainDumpMax.toLocaleString("en")} limit. Not saved until it is shorter.
               </span>
             ) : (
-              <>
-                {status === "saving" && "Saving…"}
-                {status === "retrying" && "Not saved yet. Retrying."}
-                {status === "saved" && "Saved"}
-                {status === "failed" && <span className="text-destructive">{error}</span>}
-              </>
+              <span className="text-destructive">{kept.refusal}</span>
             )}
           </p>
+          {kept.aside.map((words, i) => (
+            <KeptAside key={i} what="The brain dump" onUse={() => kept.takeAside(words)} onDrop={() => kept.dropAside(words)}>
+              {words.text}
+            </KeptAside>
+          ))}
         </div>
       </SheetContent>
     </Sheet>

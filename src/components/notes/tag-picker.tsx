@@ -55,7 +55,8 @@ export function TagPicker({
   function save(change: Promise<TagResult>, undo?: () => void, then?: (result: TagResult) => void) {
     setError(undefined);
     startTransition(async () => {
-      const result = await change;
+      // A change that never reached the server (offline, a dropped connection) is said like any other that failed.
+      const result = await change.catch((): TagResult => ({ error: "That tag didn't save. Try again." }));
       if (result.error) {
         undo?.();
         setError(result.error);

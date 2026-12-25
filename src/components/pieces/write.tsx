@@ -18,7 +18,7 @@ import { noteFromPiece } from "./gathered-notes";
 import { ParagraphEditor } from "./paragraph-editor";
 
 /** A paragraph as the page gets it: where it lives and what is written. */
-export type WriteParagraph = { place: ParagraphPlace; revision: number; paragraph: Paragraph };
+export type WriteParagraph = { place: ParagraphPlace; paragraph: Paragraph };
 
 type WriteProps = {
   pieceId: string;
@@ -86,7 +86,6 @@ export function Write({ pieceId, items, cards, arrows, paragraphs, gone, noteBod
         key={entry.place.id}
         pieceId={pieceId}
         place={entry.place}
-        revision={entry.revision}
         initial={entry.paragraph}
         labelledBy={headingId}
         current={current === entry.place.id}

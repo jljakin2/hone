@@ -1,5 +1,6 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -49,8 +50,14 @@ export function SteppingStones({ stones, thing = "primitive" }: { stones: Stones
   function start() {
     setError(undefined);
     startTransition(async () => {
-      const result = await startPieceFromNotes(picked);
-      if (result.error) setError(result.error);
+      try {
+        const result = await startPieceFromNotes(picked);
+        if (result.error) setError(result.error);
+      } catch (error) {
+        // The server's redirect to the new essay is Next.js's to follow; anything else never reached it.
+        unstable_rethrow(error);
+        setError("That didn't start. Try again.");
+      }
     });
   }
 

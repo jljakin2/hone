@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { stubMatchMedia } from "@/test/match-media";
 import type { Paragraph } from "@/lib/pieces/sentences";
+import { clearScopes, openScope } from "@/lib/kept-store";
 
 // The paragraph with the real editor in it, loaded when a test lets it, so the
 // swap from the textarea can be watched. Other tests of the page keep the textarea.
@@ -39,8 +40,13 @@ vi.mock("@/components/editor/load", () => ({
 }));
 
 const saveParagraph = vi.fn();
-vi.mock("@/lib/pieces/write-actions", () => ({
-  saveParagraph: (...args: unknown[]) => saveParagraph(...args),
+// The editor saves through its kept store; the tests read each save as the piece, the place and the paragraph.
+vi.mock("@/lib/pieces/kept-actions", () => ({
+  keepClaim: vi.fn(),
+  keepIdeas: vi.fn(),
+  keepBrainDump: vi.fn(),
+  keepParagraph: (_writer: string, _under: string, kept: { pieceId: string; place: unknown; paragraph: unknown }) =>
+    saveParagraph(kept.pieceId, kept.place, kept.paragraph),
 }));
 
 const { ParagraphEditor } = await import("./paragraph-editor");
@@ -61,7 +67,7 @@ function setup(initial: Paragraph = written) {
   return render(
     <>
       <h3 id="heading">1: The claim</h3>
-      <ParagraphEditor pieceId="p1" place={place} revision={3} initial={initial} labelledBy="heading" current onFocus={() => {}} />
+      <ParagraphEditor pieceId="p1" place={place} initial={initial} labelledBy="heading" current onFocus={() => {}} />
     </>,
   );
 }
@@ -105,6 +111,8 @@ beforeEach(() => {
   gate.reset();
   stubMatchMedia(false);
   saveParagraph.mockReset().mockResolvedValue({});
+  clearScopes();
+  openScope("u1:w1");
 });
 
 afterEach(() => {
@@ -163,7 +171,6 @@ describe("a paragraph with formatting", () => {
             <ParagraphEditor
               pieceId="p1"
               place={{ ...place, id: name }}
-              revision={3}
               initial={written}
               labelledBy={`heading-${name}`}
               current={name === "b"}

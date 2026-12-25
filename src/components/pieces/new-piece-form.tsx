@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { startPiece, type StartState } from "@/lib/pieces/actions";
 import { claimMax } from "@/lib/pieces/piece-input";
+import { useDraft } from "@/lib/use-draft";
 
 import { persist } from "./attempt";
 import { claimFieldClass, claimPlaceholder, oneLine } from "./claim-field";
@@ -18,12 +19,11 @@ import { StepBar } from "./step-bar";
  * again on its own as the same piece, with the claim and the steps on screen.
  */
 export function NewPieceForm() {
-  const [retrying, setRetrying] = useState(false);
   // Plain state, not a transition: a start being sent again must never hold a sidebar click.
   const [pending, setPending] = useState(false);
   const [state, setState] = useState<StartState>({});
-  // Controlled, so a failed start keeps what was typed.
-  const [claim, setClaim] = useState("");
+  // Kept on this device at every key, so a claim typed before Start survives a lost connection, a reload or a closed tab.
+  const [claim, setClaim] = useDraft("new-essay");
   const id = useId();
   const errorId = useId();
   // A writer who leaves while Start is being sent again has moved on: it stops, so it never takes them back.
@@ -40,9 +40,10 @@ export function NewPieceForm() {
     setPending(true);
     setState({});
     try {
-      setState(await persist(() => (left.current ? Promise.resolve({}) : startPiece({}, form)), setRetrying));
+      setState(await persist(() => (left.current ? Promise.resolve({}) : startPiece({}, form))));
     } catch {
       // `persist` throws only the server's redirect to the new piece, which the router follows.
+      setClaim("");
       return;
     }
     setPending(false);
@@ -83,9 +84,6 @@ export function NewPieceForm() {
         />
         <p className="text-sm text-muted-foreground text-pretty">You can change it at any time, or leave it for now.</p>
       </div>
-      <p role="status" className="text-sm text-muted-foreground text-pretty empty:hidden">
-        {retrying ? "Not saved yet. Retrying." : ""}
-      </p>
       {state.error && (
         <p id={errorId} role="alert" className="text-sm text-destructive">
           {state.error}

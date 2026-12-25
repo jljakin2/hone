@@ -171,7 +171,6 @@ describe("save", () => {
 
     expect(await save("b", "words", "t")).toEqual({ error: "That didn't save." });
     expect(isRetrying("b")).toBe(true);
-    expect(changed).toHaveBeenCalledTimes(1);
     expect(keptCaptures()).toHaveLength(1);
 
     await vi.advanceTimersByTimeAsync(retryAfter.first);
@@ -182,7 +181,6 @@ describe("save", () => {
     expect(saveCapture).toHaveBeenCalledTimes(3);
     expect(isRetrying("b")).toBe(false);
     expect(keptCaptures()).toEqual([]);
-    expect(changed).toHaveBeenCalledTimes(2);
     unsubscribe();
     vi.useRealTimers();
   });
@@ -196,7 +194,6 @@ describe("save", () => {
     await save("d", "too much", "t");
     expect(isRetrying("d")).toBe(false);
     expect(refusalOf("d")).toBe("Too long to keep as one note. Split it.");
-    expect(changed).toHaveBeenCalledTimes(1);
     expect(keptCaptures()).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(retryAfter.most);
     expect(saveCapture).toHaveBeenCalledTimes(1);

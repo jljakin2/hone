@@ -1,10 +1,15 @@
+import { changedSomewhereElse } from "@/lib/kept-store";
 import type { Client } from "@/lib/supabase/signed-in";
+import { changedElsewhere, isBases, tokenOf } from "@/lib/token";
 
 import { isKind, type Kind } from "./kinds";
 import { bodyMax, isUuid, sourceMax, sourcePageMax, titleMax } from "./note-input";
 
 // A filed note saves as it is typed (decision 0016). The page sends the whole
-// note each time; the last save to arrive is the note.
+// note each time, with the copies of the server's words it has seen (`bases`).
+// The last save to arrive is the note, unless the note's words changed
+// somewhere else since the device saw them: then that copy stands, the save is
+// refused as a conflict, and the device keeps its own words aside.
 
 export type NoteFields = {
   title: string;
@@ -19,9 +24,19 @@ export type NoteFields = {
    * since the page opened. Words kept before this was said send both.
    */
   setHere?: ("kind" | "source")[];
+  /**
+   * The marks of the server's title and body this device has seen. Words kept
+   * before copies were compared come without, and are taken as they are.
+   */
+  bases?: string[];
 };
 
-export type NoteSaveResult = { error?: string; refused?: true };
+export type NoteSaveResult = { error?: string; refused?: true; token?: string; conflict?: true; current?: NoteFields };
+
+/** The mark of a note's words, its title and body as the server stores them. */
+export function noteToken(title: string, body: string): string {
+  return tokenOf(`${title.trim()}\u0000${body.replace(/\r\n?/g, "\n")}`);
+}
 
 const unexpected = "Not saved yet.";
 const checkViolation = "23514";
@@ -42,7 +57,8 @@ export function isNoteFields(value: unknown): value is NoteFields {
     typeof value.source === "string" &&
     (!("sourcePage" in value) || typeof value.sourcePage === "string") &&
     typeof value.body === "string" &&
-    (!("setHere" in value) || Array.isArray(value.setHere))
+    (!("setHere" in value) || Array.isArray(value.setHere)) &&
+    (!("bases" in value) || isBases(value.bases))
   );
 }
 
@@ -69,11 +85,32 @@ export async function saveNoteFields(supabase: Client, id: string, fields: NoteF
   const source = fields.source.trim();
   const page = fields.sourcePage?.trim();
   const sets = (field: "kind" | "source") => !fields.setHere || fields.setHere.includes(field);
+  const body = fields.body.replace(/\r\n?/g, "\n");
+
+  if (fields.bases) {
+    const stored = await supabase.from("notes").select("title, kind, source, source_page, body").eq("id", id.toLowerCase()).maybeSingle();
+    if (stored.error) return { error: unexpected };
+    if (stored.data && changedElsewhere(noteToken(stored.data.title, stored.data.body), noteToken(title || stored.data.title, body), fields.bases)) {
+      return {
+        error: changedSomewhereElse,
+        refused: true,
+        conflict: true,
+        current: {
+          title: stored.data.title,
+          kind: isKind(stored.data.kind) ? stored.data.kind : fields.kind,
+          source: stored.data.source ?? "",
+          sourcePage: stored.data.source_page ?? "",
+          body: stored.data.body,
+          setHere: [],
+        },
+      };
+    }
+  }
   const words = {
     ...(title ? { title } : {}),
     ...(sets("source") ? { source: source || null } : {}),
     ...(page === undefined ? {} : { source_page: page || null }),
-    body: fields.body.replace(/\r\n?/g, "\n"),
+    body,
     updated_at: new Date().toISOString(),
   };
   const saved = await supabase
@@ -81,15 +118,15 @@ export async function saveNoteFields(supabase: Client, id: string, fields: NoteF
     .update({ ...words, ...(sets("kind") ? { kind: fields.kind } : {}) })
     .eq("id", id.toLowerCase())
     .eq("in_inbox", false)
-    .select("id");
+    .select("title, body");
   // A re-sort may have made it a source or put it in the inbox, where the kind
   // this page knew no longer fits. The words are still the writer's.
   const moved = saved.error ? saved.error.code === checkViolation : !saved.data.length;
   if (saved.error && !moved) return { error: unexpected };
-  if (!moved) return {};
-  const { data, error } = await supabase.from("notes").update(words).eq("id", id.toLowerCase()).select("id");
+  if (!moved) return { token: noteToken(saved.data![0].title, saved.data![0].body) };
+  const { data, error } = await supabase.from("notes").update(words).eq("id", id.toLowerCase()).select("title, body");
   if (error) return { error: unexpected };
   // Gone: deleted here or elsewhere. Trying again would not bring it back.
   if (!data.length) return { error: goneRefusal, refused: true };
-  return {};
+  return { token: noteToken(data[0].title, data[0].body) };
 }

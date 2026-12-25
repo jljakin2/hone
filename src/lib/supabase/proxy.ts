@@ -1,7 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { supabaseEnv } from "./env";
+import { timedFetch } from "./timed-fetch";
 
 // Pages for people who are not signed in: a signed-in person is sent to Home.
 const signedOutPages = ["/sign-in", "/sign-up", "/welcome"];
@@ -20,6 +22,7 @@ export async function updateSession(request: NextRequest) {
   const { url, key } = supabaseEnv();
 
   const supabase = createServerClient(url, key, {
+    global: { fetch: timedFetch() },
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -38,9 +41,19 @@ export async function updateSession(request: NextRequest) {
 
   // Nothing may run between creating the client and this call, or sessions
   // can be dropped at random.
-  const { data } = await supabase.auth.getClaims();
+  const { data, unreachable } = await supabase.auth.getClaims().then(
+    (answer) => ({ data: answer.data, unreachable: isAuthRetryableFetchError(answer.error) }),
+    () => ({ data: null, unreachable: true }),
+  );
   const signedIn = Boolean(data?.claims);
   const { pathname } = request.nextUrl;
+
+  // Sign-in could not be checked because the service did not answer. That is
+  // not the same as signed out: the page says it could not load, with a way to
+  // retry, at the same address.
+  if (unreachable && !signedOutPages.includes(pathname) && pathname !== "/auth/confirm") {
+    return uncached(rewriteTo(request, "/unreachable", response, cacheHeaders));
+  }
 
   if (pathname === "/" && !signedIn) {
     return uncached(rewriteTo(request, "/welcome", response, cacheHeaders));

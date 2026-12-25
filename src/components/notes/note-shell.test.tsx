@@ -115,7 +115,7 @@ describe("deleting a note", () => {
 
     restored({});
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(JSON.parse(fetchMock.mock.calls.at(-1)![1].body).fields).toEqual(typed);
+    expect(JSON.parse(fetchMock.mock.calls.at(-1)![1].body).fields).toMatchObject(typed);
     expect(noteStore.refusalOf(id)).toBeUndefined();
     expect(noteStore.kept()).toEqual([]);
   });

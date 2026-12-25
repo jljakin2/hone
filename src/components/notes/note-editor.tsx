@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { MarkdownField, type MarkdownFieldHandle } from "@/components/editor/markdown-field";
+import { KeptAside } from "@/components/saving/kept-aside";
 import { vaultImages } from "@/components/editor/vault-images";
 import type { OpenedEmbeds } from "@/lib/vault/embeds";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -18,7 +19,6 @@ import { sourcePageMax, titleMax } from "@/lib/notes/note-input";
 import { goneRefusal, type NoteFields } from "@/lib/notes/note-save";
 import { pagePrefix } from "@/lib/notes/source";
 import { saveBeforeLeaving } from "@/lib/save-before-leaving";
-import { cn } from "@/lib/utils";
 
 import { useDeleteNote } from "./note-shell";
 import { noteStore, openNote } from "./note-store";
@@ -36,11 +36,9 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
-const retrying = "Not saved yet. Retrying.";
-
-/** Said only when a save is failing: why it was refused for good, or that it is being tried again. */
+/** Said here only when the server refused the words for good, and why. Whether they are saved is said in one place for the whole app. */
 function saveStatus(id: string): string | null {
-  return noteStore.refusalOf(id) ?? (noteStore.isRetrying(id) ? retrying : null);
+  return noteStore.refusalOf(id) ?? null;
 }
 
 /**
@@ -48,8 +46,9 @@ function saveStatus(id: string): string | null {
  * writer's words as plain text at reading width. There is no save step
  * (decision 0016). Every change is kept in this browser at once and sent
  * behind it; leaving, reloading or losing the connection loses nothing.
- * Nothing is said about saving unless a save is failing. Deleting is in the
- * "…" menu, with an undo.
+ * If the note changed somewhere else while words waited on this device, that
+ * copy is shown and this device's words wait beside it: neither is
+ * overwritten. Deleting is in the "…" menu, with an undo.
  */
 export function NoteEditor({
   note,
@@ -81,6 +80,8 @@ export function NoteEditor({
     body: note.body,
     setHere: [],
   });
+  // Words set aside on this device because the note changed somewhere else meanwhile.
+  const [aside, setAside] = useState<NoteFields[]>([]);
   // An empty title is asked for once the writer has moved on from it.
   const [leftTitle, setLeftTitle] = useState(false);
   const latest = useRef(fields);
@@ -116,15 +117,26 @@ export function NoteEditor({
     const close = openNote(id);
     // Words this browser kept that may not have reached the server: shown, and
     // sent unless the server refused them for good. Those wait for an edit.
-    const kept = noteStore.kept().find((entry) => entry.id === id);
-    const restore = (words: NoteFields) => {
+    // If the note changed somewhere else meanwhile, they are set aside instead.
+    const opened = noteStore.open(id, latest.current);
+    const show = (words: NoteFields) => {
       // Words kept before notes had a page leave the page as the server has it.
       const value = { sourcePage: note.sourcePage ?? "", ...words };
       latest.current = value;
       setFields(value);
-      if (!noteStore.refusalOf(id)) void noteStore.save(id, value);
+      return value;
     };
-    if (kept) restore(kept.value);
+    if (opened.kept) {
+      const value = show(opened.kept);
+      if (!noteStore.refusalOf(id)) void noteStore.save(id, value);
+    }
+    setAside(opened.aside);
+    const stopAside = noteStore.onAside(id, (current) => {
+      clearTimeout(timer.current);
+      timer.current = undefined;
+      if (current) show(current);
+      setAside(noteStore.asideOf(id));
+    });
 
     // A change still waiting goes now if the page is left, hidden or closed.
     // Words for a note that has gone stay on its page to be copied out, and
@@ -152,6 +164,7 @@ export function NoteEditor({
       window.removeEventListener("pagehide", leave);
       document.removeEventListener("visibilitychange", onHidden);
       stopSaving();
+      stopAside();
       leave();
       close();
     };
@@ -268,11 +281,29 @@ export function NoteEditor({
           {dateFormat.format(new Date(note.createdAt))}
         </time>
         {status && (
-          <p role="status" className={cn("ms-1.5 text-pretty", status !== retrying && "text-destructive")}>
+          <p role="status" className="ms-1.5 text-destructive text-pretty">
             {status}
           </p>
         )}
       </div>
+
+      {aside.map((words, i) => (
+        <KeptAside
+          key={i}
+          what={`This ${thing}`}
+          onUse={() => {
+            noteStore.dropAside(id, words);
+            setAside(noteStore.asideOf(id));
+            change({ title: words.title, body: words.body }, true);
+          }}
+          onDrop={() => {
+            noteStore.dropAside(id, words);
+            setAside(noteStore.asideOf(id));
+          }}
+        >
+          {`${words.title}\n\n${words.body}`}
+        </KeptAside>
+      ))}
 
       {children}
 

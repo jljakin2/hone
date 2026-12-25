@@ -1,9 +1,14 @@
 import { createServerClient } from "@supabase/ssr";
 import { io } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { cache } from "react";
 
 import type { Database } from "./database.types";
 import { supabaseEnv } from "./env";
+import { type Deadline, timedFetch } from "./timed-fetch";
+
+// One per page being drawn: React keeps it for the length of the request.
+const pageDeadline = cache((): Deadline => ({ at: 0 }));
 
 // For Server Components, Server Actions and Route Handlers. One per request.
 export async function createClient() {
@@ -12,8 +17,12 @@ export async function createClient() {
   // at request time when a page is prerendered.
   await io();
   const { url, key } = supabaseEnv();
+  // A server action may read after long work of its own, so its reads are each timed alone.
+  const drawing = !(await headers()).has("next-action");
 
   return createServerClient<Database>(url, key, {
+    // No request waits for ever: a page that cannot load says so.
+    global: { fetch: timedFetch(drawing ? pageDeadline() : undefined) },
     cookies: {
       getAll() {
         return cookieStore.getAll();

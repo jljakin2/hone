@@ -4,12 +4,22 @@
 // connection loses nothing. A save that fails is tried again on its own,
 // later and later; one the server refuses for good stops and says why.
 //
+// A store that knows how to mark its words (`tokenOf`) also sends, with every
+// save, the copies of the server's words this device has seen. If the server's
+// copy is none of them, it changed somewhere else while these words waited
+// here: the server's copy stands, and this device's words are set aside, still
+// kept here, for the writer to put back or let go. Neither is overwritten.
+//
 // What is kept belongs to the writer and workspace signed in, its scope: only
 // their words are put back, and signing out forgets everyone's and stops every
 // save still waiting, so nothing typed by one writer reaches another.
 //
 // The inbox's captures (capture-store.ts) and filed notes (note-store.ts) each
-// have a store of their own, sharing the scope.
+// have a store of their own, sharing the scope, as do an atomic essay's claim,
+// ideas, brain dump and paragraphs (components/pieces/piece-store.ts).
+
+import { addSaveSource, saveChanged } from "@/lib/save-state";
+import { changedElsewhere } from "@/lib/token";
 
 /** The signed-in writer and workspace, as `user:workspace`, while the app around the page is there. */
 let current: string | null = null;
@@ -23,13 +33,38 @@ let owner: string | null = null;
 /** First try again after this long, doubling each time up to the most. */
 export const retryAfter = { first: 2000, most: 30_000 };
 
-export type SaveResult = { error?: string; refused?: true };
+export type SaveResult<T = unknown> = {
+  error?: string;
+  refused?: true;
+  /** The mark of the words the server now holds, when it took them. */
+  token?: string;
+  /** With `refused`: the server's copy changed somewhere else. It comes back as `current`. */
+  conflict?: true;
+  current?: T;
+};
 
-const stores = new Set<{ clear: () => void }>();
+/** Said when the server's copy changed somewhere else while words waited on this device. */
+export const changedSomewhereElse = "This changed somewhere else while your words waited on this device.";
+
+const stores = new Set<{ clear: () => void; opened: () => void }>();
+const scopeListeners = new Set<() => void>();
 
 /** Keeps and saves for this writer and workspace from now on. */
 export function openScope(scope: string) {
   current = owner = scope;
+  for (const store of stores) store.opened();
+  for (const listener of scopeListeners) listener();
+}
+
+/** Tells when the writer and workspace signed in are known, or change. */
+export function onScope(listener: () => void): () => void {
+  scopeListeners.add(listener);
+  return () => scopeListeners.delete(listener);
+}
+
+/** The scope the app around the page has open now, if it is there. */
+export function openedScope(): string | null {
+  return current;
 }
 
 /** The writer a scope belongs to, whom the server checks is still the one signed in. */
@@ -51,6 +86,12 @@ export function closeScope(scope: string) {
 export function clearScopes() {
   current = owner = null;
   for (const store of stores) store.clear();
+  // Drafts of fields not sent yet (lib/use-draft.ts) go too.
+  const store = storage();
+  if (store) {
+    const keys = Array.from({ length: store.length }, (_, i) => store.key(i));
+    for (const key of keys) if (key?.startsWith("hone:draft:")) store.removeItem(key);
+  }
 }
 
 function storage(): Storage | null {
@@ -72,67 +113,241 @@ type StoreOptions<T> = {
   /** Where this store's words sit in localStorage, such as `hone:capture:`. */
   prefix: string;
   /** Sends one value to the server for the writer named. */
-  send: (writer: string, id: string, value: T) => Promise<SaveResult>;
+  send: (writer: string, id: string, value: T) => Promise<SaveResult<T>>;
   /** Whether something read back from the browser is a value of this store. */
   isValue: (value: unknown) => value is T;
+  /**
+   * A mark of a value's words (lib/token.ts), the same as the server makes
+   * for the same words. With it, a save says which copies of the server's
+   * words this device has seen, in the value's `bases`.
+   */
+  tokenOf?: (value: T) => string;
+  /** The page where the writer sees this thing. */
+  where?: (id: string, value: T | undefined) => string | undefined;
 };
 
-export function keptStore<T>({ prefix, send, isValue }: StoreOptions<T>) {
-  const queues = new Map<string, Promise<SaveResult>>();
+// How many copies that may have reached the server are remembered for one thing.
+const maybeMost = 6;
+
+export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, where }: StoreOptions<T>) {
+  const queues = new Map<string, Promise<SaveResult<T>>>();
   // What was last asked to be saved, as JSON, to tell an overtaken save.
   const wanted = new Map<string, string>();
-  const retries = new Map<string, { timer: ReturnType<typeof setTimeout>; tries: number }>();
+  const retries = new Map<string, { timer: ReturnType<typeof setTimeout>; tries: number; again: () => void }>();
   // Saves the server refused for good, and why. Each is also marked in the
   // browser, apart from the words, so a later visit neither sends them again
   // nor hides why they were not kept.
   const refusals = new Map<string, string>();
   const refusedPrefix = prefix.replace(/^hone:/, "hone:refused:");
   const refusedKey = (scope: string, id: string) => `${refusedPrefix}${scope}:${id}`;
+  const asidePrefix = prefix.replace(/^hone:/, "hone:aside:");
+  const asideKey = (scope: string, id: string) => `${asidePrefix}${scope}:${id}`;
   const listeners = new Set<() => void>();
+  // Changes typed and not yet answered by the server, for what the app says about saving.
+  const pending = new Set<string>();
+  // Unsaved words this browser could not keep a copy of: leaving would lose them.
+  const unkept = new Set<string>();
+  // The server's words as this device last saw them, by their mark.
+  const known = new Map<string, string>();
+  // Marks of words sent that got no answer: the server may hold any of them.
+  const maybe = new Map<string, string[]>();
+  // Words set aside because the server's copy changed somewhere else. Kept in the browser, apart.
+  const asides = new Map<string, T[]>();
+  const conflictListeners = new Map<string, Set<(current: T | undefined) => void>>();
+  let openedFor: string | null = null;
 
-  function notify() {
-    for (const listener of listeners) listener();
+  /** Tries now every save that is waiting to be tried again. */
+  function retryNow() {
+    for (const { timer, again } of [...retries.values()]) {
+      clearTimeout(timer);
+      again();
+    }
   }
+
+  function notify(landed = false) {
+    for (const listener of listeners) listener();
+    saveChanged(landed);
+  }
+
+  addSaveSource(() => ({
+    sending: [...pending].filter((id) => !retries.has(id)).length,
+    waiting: retries.size,
+    unkept: unkept.size,
+    refused: [...refusals.keys()].map((id) => ({ href: where?.(id, read(id)) })),
+    aside: [...asides].map(([id, values]) => ({ href: where?.(id, values[0]) })),
+  }), retryNow);
 
   function clear() {
     for (const { timer } of retries.values()) clearTimeout(timer);
     retries.clear();
     refusals.clear();
     wanted.clear();
+    // A save still on its way belongs to the writer who left: the next one's saves do not wait behind it.
+    queues.clear();
+    pending.clear();
+    unkept.clear();
+    known.clear();
+    maybe.clear();
+    asides.clear();
+    openedFor = null;
     const store = storage();
     if (store) {
       const keys = Array.from({ length: store.length }, (_, i) => store.key(i));
-      for (const key of keys) if (key?.startsWith(prefix) || key?.startsWith(refusedPrefix)) store.removeItem(key);
+      for (const key of keys) {
+        if (key?.startsWith(prefix) || key?.startsWith(refusedPrefix) || key?.startsWith(asidePrefix)) store.removeItem(key);
+      }
     }
     notify();
   }
-  stores.add({ clear });
+
+  /** On a writer and workspace being known: what this browser holds for them that still needs them. */
+  function opened() {
+    if (openedFor === owner) return;
+    openedFor = owner;
+    refusals.clear();
+    asides.clear();
+    known.clear();
+    maybe.clear();
+    const store = storage();
+    if (store && owner) {
+      const keys = Array.from({ length: store.length }, (_, i) => store.key(i));
+      for (const key of keys) {
+        if (key?.startsWith(`${asidePrefix}${owner}:`)) {
+          const values = readAside(key);
+          if (values.length) asides.set(key.slice(`${asidePrefix}${owner}:`.length), values);
+        } else if (key?.startsWith(`${refusedPrefix}${owner}:`)) {
+          const reason = store.getItem(key);
+          if (reason) refusals.set(key.slice(`${refusedPrefix}${owner}:`.length), reason);
+        }
+      }
+    }
+    notify();
+  }
+  stores.add({ clear, opened });
+
+  // The connection is back: what was waiting goes now rather than at its next try.
+  if (typeof window !== "undefined") window.addEventListener("online", retryNow);
+
+  /** The copies of the server's words a kept value says this device has seen. */
+  const basesOf = (value: T | undefined): string[] | undefined => {
+    const bases: unknown = value && "bases" in value ? value.bases : undefined;
+    return Array.isArray(bases) ? bases.filter((one): one is string => typeof one === "string") : undefined;
+  };
+
+  /** A value's words, without what this device knows of the server's copy. */
+  const plain = (value: T) => JSON.stringify({ ...value, bases: undefined });
+
+  function readAside(key: string): T[] {
+    try {
+      const values: unknown = JSON.parse(storage()?.getItem(key) ?? "[]");
+      return Array.isArray(values) ? values.filter(isValue) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function writeAside(id: string, values: T[], scope = owner) {
+    if (values.length) asides.set(id, values);
+    else asides.delete(id);
+    if (!scope) return;
+    try {
+      if (values.length) storage()?.setItem(asideKey(scope, id), JSON.stringify(values));
+      else storage()?.removeItem(asideKey(scope, id));
+    } catch {
+      // Storage full or refused: the words still show on this page.
+    }
+  }
+
+  /** The kept words for one thing, if this browser holds any. */
+  function read(id: string, scope = owner): T | undefined {
+    if (!scope) return undefined;
+    try {
+      const value: unknown = JSON.parse(storage()?.getItem(`${prefix}${scope}:${id}`) ?? "null");
+      return isValue(value) ? value : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** The value with the copies of the server's words this device has seen, once it has seen any. */
+  function based(id: string, value: T): T {
+    if (!tokenOf) return value;
+    const seen = known.get(id);
+    // Sent from another page than the one that shows it, the words carry what was seen when they were kept.
+    const from = seen !== undefined ? [seen] : basesOf(value);
+    if (!from) return value;
+    return { ...value, bases: [...new Set([...from, ...(maybe.get(id) ?? [])])] };
+  }
+
+  /** Writes again what is kept, after what this device knows of the server's copy changed. */
+  function rebase(id: string, scope: string) {
+    if (scope !== owner) return;
+    const value = read(id, scope);
+    if (value) write(id, based(id, value), scope);
+  }
+
+  function write(id: string, value: T, scope: string): boolean {
+    try {
+      const store = storage();
+      if (!store) return false;
+      store.setItem(`${prefix}${scope}:${id}`, JSON.stringify(value));
+      return true;
+    } catch {
+      // Storage full or refused.
+      return false;
+    }
+  }
+
+  /** Sets this device's words aside: the server's copy changed somewhere else and stands. */
+  function setAside(id: string, value: T, scope: string, currentValue: T | undefined) {
+    const words = { ...value, bases: undefined };
+    const same = (one: T) => tokenOf?.(one) === tokenOf?.(value);
+    const held = asides.get(id) ?? [];
+    if (!held.some(same)) writeAside(id, [...held, words], scope);
+    storage()?.removeItem(`${prefix}${scope}:${id}`);
+    wanted.delete(id);
+    pending.delete(id);
+    unkept.delete(id);
+    maybe.delete(id);
+    const retry = retries.get(id);
+    if (retry) clearTimeout(retry.timer);
+    retries.delete(id);
+    if (currentValue !== undefined && tokenOf) known.set(id, tokenOf(currentValue));
+    for (const listener of conflictListeners.get(id) ?? []) listener(currentValue);
+    notify();
+  }
 
   function retryLater(id: string, value: T, scope: string) {
     const tries = (retries.get(id)?.tries ?? 0) + 1;
     clearTimeout(retries.get(id)?.timer);
     const wait = Math.min(retryAfter.most, retryAfter.first * 2 ** (tries - 1));
-    const timer = setTimeout(() => {
+    const again = () => {
       if (wanted.get(id) === JSON.stringify(value) && owner === scope) void save(id, value);
-    }, wait);
+    };
+    const timer = setTimeout(again, wait);
     const wasFailing = retries.has(id);
-    retries.set(id, { timer, tries });
+    retries.set(id, { timer, tries, again });
     if (!wasFailing) notify();
   }
 
-  function saved(id: string, scope = owner) {
+  function saved(id: string, scope = owner, landed = false) {
     const retry = retries.get(id);
     const refused = refusals.delete(id);
+    const waited = pending.delete(id);
+    const loose = unkept.delete(id);
     if (scope) storage()?.removeItem(refusedKey(scope, id));
     if (retry) {
       clearTimeout(retry.timer);
       retries.delete(id);
     }
-    if (retry || refused) notify();
+    if (retry || refused || waited || loose || landed) notify(landed);
   }
 
   function refuse(id: string, reason: string, scope: string) {
+    // Refused words stay unkept if this browser could not hold them: leaving still asks first.
+    const loose = unkept.has(id);
     saved(id, scope);
+    if (loose) unkept.add(id);
     refusals.set(id, reason);
     try {
       if (reason !== someoneElseSignedIn) storage()?.setItem(refusedKey(scope, id), reason);
@@ -142,13 +357,20 @@ export function keptStore<T>({ prefix, send, isValue }: StoreOptions<T>) {
     notify();
   }
 
-  function keep(id: string, value: T) {
-    if (!owner) return;
-    try {
-      storage()?.setItem(`${prefix}${owner}:${id}`, JSON.stringify(value));
-    } catch {
-      // Storage full or refused: the save to the server still runs.
-    }
+  /**
+   * Keeps these words in this browser until the server has them: true if they
+   * are kept. If they could not be (storage full or refused), the save to the
+   * server still runs, and leaving the page asks first until it lands.
+   */
+  function keep(id: string, value: T): boolean {
+    if (!owner) return false;
+    const kept = write(id, based(id, value), owner);
+    const changed = !pending.has(id) || unkept.has(id) === kept;
+    pending.add(id);
+    if (kept) unkept.delete(id);
+    else unkept.add(id);
+    if (changed) notify();
+    return kept;
   }
 
   function forget(id: string, scope = owner) {
@@ -174,28 +396,68 @@ export function keptStore<T>({ prefix, send, isValue }: StoreOptions<T>) {
     return found;
   }
 
-  function save(id: string, value: T): Promise<SaveResult> {
+  function save(id: string, value: T): Promise<SaveResult<T>> {
     const scope = owner;
     if (!scope) return Promise.resolve({ error: "Not signed in." });
     const asked = JSON.stringify(value);
     wanted.set(id, asked);
+    // What is kept as this save is asked for: anything kept after it was typed since.
+    const keptThen = read(id, scope);
+    if (!pending.has(id)) {
+      pending.add(id);
+      notify();
+    }
     // Overtaken by a newer save, or by signing out or another writer signing in.
     const stale = () => wanted.get(id) !== asked || owner !== scope;
+    let sent = false;
     const run = (queues.get(id) ?? Promise.resolve())
-      .then(async (): Promise<SaveResult> => {
+      .then(async (): Promise<SaveResult<T>> => {
         if (stale()) return {};
         // The app around the page is away for a moment: wait for it.
         if (current !== scope) return { error: "Not saved yet." };
-        return send(writerOf(scope), id, value);
+        sent = true;
+        if (tokenOf) {
+          // From here the server may hold these words, whether or not its answer ever arrives:
+          // the page can be closed first. What is kept says so before they go.
+          maybe.set(id, [...new Set([...(maybe.get(id) ?? []), tokenOf(value)])].slice(-maybeMost));
+          rebase(id, scope);
+        }
+        return send(writerOf(scope), id, based(id, value));
       })
-      .catch((): SaveResult => ({ error: "Not saved yet." }))
+      .catch((): SaveResult<T> => ({ error: "Not saved yet." }))
       .then((result) => {
+        if (sent && tokenOf && owner === scope) {
+          if (!result.error) {
+            // The server holds these words now, whatever was typed since.
+            known.set(id, result.token ?? tokenOf(value));
+            maybe.delete(id);
+            if (stale()) rebase(id, scope);
+          } else if (result.refused) {
+            // Refused: the server does not hold them.
+            const mark = tokenOf(value);
+            maybe.set(id, (maybe.get(id) ?? []).filter((one) => one !== mark));
+            rebase(id, scope);
+          }
+        }
+        if (result.error && result.refused && result.conflict && owner === scope) {
+          // The newest words typed here are the ones set aside, not an older save's.
+          setAside(id, read(id, scope) ?? value, scope, isValue(result.current) ? result.current : undefined);
+          return result;
+        }
         if (stale()) return result;
         if (result.error && result.refused) refuse(id, result.error, scope);
         else if (result.error) retryLater(id, value, scope);
         else {
-          saved(id, scope);
-          forget(id, scope);
+          const newer = read(id, scope);
+          if (newer && plain(newer) !== plain(value) && (!keptThen || plain(newer) !== plain(keptThen))) {
+            // Typed since and not sent yet: those words stay kept, and are still on their way.
+            rebase(id, scope);
+            saved(id, scope, true);
+            pending.add(id);
+          } else {
+            forget(id, scope);
+            saved(id, scope, true);
+          }
         }
         return result;
       });
@@ -203,19 +465,73 @@ export function keptStore<T>({ prefix, send, isValue }: StoreOptions<T>) {
     return run;
   }
 
+  /**
+   * Called by the page that shows a thing, with the server's words as it
+   * loaded them. Answers with the words this browser kept for it, to show and
+   * send, unless the server's copy changed somewhere else meanwhile: then they
+   * are set aside, and the page shows the server's.
+   */
+  function open(id: string, loaded: T): { kept?: T; aside: T[] } {
+    const value = read(id);
+    // A save from this page's own earlier visit is still running: what it knows is newer than the page.
+    if (!wanted.has(id) && tokenOf) {
+      const mark = tokenOf(loaded);
+      const bases = basesOf(value);
+      if (value && bases && owner && !refusals.has(id) && changedElsewhere(mark, tokenOf(value), bases)) {
+        known.set(id, mark);
+        setAside(id, value, owner, undefined);
+        return { aside: asides.get(id) ?? [] };
+      }
+      // What the page loaded is the newest copy seen. An earlier visit's save may still have landed since.
+      known.set(id, mark);
+      const others = bases?.filter((one) => one !== mark) ?? [];
+      if (others.length) maybe.set(id, others);
+      else maybe.delete(id);
+    }
+    return { kept: value, aside: asides.get(id) ?? [] };
+  }
+
   return {
     keep,
     forget,
     kept,
     save,
+    open,
+    /** Words set aside for this thing because the server's copy changed somewhere else. */
+    asideOf(id: string): T[] {
+      return asides.get(id) ?? [];
+    },
+    /** Lets go of words set aside: the writer put them back, or does not want them. */
+    dropAside(id: string, value: T) {
+      writeAside(id, (asides.get(id) ?? []).filter((one) => one !== value));
+      notify();
+    },
+    /** Tells the page showing this thing that its words were set aside, with the server's copy when it sent one. */
+    onAside(id: string, listener: (current: T | undefined) => void): () => void {
+      const set = conflictListeners.get(id) ?? new Set();
+      conflictListeners.set(id, set);
+      set.add(listener);
+      return () => set.delete(listener);
+    },
+    /** Sends everything this writer left unsent in this browser, once. Words refused for good wait for the writer. */
+    sendKept(onResult?: (id: string, result: SaveResult<T>) => void) {
+      for (const { id, value } of kept()) {
+        if (refusals.has(id)) continue;
+        void save(id, value).then((result) => onResult?.(id, result));
+      }
+    },
+    /** Whether leaving now would lose words: unsaved, and not kept in this browser. */
+    isUnkept(id: string): boolean {
+      return unkept.has(id);
+    },
     /** Stops saving something that is gone. */
     stop(id: string) {
       wanted.delete(id);
-      saved(id);
       forget(id);
+      saved(id);
     },
     /** Resolves once every save asked for so far has finished, with how the last one went; with nothing if none was. */
-    whenSaved(id: string): Promise<SaveResult | undefined> {
+    whenSaved(id: string): Promise<SaveResult<T> | undefined> {
       return queues.get(id) ?? Promise.resolve(undefined);
     },
     /** Why the server will not keep these words as they are, if it will not, here or on an earlier visit. */

@@ -72,7 +72,8 @@ export function TieItBack({ noteId, linked }: { noteId: string; linked: StoneNot
     setError(undefined);
     startTransition(async () => {
       change(step);
-      const result = await action();
+      // A link that never reached the server (offline, a dropped connection) is said like any other that failed.
+      const result = await action().catch((): LinkResult => ({ error: "That link didn't save. Try again." }));
       if (result.error) setError(result.error);
     });
   }
