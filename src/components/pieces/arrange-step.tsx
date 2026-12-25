@@ -1,4 +1,3 @@
-import { Skeleton } from "@/components/ui/skeleton";
 import { getBoard } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
 
@@ -25,17 +24,7 @@ export async function ArrangeStep({ params }: { params: Promise<{ id: string }> 
   return <Arrange key={piece.id} pieceId={piece.id} items={items} cards={cards} arrows={arrows} />;
 }
 
+/** The board's place while it loads: the whole page, empty, as the board will be. */
 export function ArrangeSkeleton() {
-  return (
-    <div aria-hidden="true" className="grid grid-cols-1 gap-6 lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[13rem_minmax(0,1fr)_17rem]">
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-4 w-12" />
-        {[0, 1, 2].map((row) => (
-          <Skeleton key={row} className="h-14 w-full" />
-        ))}
-      </div>
-      <Skeleton className="h-[60vh] w-full" />
-      <Skeleton className="hidden h-40 w-full xl:block" />
-    </div>
-  );
+  return <div aria-hidden="true" className="absolute inset-0" />;
 }

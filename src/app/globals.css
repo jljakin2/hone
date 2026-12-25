@@ -247,6 +247,39 @@
   }
 }
 
+/* An essay's page, on Ideas and on Write: one centred column at the measure a
+   note's page uses, read from the room the page has, not from the window.
+   620px at 17px; from 64rem of page, 18px; from 90rem (a 2000px screen with
+   the sidebar open), 700px of words at 20px. */
+@utility essay-column {
+  max-width: 38.75rem;
+  padding-inline: 1.25rem;
+  padding-top: var(--spacing-step-5);
+  @container essay (min-width: 52rem) {
+    padding-top: var(--spacing-step-7);
+  }
+  @container essay (min-width: 64rem) {
+    max-width: 41.25rem;
+    --reading-size: 1.125rem;
+    --reading-leading: 1.7;
+  }
+  @container essay (min-width: 90rem) {
+    max-width: 46.25rem;
+    padding-top: 4rem;
+    --reading-size: 1.25rem;
+    --reading-leading: 1.65;
+  }
+}
+
+/* The column beside an open panel, which stands 20rem wide at the page's right
+   edge: where the two would meet, the column steps aside by just that much,
+   and never past the page's left edge. A phone's panel is a drawer over the page. */
+@utility beside-panel {
+  @variant md {
+    translate: max(calc((100% - 100cqw) / 2), min(0px, calc((100cqw - 100%) / 2 - 20rem))) 0;
+  }
+}
+
 /* Reading type: 17px on a wide screen, and 16px on a phone, where the column
    is already narrow. */
 @utility text-reading {

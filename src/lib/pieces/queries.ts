@@ -77,6 +77,21 @@ export async function listPieces(
   }));
 }
 
+/** The furthest step a piece has anything in: where the writer left off. Null when it is not the writer's to see. */
+export async function getPieceStep(supabase: Client, id: string): Promise<Step | null> {
+  const { data, error } = await supabase
+    .from("pieces")
+    .select(
+      "notes:piece_notes(count), cards:board_cards!board_cards_piece_id_workspace_id_fkey(count), paragraphs:piece_paragraphs!piece_paragraphs_piece_id_workspace_id_fkey(count)",
+    )
+    .eq("id", id)
+    .maybeSingle()
+    .overrideTypes<{ notes: Count; cards: Count; paragraphs: Count } | null, { merge: false }>();
+  if (error) throw error;
+  if (!data) return null;
+  return stepOf({ noteCount: countOf(data.notes), cardCount: countOf(data.cards), paragraphCount: countOf(data.paragraphs) });
+}
+
 /** Whether the writer has any piece at all, done or not. */
 export async function hasPieces(supabase: Client): Promise<boolean> {
   const { count, error } = await supabase.from("pieces").select("id", { count: "exact", head: true });

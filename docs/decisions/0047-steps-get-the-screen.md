@@ -1,0 +1,14 @@
+# 0047: The four essay steps get the screen
+
+Date: 2026-12-25. Each step sat in a window: a second header pinned under the bar, then three columns, so the essay had a quarter of a 2000px screen and little of a phone. The owner asked for the content, with the specifics behind menus and buttons.
+
+- **One bar.** "Atomic Essays / the claim" at one fixed width, then Ideas, Gather, Arrange, Write as the bar's views, which never move; a dot marks the furthest step the essay has anything in. At the right the step's one action (New idea, Add primitives, Order, Outline) and a "⋯" with Mark as done, Brain dump, Sources and Open a primitive. A phone's bar holds the steps and drops the title.
+- **Write is a page.** The claim, then one paragraph per card, no boxes, in the note page's column (620px at 18px on 1440, 700px at 20px on 2000). The line between two paragraphs is always there and holds the sentence's tools, what was taken out and the save state only for the paragraph being written. Tries open under their sentence. An order the arrows leave open is one mark at the paragraph concerned, explained on focus. The outline, with written marks and the card being written under, is a panel; a point's number in the margin opens its card. Points the arrows do not place fold under the essay. No save path changed.
+- **Arrange is a canvas.** The board runs edge to edge and opens with cards at 85 to 125 percent. Wheel and two fingers pan, pinch or Ctrl-wheel zooms. One floating cluster: Add card (the tray), zoom, fit. Each card shows its number and a mark where the order is open; a picked card shows Open and Take off the board over it. The order, the arrows list and Draw an arrow are a panel the board makes room for.
+- **Gather is a list** in the shell's row: the ideas, then what is gathered, with source and tags. More comes from a finder the bar opens: one field over titles and tags, a tag's primitives, the stepping stones.
+- **Ideas** are rows under the claim, which is the page's heading-weight line.
+- **Shell.** `shell/side-panel.tsx` (a panel beside the page, a drawer on a phone), `steadyTitle` on the bar, a row's own removal label, and no date column in a list without dates.
+
+**Rejected.** A Delete in the "⋯": no delete exists for an essay and it would take the writer's words with no way back; it needs its own card. Gathered primitives grouped under the idea each serves: nothing stores that link. Tries as a floating box over the text: they would cover the sentences beside the one being tried. Hiding React Flow's attribution: its licence asks it of Pro subscribers only.
+
+**References.** FLORA and Air (Mobbin, from the coordinating session): the canvas edge to edge, one small floating toolbar at an edge, zoom with it, nothing else. Mural for the feel of pan and zoom. iA Writer for Write: one column of prose and nothing around it. Linear, as in 0045, for the bar.

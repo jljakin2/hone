@@ -3,8 +3,17 @@ import type { ControlProps, EdgeChange, NodeChange, NodeProps, ReactFlowProps } 
 import type { ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { showPanel } from "@/components/shell/side-panel";
+
 import { Arrange, type PlacedCard } from "./arrange";
 import type { ArrangeItem, CardNode } from "./board-card";
+import { essayPanels } from "./essay-bar";
+
+// The order is in a panel the bar opens, and the cards still waiting are behind Add card: both are opened here, as the writer would.
+function open() {
+  act(() => showPanel(essayPanels.order));
+  fireEvent.click(screen.getByRole("button", { name: /^Add card/ }));
+}
 
 // React Flow measures cards in a real browser, which jsdom is not. Here the board
 // renders each card through its node type and keeps the props it was given, so
@@ -21,6 +30,10 @@ vi.mock("@xyflow/react", async () => {
     ...actual,
     ReactFlowProvider: ({ children }: { children: React.ReactNode }) => children,
     useReactFlow: () => ({ screenToFlowPosition: (point: { x: number; y: number }) => point, fitView: flow.fitView }),
+    useViewport: () => ({ x: 0, y: 0, zoom: 1 }),
+    Panel: ({ children }: { children: React.ReactNode }) => children,
+    // A card's own actions, which the board shows over it once it is picked.
+    NodeToolbar: ({ children }: { children: React.ReactNode }) => children,
     Handle: () => null,
     Background: () => null,
     Controls: (props: ControlProps) => {
@@ -85,6 +98,7 @@ afterEach(() => {
 
 function renderBoard(arrows: { id: string; from: string; to: string }[] = []) {
   render(<Arrange pieceId={pieceId} items={[stall, claim, paper]} cards={placed} arrows={arrows} />);
+  open();
 }
 
 const tray = () => within(screen.getByRole("region", { name: "Tray" }));
@@ -166,6 +180,7 @@ describe("Arrange", () => {
     const ideas: ArrangeItem[] = Array.from({ length: 10 }, (_, i) => ({ kind: "idea", id: `i${i}`, text: `Idea ${i}` }));
     actions.placeCard.mockResolvedValue({});
     render(<Arrange pieceId={pieceId} items={ideas} cards={[]} arrows={[]} />);
+    open();
 
     for (const idea of ideas) {
       fireEvent.click(tray().getByRole("button", { name: `Place ${idea.text} on the board` }));
@@ -220,24 +235,6 @@ describe("Arrange", () => {
     await act(async () => finish({}));
     await waitFor(() => expect(actions.drawArrow).toHaveBeenCalledWith(pieceId, "c1", "c2"));
     await waitFor(() => expect(props().edges?.map((edge) => edge.id)).toEqual(["a3"]));
-  });
-
-  it("shows an error apart from the order, where it stays in view, until it is dismissed", async () => {
-    actions.placeCard.mockResolvedValue({ error: "That didn't save. Try again." });
-    renderBoard();
-    fireEvent.click(tray().getByRole("button", { name: "Place Paper beats screens on the board" }));
-    const alert = await screen.findByRole("alert");
-    expect(screen.getByRole("region", { name: "Order" }).contains(alert)).toBe(false);
-    expect(alert.className).toContain("fixed");
-    fireEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("fits the board on load with the same space around the cards as the fit button", () => {
-    renderBoard();
-    expect(props().fitView).toBe(true);
-    expect(props().fitViewOptions).toEqual(flow.controls?.fitViewOptions);
-    expect(props().fitViewOptions?.padding).toMatch(/^\d+(px|%)$/);
   });
 
   it("draws an arrow between two cards and reads the order from it", async () => {
@@ -401,6 +398,8 @@ describe("Arrange", () => {
     fireEvent.click(within(card()).getByRole("button", { name: "Put Name the claim back in the tray" }));
     await waitFor(() => expect(screen.queryByRole("group", { name: "Idea: Name the claim" })).toBeNull());
     expect(actions.returnToTray).toHaveBeenLastCalledWith(pieceId, "c2");
+    // The press on the card closed the tray, as a press outside it does.
+    fireEvent.click(screen.getByRole("button", { name: /^Add card/ }));
     expect(tray().getByRole("button", { name: "Place Name the claim on the board" })).toBeTruthy();
     expect(numbered()).toEqual([]);
   });
@@ -417,6 +416,7 @@ describe("Arrange", () => {
 
   it("opens a note from its card, with a way back to the board", () => {
     render(<Arrange pieceId={pieceId} items={[paper]} cards={[{ id: "c3", item: paper, x: 0, y: 0 }]} arrows={[]} />);
+    open();
     expect(screen.getByRole("link", { name: "Open Paper beats screens" }).getAttribute("href")).toBe(
       "/notes/n1?piece=p1&step=arrange",
     );

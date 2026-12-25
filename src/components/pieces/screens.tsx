@@ -4,11 +4,19 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 
 import { Crumb } from "@/components/shell/crumb";
+import { RowsSkeleton } from "@/components/shell/row";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isUuid } from "@/lib/notes/note-input";
 import { getLinksFrom, listFinishedEssays } from "@/lib/notes/queries";
 import { nearMax } from "@/lib/notes/stones";
-import { getPiece, listPieceSources, listTaggedNotes, listPieces, listTagCounts } from "@/lib/pieces/queries";
+import {
+  getPiece,
+  getPieceStep,
+  listPieceSources,
+  listTaggedNotes,
+  listPieces,
+  listTagCounts,
+} from "@/lib/pieces/queries";
 import { groupBySource } from "@/lib/pieces/sources";
 import type { Step } from "@/lib/pieces/step";
 import { essaysViewCookie, viewFrom } from "@/lib/pieces/view";
@@ -16,16 +24,11 @@ import { createClient } from "@/lib/supabase/server";
 import { visitTime } from "@/lib/visit";
 import { tabTitle } from "@/lib/tab-title";
 
-import { BrainDump } from "./brain-dump";
-import { ClaimField } from "./claim-field";
+import { ClaimField, ClaimSkeleton } from "./claim-field";
+import { EssayActions, EssaySteps } from "./essay-bar";
 import { EssaysViews } from "./essays-view";
 import { Gather } from "./gather";
-import { GatheredNotes } from "./gathered-notes";
 import { IdeasList } from "./ideas-list";
-import { OpenNote } from "./open-note";
-import { PieceDone } from "./piece-done";
-import { PieceSources } from "./piece-sources";
-import { PieceSteps } from "./step-bar";
 
 // The data-reading parts of the piece screens. Each page wraps one in Suspense.
 
@@ -62,54 +65,55 @@ export function pieceTitle(step: Step) {
   };
 }
 
-/** The bar's title on every step of a piece: the essays' list, as the way back, then the claim as it is typed. */
-export async function PieceCrumb({ params }: { params: Promise<{ id: string }> }) {
+/** The bar's title on every step of a piece: the essays' list, as the way back, then the claim as it is typed. A phone's bar holds the steps in its place. */
+export async function PieceCrumb({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
   const piece = await pieceFrom(params);
   return (
-    <Crumb href="/essays" title={piece.claim} untitled="No claim yet" follow='[data-pinned-header] textarea[name="claim"]'>
+    <Crumb
+      href="/essays"
+      title={piece.claim}
+      untitled="No claim yet"
+      follow='textarea[name="claim"]'
+    >
       Atomic Essays
     </Crumb>
   );
 }
 
-/** The step bar with the claim under it, pinned to the top on every step. */
-export async function PieceHeader({ params }: { params: Promise<{ id: string }> }) {
+/** The four steps in the bar, with the one the essay has reached marked. */
+export async function PieceSteps({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
   const piece = await pieceFrom(params);
-  const { groups, unsourced } = groupBySource(await listPieceSources(await createClient(), piece.id));
-
-  return (
-    <PinnedHeader>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <PieceSteps pieceId={piece.id} />
-        <div className="flex items-center gap-1">
-          <BrainDump key={piece.id} pieceId={piece.id} text={piece.brainDump} />
-          <PieceSources pieceId={piece.id} groups={groups} unsourced={unsourced} />
-          <PieceDone key={piece.id} pieceId={piece.id} done={piece.doneAt !== null} />
-        </div>
-      </div>
-      {/* A piece with no claim yet asks for a first guess. */}
-      <ClaimField key={piece.id} pieceId={piece.id} claim={piece.claim} autoFocus={!piece.claim} />
-    </PinnedHeader>
-  );
+  const reached = await getPieceStep(await createClient(), piece.id);
+  return <EssaySteps pieceId={piece.id} reached={reached ?? undefined} />;
 }
 
-function PinnedHeader({ children }: { children: React.ReactNode }) {
-  return (
-    <header data-pinned-header className="sticky top-bar z-10 -mx-4 -mt-6 flex flex-col gap-3 border-b bg-background px-4 pt-4 pb-3 md:-mx-6 md:px-6">
-      {children}
-    </header>
+/** The bar's right end: the step's one action, and the menu with the rest. */
+export async function PieceActions({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const piece = await pieceFrom(params);
+  const { groups, unsourced } = groupBySource(
+    await listPieceSources(await createClient(), piece.id),
   );
-}
-
-export function PieceHeaderSkeleton() {
   return (
-    <PinnedHeader>
-      <div aria-hidden="true" className="flex flex-col gap-3">
-        <Skeleton className="h-5 w-72" />
-        <Skeleton className="h-3 w-12" />
-        <Skeleton className="h-7 w-2/3" />
-      </div>
-    </PinnedHeader>
+    <EssayActions
+      key={piece.id}
+      pieceId={piece.id}
+      done={piece.doneAt !== null}
+      brainDump={piece.brainDump}
+      groups={groups}
+      unsourced={unsourced}
+    />
   );
 }
 
@@ -117,29 +121,36 @@ export async function IdeasStep({ params }: { params: Promise<{ id: string }> })
   const piece = await pieceFrom(params);
 
   return (
-    <div className="flex flex-col gap-10">
-      <IdeasList
+    <>
+      {/* A piece with no claim yet asks for a first guess. */}
+      <ClaimField
         key={piece.id}
+        pieceId={piece.id}
+        claim={piece.claim}
+        autoFocus={!piece.claim}
+      />
+      <IdeasList
+        key={`ideas:${piece.id}`}
         pieceId={piece.id}
         ideas={piece.ideas}
         // With a claim and no ideas yet, the next thing to write is an idea.
         autoFocus={Boolean(piece.claim) && !piece.ideas.length}
       />
-      <div className="flex flex-col gap-4 border-t pt-6">
-        <GatheredNotes pieceId={piece.id} notes={piece.notes} />
-        <OpenNote pieceId={piece.id} />
-      </div>
-    </div>
+    </>
   );
 }
 
 export function IdeasSkeleton() {
   return (
-    <div aria-hidden="true" className="flex flex-col gap-3">
-      <Skeleton className="h-4 w-12" />
-      {[0, 1, 2].map((row) => (
-        <Skeleton key={row} className="h-8 w-full" />
-      ))}
+    <div aria-hidden="true" className="flex flex-col gap-step-5">
+      <ClaimSkeleton />
+      <div className="flex flex-col">
+        {[0, 1, 2].map((row) => (
+          <div key={row} className="flex h-touch items-center md:h-row">
+            <Skeleton className="h-4 w-2/3" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -163,45 +174,37 @@ export async function GatherStep({
   const supabase = await createClient();
   // The stones start from what was gathered last.
   const latestFirst = [...piece.notes].reverse();
-  const [tags, tagged, farLinks] = await Promise.all([
+  const [tags, tagged, farLinks, sourced] = await Promise.all([
     listTagCounts(supabase),
     listTaggedNotes(supabase),
     getLinksFrom(
       supabase,
       latestFirst.slice(0, nearMax).map((note) => note.id),
     ),
+    listPieceSources(supabase, piece.id),
   ]);
   return (
     <Gather
       key={piece.id}
       pieceId={piece.id}
+      ideas={piece.ideas}
       tags={tags}
       // A tag that is gone, or not the writer's, is simply not ticked.
       ticked={ticked.filter((id) => tags.some((tag) => tag.id === id))}
       tagged={tagged}
       gathered={piece.notes}
+      sources={Object.fromEntries(
+        sourced.flatMap((note) =>
+          note.source ? [[note.id, note.source]] : [],
+        ),
+      )}
       centre={{ id: piece.id, title: piece.claim || "No claim yet" }}
       farLinks={farLinks}
     />
   );
 }
 
+/** The gather step's place while it loads: the rows it will hold, held still. */
 export function GatherSkeleton() {
-  return (
-    <div aria-hidden="true" className="grid grid-cols-1 gap-10 lg:grid-cols-[12rem_minmax(0,1fr)] xl:grid-cols-[12rem_minmax(0,1fr)_20rem]">
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-4 w-12" />
-        {[0, 1, 2, 3].map((row) => (
-          <Skeleton key={row} className="h-7 w-full" />
-        ))}
-      </div>
-      <div className="flex flex-col gap-3">
-        <Skeleton className="h-8 w-full" />
-        {[0, 1, 2].map((row) => (
-          <Skeleton key={row} className="h-9 w-full" />
-        ))}
-      </div>
-      <Skeleton className="hidden aspect-square w-full xl:block" />
-    </div>
-  );
+  return <RowsSkeleton rows={10} heading />;
 }

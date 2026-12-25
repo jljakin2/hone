@@ -1,10 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { PieceSteps, StepBar } from "./step-bar";
-
-const segment = vi.hoisted(() => ({ current: null as string | null }));
-vi.mock("next/navigation", () => ({ useSelectedLayoutSegment: () => segment.current }));
+import { StepBar } from "./step-bar";
 
 afterEach(cleanup);
 
@@ -24,28 +21,5 @@ describe("StepBar", () => {
     expect(steps().getByRole("link", { name: "Arrange" }).getAttribute("href")).toBe("/pieces/p1/arrange");
     expect(steps().getByRole("link", { name: "Write" }).getAttribute("href")).toBe("/pieces/p1/write");
     expect(steps().getAllByRole("link")).toHaveLength(4);
-  });
-});
-
-describe("PieceSteps", () => {
-  it("marks the step the page is on", () => {
-    segment.current = null;
-    render(<PieceSteps pieceId="p1" />);
-    expect(steps().getByRole("link", { name: "Ideas" }).getAttribute("aria-current")).toBe("step");
-    cleanup();
-
-    segment.current = "gather";
-    render(<PieceSteps pieceId="p1" />);
-    expect(steps().getByRole("link", { name: "Gather" }).getAttribute("aria-current")).toBe("step");
-    cleanup();
-
-    segment.current = "arrange";
-    render(<PieceSteps pieceId="p1" />);
-    expect(steps().getByRole("link", { name: "Arrange" }).getAttribute("aria-current")).toBe("step");
-    cleanup();
-
-    segment.current = "write";
-    render(<PieceSteps pieceId="p1" />);
-    expect(steps().getByRole("link", { name: "Write" }).getAttribute("aria-current")).toBe("step");
   });
 });

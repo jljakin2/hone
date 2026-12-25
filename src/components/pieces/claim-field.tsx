@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { type PieceResult, saveClaim } from "@/lib/pieces/actions";
 import { claimMax } from "@/lib/pieces/piece-input";
@@ -25,8 +26,10 @@ const onServer = () => false;
 export const oneLine = (value: string) => value.replace(/[\r\n]+/g, " ");
 
 /**
- * The working claim, editable in place on every step. It saves when the writer
- * presses Enter or leaves the field, and says so. A save that does not reach
+ * The working claim, at the head of the page on Ideas and on Write, where it is
+ * the essay's own first line, and edited in place. The bar carries it on every
+ * step. It saves when the writer presses Enter or leaves the field, and says so
+ * on the line under it, which is always there so nothing moves. A save that does not reach
  * the server is sent again on its own, until the writer's next save takes its place.
  */
 export function ClaimField({ pieceId, claim, autoFocus }: { pieceId: string; claim: string; autoFocus?: boolean }) {
@@ -80,22 +83,15 @@ export function ClaimField({ pieceId, claim, autoFocus }: { pieceId: string; cla
   useEffect(() => saveBeforeLeaving(() => saveNow.current()), []);
 
   return (
-    <div className="flex flex-col gap-0.5">
-      <div className="flex items-baseline justify-between gap-3">
-        <Label htmlFor={id}>
-          <span className="text-xs text-muted-foreground">Claim</span>
-        </Label>
-        <p id={statusId} aria-live="polite" className="text-xs text-muted-foreground text-pretty">
-          {status.saving && "Saving…"}
-          {status.retrying && "Not saved yet. Retrying."}
-          {status.saved && "Saved"}
-          {status.error && <span className="text-destructive">{status.error}</span>}
-        </p>
-      </div>
+    <div className="flex flex-col">
+      <Label htmlFor={id} className="sr-only">
+        Claim
+      </Label>
       <Textarea
         id={id}
         name="claim"
         rows={1}
+        variant="claim"
         autoFocus={autoFocus}
         value={value}
         readOnly={!interactive}
@@ -114,8 +110,31 @@ export function ClaimField({ pieceId, claim, autoFocus }: { pieceId: string; cla
           }
         }}
         onBlur={() => void save()}
-        className={claimFieldClass}
       />
+      <p
+        id={statusId}
+        aria-live="polite"
+        className="h-4 truncate text-caption text-muted-foreground/80 text-pretty"
+      >
+        {status.saving && "Saving…"}
+        {status.retrying && "Not saved yet. Retrying."}
+        {status.saved && "Saved"}
+        {status.error && (
+          <span className="text-destructive">{status.error}</span>
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** The claim's place while the essay loads: one line of its size, and the line under it. */
+export function ClaimSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex flex-col">
+      <div className="flex h-7 items-center md:h-8.5">
+        <Skeleton className="h-5 w-2/3 md:h-6" />
+      </div>
+      <div className="h-4" />
     </div>
   );
 }

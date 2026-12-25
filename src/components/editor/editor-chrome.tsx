@@ -81,7 +81,7 @@ function useEditor(editor: LiveEditor) {
  * 0 without one.
  */
 export function pinnedFoot(document: Document): number {
-  return document.querySelector("[data-pinned-header]")?.getBoundingClientRect().bottom ?? 0;
+  return document.querySelector("[data-page-bar]")?.getBoundingClientRect().bottom ?? 0;
 }
 
 /** Where a box floats in its field: the field's corner is 0, 0. */

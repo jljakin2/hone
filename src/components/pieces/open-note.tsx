@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 
 import {
@@ -14,20 +13,9 @@ import {
 import { findNotes } from "@/lib/pieces/actions";
 import type { GatheredNote } from "@/lib/pieces/queries";
 
-import { noteFromPiece } from "./gathered-notes";
-
 type Search = { query: string; notes: GatheredNote[]; leftOut?: boolean; failed?: boolean };
 
 const searchDelay = 150;
-
-/**
- * Finds one of the writer's notes by title and opens it, in case a note
- * sparked the piece. Nothing is listed until the writer types.
- */
-export function OpenNote({ pieceId }: { pieceId: string }) {
-  const router = useRouter();
-  return <NoteSearch label="Open a primitive" onPick={(note) => router.push(noteFromPiece(note.id, pieceId))} />;
-}
 
 type NoteSearchProps = {
   label: string;

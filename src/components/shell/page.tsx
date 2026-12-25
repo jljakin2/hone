@@ -45,6 +45,7 @@ export function PageBar({
   heading = true,
   status = true,
   end = false,
+  steadyTitle = false,
 }: {
   type: PageType;
   title: React.ReactNode;
@@ -60,6 +61,8 @@ export function PageBar({
   status?: boolean;
   /** Leaves an empty place at the right end, named `barEndId`, for the page below to fill. */
   end?: boolean;
+  /** Holds the title to one width, whatever it says, so the views after it stay put as titles load and change. A phone drops it. */
+  steadyTitle?: boolean;
 }) {
   const Title = heading ? "h1" : "p";
   return (
@@ -77,7 +80,13 @@ export function PageBar({
         )}
       >
         {/* A list's name is short and never gives way; the title of what is open is long and does. */}
-        <div className={cn("flex min-w-0 shrink items-baseline gap-step-2", count !== undefined && "md:shrink-0")}>
+        <div
+          className={cn(
+            "flex min-w-0 shrink items-baseline gap-step-2",
+            count !== undefined && "md:shrink-0",
+            steadyTitle && "max-md:hidden md:w-104",
+          )}
+        >
           <Title data-page-title="" className="min-w-0 truncate text-ui font-medium">
             {title}
           </Title>

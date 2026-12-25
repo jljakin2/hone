@@ -12,6 +12,8 @@ const inputVariants = cva(
         // A list's search in the page's bar: filled and borderless until it has the cursor.
         search:
           "h-touch rounded-md border-transparent bg-muted/60 ps-step-6 pe-step-6 text-body focus-visible:bg-background md:h-control md:text-ui dark:bg-muted/60 dark:focus-visible:bg-background [&::-webkit-search-cancel-button]:hidden",
+        // The field at the head of a finder: no box, the dialog around it is the box.
+        finder: "h-touch rounded-none border-0 px-0 text-body focus-visible:ring-0 dark:bg-transparent [&::-webkit-search-cancel-button]:hidden",
         // Text edited in place, such as a title: no box, and the type of the text around it.
         bare: "h-auto border-transparent px-0 shadow-none focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent",
         // A value set in a line of text, such as a note's source: as wide as its words, a box only when pointed at.

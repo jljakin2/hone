@@ -41,7 +41,7 @@ const fieldVariants = cva("relative flex min-w-0 flex-col", {
       card: "data-[quiet=true]:sr-only",
       // The inbox's capture: filling its drawer on a phone, tall in its dialog on a computer.
       sheet: "min-h-24 flex-1 md:max-h-[50vh] md:min-h-60",
-      // A paragraph on the essay's page: in a box, as the textarea it starts as.
+      // A paragraph on the essay's page: its words alone, as the textarea it starts as.
       page: "",
     },
   },
@@ -53,9 +53,8 @@ const fieldVariants = cva("relative flex min-w-0 flex-col", {
 // eslint-disable-next-line outtrue/no-important -- it overrides Base UI's inline style, which no class can
 const sheetEditor = "[--field-pad:--spacing(1)] [&_.cm-scroller]:pb-0!";
 
-// The editor on the essay's page has the textarea's box, padding and focus ring.
-const pageEditor =
-  "min-h-24 rounded-lg border border-input transition-colors [--field-pad-inline:--spacing(2.5)] [--field-pad:--spacing(2)] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50";
+// The editor on the essay's page has no box, as the textarea has none: the cursor shows where the writer is.
+const pageEditor = "[--field-pad:0]";
 
 const noMarks: FieldMark[] = [];
 
@@ -481,7 +480,7 @@ export function MarkdownField({
           spellCheck
           data-quiet={quiet}
           variant={variant}
-          className={cn(variant === "page" && "relative min-h-24 resize-none")}
+          className={cn(variant === "page" && "relative")}
         />
       )}
       {editor && editorModule && <editorModule.EditorChrome editor={editor} uid={uid} phoneBar={phoneBar} />}

@@ -82,6 +82,9 @@ const dialogContentVariants = cva(
         // Quick entry: near the top of the screen. A phone has the drawer.
         quick:
           "top-[12vh] left-1/2 max-w-[calc(100%-2rem)] -translate-x-1/2 gap-3 rounded-xl p-4 data-ending-style:scale-95 data-starting-style:scale-95 sm:max-w-150",
+        // A finder: a search field over a long list that scrolls inside it, with a foot. No padding of its own.
+        finder:
+          "top-[10vh] left-1/2 h-[min(40rem,80vh)] max-w-[calc(100%-2rem)] -translate-x-1/2 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden rounded-xl p-0 data-ending-style:scale-95 data-starting-style:scale-95 sm:max-w-180",
       },
     },
     defaultVariants: {
@@ -160,7 +163,7 @@ function PhoneDialogContent({
         "px-3 pb-[max(--spacing(3),env(safe-area-inset-bottom))] [&>[data-slot=drawer-content]]:gap-3",
         "bottom-(--keyboard-inset)! max-h-[calc(100dvh-6rem-var(--keyboard-inset))]!",
         // Quick entry: nearly the whole screen, to write in.
-        variant === "quick" &&
+        (variant === "quick" || variant === "finder") &&
           "[--drawer-content-height:calc(100dvh-2rem-var(--keyboard-inset))]! max-h-none!",
         className
       )}

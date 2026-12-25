@@ -30,13 +30,17 @@ export function ArrangeOrder({ order, arrows, names: texts, removing, onDraw, on
   const name = (id: string) => names.get(id) ?? "";
 
   return (
-    <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <h2 id={headingId} className="text-sm font-medium">
-          Order
-        </h2>
-        <p className="text-xs text-muted-foreground text-pretty">Read only from your arrows.</p>
-      </div>
+    <section
+      aria-labelledby={headingId}
+      className="flex min-w-0 flex-col gap-step-4"
+    >
+      {/* The panel around it says Order; this says where it comes from. */}
+      <h2 id={headingId} className="sr-only">
+        Order
+      </h2>
+      <p className="text-caption text-muted-foreground text-pretty">
+        Read only from your arrows.
+      </p>
 
       {order.items.length ? (
         <ol aria-label="Order from your arrows" className="flex flex-col gap-1">
@@ -67,9 +71,16 @@ export function ArrangeOrder({ order, arrows, names: texts, removing, onDraw, on
       {order.problems.length > 0 && (
         <ul aria-label="Not set by your arrows" className="flex flex-col gap-2">
           {order.problems.map((problem) => (
-            <li key={problemKey(problem)} className="flex items-start justify-between gap-2 rounded-md border border-dashed p-2 text-sm">
-              <span>{problemText(problem, name)}</span>
-              <Button variant="ghost" size="xs" onClick={() => onShow(problemCards(problem))}>
+            <li
+              key={problemKey(problem)}
+              className="flex items-start justify-between gap-step-2 border-t pt-step-2 text-ui text-muted-foreground"
+            >
+              <span className="text-pretty">{problemText(problem, name)}</span>
+              <Button
+                variant="ghost"
+                size="tap"
+                onClick={() => onShow(problemCards(problem))}
+              >
                 Show
               </Button>
             </li>
@@ -102,8 +113,8 @@ export function ArrangeOrder({ order, arrows, names: texts, removing, onDraw, on
                   {name(arrow.from)} → {name(arrow.to)}
                 </span>
                 <Button
-                  variant="ghost"
-                  size="icon-xs"
+                  variant="quiet"
+                  size="icon-bar"
                   aria-label={`Remove arrow from ${name(arrow.from)} to ${name(arrow.to)}`}
                   title="Remove arrow"
                   onClick={() => onRemove(arrow)}
@@ -152,7 +163,7 @@ function DrawArrow({
         { label: "Arrow to", value: to, set: setTo },
       ].map((pick) => (
         <Select key={pick.label} items={items} value={pick.value} onValueChange={(value) => pick.set(value)}>
-          <SelectTrigger aria-label={pick.label} size="sm" className="w-full">
+          <SelectTrigger aria-label={pick.label} size="tap" className="w-full">
             <SelectValue placeholder={pick.label === "Arrow from" ? "From…" : "To…"} />
           </SelectTrigger>
           <SelectContent>
@@ -165,7 +176,7 @@ function DrawArrow({
         </Select>
       ))}
       <Button
-        size="sm"
+        size="tap"
         variant="outline"
         className="self-start"
         disabled={!ready}
@@ -204,7 +215,7 @@ function problemKey(problem: OrderProblem) {
   return `loop:${problem.cards.join(",")}`;
 }
 
-function problemCards(problem: OrderProblem) {
+export function problemCards(problem: OrderProblem) {
   if (problem.kind === "flows") return problem.starts;
   if (problem.kind === "branch") return [problem.after, ...problem.cards];
   if (problem.kind === "join") return [...problem.from, problem.at];
