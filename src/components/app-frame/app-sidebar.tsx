@@ -8,6 +8,7 @@ import {
   NotebookTextIcon,
   PenLineIcon,
   SquarePenIcon,
+  TagsIcon,
   WaypointsIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -54,6 +55,7 @@ const groups: { label: string; places: PlaceLink[] }[] = [
       { place: "sources", href: "/sources", label: "Sources", icon: LibraryIcon },
       { place: "notecards", href: "/notecards", label: "Primitives", icon: NotebookTextIcon },
       { place: "essays", href: "/essays", label: "Atomic Essays", icon: PenLineIcon },
+      { place: "tags", href: "/tags", label: "Tags", icon: TagsIcon },
     ],
   },
   {
@@ -79,7 +81,7 @@ function PlaceGroup({ label, children }: { label: string; children: React.ReactN
 /**
  * The frame's sidebar (decisions 0002, 0014, 0030 and 0042): the logo, then
  * Home, then the places the writer works in two named groups, with the inbox's
- * count and the essays in progress under Atomic Essays. At its foot, New
+ * count and the essays in progress under Atomic Essays, and Tags after them. At its foot, New
  * capture, then the workspace menu, which holds everything about the workspace
  * and the account and opens upward. Search is the command menu, from the top
  * bar. It collapses to an icon rail in the same order, a divider standing in

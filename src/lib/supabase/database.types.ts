@@ -841,6 +841,7 @@ export type Database = {
     };
     Functions: {
       delete_note: { Args: { note: string }; Returns: Json };
+      delete_tag: { Args: { p_tag: string }; Returns: Json };
       import_vault_files: {
         Args: { p_files: Json; p_workspace_id: string };
         Returns: number;
@@ -861,11 +862,14 @@ export type Database = {
         Args: { p_texts: Json; p_workspace_id: string };
         Returns: Json;
       };
+      merge_tags: { Args: { p_source: string; p_target: string }; Returns: Json };
+      rename_tag: { Args: { p_name: string; p_tag: string }; Returns: Json };
       reorder_piece_ideas: {
         Args: { idea_ids: string[]; piece: string };
         Returns: undefined;
       };
       restore_note: { Args: { snapshot: Json }; Returns: undefined };
+      restore_tag: { Args: { snapshot: Json }; Returns: undefined };
       save_paragraph: {
         // Generated as string; the function takes null for a paragraph under an idea, or under a note.
         Args: { idea: string | null; note: string | null; paragraph: string; piece: string; seen: number; sentences: Json };
@@ -880,6 +884,13 @@ export type Database = {
         Returns: Json;
       };
       start_piece_from_notes: { Args: { note_ids: string[] }; Returns: string };
+      tags_in_common: { Args: { p_source: string; p_target: string }; Returns: number };
+      tags_with_counts: {
+        Args: Record<PropertyKey, never>;
+        // Generated as string; a tag that came from no vault file has no path.
+        Returns: { file_has_text: boolean; file_path: string | null; id: string; items: number; name: string }[];
+      };
+      undo_merge: { Args: { p_undo: string }; Returns: Json };
     };
     Enums: {
       [_ in never]: never;

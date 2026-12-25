@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 
-import { frameColumnClass, fullColumnClass, wideColumnClass } from "@/components/app-frame/frame-skeleton";
+import { frameColumnClass, fullColumnClass, roomyColumnClass, wideColumnClass } from "@/components/app-frame/frame-skeleton";
 
 /**
  * Pages with side columns on a wide screen: an open note, and every page of a
@@ -23,5 +23,7 @@ export function FrameColumn({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   // The map runs to every edge.
   if (pathname === "/graph") return <div className={fullColumnClass}>{children}</div>;
+  // The tags run in as many columns as fit, and a tag's own page starts where they do.
+  if (pathname === "/tags" || pathname.startsWith("/tags/")) return <div className={roomyColumnClass}>{children}</div>;
   return <div className={isWidePath(pathname) ? wideColumnClass : frameColumnClass}>{children}</div>;
 }

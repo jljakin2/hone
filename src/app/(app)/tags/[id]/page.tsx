@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { ListSkeleton } from "@/components/notes/list-skeleton";
-import { TagScreen } from "@/components/notes/screens";
+import { TagScreen } from "@/components/tags/tag-screen";
 
 export const metadata: Metadata = { title: "Tag · Hone" };
 
