@@ -14,7 +14,7 @@ import { parseEmbedRequest, signEmbeds, type EmbedFile } from "./embeds";
 import { exportPageSize, type ExportNote, type ExportText, type ExportVaultFile } from "./export";
 import { fileBucket, fileLimits, parseFileRows } from "./files";
 import type { AlreadyHere } from "./plan";
-import { planResort, type StoredNote } from "./resort";
+import { planResort, readSources, type StoredNote } from "./resort";
 import { shelfOf } from "./shelf";
 import { countShelves, type ShelfCounts } from "./shelf-counts";
 
@@ -202,6 +202,26 @@ export async function sortImportedNotes(): Promise<SortResult> {
 
   const { error } = await supabase.rpc("sort_vault_notes", { p_workspace_id: workspace, p_sort: resort });
   if (error) return { error: unexpected };
+
+  // Vault notes whose text has not been read for its source: read now, once, whichever build sorted them. Before
+  // the lines below, which tell a closing "Source" section by the source the note has.
+  const all = () => supabase.from("notes").select(storedColumns).eq("workspace_id", workspace).not("source_path", "is", null);
+  // Read after the sort, which may have taken tag files and templates out of the notes.
+  const [unreadSources, vault, textsNow] = await Promise.all([
+    everyPage((from, to) => imported().is("source_read_at", null).order("id").range(from, to), bodiesPerPage),
+    everyPage((from, to) => all().order("id").range(from, to)),
+    textPaths(supabase, workspace),
+  ]);
+  if (unreadSources.length) {
+    const withText = new Map(unreadSources.map((note) => [note.id, note]));
+    const sources = readSources(
+      vault.map((note) => storedNote(withText.get(note.id) ?? note)),
+      textsNow,
+      new Set(withText.keys()),
+    );
+    const read = await supabase.rpc("read_vault_sources", { p_workspace_id: workspace, p_sources: sources });
+    if (read.error) return { error: unexpected };
+  }
 
   // Notes still as they came in, with no record of which of their lines are the vault's own: read from the file's text, once.
   const unread = await everyPage(

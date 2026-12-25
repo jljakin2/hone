@@ -138,3 +138,21 @@ export function planResort(stored: StoredNote[], textPaths: string[]): { resort:
     counts: countShelves(waiting, leaving),
   };
 }
+
+/**
+ * What each note in `unread` says its source is, read as the import reads it:
+ * [the note, the source as written, the writer's own source it names]. `stored`
+ * is every vault note, so a link finds the file it means; only the unread ones
+ * need their text. What the writer has set since stays as it is.
+ */
+export function readSources(stored: StoredNote[], textPaths: string[], unread: ReadonlySet<string>): [string, string | null, string | null][] {
+  const at = new Map(stored.map((note) => [note.path, note]));
+  const { notes } = sortVault([
+    ...[...stored].sort((a, b) => byPath(a.path, b.path)).map((note) => asItStands({ ...note, sorted: true })),
+    ...textPaths.map((path) => readNote(path, null, "").note),
+  ]);
+  return notes.flatMap((note): [string, string | null, string | null][] => {
+    const { id } = at.get(note.path)!;
+    return unread.has(id) ? [[id, note.source, note.sourcePath ? (at.get(note.sourcePath)?.id ?? null) : null]] : [];
+  });
+}

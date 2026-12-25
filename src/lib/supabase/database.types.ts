@@ -333,6 +333,7 @@ export type Database = {
           in_inbox: boolean;
           kind: string | null;
           scaffold: string | null;
+          source_read_at: string | null;
           search: unknown;
           sorted_at: string | null;
           source: string | null;
@@ -355,6 +356,7 @@ export type Database = {
           kind?: string | null;
           search?: never;
           scaffold?: string | null;
+          source_read_at?: string | null;
           sorted_at?: string | null;
           source?: string | null;
           source_id?: string | null;
@@ -375,6 +377,7 @@ export type Database = {
           kind?: string | null;
           search?: never;
           scaffold?: string | null;
+          source_read_at?: string | null;
           sorted_at?: string | null;
           source?: string | null;
           source_id?: string | null;
@@ -877,6 +880,10 @@ export type Database = {
       save_map_places: {
         Args: { p_places: Json; p_workspace_id: string };
         Returns: undefined;
+      };
+      read_vault_sources: {
+        Args: { p_sources: Json; p_workspace_id: string };
+        Returns: number;
       };
       record_vault_shapes: {
         Args: { p_shapes: Json; p_workspace_id: string };

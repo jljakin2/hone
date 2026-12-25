@@ -399,6 +399,7 @@ test.describe("row-level security and the database's rules", () => {
       client.rpc("import_vault_texts", { p_workspace_id: firstWorkspaceId, p_texts: [tagFile] }),
       client.rpc("import_vault_sources", { p_workspace_id: firstWorkspaceId, p_sources: [["a.md", "b.md", "B"]] }),
       client.rpc("sort_vault_notes", { p_workspace_id: firstWorkspaceId, p_sort: nothingToSort }),
+      client.rpc("read_vault_sources", { p_workspace_id: firstWorkspaceId, p_sources: [] }),
       client.rpc("start_piece_from_notes", { note_ids: firstNotes.slice(0, 2) }),
       client.rpc("reorder_piece_ideas", { piece: pieceId, idea_ids: [ideaId] }),
       client.rpc("save_paragraph", written.save([], 1)),
@@ -457,6 +458,18 @@ test.describe("row-level security and the database's rules", () => {
       },
     });
     expect(sorted.data ?? []).toEqual([]);
+    // Nor can it have the first account's notes read for a source: refused for that workspace, and blind to its notes from its own.
+    const readTheirs = await asSecond.rpc("read_vault_sources", {
+      p_workspace_id: firstWorkspaceId,
+      p_sources: [[imported.data!.id, "Taken", firstNotes[2]]],
+    });
+    expect(readTheirs.error).not.toBeNull();
+    const secondWorkspace = (await asSecond.from("workspaces").select("id").single()).data!.id;
+    const readFromOwn = await asSecond.rpc("read_vault_sources", {
+      p_workspace_id: secondWorkspace,
+      p_sources: [[imported.data!.id, "Taken", firstNotes[2]]],
+    });
+    expect(readFromOwn.data).toBe(0);
     const point = await asSecond.from("notes").update({ source_id: imported.data!.id }).eq("id", secondNotes[0]).select();
     expect(point.error).not.toBeNull();
 
@@ -465,6 +478,8 @@ test.describe("row-level security and the database's rules", () => {
     const after = await adminClient().from("notes").select("id, kind, in_inbox, source").in("id", [imported.data!.id, firstNotes[1]]);
     expect(after.data).toHaveLength(2);
     expect(after.data).toContainEqual({ id: imported.data!.id, kind: "idea", in_inbox: false, source: null });
+    const unread = await adminClient().from("notes").select("source_id, source_read_at").eq("id", imported.data!.id).single();
+    expect(unread.data).toEqual({ source_id: null, source_read_at: null });
   });
 
   test("R4 a second account cannot read, change, delete or restore the first account's notes, their sources and pages, tags or note tags", async () => {
