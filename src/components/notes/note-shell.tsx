@@ -3,15 +3,16 @@
 import { useRouter } from "next/navigation";
 import { createContext, use, useCallback, useEffect, useRef, useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { offerUndo as offerUndoToast, undoFor, useUndoKey } from "@/components/tags/undo";
+import { Toaster, ToastStack } from "@/components/ui/toast";
 import { deleteNote, dropNoteImages, restoreNote, type DeletedNote } from "@/lib/notes/actions";
 import { capital, type Thing } from "@/lib/notes/kinds";
 import type { NoteFields } from "@/lib/notes/note-save";
 
 import { noteStore } from "./note-store";
 
-/** How long an undo stays offered, as in the inbox. */
-export const undoFor = 6000;
+// How long an undo stays offered: as for a tag, eight seconds.
+export { undoFor };
 
 const DeleteContext = createContext<((thing: Thing) => void) | null>(null);
 
@@ -27,8 +28,9 @@ type Gone = DeletedNote & { unsaved?: NoteFields };
 type Pending = Promise<Gone | null>;
 
 /**
- * The note's page. Deleting hides it at once and offers an undo for six
- * seconds, with no question asked; the server follows behind. An undo shows
+ * The note's page. Deleting hides it at once and says so in a toast at the
+ * foot of the page, as deleting a tag does, with an Undo that Cmd or Ctrl+Z
+ * also presses, for eight seconds; the server follows behind. An undo shows
  * the note again at once, as it was, and puts it back behind. Left alone, the
  * delete stands and the page goes to Primitives, or from an atomic essay to
  * Atomic Essays. The note stays on the page, hidden, so an undo brings back
@@ -41,7 +43,9 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
   const pending = useRef<Pending | null>(null);
   const undone = useRef<Pending | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const undoButton = useRef<HTMLButtonElement>(null);
+  // Always the latest: the toast outlives the render that raised it.
+  const undoNow = useRef<(thing: Thing) => void>(() => {});
+  useUndoKey();
 
   // The undo has run out: the image files go too.
   const finish = useCallback(() => {
@@ -69,6 +73,7 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
     pending.current = gone;
     setDeleted(thing);
     clearTimeout(timer.current);
+    offerUndoToast({ title: `${capital(thing)} deleted`, undo: () => pending.current === gone && undoNow.current(thing) });
     void gone.then(
       () => {
         if (pending.current !== gone) return;
@@ -133,27 +138,29 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
   }
 
   useEffect(() => {
-    if (deleted) undoButton.current?.focus();
-  }, [deleted]);
+    undoNow.current = undo;
+  });
 
   return (
     <DeleteContext value={remove}>
-      {deleted && (
-        <p role="status" className="flex items-center gap-2 px-5 py-6 text-sm text-muted-foreground">
-          {capital(deleted)} deleted.
-          <Button ref={undoButton} type="button" variant="link" size="xs" onClick={() => undo(deleted)}>
-            Undo
-          </Button>
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="px-5 pt-4 text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      <div hidden={deleted !== null} className="flex flex-1 flex-col">
-        {children}
-      </div>
+      <Toaster>
+        {deleted && (
+          // Where the note was, so the page is not blank while the toast offers the undo.
+          <p role="status" className="px-5 py-16 text-center text-sm text-pretty text-muted-foreground">
+            {capital(deleted)} deleted.
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="px-5 pt-4 text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <div hidden={deleted !== null} className="flex flex-1 flex-col">
+          {children}
+        </div>
+        {/* At the foot of the page, under the middle of the words. */}
+        <ToastStack className="self-center" />
+      </Toaster>
     </DeleteContext>
   );
 }

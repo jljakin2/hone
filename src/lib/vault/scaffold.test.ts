@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { readNote } from "./parse";
-import { joinScaffold, scaffoldDate, splitScaffold, withSource, withTag, withTitle } from "./scaffold";
+import { joinScaffold, scaffoldDate, shapeOf, splitScaffold, withSource, withTag, withTitle } from "./scaffold";
 
 // The lines Hone keeps out of sight are the writer's file all the same: these
 // show that reading a text never changes it, and that an edit to the words, a
@@ -84,39 +84,83 @@ describe("a vault file's scaffolding", () => {
   it("adds a tag to the Tags line as the vault writes one, and takes one off", () => {
     const cut = splitScaffold(woman, note);
     const line = (scaffold: typeof cut) => scaffold.head.split("\n")[1];
-    expect(line(withTag(cut, note.title, "calm", true))).toBe("Tags: [[growth|#growth]], [[mindfulness|#mindfulness]], [[calm|#calm]]");
-    expect(line(withTag(cut, note.title, "Growth", true))).toBe(line(cut));
-    expect(line(withTag(cut, note.title, "growth", false))).toBe("Tags: [[mindfulness|#mindfulness]]");
-    expect(line(withTag(cut, note.title, "mindfulness", false))).toBe("Tags: [[growth|#growth]]");
-    expect(line(withTag(withTag(cut, note.title, "growth", false), note.title, "mindfulness", false))).toBe("Tags:");
-    expect(line(withTag(withTag(withTag(cut, note.title, "growth", false), note.title, "mindfulness", false), note.title, "new one", true))).toBe(
+    expect(line(withTag(cut, "calm", true))).toBe("Tags: [[growth|#growth]], [[mindfulness|#mindfulness]], [[calm|#calm]]");
+    expect(line(withTag(cut, "Growth", true))).toBe(line(cut));
+    expect(line(withTag(cut, "growth", false))).toBe("Tags: [[mindfulness|#mindfulness]]");
+    expect(line(withTag(cut, "mindfulness", false))).toBe("Tags: [[growth|#growth]]");
+    expect(line(withTag(withTag(cut, "growth", false), "mindfulness", false))).toBe("Tags:");
+    expect(line(withTag(withTag(withTag(cut, "growth", false), "mindfulness", false), "new one", true))).toBe(
       "Tags: [[new one|#new one]]",
     );
     const spaced = splitScaffold("Tags: [[a]] [[🏷️ Tags/b|#b]] #c\n# T\n", { title: "T", source: null, fromVault: true });
-    expect(withTag(spaced, "T", "d", true).head).toBe("Tags: [[a]] [[🏷️ Tags/b|#b]] #c [[d|#d]]\n# T\n");
-    expect(withTag(spaced, "T", "b", false).head).toBe("Tags: [[a]] #c\n# T\n");
-    expect(withTag(spaced, "T", "c", false).head).toBe("Tags: [[a]] [[🏷️ Tags/b|#b]]\n# T\n");
+    expect(withTag(spaced, "d", true).head).toBe("Tags: [[a]] [[🏷️ Tags/b|#b]] #c [[d|#d]]\n# T\n");
+    expect(withTag(spaced, "b", false).head).toBe("Tags: [[a]] #c\n# T\n");
+    expect(withTag(spaced, "c", false).head).toBe("Tags: [[a]] [[🏷️ Tags/b|#b]]\n# T\n");
     // Each tag the line gives is one the import reads back.
-    const tagged = joinScaffold(withTag(cut, note.title, "calm", true));
-    expect(joinScaffold(withTag(splitScaffold(tagged, note), note.title, "calm", false))).toBe(woman);
+    const tagged = joinScaffold(withTag(cut, "calm", true));
+    expect(joinScaffold(withTag(splitScaffold(tagged, note), "calm", false))).toBe(woman);
   });
 
   it("rewrites the text's own word on its source, and the heading that repeats the title", () => {
     const cut = splitScaffold(woman, note);
-    const linked = joinScaffold(withSource(cut, note.title, "[[Waking Up]]"));
+    const linked = joinScaffold(withSource(cut, "[[Waking Up]]"));
     expect(linked).toBe(woman.replace(said, "[[Waking Up]]"));
     expect(readNote("x.md", null, linked).note).toMatchObject({ source: "Waking Up", sourceLinks: ["Waking Up"] });
-    const cleared = joinScaffold(withSource(cut, note.title, ""));
+    const cleared = joinScaffold(withSource(cut, ""));
     expect(cleared).toBe(woman.replace(said, ""));
     const back = splitScaffold(cleared, { ...note, source: null });
     expect(back.tail).not.toBe("");
-    expect(joinScaffold(withSource(back, note.title, said))).toBe(woman);
+    expect(joinScaffold(withSource(back, said))).toBe(woman);
 
     const above = splitScaffold("Source: [[Deep Work]]\nTags: [[a]]\n\n# T\n\nWords.\n", { title: "T", source: "Deep Work", fromVault: true });
-    expect(withSource(above, "T", "Range").head).toBe("Source: Range\nTags: [[a]]\n\n# T\n\n");
-    expect(withSource(above, "T", "").head).toBe("Source:\nTags: [[a]]\n\n# T\n\n");
+    expect(withSource(above, "Range").head).toBe("Source: Range\nTags: [[a]]\n\n# T\n\n");
+    expect(withSource(above, "").head).toBe("Source:\nTags: [[a]]\n\n# T\n\n");
 
-    expect(withTitle(cut, note.title, "Woman who found herself").head.split("\n")[2]).toBe("# Woman who found herself");
-    expect(withTitle(cut, note.title, "  ").head).toBe(cut.head);
+    expect(withTitle(cut, "Woman who found herself").head.split("\n")[2]).toBe("# Woman who found herself");
+    expect(withTitle(cut, "  ").head).toBe(cut.head);
+  });
+
+  it("never hides a line the writer typed, whatever its form, once the note's own lines are known", () => {
+    const dated = "2022-07-24\n\nWhat I noticed.\n";
+    const about = { title: "A day", source: null, fromVault: true };
+    const shape = shapeOf(dated, about);
+    expect(shape).toBe("date");
+    for (const typed of ["Tags: are a thing I think about", "Tags: [[growth]]", "Source: of all this trouble", "# A day", "2023-01-01"]) {
+      const first = splitScaffold(dated, { ...about, shape });
+      const body = joinScaffold({ ...first, visible: `${typed}\n${first.visible}` });
+      expect(body).toBe(`2022-07-24\n\n${typed}\nWhat I noticed.\n`);
+      expect(splitScaffold(body, { ...about, shape }).visible).toBe(`${typed}\nWhat I noticed.\n`);
+    }
+    // A "Tags:" line that is a sentence was never scaffolding, even before the note's lines were known.
+    const sentence = "2022-07-24\nTags: are a thing I think about\n";
+    expect(shapeOf(sentence, about)).toBe("date");
+    expect(splitScaffold(sentence, about).visible).toBe("Tags: are a thing I think about\n");
+    // A Source section typed at the end of a note that never closed with one stays in view, empty or not.
+    for (const typed of ["\n\n# Source\n", "\n\n# Source\nRange\n"]) {
+      const body = `2022-07-24\n\nWords.${typed}`;
+      expect(splitScaffold(body, { title: "A day", source: "Range", fromVault: true, shape }).visible).toBe(`Words.${typed}`);
+    }
+    // A note with nothing of its own hides nothing, ever.
+    expect(shapeOf("Just words.\n", about)).toBe("");
+    expect(splitScaffold("2022-07-24\n\nJust words.\n", { ...about, shape: "" }).visible).toBe("2022-07-24\n\nJust words.\n");
+  });
+
+  it("keeps the note's own lines out of sight by their place once known, through a retitle and a changed source", () => {
+    const shape = shapeOf(woman, note);
+    expect(shape).toBe("date,tags,title+source");
+    const first = splitScaffold(woman, { ...note, shape });
+    expect(first).toEqual(splitScaffold(woman, note));
+    const retitled = joinScaffold(withTitle(first, "Found"));
+    expect(splitScaffold(retitled, { ...note, title: "Something else again", shape }).visible).toBe(first.visible);
+  });
+
+  it("writes a source into an empty Source section and keeps the file's last line break", () => {
+    const empty = "# T\n\nWords.\n\n# Source\n";
+    const about = { title: "T", source: null, fromVault: true };
+    const filled = joinScaffold(withSource(splitScaffold(empty, about), "Range"));
+    expect(filled).toBe("# T\n\nWords.\n\n# Source\nRange\n");
+    expect(joinScaffold(withSource(splitScaffold(filled, { ...about, source: "Range" }), ""))).toBe("# T\n\nWords.\n\n# Source\n\n");
+    const unended = "# T\n\nWords.\n\n# Source";
+    expect(joinScaffold(withSource(splitScaffold(unended, about), "Range"))).toBe("# T\n\nWords.\n\n# Source\nRange");
   });
 });

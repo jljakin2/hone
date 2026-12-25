@@ -38,9 +38,9 @@ export function NoteFrame() {
   return (
     <NotePageFrame>
       {kept?.title ? (
-        <h1 className="text-2xl leading-tight font-semibold tracking-tight text-balance wrap-anywhere md:text-3xl 2xl:text-4xl">{kept.title}</h1>
+        <h1 className="text-(length:--title-size) leading-[1.15] font-semibold tracking-tight text-balance wrap-anywhere">{kept.title}</h1>
       ) : (
-        <div data-note-frame-title aria-hidden="true" className="h-7.5 w-2/3 rounded-md bg-muted md:h-9 2xl:h-11" />
+        <div data-note-frame-title aria-hidden="true" className="h-[calc(var(--title-size)*1.15)] w-2/3 rounded-md bg-muted" />
       )}
       <p className="mt-3 flex h-7 items-center gap-2.5 text-sm text-muted-foreground md:mt-4">
         {kept && (
@@ -57,8 +57,8 @@ export function NoteFrame() {
       </p>
       {/* The tags' line. */}
       <div aria-hidden="true" className="mt-2.5 h-6 max-md:h-8" />
-      <p className="mt-8 min-h-40 whitespace-pre-wrap md:mt-10">
-        {kept && splitScaffold(kept.body, { title: kept.title, source: kept.source, fromVault: true }).visible}
+      <p className="mt-7 min-h-40 whitespace-pre-wrap md:mt-9">
+        {kept && splitScaffold(kept.body, { title: kept.title, source: kept.source, fromVault: true, shape: kept.scaffold }).visible}
       </p>
     </NotePageFrame>
   );

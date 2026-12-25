@@ -541,4 +541,16 @@ test("A22 a vault note's day, tags, repeated title and Source section stay off i
   await open();
   await expect.poll(() => markdownOf(words)).toBe(`${visible} Kept.`);
   await expect(about.getByRole("link", { name: "Waking Up" })).toBeVisible();
+
+  // A line the writer types at the top, even in the very form of the vault's own, is their words: kept, and still in view after a reload.
+  await words.click();
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.type("Tags: [[growth]] are a thing I think about");
+  await page.keyboard.press("Enter");
+  const typedOnTop = changed.replace("# 🦉 Lesson", "Tags: [[growth]] are a thing I think about\n# 🦉 Lesson");
+  await expect.poll(async () => (await stored()).body).toBe(typedOnTop);
+  expect((await admin.from("notes").select("scaffold").eq("id", id).single()).data?.scaffold).toBe("date,tags,title+source");
+  await open();
+  await expect.poll(() => markdownOf(words)).toBe(`Tags: [[growth]] are a thing I think about\n${visible} Kept.`);
+  await exported(typedOnTop);
 });

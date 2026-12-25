@@ -4,6 +4,7 @@ import { io } from "next/cache";
 import { notFound } from "next/navigation";
 
 import { MarkPlace } from "@/components/app-frame/place";
+import { ReadView } from "@/components/editor/formatted";
 import { InboxCard } from "@/components/inbox/screens";
 import { NoteEditor } from "@/components/notes/note-editor";
 import { NoteShell } from "@/components/notes/note-shell";
@@ -20,11 +21,14 @@ import { UsedIn } from "@/components/notes/used-in";
 import { gatherHref } from "@/components/pieces/gathered-notes";
 import { kindPlurals, kinds, primitiveKinds, sourceTypeLabels, sourceTypes, thingOf, type Kind } from "@/lib/notes/kinds";
 import { noteLabel } from "@/lib/notes/label";
+import { linkKeysIn } from "@/lib/notes/wikilinks";
+import { splitScaffold } from "@/lib/vault/scaffold";
 import { isUuid, looseEndsParam, param } from "@/lib/notes/note-input";
 import {
   getLinkedNotes,
   getLinksFrom,
   getNote,
+  resolveNoteLinks,
   getTagged,
   listFromSource,
   listNotes,
@@ -245,17 +249,19 @@ export async function NoteScreen({
   );
 
   const thing = thingOf(note.kind, note.inInbox);
+  // Its source is named under its title, and a source's primitives have their own list: neither is said twice.
+  const listed = linked.filter((other) => other.id !== note.sourceId && !fromSource?.some((one) => one.id === other.id));
   // What the page shows only when asked: what this is tied to. A source's primitives come first, being what a source is for.
   const details = (
     <>
       {fromSource && <FromSource notes={fromSource} />}
-      <Links key={note.id} noteId={note.id} linked={linked} thing={thing}>
+      <Links key={note.id} noteId={note.id} linked={listed} thing={thing}>
         {(linked.length > 0 || essays.length > 0) && <SteppingStones stones={stones} thing={thing} bare />}
       </Links>
       <UsedIn essays={essays} />
     </>
   );
-  const count = linked.length + essays.length + (fromSource?.length ?? 0);
+  const count = listed.length + essays.length + (fromSource?.length ?? 0);
   const marked = <MarkPlace place={places[thing]} />;
 
   // A capture keeps the inbox's way of writing until it is filed.
@@ -270,6 +276,14 @@ export async function NoteScreen({
   }
 
   const source = note.sourceId ? (sources.find((one) => one.id === note.sourceId) ?? null) : null;
+  // The words the page shows, as its editor will cut them, to draw them read before the editor loads and to know what they link to.
+  const words = splitScaffold(note.body, {
+    title: note.title,
+    source: note.source ?? "",
+    fromVault: note.sourcePath !== null,
+    shape: note.scaffold,
+  }).visible;
+  const links = await resolveNoteLinks(supabase, linkKeysIn(words));
 
   // The words, alone in the middle of the page.
   return (
@@ -287,6 +301,7 @@ export async function NoteScreen({
             source: note.source ?? "",
             sourcePage: note.sourcePage ?? "",
             body: note.body,
+            scaffold: note.scaffold ?? undefined,
             createdAt: note.createdAt,
             sourcePath: note.sourcePath,
             sourceNote: source && { id: source.id, title: source.title, type: source.type },
@@ -297,6 +312,8 @@ export async function NoteScreen({
           sources={sources.filter((one) => one.id !== note.id)}
           tags={tags}
           primitives={fromSource ? fromSource.length : null}
+          links={links}
+          preview={<ReadView text={words} links={links} />}
         />
       </NotePage>
     </NoteShell>

@@ -10,6 +10,7 @@ import { CommandMenu, SearchButton } from "@/components/command-menu/command-men
 import { KeysPanel } from "@/components/command-menu/keys-panel";
 import {
   FoldIfCollapsed,
+  frameBarEndId,
   frameHeaderClass,
   PageSkeleton,
   SidebarSkeleton,
@@ -65,6 +66,8 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
           <SearchButton className="max-md:ms-auto" />
           {/* Every key and what it does; not on a phone. */}
           <KeysPanel />
+          {/* The right end of the bar belongs to the page: a note puts its details button and its "…" menu here. */}
+          <div id={frameBarEndId} className="flex items-center gap-1 md:ms-auto" />
         </header>
         <Suspense fallback={<PageSkeleton />}>
           <FrameCapture>

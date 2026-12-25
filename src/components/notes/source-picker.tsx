@@ -75,7 +75,6 @@ export function SourcePicker({
   const matching = typed ? sources.filter((one) => holds(one.title)) : sources;
   const shown = matching.slice(0, mostShown);
   const exact = sources.some((one) => one.title.toLowerCase() === typed.toLowerCase());
-  const where = page.trim() ? pageLabel(page) : "";
 
   function pick(next: string, to: SourceNote | null) {
     onSource(next, to);
@@ -92,7 +91,7 @@ export function SourcePicker({
     <div className="flex min-h-0 flex-1 flex-col">
       <Command shouldFilter={false} label="Source" className="min-h-0 flex-1">
         <CommandInput value={query} onValueChange={setQuery} placeholder="Search your sources, or type one…" maxLength={sourceMax} />
-        <CommandList className="max-md:max-h-none max-md:flex-1">
+        <CommandList className="max-md:max-h-none max-md:flex-1 md:max-h-88">
           {!sources.length && !typed && !source && <CommandEmpty>No sources yet. Type one to use it as written.</CommandEmpty>}
           {typed && !matching.length && exact === false && sources.length > 0 && (
             <p className="px-3 pt-3 pb-1 text-xs text-pretty text-muted-foreground">None of your sources match.</p>
@@ -184,76 +183,48 @@ export function SourcePicker({
     </div>
   );
 
-  if (!source) {
-    return (
-      <Picker
-        open={open}
-        onOpenChange={change}
-        title="Source"
-        trigger={
-          <Button variant="muted" size="inline" className="-mx-1.5">
-            <PlusIcon aria-hidden="true" />
-            Add source
-          </Button>
-        }
-      >
-        {list}
-      </Picker>
-    );
-  }
-
-  const said = (
-    <>
-      <span className="truncate">{linked ? linked.title : source}</span>
-      {where && <span className="shrink-0">, {where}</span>}
-    </>
+  const where = page.trim() ? pageLabel(page) : "";
+  // One opener in every state, so the cursor comes back to it whatever was picked: a source of the
+  // writer's own is a link with the opener after it, a written one is its own opener, and none is "Add source".
+  const opener = !source ? (
+    <Button variant="muted" size="inline" className="-mx-1.5">
+      <PlusIcon aria-hidden="true" />
+      Add source
+    </Button>
+  ) : linked ? (
+    <ChangeButton />
+  ) : (
+    <Button variant="muted" size="inline" aria-label={`Source: ${source}. Change`} title={source} className="-mx-1.5 min-w-0 shrink justify-start">
+      <Said title={source} where={where} />
+      <ChevronDownIcon aria-hidden="true" className="opacity-60" />
+    </Button>
   );
 
   return (
-    <span ref={named} className="flex max-w-full min-w-0 items-center">
-      {linked ? (
-        <>
-          <Link
-            href={`/notes/${linked.id}`}
-            title={linked.title}
-            className={cn(
-              buttonVariants({ variant: "muted", size: "inline" }),
-              "-mx-1.5 max-w-full min-w-0 justify-start underline decoration-muted-foreground/40 decoration-from-font underline-offset-4",
-            )}
-          >
-            {said}
-          </Link>
-          <Picker
-            open={open}
-            onOpenChange={change}
-            title="Source"
-            anchor={named}
-            trigger={<ChangeButton />}
-          >
-            {list}
-          </Picker>
-        </>
-      ) : (
-        <Picker
-          open={open}
-          onOpenChange={change}
-          title="Source"
-          trigger={
-            <Button
-              variant="muted"
-              size="inline"
-              aria-label={`Source: ${source}. Change`}
-              title={source}
-              className="-mx-1.5 max-w-full min-w-0 justify-start"
-            >
-              {said}
-              <ChevronDownIcon aria-hidden="true" className="opacity-60" />
-            </Button>
-          }
+    <span ref={named} className="flex min-w-0 items-center">
+      {source && linked && (
+        <Link
+          key="link"
+          href={`/notes/${linked.id}`}
+          title={linked.title}
+          className={cn(buttonVariants({ variant: "muted", size: "inline" }), "-mx-1.5 min-w-0 shrink justify-start")}
         >
-          {list}
-        </Picker>
+          <Said title={linked.title} where={where} underlined />
+        </Link>
       )}
+      <Picker key="picker" open={open} onOpenChange={change} title="Source" anchor={named} trigger={opener}>
+        {list}
+      </Picker>
+    </span>
+  );
+}
+
+/** The source's name, cut short where the line ends, and where in it, which never is. */
+function Said({ title, where, underlined = false }: { title: string; where: string; underlined?: boolean }) {
+  return (
+    <span className="flex min-w-0">
+      <span className={cn("truncate", underlined && "underline decoration-muted-foreground/40 decoration-from-font underline-offset-4")}>{title}</span>
+      {where && <span className="shrink-0 whitespace-pre">, {where}</span>}
     </span>
   );
 }

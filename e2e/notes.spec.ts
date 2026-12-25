@@ -221,7 +221,7 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   await page.goBack();
   await expect(list.getByRole("link", { name: /Why my drafts still stall/ })).toBeVisible();
 
-  // Delete is in the "…" menu and goes straight through; Undo brings the note back with its tag and link.
+  // Delete is in the "…" menu and goes straight through; Undo, in the toast, brings the note back with its tag and link.
   await seedLinks(signedIn.id, [[id, otherId]]);
   await list.getByRole("link", { name: /Why my drafts still stall/ }).click();
   await expect(page.getByRole("button", { name: /Delete/ })).toHaveCount(0);
@@ -231,7 +231,7 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   const deleted = page.getByRole("status").filter({ hasText: "Primitive deleted." });
   await expect(deleted).toBeVisible();
   await expect.poll(() => noteRow(id)).toBeNull();
-  await deleted.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: /^Undo/ }).click();
   await expect(page.getByLabel("Title")).toHaveValue("Why my drafts still stall");
   await expect.poll(() => noteRow(id)).toMatchObject({ title: "Why my drafts still stall", body });
   expect(await tagsOfNote(id)).toEqual(["Thinking"]);

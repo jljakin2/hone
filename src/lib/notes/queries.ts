@@ -4,6 +4,7 @@ import type { createClient } from "@/lib/supabase/server";
 import { isKind, isSourceType, type Kind, primitiveKinds, type SourceType } from "./kinds";
 import { noteLabel } from "./label";
 import type { FarLink, StoneNote } from "./stones";
+import { resolveLinkKeys } from "./wikilinks";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
@@ -31,6 +32,8 @@ export type Note = NoteSummary & {
   sourceId: string | null;
   /** What a source is. */
   sourceType: SourceType | null;
+  /** Which of a vault file's lines its page keeps out of sight, once it has been saved from there. */
+  scaffold: string | null;
   inInbox: boolean;
 };
 
@@ -148,7 +151,7 @@ export async function getNoteTitle(supabase: Client, id: string): Promise<string
 export async function getNote(supabase: Client, id: string): Promise<Note | null> {
   const { data, error } = await supabase
     .from("notes")
-    .select("id, title, kind, source, source_page, source_path, source_id, source_type, body, in_inbox, created_at, tags:note_tags(tags(id, name))")
+    .select("id, title, kind, source, source_page, source_path, source_id, source_type, scaffold, body, in_inbox, created_at, tags:note_tags(tags(id, name))")
     .eq("id", id)
     .maybeSingle();
   if (error) throw error;
@@ -163,6 +166,7 @@ export async function getNote(supabase: Client, id: string): Promise<Note | null
     sourcePath: data.source_path,
     sourceId: data.source_id,
     sourceType: isSourceType(data.source_type) ? data.source_type : null,
+    scaffold: data.scaffold,
     body: data.body,
     inInbox: data.in_inbox,
     createdAt: data.created_at,
@@ -387,4 +391,17 @@ export async function getLinksFrom(supabase: Client, noteIds: string[]): Promise
     if (from.has(row.note_b) && row.a) links.push({ from: row.note_b, to: stone(row.a) });
     return links;
   });
+}
+
+/** Which of the writer's notes each wikilink key names, by title or by the name of the file it came from. */
+export async function resolveNoteLinks(supabase: Client, keys: string[]): Promise<Record<string, string | null>> {
+  if (!keys.length) return {};
+  // Filed notes before captures, oldest first, so two notes with one name always give the same one.
+  const rows = await everyPage((from, to) =>
+    supabase.from("notes").select("id, title, source_path").order("in_inbox").order("created_at").order("id").range(from, to),
+  );
+  return resolveLinkKeys(
+    keys,
+    rows.map((row) => ({ id: row.id, title: row.title, sourcePath: row.source_path })),
+  );
 }

@@ -61,6 +61,8 @@ const holdEssayRows = `(function (list) {
 })(document.currentScript.previousElementSibling);`;
 
 // Shared with the real frame, so the skeleton lines up with it exactly.
+/** The element at the right end of the top bar, which the page on screen fills. */
+export const frameBarEndId = "frame-bar-end";
 export const frameHeaderClass = "flex h-12 shrink-0 items-center gap-2 border-b px-2";
 export const frameColumnClass = "mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6 md:px-6";
 // For a page with a side column on a wide screen. See FrameColumn.

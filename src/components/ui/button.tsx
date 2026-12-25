@@ -20,7 +20,8 @@ const buttonVariants = cva(
         danger:
           "text-destructive hover:bg-destructive/10 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:hover:bg-destructive/20",
         // The × at the end of a tag's chip, the chip's own colour over the end of its name.
-        chip: "rounded-s-none rounded-e-full bg-muted text-muted-foreground hover:text-foreground",
+        // The small round x at the corner of a chip, clear of its words.
+        chip: "rounded-full border-border bg-background text-muted-foreground shadow-xs hover:text-foreground [&_svg:not([class*='size-'])]:size-2.5",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",

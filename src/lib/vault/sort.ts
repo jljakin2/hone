@@ -44,9 +44,10 @@ const wordsOf = (text: string) => ` ${text.normalize("NFKC").replace(/[^\p{L}\p{
  * The one source a written source clearly names: the source whose title it
  * holds, word for word and capital for capital ("…a sample of his Waking Up
  * podcast" names Waking Up), or the one source whose title holds it. A title
- * of one word counts only in a short line, where it is not just a word in a
- * sentence. Two sources named, neither inside the other, is not clear, and
- * the source stays as written.
+ * of one word counts inside the line ("Heard on Range, around the 40 minute
+ * mark" names Range) or in a short line; opening a longer sentence it is only
+ * a word. Two sources named, neither inside the other, is not clear, and the
+ * source stays as written.
  */
 export function clearSource<Source extends { title: string }>(written: string, sources: Source[]): Source | null {
   const said = wordsOf(written);
@@ -55,7 +56,9 @@ export function clearSource<Source extends { title: string }>(written: string, s
     const title = wordsOf(source.title);
     const words = title.trim().split(" ").length;
     if (title.trim().length < 4) return false;
-    return (said.includes(title) && (words > 1 || count <= 6)) || (count > 1 && said.trim().length >= 8 && title.includes(said));
+    // A one-word title is a name where it stands inside the line ("Heard on Range, …"), or in a short line; opening a sentence it is only a word.
+    const named = words > 1 || count <= 6 || said.indexOf(title) > 0;
+    return (said.includes(title) && named) || (count > 1 && said.trim().length >= 8 && title.includes(said));
   });
   const longest = named.reduce<Source | null>((best, source) => (best && best.title.length >= source.title.length ? best : source), null);
   if (!longest) return null;

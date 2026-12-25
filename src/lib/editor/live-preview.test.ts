@@ -46,17 +46,6 @@ function seen(doc: string, cursor?: number | [number, number], focused = true) {
 }
 
 describe("live preview", () => {
-  it("shows a heading at its size without its marks, and the marks again once the cursor is on its line", () => {
-    const doc = "# Big\n\n## Smaller\nplain";
-    const away = seen(doc, doc.length);
-    expect(away.text).toBe("Big\n\nSmaller\nplain");
-    expect(away.lineClasses.get(1)).toContain("cm-h1");
-    expect(away.lineClasses.get(3)).toContain("cm-h2");
-    const on = seen(doc, 4);
-    expect(on.text).toBe("# Big\n\nSmaller\nplain");
-    expect(on.spans).toContainEqual({ text: "#", cls: "cm-md-mark" });
-  });
-
   it("shows bold, italic, struck and code spans without their marks, and the marks again with the cursor inside", () => {
     const doc = "a **bold** b *it* c ~~gone~~ d `code` e";
     const away = seen(doc, 0);
@@ -80,11 +69,6 @@ describe("live preview", () => {
     expect(away.text).toBe("see the page now");
     expect(away.spans).toContainEqual({ text: "the page", cls: "cm-link" });
     expect(seen(doc, doc.indexOf("page")).text).toBe(doc);
-  });
-
-  it("leaves wikilinks, bare addresses and references as typed", () => {
-    const doc = "[[Habits]] and [[a|b]] https://example.com [ref]";
-    expect(seen(doc, 0).text).toBe(doc);
   });
 
   it("draws bullets in place of list marks, and the mark again with the cursor on it", () => {

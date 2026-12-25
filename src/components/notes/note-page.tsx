@@ -1,10 +1,12 @@
 "use client";
 
 import { CopyIcon, EllipsisIcon, LinkIcon, PanelRightIcon, Trash2Icon } from "lucide-react";
-import { createContext, use, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, use, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 
 import { appKeys } from "@/components/command-menu/app-keys";
 import { Keys, withMod } from "@/components/command-menu/keys";
+import { frameBarEndId } from "@/components/app-frame/frame-skeleton";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -80,11 +82,14 @@ export type NoteHandle = { flush: () => void; text: () => string; thing: Thing }
 
 const pageClass = "group/note @container/note relative flex min-h-full flex-1 flex-col overflow-x-clip";
 const columnClass = cn(
-  // The measure, and a margin either side that a phone keeps.
-  "mx-auto flex w-full max-w-[calc(var(--container-measure)+--spacing(10))] flex-1 flex-col px-5 pt-2 pb-24 text-reading @min-[52rem]/note:pt-10 2xl:[--reading-size:1.125rem] 2xl:@min-[52rem]/note:pt-14",
+  // The words' line holds 65 to 75 characters at every size: 580px of 17px type, then 620px of 18px, and on a
+  // large screen 700px of 20px. The title grows with them. A margin either side that a phone keeps.
+  "mx-auto flex w-full max-w-155 flex-1 flex-col px-5 pt-6 pb-24 text-reading [--title-size:var(--text-2xl)] md:[--title-size:var(--text-3xl)] @min-[52rem]/note:pt-12",
+  "@min-[64rem]/note:max-w-165 @min-[64rem]/note:[--reading-size:1.125rem] @min-[64rem]/note:[--title-size:2.125rem] @min-[64rem]/note:[--reading-leading:1.7]",
+  "@min-[90rem]/note:max-w-185 @min-[90rem]/note:pt-16 @min-[90rem]/note:[--reading-size:1.25rem] @min-[90rem]/note:[--title-size:2.5rem] @min-[90rem]/note:[--reading-leading:1.65]",
   // Where there is room for both, the column moves to the middle of what the panel leaves.
   "transition-[translate] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] group-data-instant/note:transition-none motion-reduce:transition-none",
-  "@min-[60rem]/note:group-data-[details=open]/note:-translate-x-48 @min-[72rem]/note:group-data-[details=open]/note:-translate-x-75",
+  "@min-[64rem]/note:group-data-[details=open]/note:-translate-x-48 @min-[84rem]/note:group-data-[details=open]/note:-translate-x-75",
 );
 
 /** The page before its note arrives: the column where it will be, moved over already if the details were left open. */
@@ -93,8 +98,6 @@ export function NotePageFrame({ children }: { children: React.ReactNode }) {
   return (
     <div data-note-frame="" data-details={leftOpen ? "open" : undefined} suppressHydrationWarning className={pageClass}>
       <OpenIfLeftOpen />
-      {/* The controls' row, where the page is narrow enough to give them one. */}
-      <div aria-hidden="true" className="h-11 @min-[52rem]/note:h-0" />
       <div className={columnClass}>{children}</div>
     </div>
   );
@@ -204,14 +207,11 @@ export function NotePage({
         className={pageClass}
       >
         <OpenIfLeftOpen />
-        {/* The note's own controls, at the top right of its page and still there when it has scrolled. On a narrow page, a row above the title. */}
-        <div className="top-0 z-20 flex h-11 items-center justify-end px-3 @min-[52rem]/note:sticky @min-[52rem]/note:h-0 @min-[52rem]/note:items-start">
-          <div className="flex items-center gap-1 text-sm @min-[52rem]/note:pt-2.5">
-            {noteId && <SaveStatus id={noteId} />}
-            <DetailsToggle />
-            {noteId && <NoteMenu />}
-          </div>
-        </div>
+        <BarEnd>
+          {noteId && <SaveStatus id={noteId} />}
+          <DetailsToggle />
+          {noteId && <NoteMenu />}
+        </BarEnd>
         <div data-note-column="" className={columnClass}>
           {children}
         </div>
@@ -220,16 +220,16 @@ export function NotePage({
           aria-label="Details"
           inert={!leftOpen}
           className={cn(
-            "absolute inset-y-0 end-0 z-10 w-96 border-s bg-background max-md:hidden @min-[72rem]/note:w-150",
+            "absolute inset-y-0 end-0 z-10 w-96 border-s bg-background max-md:hidden @min-[84rem]/note:w-150",
             // Over the words where there is not room for both.
-            "@max-[60rem]/note:shadow-xl",
+            "@max-[64rem]/note:shadow-xl",
             "invisible translate-x-full opacity-0 transition-[translate,opacity,visibility] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] group-data-instant/note:transition-none motion-reduce:translate-x-0 motion-reduce:transition-[opacity,visibility] motion-reduce:duration-150 rtl:-translate-x-full",
             "group-data-[details=open]/note:visible group-data-[details=open]/note:translate-x-0 group-data-[details=open]/note:opacity-100",
           )}
         >
           <div className="sticky top-0 flex max-h-dvh flex-col">
-            <h2 className="flex h-13 shrink-0 items-center px-5 text-sm font-medium">Details</h2>
-            <div className="flex min-h-0 flex-col gap-8 overflow-y-auto overscroll-contain px-5 pt-3 pb-10">{details}</div>
+            <h2 className="sr-only">Details</h2>
+            <div className="flex min-h-0 flex-col gap-8 overflow-y-auto overscroll-contain px-5 pt-6 pb-10">{details}</div>
           </div>
         </aside>
         <Drawer open={sheet} onOpenChange={setSheet}>
@@ -242,6 +242,35 @@ export function NotePage({
         </Drawer>
       </div>
     </DetailsContext>
+  );
+}
+
+/**
+ * The note's own controls, put at the right end of the app's top bar, where a
+ * page's controls go. Only the page on screen has them there: one the router
+ * keeps for Back gives the place up. Outside the app's frame they stay with the page.
+ */
+function BarEnd({ children }: { children: React.ReactNode }) {
+  // The controls are drawn into an element of their own, which is put in the bar while this page is the one on screen.
+  const [host] = useState(() => {
+    if (typeof document === "undefined") return null;
+    const element = document.createElement("div");
+    element.className = "flex items-center gap-1 text-sm";
+    return element;
+  });
+  // A portal cannot be part of the page the server sent: the controls arrive with the page's script.
+  const fromServer = !useSyncExternalStore(never, () => true, () => false);
+  const here = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!host) return;
+    (document.getElementById(frameBarEndId) ?? here.current)?.append(host);
+    return () => host.remove();
+  }, [host]);
+  return (
+    <>
+      <div ref={here} className="flex justify-end px-3 empty:hidden" />
+      {host && !fromServer && createPortal(children, host)}
+    </>
   );
 }
 
@@ -340,7 +369,8 @@ function NoteMenu() {
             <DropdownMenuItem onClick={() => toggle("key")}>
               <PanelRightIcon />
               {open ? "Hide details" : "Show details"}
-              <DropdownMenuShortcut>
+              {/* A phone has no such key. */}
+              <DropdownMenuShortcut className="max-md:hidden">
                 <Keys keys={appKeys.details.keys[0]} joined />
               </DropdownMenuShortcut>
             </DropdownMenuItem>

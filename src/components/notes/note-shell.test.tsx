@@ -61,7 +61,7 @@ describe("deleting a note", () => {
     expect(screen.getByText("The note").closest("[hidden]")).not.toBeNull();
     expect(noteStore.kept()).toEqual([]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Undo/ }));
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(restoreNote).toHaveBeenCalledWith({ note: { id } });
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -82,7 +82,7 @@ describe("deleting a note", () => {
     renderShell();
     fireEvent.click(screen.getByText("Delete"));
     expect(screen.getByText("The note").closest("[hidden]")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Undo/ })).toBeTruthy();
 
     deleteNote.mockResolvedValue({ deleted: { snapshot: { note: { id } }, images: [] } });
     restoreNote.mockReturnValue(new Promise(() => {}));
@@ -90,7 +90,7 @@ describe("deleting a note", () => {
     renderShell();
     fireEvent.click(screen.getByText("Delete"));
     await act(() => vi.advanceTimersByTimeAsync(0));
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Undo/ }));
     expect(screen.getByText("The note").closest("[hidden]")).toBeNull();
   });
 
@@ -102,7 +102,7 @@ describe("deleting a note", () => {
     renderShell();
     fireEvent.click(screen.getByText("Delete"));
     await act(() => vi.advanceTimersByTimeAsync(0));
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Undo/ }));
     answer({ deleted: { snapshot: { note: { id } }, images: [] } });
     await act(() => vi.advanceTimersByTimeAsync(0));
 

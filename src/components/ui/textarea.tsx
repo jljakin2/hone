@@ -15,7 +15,7 @@ const textareaVariants = cva(
         // A page's own title, edited in place: a heading that wraps, with no box.
         heading: "min-h-0 resize-none rounded-none border-0 px-0 py-0 text-2xl leading-tight font-semibold tracking-tight text-balance dark:bg-transparent focus-visible:ring-0",
         // A note's title on its own page: the heading, a step larger where the page is wide and the words under it are too.
-        title: "min-h-0 resize-none rounded-none border-0 px-0 py-0 text-2xl leading-tight font-semibold tracking-tight text-balance wrap-anywhere dark:bg-transparent focus-visible:ring-0 md:text-3xl 2xl:text-4xl",
+        title: "min-h-0 resize-none rounded-none border-0 px-0 py-0 text-(length:--title-size) leading-[1.15] font-semibold tracking-tight text-balance wrap-anywhere dark:bg-transparent focus-visible:ring-0 md:text-(length:--title-size)",
         // A capture in the inbox: words on the card, with no box of their own.
         // The card around it shows focus. Quiet, it gives way to the card's link.
         card: "min-h-0 resize-none rounded-none border-0 px-0 py-0 dark:bg-transparent focus-visible:ring-0 data-[quiet=true]:sr-only",

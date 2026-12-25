@@ -8,7 +8,7 @@ import { signedInClient, workspaceId, type Client } from "@/lib/supabase/signed-
 import { imageBucket } from "./images";
 import { firstLine, noteLabel } from "./label";
 import { isUuid, parseTagName, titleMax, titlePattern } from "./note-input";
-import { getLinkedNotes } from "./queries";
+import { getLinkedNotes, resolveNoteLinks } from "./queries";
 import type { StoneNote } from "./stones";
 
 const unexpected = "That didn't save. Try again.";
@@ -191,6 +191,13 @@ const findMax = 8;
 // heading, list or quote marker, then what was typed, as written.
 const firstLineMatching = (typed: string) =>
   `^[[:space:]]*(#{1,6}[[:space:]]+|[-*+][[:space:]]+|>[[:space:]]*)?[^\n]*${typed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`;
+
+/** Which of the writer's notes the links just typed name, for the page to draw each as a link to its note or as one that names none. */
+export async function findLinkedNotes(rawKeys: string[]): Promise<Record<string, string | null>> {
+  if (!Array.isArray(rawKeys)) return {};
+  const keys = rawKeys.filter((key): key is string => typeof key === "string" && key.length > 0 && key.length <= titleMax).slice(0, 200);
+  return resolveNoteLinks(await signedInClient(), keys);
+}
 
 /**
  * The writer's own notes whose title holds what they typed, and captures with

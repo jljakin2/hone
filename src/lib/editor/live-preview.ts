@@ -3,6 +3,8 @@ import { StateEffect, StateField, type EditorState, type Extension, type Range }
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 
+import { linkKey, wikilink } from "@/lib/notes/wikilinks";
+
 import { toggleTaskAt } from "./format";
 
 /** A list's dash and the space after it, drawn as a bullet in the item's margin. */
@@ -75,6 +77,26 @@ const listLine = (depth: number, marker: string) => {
   return listLines.get(style) ?? listLines.set(style, Decoration.line({ class: "cm-list-line", attributes: { style } })).get(style)!;
 };
 
+const headMarks = new Map<number, Decoration>();
+/** A heading's `#`s while the cursor is on its line: hung in the margin, so showing them moves no word. */
+const headMark = (length: number) =>
+  headMarks.get(length) ??
+  headMarks.set(length, Decoration.mark({ class: "cm-md-mark cm-h-mark", attributes: { style: `--mark: ${length}` } })).get(length)!;
+
+/** Which note each wikilink's target names, by `linkKey`; null for one that names none. A key not in it is not known yet. */
+export type NoteLinks = Readonly<Record<string, string | null>>;
+export const setNoteLinks = StateEffect.define<NoteLinks | null>();
+/** Null where the page has not said which notes there are: a wikilink is then drawn as a link and leads nowhere. */
+export const noteLinks = StateField.define<NoteLinks | null>({
+  create: () => null,
+  update(value, tr) {
+    for (const effect of tr.effects) if (effect.is(setNoteLinks)) value = effect.value;
+    return value;
+  },
+});
+
+const inCode = new Set(["InlineCode", "FencedCode", "CodeBlock", "CodeText"]);
+
 const inline: Record<string, [cls: string, mark: string]> = {
   Emphasis: ["cm-em", "EmphasisMark"],
   StrongEmphasis: ["cm-strong", "EmphasisMark"],
@@ -144,8 +166,11 @@ export function previewDecorations(
       if (heading) {
         out.push(line(`cm-h${heading[2]}`).range(doc.lineAt(node.from).from));
         for (const headerMark of node.getChildren("HeaderMark")) {
-          if (heading[1] === "Setext" || onLine(headerMark.from)) muted(headerMark);
-          else hideMark(headerMark);
+          if (heading[1] === "Setext") muted(headerMark);
+          else if (!onLine(headerMark.from)) hideMark(headerMark);
+          else if (doc.sliceString(headerMark.to, headerMark.to + 1) === " ") {
+            out.push(headMark(headerMark.to + 1 - headerMark.from).range(headerMark.from, headerMark.to + 1));
+          } else muted(headerMark);
         }
         return;
       }
@@ -223,6 +248,37 @@ export function previewDecorations(
     },
   });
 
+  // A link to another note reads as its words: the note's name, or the words after the bar. Its
+  // brackets, and the name before a bar, show while the cursor is in it. Only then is it not a
+  // link to press, so it can be put right.
+  const links = state.field(noteLinks, false) ?? null;
+  for (let number = first.number; number <= last.number; number++) {
+    const at = doc.line(number);
+    if (!at.text.includes("[[")) continue;
+    for (const found of at.text.matchAll(wikilink)) {
+      const from = at.from + found.index;
+      const to = from + found[0].length;
+      let code = false;
+      for (let node: SyntaxNode | null = tree.resolveInner(from + 1, 1); node && !code; node = node.parent) code = inCode.has(node.name);
+      if (code) continue;
+      const [, target, alias] = found;
+      const shownFrom = alias ? from + 2 + target.length + 1 : from + 2;
+      const key = linkKey(target);
+      const note = links?.[key];
+      const active = touches(from, to);
+      const cls = `cm-wikilink${note === null ? " cm-wikilink-missing" : ""}`;
+      const attributes = { "data-wikilink": key, ...(note && !active ? { "data-note-id": note } : {}) };
+      if (to - 2 > shownFrom) out.push(Decoration.mark({ class: cls, attributes }).range(shownFrom, to - 2));
+      if (active) {
+        mark(from, shownFrom, "cm-md-mark");
+        mark(to - 2, to, "cm-md-mark");
+      } else {
+        hide(from, shownFrom);
+        hide(to - 2, to);
+      }
+    }
+  }
+
   // A note written on Windows keeps its line endings; their carriage returns are not drawn.
   for (let number = first.number; number <= last.number; number++) {
     const { to, text } = doc.line(number);
@@ -257,6 +313,7 @@ const previewPlugin = ViewPlugin.fromClass(
         update.selectionSet ||
         update.viewportChanged ||
         state.field(editorFocused) !== startState.field(editorFocused) ||
+        state.field(noteLinks) !== startState.field(noteLinks) ||
         syntaxTree(state) !== syntaxTree(startState)
       ) {
         this.decorations = drawn(update.view);
@@ -268,6 +325,7 @@ const previewPlugin = ViewPlugin.fromClass(
 
 export const livePreview: Extension = [
   editorFocused,
+  noteLinks,
   previewPlugin,
   EditorView.focusChangeEffect.of((_state, focusing) => setFocused.of(focusing)),
 ];

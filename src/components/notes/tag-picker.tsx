@@ -12,6 +12,8 @@ import { addTag, createTag, removeTag, type TagResult } from "@/lib/notes/action
 import { tagNameMax } from "@/lib/notes/note-input";
 import type { CountedTag, Tag } from "@/lib/notes/queries";
 
+import { cn } from "@/lib/utils";
+
 import { Picker } from "./picker";
 
 const byName = (a: Tag, b: Tag) => a.name.localeCompare(b.name);
@@ -134,7 +136,7 @@ export function TagPicker({
         {selected.length > 0 && (
           <ul ref={chips} aria-label="Tags" className="contents">
             {selected.map((tag, at) => (
-              <li key={tag.id} className="group/reveal relative flex max-w-full min-w-0">
+              <li key={tag.id} className="group/reveal relative flex max-w-full min-w-0 last:me-7.5 max-md:last:me-9.5">
                 <Badge
                   variant="tag"
                   render={
@@ -152,14 +154,14 @@ export function TagPicker({
                 >
                   <span className="truncate">{tag.name}</span>
                 </Badge>
-                {/* Over the end of the chip, so showing it moves nothing. A phone takes a tag off in the list, where a thumb fits. */}
+                {/* At the chip's corner, over none of its letters, so showing it moves nothing. A phone takes a tag off in the list, where a thumb fits. */}
                 <Button
                   variant="chip"
                   size="icon-xs"
                   reveal
                   aria-label={`Remove ${tag.name}`}
                   onClick={() => removeFromChip(tag, at)}
-                  className="absolute inset-y-0 end-0 h-full max-md:hidden"
+                  className="absolute -end-1.5 -top-1.5 size-4 max-md:hidden"
                 >
                   <XIcon aria-hidden="true" />
                 </Button>
@@ -177,7 +179,8 @@ export function TagPicker({
           className="w-72"
           trigger={
             selected.length ? (
-              <AddButton ref={adder} aria-describedby={error ? errorId : undefined} />
+              // It takes no room of its own, in the room the last chip leaves for it: the two wrap together, and the + never starts a line alone.
+              <AddButton ref={adder} aria-describedby={error ? errorId : undefined} className="-ms-7.5 max-md:-ms-9.5" />
             ) : (
               <Button ref={adder} variant="muted" size="xs" aria-describedby={error ? errorId : undefined} className="-mx-2 max-md:h-8">
                 <PlusIcon data-icon="inline-start" aria-hidden="true" />
@@ -222,12 +225,12 @@ export function TagPicker({
   );
 }
 
-function AddButton(props: React.ComponentProps<"button">) {
+function AddButton({ className, ...props }: React.ComponentProps<"button">) {
   return (
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button variant="muted" size="icon-xs" aria-label="Add a tag" className="max-md:size-8" {...props} />
+          <Button variant="muted" size="icon-xs" aria-label="Add a tag" {...props} className={cn("max-md:size-8", className)} />
         }
       >
         <PlusIcon aria-hidden="true" />

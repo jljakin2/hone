@@ -332,6 +332,7 @@ export type Database = {
           id: string;
           in_inbox: boolean;
           kind: string | null;
+          scaffold: string | null;
           search: unknown;
           sorted_at: string | null;
           source: string | null;
@@ -353,6 +354,7 @@ export type Database = {
           in_inbox?: boolean;
           kind?: string | null;
           search?: never;
+          scaffold?: string | null;
           sorted_at?: string | null;
           source?: string | null;
           source_id?: string | null;
@@ -372,6 +374,7 @@ export type Database = {
           in_inbox?: boolean;
           kind?: string | null;
           search?: never;
+          scaffold?: string | null;
           sorted_at?: string | null;
           source?: string | null;
           source_id?: string | null;

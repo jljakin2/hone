@@ -1,5 +1,7 @@
 import type { Client } from "@/lib/supabase/signed-in";
 
+import { isShape } from "@/lib/vault/scaffold";
+
 import { isKind, type Kind } from "./kinds";
 import { bodyMax, isUuid, sourceMax, sourcePageMax, titleMax } from "./note-input";
 
@@ -19,6 +21,8 @@ export type NoteFields = {
    * since the page opened. Words kept before this was said send both.
    */
   setHere?: ("kind" | "source")[];
+  /** For a note from a vault: which of its text's lines are the vault's own, as its page read them (`shapeOf`). Kept with the note. */
+  scaffold?: string;
 };
 
 export type NoteSaveResult = { error?: string; refused?: true };
@@ -42,7 +46,8 @@ export function isNoteFields(value: unknown): value is NoteFields {
     typeof value.source === "string" &&
     (!("sourcePage" in value) || typeof value.sourcePage === "string") &&
     typeof value.body === "string" &&
-    (!("setHere" in value) || Array.isArray(value.setHere))
+    (!("setHere" in value) || Array.isArray(value.setHere)) &&
+    (!("scaffold" in value) || isShape(value.scaffold))
   );
 }
 
@@ -74,6 +79,7 @@ export async function saveNoteFields(supabase: Client, id: string, fields: NoteF
     ...(sets("source") ? { source: source || null } : {}),
     ...(page === undefined ? {} : { source_page: page || null }),
     body: fields.body.replace(/\r\n?/g, "\n"),
+    ...(fields.scaffold === undefined ? {} : { scaffold: fields.scaffold }),
     updated_at: new Date().toISOString(),
   };
   const saved = await supabase

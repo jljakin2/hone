@@ -65,8 +65,9 @@ function centreOnOpen(canvas: HTMLDivElement | null) {
  * apart, not colour. Each stone but this note opens its note, or while picking
  * is a toggle.
  *
- * The map has one width. Where its column is narrower, as on a phone, it is a
- * canvas that pans sideways, opening on this note.
+ * The map has one width. Where its column is narrower, as in a phone's sheet,
+ * the same stones are an outline instead: each linked note, with the notes one
+ * step beyond it under it.
  */
 export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick = null }: StoneMapProps) {
   const [measured, setMeasured] = useState<Record<string, number>>({});
@@ -137,7 +138,7 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
       <div
         ref={centreOnOpen}
         data-stone-canvas
-        className="overflow-x-auto overscroll-x-contain @max-[34.5rem]:px-4 @max-[34.5rem]:scroll-px-4 @max-[34.5rem]:mask-x-from-[calc(100%-1rem)] @max-[34.5rem]:mask-x-to-100%"
+        className="overflow-x-auto overscroll-x-contain @max-[34.5rem]:hidden"
       >
         <div
           role="group"
@@ -233,6 +234,26 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
           </ul>
         </div>
       </div>
+      {/* Where the map does not fit, as in a phone's sheet: the same stones as an outline, each linked note with the notes one step beyond it under it. */}
+      <ul aria-label={nearLabel} className="flex flex-col gap-2.5 p-3 @min-[34.5rem]:hidden">
+        {[...stones.near, ...stones.essays].map((note, index) => {
+          const beyond = stones.far.filter((far) => far.from[0] === note.id);
+          return (
+            <li key={note.id} className="flex flex-col items-start gap-1.5">
+              {stone(note, index < stones.near.length ? "near" : "essay", "right")}
+              {beyond.length > 0 && (
+                <ul aria-label={`One step further from ${note.title}`} className="ms-3 flex flex-col items-start gap-1 border-s border-dashed border-foreground/30 ps-3">
+                  {beyond.map((far) => (
+                    <li key={far.id} className="flex">
+                      {stone(far, "far", "right")}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
       <div aria-hidden="true" className="flex gap-4 px-3 pb-2 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
           <span className="w-4 border-t border-foreground/40" />

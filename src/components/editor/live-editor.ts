@@ -8,6 +8,7 @@ import { isPhone } from "@/hooks/use-mobile";
 import { embeddedImages, type EmbedSource } from "@/lib/editor/embeds";
 import { continueMarkup, linkKey, onListLines, toggleBlock, toggleInline, type StateCommand } from "@/lib/editor/format";
 import { lineKeys as lineKindKeys, noteKeys } from "@/lib/editor/keys";
+import { noteLinks, setNoteLinks, type NoteLinks } from "@/lib/editor/live-preview";
 import { editorState } from "@/lib/editor/setup";
 import { closeSlash, matchingBlocks, moveSlash, pickBlock, slashIds, slashOf } from "@/lib/editor/slash";
 import { registerTextHandle } from "@/lib/editor/text-handle";
@@ -181,10 +182,30 @@ const theme = EditorView.theme({
   ".cm-line": { padding: "0" },
   ".cm-placeholder": { color: "var(--muted-foreground)" },
   ".cm-md-mark": { color: "var(--muted-foreground)" },
-  ".cm-h1": { fontSize: "1.5em", fontWeight: "600", lineHeight: "1.4" },
-  ".cm-h2": { fontSize: "1.25em", fontWeight: "600", lineHeight: "1.5" },
-  ".cm-h3": { fontSize: "1.1em", fontWeight: "600" },
-  ".cm-h4, .cm-h5, .cm-h6": { fontWeight: "600" },
+  // A heading in the words ranks well under the page's title: a little larger than the text, then the
+  // text's size, then smaller. It sits close over what it heads and well clear of what came before,
+  // whether or not the writer left a blank line there.
+  ".cm-h1": { fontSize: "1.15em", fontWeight: "650", lineHeight: "1.35", letterSpacing: "-0.01em" },
+  ".cm-h2": { fontSize: "1em", fontWeight: "650", lineHeight: "1.5" },
+  ".cm-h3": { fontSize: "0.875em", fontWeight: "600", lineHeight: "1.6", color: "var(--muted-foreground)" },
+  ".cm-h4, .cm-h5, .cm-h6": { fontSize: "0.875em", fontWeight: "500", color: "var(--muted-foreground)" },
+  ".cm-h1, .cm-h2, .cm-h3": { paddingTop: "1.4em", paddingBottom: "0.35em" },
+  ".cm-line:has(> br:only-child) + .cm-h1, .cm-line:has(> br:only-child) + .cm-h2, .cm-line:has(> br:only-child) + .cm-h3": {
+    paddingTop: "0",
+  },
+  ".cm-h1:first-child, .cm-h2:first-child, .cm-h3:first-child": { paddingTop: "0" },
+  // The #s of the heading the cursor is on hang in the margin, small, so the heading's words stay where they were.
+  ".cm-h-mark": {
+    display: "inline-block",
+    width: "calc(var(--mark) * 0.5em)",
+    marginInlineStart: "calc(var(--mark) * -0.5em)",
+    fontSize: "0.75em",
+    fontWeight: "400",
+    letterSpacing: "0",
+    whiteSpace: "pre",
+    textAlign: "end",
+    verticalAlign: "0.1em",
+  },
   ".cm-strong": { fontWeight: "600" },
   ".cm-em": { fontStyle: "italic" },
   ".cm-strike": { textDecoration: "line-through" },
@@ -195,6 +216,16 @@ const theme = EditorView.theme({
     borderRadius: "calc(var(--radius) - 4px)",
     padding: "0.125em 0.25em",
   },
+  // A link to another of the writer's notes: its words, quietly underlined. One that names no note is dashed and greyer, and is only text.
+  ".cm-wikilink": {
+    textDecoration: "underline",
+    textDecorationColor: "color-mix(in oklab, var(--muted-foreground) 55%, transparent)",
+    textDecorationThickness: "from-font",
+    textUnderlineOffset: "0.2em",
+  },
+  ".cm-wikilink[data-note-id]": { cursor: "pointer" },
+  ".cm-wikilink[data-note-id]:hover": { textDecorationColor: "var(--foreground)" },
+  ".cm-wikilink-missing": { color: "var(--muted-foreground)", textDecorationStyle: "dashed" },
   ".cm-link": { textDecoration: "underline", textDecorationColor: "var(--muted-foreground)", textUnderlineOffset: "0.2em" },
   // A list item sits in by a step for each level, its marker in the margin
   // and its wrapped lines hanging under its words.
@@ -239,6 +270,8 @@ const theme = EditorView.theme({
     paddingTop: "calc(var(--spacing) * 3)",
   },
   "&.cm-in-page .cm-line:first-child": { paddingTop: "0" },
+  // On a note's own page the #s of the heading being typed hang in the page's margin, outside the words' box.
+  "&.cm-on-page .cm-scroller": { overflowX: "visible" },
   ".cm-quote": { borderInlineStart: "2px solid var(--border)", paddingInlineStart: "0.875em" },
   ".cm-codeblock": { fontFamily: mono, fontSize: "0.875em", backgroundColor: "var(--muted)", paddingInline: "0.75em" },
 });
@@ -254,6 +287,8 @@ export type EditorOptions = {
   placeholder?: string;
   /** A paragraph of the essay, under its point's heading. */
   inPage?: boolean;
+  /** The words of a note on its own page, with the page's margin either side of them. */
+  onPage?: boolean;
   /** Makes the ids of the slash menu's rows unique to this field. */
   uid: string;
   /** The words as typed, and where the cursor is in them. */
@@ -264,6 +299,8 @@ export type EditorOptions = {
   onPasteFiles?(files: File[]): void;
   /** Where the images the words embed are found, to show them in place. */
   images?: EmbedSource;
+  /** A link to another note was pressed: open it, in a new tab if asked. */
+  onOpenLink?(noteId: string, newTab: boolean): void;
 };
 
 /** The editor in a field, and what the toolbar and the slash menu read of it. */
@@ -279,6 +316,8 @@ export type LiveEditor = {
   setDoc(doc: string): void;
   /** Draws the page's marks over the words, in place of the ones before. */
   setMarks(marks: FieldMark[]): void;
+  /** Says which notes the words' wikilinks name, so each is drawn as a link to its note or as one that names none. */
+  setLinks(links: NoteLinks | null): void;
   destroy(): void;
 };
 
@@ -312,6 +351,7 @@ export function createEditor(options: EditorOptions): LiveEditor {
       options.placeholder ? placeholderText(options.placeholder) : [],
       theme,
       options.inPage ? [EditorView.editorAttributes.of({ class: "cm-in-page" }), pageScroll] : [],
+      options.onPage ? EditorView.editorAttributes.of({ class: "cm-on-page" }) : [],
       pageMarks,
       options.images ? embeddedImages(options.images) : [],
       // What covers the words: a header pinned over the page, and the phone's toolbar over the keyboard.
@@ -371,6 +411,13 @@ export function createEditor(options: EditorOptions): LiveEditor {
           return true;
         },
         mousedown(event) {
+          // A link to a note opens it. With the cursor already in the link it is text being put right, and has no note to open.
+          const link = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-note-id]") : null;
+          if (link?.dataset.noteId && event.button === 0 && !event.shiftKey && !event.altKey && options.onOpenLink) {
+            event.preventDefault();
+            options.onOpenLink(link.dataset.noteId, event.metaKey || event.ctrlKey);
+            return true;
+          }
           if (event.button === 0) selecting = true;
           return false;
         },
@@ -418,6 +465,9 @@ export function createEditor(options: EditorOptions): LiveEditor {
       const next = marks.map(markKey);
       if (drawn.length === next.length && drawn.sort().join("\n") === next.sort().join("\n")) return;
       view.dispatch({ effects: setMarks.of(marks) });
+    },
+    setLinks(links) {
+      if (view.state.field(noteLinks) !== links) view.dispatch({ effects: setNoteLinks.of(links) });
     },
     destroy() {
       window.removeEventListener("mouseup", letGo);
