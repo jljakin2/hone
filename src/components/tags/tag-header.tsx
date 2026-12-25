@@ -8,10 +8,10 @@ import { DeleteDialog } from "@/components/tags/delete-dialog";
 import { MergeDialog, type Merging } from "@/components/tags/merge-dialog";
 import { NameField } from "@/components/tags/name-field";
 import { TagMenu } from "@/components/tags/tag-menu";
-import { offerUndo } from "@/components/tags/undo";
+import { offerUndo, tellKept } from "@/components/tags/undo";
 import { items, number } from "@/components/tags/words";
 import { parseTagName } from "@/lib/notes/note-input";
-import { deleteTag, mergeTags, renameTag, restoreTag, undoMerge } from "@/lib/tags/actions";
+import { deleteTag, type KeptNote, mergeTags, renameTag, restoreTag, undoMerge } from "@/lib/tags/actions";
 import { nameProblem } from "@/lib/tags/names";
 import type { CountedTag } from "@/lib/tags/queries";
 
@@ -30,10 +30,11 @@ export function TagHeader({ tag, tags }: { tag: CountedTag; tags: CountedTag[] }
   const problemId = useId();
 
   /** Runs an undo, then shows the page again as it now is. */
-  const undo = (put: () => Promise<{ error?: string }>) =>
+  const undo = (put: () => Promise<{ error?: string; kept?: KeptNote[] }>, into?: string) =>
     startTransition(async () => {
-      await put();
+      const result = await put();
       router.refresh();
+      if (result.kept && into) tellKept(result.kept, into, (id) => router.push(`/notes/${id}`));
     });
 
   function saveName(raw: string) {
@@ -68,7 +69,7 @@ export function TagHeader({ tag, tags }: { tag: CountedTag; tags: CountedTag[] }
       offerUndo({
         title: `Merged “${source.name}”`,
         description: `${items(result.items)} now carry “${target.name}”.`,
-        undo: () => undo(() => undoMerge(token)),
+        undo: () => undo(() => undoMerge(token), target.name),
       });
     });
   }

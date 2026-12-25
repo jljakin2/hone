@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { alike, mergeLine, number } from "@/components/tags/words";
+import { alike, found, mergeLine, number } from "@/components/tags/words";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -43,7 +43,7 @@ export function MergeDialog({
       }}
     >
       {merging && (
-        <DialogContent>
+        <DialogContent onKeyDownCapture={merging.typed ? swallowHeldEnter : undefined}>
           {merging.target ? (
             <Confirm
               key={merging.target.id}
@@ -60,6 +60,34 @@ export function MergeDialog({
       )}
     </Dialog>
   );
+}
+
+// When Enter was last pressed anywhere on the page, and the time before that.
+let lastEnter = 0;
+let enterBefore = 0;
+if (typeof window !== "undefined") {
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key !== "Enter") return;
+      enterBefore = lastEnter;
+      lastEnter = performance.now();
+    },
+    true,
+  );
+}
+
+/**
+ * A rename to a taken name opens the dialog on the Enter that saved the name.
+ * Enter pressed again and again must not answer a question nobody has read:
+ * one Enter counts only after half a second without another.
+ */
+function swallowHeldEnter(event: React.KeyboardEvent) {
+  if (event.key !== "Enter") return;
+  if (event.repeat || performance.now() - enterBefore < 500) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
 }
 
 /** The other tags, the ones with names like this one's first: they are the likely duplicates. */
@@ -81,7 +109,7 @@ function Pick({ source, tags, onChoose }: { source: CountedTag; tags: CountedTag
         </DialogTitle>
         <DialogDescription>Pick the tag to keep.</DialogDescription>
       </DialogHeader>
-      <Command label="Tags to merge into" className="-mx-1 w-auto">
+      <Command label="Tags to merge into" filter={found} className="-mx-1 w-auto">
         <CommandInput placeholder="Find a tag" aria-label="Find a tag" />
         <CommandList>
           <CommandEmpty>No tag matches.</CommandEmpty>

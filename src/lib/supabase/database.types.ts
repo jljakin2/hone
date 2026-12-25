@@ -890,7 +890,7 @@ export type Database = {
         // Generated as string; a tag that came from no vault file has no path.
         Returns: { file_has_text: boolean; file_path: string | null; id: string; items: number; name: string }[];
       };
-      undo_merge: { Args: { p_undo: string }; Returns: undefined };
+      undo_merge: { Args: { p_undo: string }; Returns: Json };
     };
     Enums: {
       [_ in never]: never;

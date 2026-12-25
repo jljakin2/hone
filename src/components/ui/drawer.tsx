@@ -102,8 +102,10 @@ function DrawerSwipeHandle({
 /** The portal of the drawer around this one, if any: null while it mounts. */
 const OuterDrawerPortal = React.createContext<HTMLElement | null | undefined>(undefined)
 
+// Clipped, not hidden: a hidden box can still be scrolled, and moving the
+// cursor to a button that bleeds past the padding scrolled the sheet sideways.
 const contentClass =
-  "flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 group-data-swiping/drawer-popup:select-none"
+  "flex min-h-0 flex-1 flex-col overflow-clip overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 group-data-swiping/drawer-popup:select-none"
 
 function DrawerContent({
   className,

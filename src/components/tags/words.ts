@@ -39,3 +39,17 @@ export function alike(a: string, b: string): number {
   const shared = words(one).filter((word) => words(other).includes(word)).length;
   return shared * 2 + (one.includes(other) || other.includes(one) ? 2 : 0) + (one.slice(0, 4) === other.slice(0, 4) ? 1 : 0);
 }
+
+/**
+ * How well a tag's name answers what is typed to find it, from 0 (not at all)
+ * to 1: the very name first, then names that start with it, then names with a
+ * word that starts with it, then names that hold it.
+ */
+export function found(name: string, typed: string): number {
+  const one = name.toLowerCase();
+  const sought = typed.trim().toLowerCase();
+  if (!sought || one === sought) return 1;
+  if (one.startsWith(sought)) return 0.8;
+  if (one.split(/[^\p{L}\p{N}]+/u).some((word) => word.startsWith(sought))) return 0.6;
+  return one.includes(sought) ? 0.4 : 0;
+}

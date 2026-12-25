@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,8 @@ import { parseTagName, tagNameMax } from "@/lib/notes/note-input";
 /**
  * A tag's name being typed where the name was, in a field the size of the
  * name. Enter saves and Esc cancels; leaving the field saves a new name and
- * cancels an unchanged one. A phone, with no Esc, gets the two buttons.
+ * cancels an unchanged one. A phone, with no Esc, gets the two buttons; a
+ * keyboard gets the keys in a `NameNote` under the row.
  */
 export function NameField({
   label,
@@ -82,12 +84,6 @@ export function NameField({
         style={{ width: `calc(${Math.max(length, 6) + 3}ch + 1.5rem)` }}
         className="max-w-full min-w-0 shrink max-md:h-11 max-md:flex-1"
       />
-      <span aria-hidden="true" className="flex min-w-0 shrink-[999] items-center gap-1.5 overflow-hidden text-xs whitespace-nowrap text-muted-foreground max-md:hidden">
-        <Kbd>↵</Kbd>
-        {save}
-        <Kbd className="ms-1.5">esc</Kbd>
-        Cancel
-      </span>
       <Button type="submit" size="sm" className="h-11 md:hidden">
         {save}
       </Button>
@@ -95,5 +91,32 @@ export function NameField({
         Cancel
       </Button>
     </form>
+  );
+}
+
+/**
+ * Under a row whose name is being typed: what went wrong, if anything did, and
+ * the two keys. It lies over the rows below, so nothing moves when it shows.
+ */
+export function NameNote({ id, problem, save }: { id: string; problem: string | null; save: string }) {
+  return (
+    <div
+      className={cn(
+        "pointer-events-none absolute inset-s-0 top-full z-5 mt-1 flex w-max max-w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-md bg-popover px-2.5 py-1.5 text-popover-foreground shadow-md ring-1 ring-foreground/10",
+        !problem && "max-md:hidden",
+      )}
+    >
+      {problem && (
+        <p id={id} role="alert" className="text-sm text-pretty text-destructive">
+          {problem}
+        </p>
+      )}
+      <span aria-hidden="true" className="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground max-md:hidden">
+        <Kbd>↵</Kbd>
+        {save}
+        <Kbd className="ms-1.5">esc</Kbd>
+        Cancel
+      </span>
+    </div>
   );
 }

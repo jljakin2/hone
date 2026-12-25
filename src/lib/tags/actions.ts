@@ -125,16 +125,32 @@ export async function mergeTags(sourceId: string, targetId: string): Promise<Mer
   };
 }
 
-/** Takes a merge back: the merged tag, the items it was on, its vault file and the links the merge rewrote. */
-export async function undoMerge(undo: string): Promise<{ error?: string }> {
+/** A note that was edited after a merge, where the undo had to leave a link as the merge made it. */
+export type KeptNote = { id: string | null; title: string };
+
+/**
+ * Takes a merge back: the merged tag, the items it was on, its vault file and
+ * the links the merge rewrote. `kept` names the texts edited since, where a
+ * link could not be put back.
+ */
+export async function undoMerge(undo: string): Promise<{ error?: string; kept?: KeptNote[] }> {
+  const gone = "That merge can no longer be undone.";
   if (!isUuid(undo)) return { error: "That didn't come back. Try again." };
   const supabase = await signedInClient();
-  const { error } = await supabase.rpc("undo_merge", { p_undo: undo.toLowerCase() });
+  const { data, error } = await supabase.rpc("undo_merge", { p_undo: undo.toLowerCase() });
   if (error?.code === "23505") return { error: "Another tag has taken that name since, so the merge stays." };
-  if (error?.code === "P0002") return { error: "That merge can no longer be undone." };
-  if (error) return { error: "That didn't come back. Try again." };
+  if (error?.code === "P0002") return { error: gone };
+  if (error || !data || typeof data !== "object" || Array.isArray(data)) return { error: "That didn't come back. Try again." };
+  if (data.expired) return { error: gone };
   refresh();
-  return {};
+  const kept = Array.isArray(data.kept) ? data.kept : [];
+  return {
+    kept: kept.flatMap((one) =>
+      one && typeof one === "object" && !Array.isArray(one) && typeof one.title === "string"
+        ? [{ id: one.in === "notes" && typeof one.id === "string" ? one.id : null, title: one.title }]
+        : [],
+    ),
+  };
 }
 
 /** Deletes a tag in one step and hands back what went, so an undo can put it all back. */
