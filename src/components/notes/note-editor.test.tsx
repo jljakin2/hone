@@ -49,11 +49,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+
+/** What this page keeps under a key: each open page keeps under its own (lib/kept-store.ts). */
+const keptAt = (key: string) => {
+  const found = Object.keys(localStorage).find((one) => one === key || one.startsWith(`${key}~`));
+  return found === undefined ? null : localStorage.getItem(found);
+};
+
 describe("NoteEditor", () => {
   it("keeps every change in the browser at once and sends it a moment after the last key", async () => {
     renderEditor();
     fireEvent.change(screen.getByLabelText("Body"), { target: { value: "New words" } });
-    expect(JSON.parse(localStorage.getItem(key)!).body).toBe("New words");
+    expect(JSON.parse(keptAt(key)!).body).toBe("New words");
     expect(fetchMock).not.toHaveBeenCalled();
 
     await act(() => vi.advanceTimersByTimeAsync(300));
@@ -117,10 +124,10 @@ describe("NoteEditor", () => {
     await act(() => vi.advanceTimersByTimeAsync(300));
     expect(screen.getByRole("status").textContent).toBe("This was deleted, so these words were not kept.");
     expect((screen.getByLabelText("Body") as HTMLTextAreaElement).value).toBe("Typed as it went");
-    expect(localStorage.getItem(key)).not.toBeNull();
+    expect(keptAt(key)).not.toBeNull();
 
     unmount();
-    expect(localStorage.getItem(key)).toBeNull();
+    expect(keptAt(key)).toBeNull();
     expect(localStorage.getItem(`hone:refused:note:u1:w1:${note.id}`)).toBeNull();
   });
 

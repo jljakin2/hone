@@ -11,8 +11,15 @@
 // kept here, for the writer to put back or let go. Neither is overwritten.
 //
 // What is kept belongs to the writer and workspace signed in, its scope: only
-// their words are put back, and signing out forgets everyone's and stops every
-// save still waiting, so nothing typed by one writer reaches another.
+// their words are put back and sent. Signing out stops every save still
+// waiting and deletes nothing: words not sent yet stay on this device under
+// their writer, and go the next time that writer signs in here.
+//
+// Each open page keeps under a key of its own, so two tabs on the same thing
+// never write over each other's unsent words, and a save landing in one tab
+// never deletes what another has not sent. A page finds words left by a page
+// that is gone (a reload, a closed tab, an earlier visit), shows and sends
+// them, and deletes them only once the server has those very words.
 //
 // The inbox's captures (capture-store.ts) and filed notes (note-store.ts) each
 // have a store of their own, sharing the scope, as do an atomic essay's claim,
@@ -82,17 +89,17 @@ export function closeScope(scope: string) {
   if (current === scope) current = null;
 }
 
-/** On signing out: every store forgets every writer's words and stops every save still waiting. */
+/**
+ * On signing out: every store stops every save still waiting. Nothing kept is
+ * deleted: unsent words stay on this device under their writer.
+ */
 export function clearScopes() {
   current = owner = null;
   for (const store of stores) store.clear();
-  // Drafts of fields not sent yet (lib/use-draft.ts) go too.
-  const store = storage();
-  if (store) {
-    const keys = Array.from({ length: store.length }, (_, i) => store.key(i));
-    for (const key of keys) if (key?.startsWith("hone:draft:")) store.removeItem(key);
-  }
 }
+
+// This page, among the pages open on this device: what it keeps, it keeps under its own key.
+export const page = Math.random().toString(36).slice(2, 10);
 
 function storage(): Storage | null {
   try {
@@ -154,7 +161,10 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
   // Words set aside because the server's copy changed somewhere else. Kept in the browser, apart.
   const asides = new Map<string, T[]>();
   const conflictListeners = new Map<string, Set<(current: T | undefined) => void>>();
+  // Words another page left on this device that this page has taken up, and where they sit.
+  const taken = new Map<string, { key: string; json: string }>();
   let openedFor: string | null = null;
+  const ownKey = (scope: string, id: string) => `${prefix}${scope}:${id}~${page}`;
 
   /** Tries now every save that is waiting to be tried again. */
   function retryNow() {
@@ -175,6 +185,7 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
     unkept: unkept.size,
     refused: [...refusals.keys()].map((id) => ({ href: where?.(id, read(id)) })),
     aside: [...asides].map(([id, values]) => ({ href: where?.(id, values[0]) })),
+    drafts: 0,
   }), retryNow);
 
   function clear() {
@@ -189,14 +200,8 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
     known.clear();
     maybe.clear();
     asides.clear();
+    taken.clear();
     openedFor = null;
-    const store = storage();
-    if (store) {
-      const keys = Array.from({ length: store.length }, (_, i) => store.key(i));
-      for (const key of keys) {
-        if (key?.startsWith(prefix) || key?.startsWith(refusedPrefix) || key?.startsWith(asidePrefix)) store.removeItem(key);
-      }
-    }
     notify();
   }
 
@@ -208,6 +213,7 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
     asides.clear();
     known.clear();
     maybe.clear();
+    taken.clear();
     const store = storage();
     if (store && owner) {
       const keys = Array.from({ length: store.length }, (_, i) => store.key(i));
@@ -258,15 +264,46 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
     }
   }
 
-  /** The kept words for one thing, if this browser holds any. */
-  function read(id: string, scope = owner): T | undefined {
-    if (!scope) return undefined;
+  function valueAt(key: string): T | undefined {
     try {
-      const value: unknown = JSON.parse(storage()?.getItem(`${prefix}${scope}:${id}`) ?? "null");
+      const value: unknown = JSON.parse(storage()?.getItem(key) ?? "null");
       return isValue(value) ? value : undefined;
     } catch {
       return undefined;
     }
+  }
+
+  /** The thing a key holds words for, whichever page wrote it. A key from before pages kept apart has no page. */
+  const idOf = (rest: string) => (rest.includes("~") ? rest.slice(0, rest.lastIndexOf("~")) : rest);
+
+  /** Words another page left for this thing, taken up by this page from now on. */
+  function takeUp(id: string, scope: string): T | undefined {
+    const store = storage();
+    if (!store) return undefined;
+    const exact = `${prefix}${scope}:${id}`;
+    const keys = Array.from({ length: store.length }, (_, i) => store.key(i));
+    for (const key of keys) {
+      if (!key || key === ownKey(scope, id) || (key !== exact && !key.startsWith(`${exact}~`))) continue;
+      const value = valueAt(key);
+      if (!value) continue;
+      taken.set(id, { key, json: store.getItem(key) ?? "" });
+      return value;
+    }
+    return undefined;
+  }
+
+  /** The words this page keeps for one thing: its own, or those it took up from a page that is gone. */
+  function read(id: string, scope = owner): T | undefined {
+    if (!scope) return undefined;
+    const from = taken.get(id);
+    return valueAt(ownKey(scope, id)) ?? (from && scope === owner ? valueAt(from.key) : undefined);
+  }
+
+  /** Lets go of words taken up from another page, unless that page has written more since. */
+  function release(id: string) {
+    const from = taken.get(id);
+    taken.delete(id);
+    if (from && storage()?.getItem(from.key) === from.json) storage()?.removeItem(from.key);
   }
 
   /** The value with the copies of the server's words this device has seen, once it has seen any. */
@@ -290,7 +327,9 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
     try {
       const store = storage();
       if (!store) return false;
-      store.setItem(`${prefix}${scope}:${id}`, JSON.stringify(value));
+      store.setItem(ownKey(scope, id), JSON.stringify(value));
+      // The words taken up were on the page when these were typed: these replace them.
+      if (scope === owner) release(id);
       return true;
     } catch {
       // Storage full or refused.
@@ -304,7 +343,7 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
     const same = (one: T) => tokenOf?.(one) === tokenOf?.(value);
     const held = asides.get(id) ?? [];
     if (!held.some(same)) writeAside(id, [...held, words], scope);
-    storage()?.removeItem(`${prefix}${scope}:${id}`);
+    forget(id, scope);
     wanted.delete(id);
     pending.delete(id);
     unkept.delete(id);
@@ -374,7 +413,8 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
   }
 
   function forget(id: string, scope = owner) {
-    if (scope) storage()?.removeItem(`${prefix}${scope}:${id}`);
+    if (scope) storage()?.removeItem(ownKey(scope, id));
+    if (scope === owner) release(id);
   }
 
   /** What the signed-in writer typed in this browser that may not have reached the server. */
@@ -382,16 +422,12 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
     const store = storage();
     if (!store || !current) return [];
     const mine = `${prefix}${current}:`;
-    const found: { id: string; value: T }[] = [];
     const keys = Array.from({ length: store.length }, (_, i) => store.key(i));
-    for (const key of keys) {
-      if (!key?.startsWith(mine)) continue;
-      try {
-        const value: unknown = JSON.parse(store.getItem(key) ?? "");
-        if (isValue(value)) found.push({ id: key.slice(mine.length), value });
-      } catch {
-        store.removeItem(key);
-      }
+    const ids = new Set(keys.flatMap((key) => (key?.startsWith(mine) ? [idOf(key.slice(mine.length))] : [])));
+    const found: { id: string; value: T }[] = [];
+    for (const id of ids) {
+      const value = read(id, current) ?? takeUp(id, current);
+      if (value) found.push({ id, value });
     }
     return found;
   }
@@ -472,7 +508,7 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
    * are set aside, and the page shows the server's.
    */
   function open(id: string, loaded: T): { kept?: T; aside: T[] } {
-    const value = read(id);
+    const value = read(id) ?? (owner ? takeUp(id, owner) : undefined);
     // A save from this page's own earlier visit is still running: what it knows is newer than the page.
     if (!wanted.has(id) && tokenOf) {
       const mark = tokenOf(loaded);

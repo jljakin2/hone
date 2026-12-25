@@ -5,10 +5,10 @@ import { useEffect, useState } from "react";
 import { LoadFailed } from "./load-failed";
 
 /** A page still on its placeholder after this long is said to be slow, with a way to retry. */
-export const slowAfter = 8000;
+export const slowAfter = 7000;
 
-// Every placeholder the app draws while a page loads: the skeletons, and a note's frame.
-const placeholders = '[data-slot="skeleton"], [data-note-frame]';
+// Every placeholder the app draws while a page loads: the skeletons, a note's frame, and the graph's empty board.
+const placeholders = '[data-slot="skeleton"], [data-note-frame], [aria-busy="true"]:not(tr)';
 
 /**
  * Watches for a page that never arrives. The server gives up its own reads
@@ -26,7 +26,7 @@ export function LoadWatch() {
       if (!waiting) since = null;
       else since ??= Date.now();
       setSlow(since !== null && Date.now() - since >= slowAfter);
-    }, 500);
+    }, 250);
     return () => clearInterval(timer);
   }, []);
 

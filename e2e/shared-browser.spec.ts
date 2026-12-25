@@ -48,9 +48,11 @@ async function signOutMidUpload(
   const started = Date.now();
   await page.getByRole("button", { name: /workspace menu/ }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
+  // A capture still not saved is asked about first.
+  if (holdSaves) await page.locator('[data-slot="leave-ask"]').getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/sign-in");
   // Signing out waits a second at most for the image it calls off.
-  expect(Date.now() - started).toBeLessThan(3000);
+  if (!holdSaves) expect(Date.now() - started).toBeLessThan(3000);
 
   await page.context().addCookies(next.cookies.map((cookie) => ({ ...cookie, url: baseURL })));
   await openInbox(page);
@@ -103,9 +105,11 @@ test.describe("a shared browser", () => {
 
     await page.getByRole("button", { name: /workspace menu/ }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
+    // Signing out asks first, and the words stay on the device for the writer who typed them.
+    await page.locator('[data-slot="leave-ask"]').getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL("/sign-in");
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("hone:capture")))).toEqual([]);
+    expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("hone:capture")))).toHaveLength(1);
 
     await page.context().addCookies(workerAccount.cookies.map((cookie) => ({ ...cookie, url: baseURL })));
     await openInbox(page);

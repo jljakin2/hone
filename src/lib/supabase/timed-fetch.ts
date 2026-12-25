@@ -18,10 +18,12 @@ export type Deadline = { at: number };
 export function timedFetch(shared?: Deadline): typeof fetch {
   return (input, init) => {
     const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
-    let wait = writeWithin;
-    if (method === "GET" || method === "HEAD") {
-      if (shared && !shared.at) shared.at = Date.now() + readWithin;
-      wait = shared ? Math.max(0, shared.at - Date.now()) : readWithin;
+    const read = method === "GET" || method === "HEAD";
+    let wait = read ? readWithin : writeWithin;
+    // Drawing a page writes nothing: a database function it calls is a read like the rest.
+    if (shared) {
+      if (!shared.at) shared.at = Date.now() + readWithin;
+      wait = Math.max(0, shared.at - Date.now());
     }
     const limit = AbortSignal.timeout(wait);
     return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit }).catch((error: unknown) => {

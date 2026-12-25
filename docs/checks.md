@@ -111,11 +111,11 @@ Playwright, with tests in `e2e/`, in Chromium. Each run builds the app and start
 35 tests: 17 that drive the app and 18 that talk only to the database. A browser test is kept only for what a unit test cannot show: real row-level security and Storage, words that must survive reloads, tabs and sign-outs, and the Write step against the production build. Everything else is a unit test beside its code.
 
 - `e2e/rls.spec.ts` holds the 18 database tests, R1 to R18: what a second account and a signed-out visitor cannot read or change, and the database's own rules. It runs in order in one worker with one pair of accounts, seeded once with a row of every kind, and checks at the end that none of their rows or files are left.
-- `e2e/offline.spec.ts` holds one test, O1: words typed on Write with no connection are still on the device after the page is left, and reach the database and the page once the connection is back. It blocks a merge, because those words were lost once.
+- `e2e/offline.spec.ts` holds one test, O1: words typed on Write with the network cut at the route are still on the device after signing out (which asks first, and says so when it cannot reach the server), and reach the database and the page once their writer signs in again with the connection back. It signs in with links for a writer of its own, so it uses none of the sign-in budget. It blocks a merge, because those words were lost twice.
 - `e2e/shared-browser.spec.ts` holds the two tests with two writers on one browser. Its second writer is made once for the file.
 - Every other test uses the worker's signed-in account, and `e2e/auth.spec.ts` makes the one account that signs up through the page.
 
-`e2e/support/suite-shape.test.ts` fails if a spec file is added, or a test added to one, without changing the count it pins; if any spec but those two makes an account of its own with `createAccount(`; or if anything under `src/` uses the secret key or an admin client. The app reads and writes only as the signed-in writer, so the database tests speak for it.
+`e2e/support/suite-shape.test.ts` fails if a spec file is added, or a test added to one, without changing the count it pins; if any spec but those two and `e2e/offline.spec.ts` (whose writer signs out, which would end the worker account's session) makes an account of its own with `createAccount(`; or if anything under `src/` uses the secret key or an admin client. The app reads and writes only as the signed-in writer, so the database tests speak for it.
 
 ### The throwaway Supabase
 

@@ -45,9 +45,10 @@ describe("the browser suite", () => {
     expect(Object.values(counts).reduce((sum, count) => sum + count, 0)).toBe(35);
   });
 
-  // A test makes no account of its own: browser tests share the worker's, and
-  // only these two files need a second person.
-  it.each(specs.filter((name) => !["rls.spec.ts", "shared-browser.spec.ts"].includes(name)))(
+  // A test makes no account of its own: browser tests share the worker's. Only
+  // these files do: two need a second person, and the offline test signs its
+  // writer out, which would end the worker account's session for the tests after it.
+  it.each(specs.filter((name) => !["rls.spec.ts", "shared-browser.spec.ts", "offline.spec.ts"].includes(name)))(
     "%s makes no account of its own",
     (name) => {
       expect(source(name)).not.toMatch(/\bcreateAccount\(/);

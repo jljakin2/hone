@@ -12,7 +12,7 @@ let unsaved = 0;
 // the ones on their way, and the ones being sent again.
 let sending = 0;
 let waiting = 0;
-addSaveSource(() => ({ sending: sending - waiting, waiting, unkept: 0, refused: [], aside: [] }));
+addSaveSource(() => ({ sending: sending - waiting, waiting, unkept: 0, refused: [], aside: [], drafts: 0 }));
 
 function askFirst(event: BeforeUnloadEvent) {
   event.preventDefault();

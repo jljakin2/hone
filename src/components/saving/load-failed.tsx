@@ -18,7 +18,7 @@ function onConnection(listener: () => void) {
 /**
  * The one way the app says a page could not load: what happened, and Retry.
  * Used by every route's error boundary and wherever a page is still waiting
- * after eight seconds, so a page is never an endless placeholder. It retries
+ * after about eight seconds, so a page is never an endless placeholder. It retries
  * by itself when the connection comes back.
  */
 export function LoadFailed({ retry, slow = false }: { retry: () => void; slow?: boolean }) {
