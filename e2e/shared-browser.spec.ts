@@ -101,7 +101,7 @@ test.describe("a shared browser", () => {
     await openCapture(page);
     await page.keyboard.type("A private thought");
     await page.keyboard.press("Escape");
-    await expect(page.getByText("Not saved yet. Retrying.")).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Not saved yet. Will retry." })).toBeVisible();
 
     await page.getByRole("button", { name: /workspace menu/ }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();

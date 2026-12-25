@@ -1,6 +1,7 @@
 import { clearKept } from "@/components/inbox/capture-store";
 import { callOffSending } from "@/components/inbox/upload";
 import { savedBeforeLeaving } from "@/lib/save-before-leaving";
+import { unsentOnDevice } from "@/lib/kept-store";
 import { retrySaves, saveSnapshot } from "@/lib/save-state";
 
 /** What the page shows while the writer signs out (components/saving/leave-ask.tsx). */
@@ -23,6 +24,8 @@ export function onLeave(next: Host): () => void {
 
 // How long signing out waits for words on their way before it asks about them.
 const sendWithin = 2500;
+// How long it waits for the server to sign the writer out before saying it did not.
+const signOutWithin = 8000;
 
 /**
  * Signs the writer out of this browser, and never deletes their words. What
@@ -36,11 +39,13 @@ const sendWithin = 2500;
 export async function leave() {
   retrySaves();
   await Promise.race([savedBeforeLeaving(), new Promise((resolve) => setTimeout(resolve, sendWithin))]);
-  const { unsent, state } = saveSnapshot();
-  if (unsent > 0 && host && !(await host.ask(unsent, state === "unkept"))) return;
+  const save = saveSnapshot();
+  // Everything unsent on this device, in whichever tab, or on this page alone where the device cannot keep it.
+  const unsent = Math.max(save.unsent, unsentOnDevice());
+  if (unsent > 0 && host && !(await host.ask(unsent, save.state === "unkept"))) return;
 
   await callOffSending();
-  const out = await fetch("/sign-out", { method: "POST" }).then(
+  const out = await fetch("/sign-out", { method: "POST", signal: AbortSignal.timeout(signOutWithin) }).then(
     (response) => response.ok,
     () => false,
   );

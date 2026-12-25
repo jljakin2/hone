@@ -13,7 +13,9 @@ import { firstLine } from "@/lib/notes/label";
 import { previewLinks, signImage, type LinkPreview } from "@/lib/notes/capture-actions";
 import { saveBeforeLeaving } from "@/lib/save-before-leaving";
 
-import { isRetrying, keep, onRetrying, refusalOf, save, whenSaved } from "./capture-store";
+import { KeptAside } from "@/components/saving/kept-aside";
+
+import { asideOf, dropAside, keep, onAside, onRetrying, refusalOf, save, whenSaved } from "./capture-store";
 import { imageFiles } from "./editable";
 import { FileControl } from "./file-control";
 import { usePile, type Card, type CardImage } from "./pile-context";
@@ -72,11 +74,13 @@ export function CaptureCard({
     });
     return () => cancelAnimationFrame(frame);
   }, [composer]);
-  const retrying = useSyncExternalStore(
+  // This device's words set aside because the saved copy changed somewhere else, one to a line of the snapshot.
+  const asideWords = useSyncExternalStore(
     onRetrying,
-    () => Boolean(card.id) && isRetrying(card.id),
-    () => false,
+    () => (card.id ? JSON.stringify(asideOf(card.id)) : "[]"),
+    () => "[]",
   );
+  const aside: string[] = JSON.parse(asideWords);
   const refusal = useSyncExternalStore(
     onRetrying,
     () => (card.id ? refusalOf(card.id) : undefined),
@@ -153,6 +157,18 @@ export function CaptureCard({
       now();
     };
   }, [flush]);
+
+  // Set aside because the saved copy changed somewhere else: the saved copy is the one shown.
+  useEffect(() => {
+    if (!card.id) return;
+    return onAside(card.id, (saved) => {
+      if (saved === undefined) return;
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      bodyRef.current = saved;
+      setBody(saved);
+    });
+  }, [card.id]);
 
   // Picking a photo, or calling it off, leaves the cursor in the words, not on the button.
   useEffect(() => {
@@ -285,11 +301,19 @@ export function CaptureCard({
         </ul>
       )}
 
-      {retrying && (
-        <p role="status" className="text-xs text-muted-foreground text-pretty">
-          Not saved yet. Retrying.
-        </p>
-      )}
+      {aside.map((words) => (
+        <KeptAside
+          key={words}
+          what="This capture"
+          onUse={() => {
+            dropAside(card.id, words);
+            change(words);
+          }}
+          onDrop={() => dropAside(card.id, words)}
+        >
+          {words}
+        </KeptAside>
+      ))}
       {refusal && (
         <p role="status" className="text-xs text-destructive text-pretty">
           {refusal}

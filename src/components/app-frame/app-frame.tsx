@@ -87,12 +87,9 @@ export async function FrameCapture({ children }: { children?: React.ReactNode })
   return (
     <>
       <CaptureKey />
-      {workspace && (
-        <>
-          <CaptureScope user={claims.sub} workspace={workspace.id} />
-          <SendKeptNotes scope={`${claims.sub}:${workspace.id}`} />
-        </>
-      )}
+      {/* Without a workspace, as when the server did not answer, the capture still keeps the writer's words. */}
+      <CaptureScope user={claims.sub} workspace={workspace?.id} />
+      {workspace && <SendKeptNotes scope={`${claims.sub}:${workspace.id}`} />}
       <InboxCapture workspaceId={workspace?.id}>{children}</InboxCapture>
     </>
   );

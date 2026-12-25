@@ -165,7 +165,8 @@ describe("save", () => {
 
     expect(saveCapture.mock.calls).toEqual([
       ["u1", "a", "one", "t"],
-      ["u1", "a", "three", "t"],
+      // The second carries the mark of the copy the server took from the first.
+      ["u1", "a", "three", "t", expect.any(Array)],
     ]);
     expect(keptCaptures()).toEqual([]);
   });

@@ -56,6 +56,15 @@ export const changedSomewhereElse = "This changed somewhere else while your word
 const stores = new Set<{ clear: () => void; opened: () => void }>();
 const scopeListeners = new Set<() => void>();
 
+/**
+ * The scope of a writer whose workspace the page could not read, as when the
+ * server is not answering: their words are still kept and sent under it, and
+ * taken up under their real scope the next time it opens.
+ */
+export function waitingScope(writer: string): string {
+  return `${writer}:waiting`;
+}
+
 /** Keeps and saves for this writer and workspace from now on. */
 export function openScope(scope: string) {
   current = owner = scope;
@@ -96,6 +105,22 @@ export function closeScope(scope: string) {
 export function clearScopes() {
   current = owner = null;
   for (const store of stores) store.clear();
+}
+
+/**
+ * How many things on this device the server does not have yet for the writer
+ * signed in, whichever tab holds them: what signing out asks about.
+ */
+export function unsentOnDevice(): number {
+  const store = storage();
+  if (!store || !owner) return 0;
+  const things = new Set<string>();
+  for (let i = 0; i < store.length; i++) {
+    const key = store.key(i);
+    if (!key?.startsWith("hone:") || key.startsWith("hone:refused:") || key.startsWith("hone:aside:")) continue;
+    if (key.includes(`:${writerOf(owner)}:`)) things.add(key.split("~")[0]);
+  }
+  return things.size;
 }
 
 // This page, among the pages open on this device: what it keeps, it keeps under its own key.
@@ -280,10 +305,11 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
   function takeUp(id: string, scope: string): T | undefined {
     const store = storage();
     if (!store) return undefined;
-    const exact = `${prefix}${scope}:${id}`;
+    // Under this scope, or kept for this writer while their workspace could not be read.
+    const exact = [scope, waitingScope(writerOf(scope))].map((one) => `${prefix}${one}:${id}`);
     const keys = Array.from({ length: store.length }, (_, i) => store.key(i));
     for (const key of keys) {
-      if (!key || key === ownKey(scope, id) || (key !== exact && !key.startsWith(`${exact}~`))) continue;
+      if (!key || key === ownKey(scope, id) || !exact.some((one) => key === one || key.startsWith(`${one}~`))) continue;
       const value = valueAt(key);
       if (!value) continue;
       taken.set(id, { key, json: store.getItem(key) ?? "" });
@@ -421,9 +447,11 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
   function kept(): { id: string; value: T }[] {
     const store = storage();
     if (!store || !current) return [];
-    const mine = `${prefix}${current}:`;
+    const mine = [current, waitingScope(writerOf(current))].map((one) => `${prefix}${one}:`);
     const keys = Array.from({ length: store.length }, (_, i) => store.key(i));
-    const ids = new Set(keys.flatMap((key) => (key?.startsWith(mine) ? [idOf(key.slice(mine.length))] : [])));
+    const ids = new Set(
+      keys.flatMap((key) => mine.flatMap((one) => (key?.startsWith(one) ? [idOf(key.slice(one.length))] : []))),
+    );
     const found: { id: string; value: T }[] = [];
     for (const id of ids) {
       const value = read(id, current) ?? takeUp(id, current);

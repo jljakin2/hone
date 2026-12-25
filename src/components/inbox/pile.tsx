@@ -17,15 +17,18 @@ import {
   removeImage as deleteImage,
   type LinkPreview,
 } from "@/lib/notes/capture-actions";
+import { LoadFailedLine } from "@/components/saving/load-failed";
 import type { PileCard } from "@/lib/notes/pile";
 
 import { CaptureCard } from "./capture-card";
 import {
   currentScope,
+  hasAside,
   isRetrying,
   keptCaptures,
   refusalOf,
   save,
+  seen,
   stop,
   whenSaved,
   writerOf,
@@ -154,6 +157,7 @@ export function InboxCapture({ workspaceId, children }: { workspaceId?: string; 
                   {error}
                 </p>
               )}
+              <LoadFailedLine />
               <CloseHint />
             </DialogContent>
           </Dialog>
@@ -273,6 +277,19 @@ function useInboxState({
 }) {
   const router = useRouter();
   const [entries, setEntries] = useState<Entry[]>(() => initial.map((card) => ({ removed: false, card })));
+  // A capture on its own page: the store is told the copy the server sent, so a save can tell
+  // if it changed somewhere else, and words kept here on an earlier visit are put back.
+  useLayoutEffect(() => {
+    if (!alone) return;
+    const putBack = (id: string, body: string) =>
+      setEntries((current) =>
+        current.map((entry) => (entry.card.id === id ? { ...entry, card: { ...entry.card, body }, restored: Date.now() } : entry)),
+      );
+    for (const card of initial) {
+      const kept = seen(card.id, card.body, card.createdAt);
+      if (kept !== undefined && kept !== card.body) putBack(card.id, kept);
+    }
+  }, [alone, initial]);
   const [composer, setComposer] = useState<Card>(empty);
   const [composerKey, setComposerKey] = useState(0);
   const [open, setOpen] = useState(false);
@@ -334,12 +351,16 @@ function useInboxState({
     (cards: PileCard[], id: string) => {
       workspace.resolve(id);
       setArrived(true);
+      // The store is told each copy the server sent, so a save can tell if one changed somewhere else.
+      for (const card of cards) seen(card.id, card.body, card.createdAt);
       setEntries((current) => {
         const sent = new Map(cards.map((card) => [card.id, card]));
         // Gone from the server's pile, as one filed on its own page is, unless it may not be there yet.
         const kept = current.filter((entry) => sent.has(entry.card.id) || unsure(entry.card.id));
         const filled = kept.map((entry) => {
-          const server = entry.partial ? sent.get(entry.card.id) : undefined;
+          // Words set aside because the saved copy changed elsewhere: the row shows the saved copy.
+          const aside = hasAside(entry.card.id) && sent.get(entry.card.id)?.body !== entry.card.body;
+          const server = entry.partial || aside ? sent.get(entry.card.id) : undefined;
           if (!server) return entry;
           // An image still on its way that the server has already recorded is shown once.
           const pending = entry.card.images.filter(
@@ -347,7 +368,7 @@ function useInboxState({
           );
           const card = {
             ...server,
-            body: entry.ownWords ? entry.card.body : server.body,
+            body: entry.ownWords && !aside ? entry.card.body : server.body,
             images: [...server.images, ...pending],
           };
           return { removed: entry.removed, card, restored: Date.now() };

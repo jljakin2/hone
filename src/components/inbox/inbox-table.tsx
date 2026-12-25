@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { urlsIn } from "@/lib/links/preview-text";
 import { firstLine } from "@/lib/notes/label";
 
-import { isRetrying, onRetrying, refusalOf } from "./capture-store";
+import { hasAside, onRetrying, refusalOf } from "./capture-store";
 import type { Card } from "./pile-context";
 
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -181,12 +181,16 @@ function InboxRow({
   );
 }
 
-/** A save that has not gone through yet, or never can, said quietly under the row's words. */
+/**
+ * A save that never can go through, or words set aside for a copy changed
+ * elsewhere, said quietly under the row's words. A save still on its way is
+ * said once for the page, in the top bar.
+ */
 function SaveState({ id }: { id: string }) {
-  const retrying = useSyncExternalStore(onRetrying, () => isRetrying(id), () => false);
   const refusal = useSyncExternalStore(onRetrying, () => refusalOf(id), () => undefined);
+  const aside = useSyncExternalStore(onRetrying, () => hasAside(id), () => false);
   if (refusal) return <p className="truncate text-xs text-destructive">{refusal}</p>;
-  if (retrying) return <p className="truncate text-xs text-muted-foreground">Not saved yet. Retrying.</p>;
+  if (aside) return <p className="truncate text-xs text-muted-foreground">Changed in two places. Both are kept. Open it to choose.</p>;
   return null;
 }
 

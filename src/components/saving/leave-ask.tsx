@@ -54,7 +54,7 @@ export function LeaveAsk() {
             <AlertDialogHeader>
               <AlertDialogTitle>You’re still signed in</AlertDialogTitle>
               <AlertDialogDescription>
-                Hone’s server didn’t answer, so nothing was signed out. Try again once you’re back online.
+                Hone’s server didn’t answer, so you were not signed out. Try again in a moment.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
