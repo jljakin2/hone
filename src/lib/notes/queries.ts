@@ -34,6 +34,9 @@ export type Note = NoteSummary & {
   inInbox: boolean;
 };
 
+/** One of the workspace's own sources, as a note's page names it. */
+export type SourceNote = { id: string; title: string; type: SourceType | null };
+
 export type NoteFilters = {
   section: "inbox" | "notecards";
   kind?: Kind;
@@ -195,6 +198,23 @@ export async function listTags(supabase: Client): Promise<Tag[]> {
   const { data, error } = await supabase.from("tags").select("id, name").order("name");
   if (error) throw error;
   return data;
+}
+
+/** A tag with how many things carry it. */
+export type CountedTag = Tag & { count: number };
+
+/** Every tag by name, each with how many notes, sources and captures carry it. */
+export async function listTagsWithCounts(supabase: Client): Promise<CountedTag[]> {
+  const rows = await everyPage((from, to) =>
+    supabase
+      .from("tags")
+      .select("id, name, note_tags(count)")
+      .order("name")
+      .order("id")
+      .range(from, to)
+      .overrideTypes<{ id: string; name: string; note_tags: { count: number }[] }[], { merge: false }>(),
+  );
+  return rows.map(({ id, name, note_tags }) => ({ id, name, count: note_tags[0]?.count ?? 0 }));
 }
 
 type SummaryRow = {

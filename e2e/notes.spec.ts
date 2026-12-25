@@ -118,13 +118,17 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
 
   // Title, kind and source save themselves, with no Save button.
   await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
-  await page.getByLabel("Source").fill("A talk on keeping notes");
+  await page.getByRole("button", { name: "Add source" }).click();
+  await page.getByRole("combobox", { name: "Source" }).fill("A talk on keeping notes");
+  await page.getByRole("option", { name: "Use “A talk on keeping notes” as written" }).click();
   await page.getByLabel("Title").fill("Why my drafts stall");
-  await pick(page, "Kind", "Idea");
+  await page.getByRole("button", { name: "Kind: Question" }).click();
+  await page.getByRole("menuitemradio", { name: "Idea" }).click();
   await expect
     .poll(() => noteRow(id))
     .toEqual({ title: "Why my drafts stall", kind: "idea", source: "A talk on keeping notes", body });
-  await page.getByLabel("Source").fill("");
+  await page.getByRole("button", { name: /^Source: A talk on keeping notes/ }).click();
+  await page.getByRole("button", { name: "Remove source" }).click();
   await expect.poll(async () => (await noteRow(id))?.source).toBeNull();
 
   // Typed, then straight to another page.
@@ -165,12 +169,12 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   await expect(page.getByText("Not saved yet. Retrying.")).toHaveCount(0);
   await page.reload();
   await expect(page.getByLabel("Title")).toHaveValue("Why my drafts stall");
-  await expect(page.getByRole("combobox", { name: "Kind" })).toHaveText(/Idea/);
-  await expect(page.getByLabel("Source")).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Kind: Idea" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add source" })).toBeVisible();
 
   // An existing tag added, a new one made, one removed.
+  await page.getByRole("button", { name: "Add tag" }).click();
   const tags = page.getByRole("combobox", { name: "Tags" });
-  await tags.click();
   await expect(page.getByRole("option", { name: "paper" })).toBeVisible();
   await page.getByRole("option", { name: "writing" }).click();
   await expect(page.getByRole("button", { name: "Remove writing" })).toBeVisible();
@@ -178,6 +182,7 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   await page.getByRole("option", { name: "Create “Thinking”" }).click();
   await expect(page.getByRole("button", { name: "Remove Thinking" })).toBeVisible();
   await expect.poll(() => tagsOfNote(id)).toEqual(["Thinking", "writing"]);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Remove writing" }).click();
   await expect.poll(() => tagsOfNote(id)).toEqual(["Thinking"]);
   await page.reload();
@@ -185,7 +190,7 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   await expect(page.getByRole("button", { name: "Remove writing" })).toHaveCount(0);
   // The new tag is one of the writer's tags now, offered on other notes.
   await page.goto(`/notes/${otherId}`);
-  await page.getByRole("combobox", { name: "Tags" }).click();
+  await page.getByRole("button", { name: "Add a tag" }).click();
   await expect(page.getByRole("option", { name: "Thinking" })).toBeVisible();
 
   // Found by tag and by text search, which only Postgres runs.

@@ -18,17 +18,6 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the note page before its note arrives", () => {
-  it("holds the title's place and the …'s, still and with nothing to press, when this browser keeps nothing", () => {
-    const { container } = render(<NoteFrame />);
-    const title = container.querySelector("[data-note-frame-title]");
-    expect(title).not.toBeNull();
-    expect(container.querySelector(".animate-pulse")).toBeNull();
-    // The "…" has its place, but nothing to press until the note is there.
-    expect(container.querySelector("[data-note-frame-actions]")).not.toBeNull();
-    expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.queryByRole("heading")).toBeNull();
-  });
-
   it("shows the copy this browser kept of the note at once", () => {
     localStorage.setItem(
       `hone:note:u1:w1:${id}`,

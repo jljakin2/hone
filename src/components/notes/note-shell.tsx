@@ -139,7 +139,7 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
   return (
     <DeleteContext value={remove}>
       {deleted && (
-        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+        <p role="status" className="flex items-center gap-2 px-5 py-6 text-sm text-muted-foreground">
           {capital(deleted)} deleted.
           <Button ref={undoButton} type="button" variant="link" size="xs" onClick={() => undo(deleted)}>
             Undo
@@ -147,11 +147,13 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
         </p>
       )}
       {error && (
-        <p role="alert" className="mb-4 text-sm text-destructive">
+        <p role="alert" className="px-5 pt-4 text-sm text-destructive">
           {error}
         </p>
       )}
-      <div hidden={deleted !== null}>{children}</div>
+      <div hidden={deleted !== null} className="flex flex-1 flex-col">
+        {children}
+      </div>
     </DeleteContext>
   );
 }

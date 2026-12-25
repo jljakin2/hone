@@ -18,6 +18,8 @@ const badgeVariants = cva(
         ghost:
           "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
         link: "text-primary underline-offset-4 hover:underline",
+        // A tag on a note's page: quiet, and taller on a phone, for a thumb.
+        tag: "h-6 max-w-full min-w-0 justify-start bg-muted px-2.5 font-normal text-muted-foreground [a]:hover:text-foreground max-md:h-7 max-md:px-3",
       },
     },
     defaultVariants: {

@@ -15,7 +15,12 @@ const buttonVariants = cva(
         ghost:
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
         muted:
-          "text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
+          "text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground dark:hover:bg-muted/50",
+        // Removes something, said quietly: beside other quiet buttons, in the colour of what it does.
+        danger:
+          "text-destructive hover:bg-destructive/10 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:hover:bg-destructive/20",
+        // The × at the end of a tag's chip, the chip's own colour over the end of its name.
+        chip: "rounded-s-none rounded-e-full bg-muted text-muted-foreground hover:text-foreground",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
@@ -31,6 +36,8 @@ const buttonVariants = cva(
         lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pe-2 has-data-[icon=inline-start]:ps-2",
         // Big enough for a thumb on a phone (44px); the large size on a computer.
         tap: "h-11 gap-1.5 px-3.5 text-base has-data-[icon=inline-start]:ps-3 md:h-9 md:px-2.5 md:text-sm md:has-data-[icon=inline-start]:ps-2",
+        // Words on a quiet line under a title that are also a button: the line's own type, and a thumb's height on a phone.
+        inline: "h-7 gap-1.5 rounded-md px-1.5 text-sm font-normal max-md:h-9",
         icon: "size-8",
         "icon-xs":
           "size-6 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
@@ -40,10 +47,16 @@ const buttonVariants = cva(
         // An icon a thumb can hit on a phone (44px).
         "icon-tap": "size-11",
       },
+      // Shown when its row (a `group/reveal`) is pointed at or holds the cursor, and always on a phone, which has no pointing.
+      reveal: {
+        true: "opacity-0 group-focus-within/reveal:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:hover)]:group-hover/reveal:opacity-100 [@media(hover:none)]:opacity-100",
+        false: "",
+      },
     },
     defaultVariants: {
       variant: "default",
       size: "default",
+      reveal: false,
     },
   }
 )
@@ -52,12 +65,13 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  reveal = false,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
   return (
     <ButtonPrimitive
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, size, reveal, className }))}
       {...props}
     />
   )

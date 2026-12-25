@@ -10,15 +10,15 @@ Undesigned beyond that. The first card settles it. Expect a left sidebar with th
 
 ## The note screen
 
-Three columns, taken from how the owner arranges his current notes tool.
+The words first, and alone (decision 0044, which replaces the three columns this section used to describe).
 
-- **Left: the list.** Inbox first, then ways to find notes by kind, then sources.
-- **Middle: the note.** Title, kind, source, date, body. Under the body, "Tie it back": a field asking what the note reminds the writer of, the notes linked so far, and ways into tags, the stones and suggestions. The intended order is memory, tags, stones, but nothing is locked.
-- **Right: what is nearby.** Stepping stones on top, tags below.
+- **The page.** The title and the words in one reading column in the middle of the page, about 65 characters a line, 17px and 18px on a very wide screen. Nothing beside them.
+- **One quiet line under the title.** What kind of thing it is, with its mark from the graph; the day; where it came from. Each is a button or a link, and reads as plain words until pointed at.
+- **Tags** on a second quiet line, as small chips. The + opens every tag the writer has, with a search and a count beside each, and makes the tag typed if there is none.
+- **Details, when asked for.** One button at the top right, and Cmd or Ctrl+Shift+\, open a panel on the right: the stepping stones and the list of what is linked, the atomic essays that use it, and for a source its primitives. The reading column moves over to the middle of what is left and keeps its width. Left open, it is open on the next note. On a phone it is a sheet from the bottom.
+- **A vault's own lines are not words.** A file's day, its "Tags:" line, the heading repeating its name and its closing "Source" section show as the date, the tags, the title and the source. They stay in the text, out of sight, and are rewritten there when the writer changes a tag or the source.
 
 Stepping stones: the current note in the middle, linked notes around it, and their links one step further. Each stone near the centre shows its title. The writer can pick two stones and start a piece from them.
-
-Tags: shown as small chips. The writer taps to add or remove from their existing tags.
 
 ## Writing a piece
 

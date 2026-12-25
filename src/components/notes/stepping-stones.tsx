@@ -20,7 +20,16 @@ import { pickCount, type Picking, StoneMap } from "./stone-map";
  * The writer can also pick two stones, this note among them, and start a
  * piece from them. While picking, the stones are toggles instead of links.
  */
-export function SteppingStones({ stones, thing = "primitive" }: { stones: Stones; thing?: Thing }) {
+export function SteppingStones({
+  stones,
+  thing = "primitive",
+  bare = false,
+}: {
+  stones: Stones;
+  thing?: Thing;
+  /** Inside a section that has its own heading: the map alone, named for a screen reader only. */
+  bare?: boolean;
+}) {
   const headingId = useId();
   const statusId = useId();
   const { near, essays, moreNear, moreFar, moreEssays } = stones;
@@ -70,12 +79,12 @@ export function SteppingStones({ stones, thing = "primitive" }: { stones: Stones
         if (picking && event.key === "Escape") stopPicking();
       }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <h2 id={headingId} className="text-sm font-medium">
+      <div className={bare ? "order-last flex" : "flex flex-wrap items-center justify-between gap-x-3 gap-y-1"}>
+        <h2 id={headingId} className={bare ? "sr-only" : "text-sm font-medium"}>
           Stepping stones
         </h2>
         {near.length > 0 && !picking && (
-          <Button ref={pickButton} variant="muted" size="xs" onClick={() => setPicking(true)}>
+          <Button ref={pickButton} variant="muted" size="xs" onClick={() => setPicking(true)} className={bare ? "-ms-2" : undefined}>
             Pick two to start an atomic essay
           </Button>
         )}
