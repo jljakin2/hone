@@ -1,8 +1,9 @@
+import { deleteCharBackward } from "@codemirror/commands";
 import { EditorSelection } from "@codemirror/state";
-import type { Decoration } from "@codemirror/view";
+import { EditorView, type Decoration } from "@codemirror/view";
 import { describe, expect, it } from "vitest";
 
-import { previewDecorations } from "./live-preview";
+import { linkBeingTyped, linkEdgeKeys, previewDecorations } from "./live-preview";
 import { editorState } from "./setup";
 
 /**
@@ -158,5 +159,67 @@ describe("live preview", () => {
       expect(end).toBeGreaterThanOrEqual(lines.from);
       expect(end).toBeLessThanOrEqual(lines.to);
     }
+  });
+});
+
+describe("the cursor at a link to another note", () => {
+  const doc = "[[Deep Work]] is the book, see [[Range]].";
+  const [right, left, backspace, del] = linkEdgeKeys.map((key) => key.run!);
+  const open = (at: number) => new EditorView({ state: editorState({ doc, selection: EditorSelection.cursor(at) }) });
+  const go = (view: EditorView, to: number) => view.dispatch({ selection: EditorSelection.cursor(to), userEvent: "select" });
+  const head = (view: EditorView) => view.state.selection.main.head;
+
+  it("never rests inside the hidden brackets, however it gets there, so words typed at a link's edge are not written into it", () => {
+    const view = open(20);
+    // Home, pressed again at the line's start, asks for the place after the brackets: the cursor stays before them.
+    go(view, 0);
+    go(view, 2);
+    expect(head(view)).toBe(0);
+    view.dispatch(view.state.replaceSelection("See "));
+    expect(view.state.doc.toString()).toBe("See [[Deep Work]] is the book, see [[Range]].");
+    expect(view.state.field(linkBeingTyped)).toBeNull();
+    // Inside the opening brackets, before and between the closing ones: outside, on that side.
+    for (const [asked, rests] of [[5, 4], [6, 4], [15, 17], [16, 17], [36, 35], [37, 35], [42, 44], [43, 44]]) {
+      go(view, 20);
+      go(view, asked);
+      expect(head(view), `asked for ${asked}`).toBe(rests);
+    }
+    view.destroy();
+  });
+
+  it("steps into a link past its first letter and out past its last, in one press each way", () => {
+    const view = open(0);
+    expect(right(view)).toBe(true);
+    expect(head(view)).toBe(3);
+    go(view, 2);
+    expect(head(view)).toBe(0);
+    go(view, 13);
+    expect(left(view)).toBe(true);
+    expect(head(view)).toBe(10);
+    go(view, 11);
+    expect(head(view)).toBe(13);
+    // Anywhere else the keys are the editor's own.
+    go(view, 20);
+    expect([right(view), left(view), backspace(view), del(view)]).toEqual([false, false, false, false]);
+    view.destroy();
+  });
+
+  it("shows the link as typed before Backspace after it or Delete before it takes a bracket the writer cannot see", () => {
+    const view = open(13);
+    expect(backspace(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe(doc);
+    expect(view.state.field(linkBeingTyped)).toBe(0);
+    // Shown as typed, the key takes the one bracket before the cursor.
+    expect(backspace(view)).toBe(false);
+    deleteCharBackward(view);
+    expect(view.state.doc.toString()).toBe("[[Deep Work] is the book, see [[Range]].");
+    view.destroy();
+
+    const other = open(0);
+    expect(del(other)).toBe(true);
+    expect(other.state.doc.toString()).toBe(doc);
+    expect(other.state.field(linkBeingTyped)).toBe(0);
+    expect(del(other)).toBe(false);
+    other.destroy();
   });
 });

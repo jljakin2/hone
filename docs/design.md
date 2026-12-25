@@ -10,7 +10,7 @@ Undesigned beyond that. The first card settles it. Expect a left sidebar with th
 
 ## The note screen
 
-The words first, and alone (decision 0044, which replaces the three columns this section used to describe).
+The words first, and alone (decision 0046, which replaces the three columns this section used to describe).
 
 - **The page.** The title and the words in one reading column in the middle of the page, 65 to 75 characters a line at every size: 17px type in a 580px line, 18px in 620px from a laptop up, 20px in 700px on a large screen, and the title grows with them. Nothing beside them. A heading in the words is a clear step above them (1.15em, then 1em, then small and grey), with more room above it than below; the #s of the one being typed hang in the margin, so its words never move. A `[[link]]` to another note reads as its words (the note's name, without its folders), quietly underlined, and opens the note on a click, or on Cmd or Ctrl+Enter with the cursor in it; one that leads nowhere is grey and dashed. It reads so with the cursor in it too, so moving through a line moves nothing; the brackets show once the writer changes something inside it, until the cursor leaves. An empty line between two paragraphs is drawn as the space between them, about half a line. A fenced block is a grey block in code type; its fences keep their lines as the block's margin and show only with the cursor in the block. While a note loads, its place is drawn in the note's own shape, and the bar's two controls are there from the first frame.
 - **One quiet line under the title.** What kind of thing it is, with its mark from the graph; the day; where it came from. Each is a button or a link, and reads as plain words until pointed at.

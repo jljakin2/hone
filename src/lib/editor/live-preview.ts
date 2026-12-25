@@ -1,6 +1,6 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
-import { EditorSelection, EditorState, RangeSet, RangeValue, StateEffect, StateField, type Extension, type Range } from "@codemirror/state";
-import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { EditorSelection, EditorState, Prec, RangeSet, RangeValue, StateEffect, StateField, type Extension, type Range } from "@codemirror/state";
+import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type KeyBinding, type ViewUpdate } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 
 import { linkKey, wikilink } from "@/lib/notes/wikilinks";
@@ -124,17 +124,24 @@ export function noteLinkAt(state: EditorState, pos: number): NoteLink | null {
   return noteLinksOn(state, state.doc.lineAt(pos).number).find((link) => link.from <= pos && pos <= link.to) ?? null;
 }
 
+/** Shows the link that starts here as typed, brackets and all, before a key takes anything from it. */
+const showLinkAsTyped = StateEffect.define<number>();
+
 /**
  * The link being put right: where it starts. A link reads as its words, with
  * the cursor in it too, so walking through a line moves nothing. It shows as
  * typed, brackets and all, only once the writer changes something inside it,
- * and until the cursor leaves it.
+ * or presses Backspace just after it or Delete just before it, and until the
+ * cursor leaves it.
  */
 export const linkBeingTyped = StateField.define<number | null>({
   create: () => null,
   update(value, tr) {
     if (value !== null && tr.docChanged) value = tr.changes.mapPos(value, 1);
-    const link = noteLinkAt(tr.state, tr.state.selection.main.head);
+    for (const effect of tr.effects) if (effect.is(showLinkAsTyped)) value = effect.value;
+    const head = tr.state.selection.main.head;
+    // Between two links that touch, the one already shown as typed is the one the cursor is in.
+    const link = noteLinksOn(tr.state, tr.state.doc.lineAt(head).number).find((one) => one.from === value && one.from <= head && head <= one.to) ?? noteLinkAt(tr.state, head);
     if (!link) return null;
     let inside = false;
     if (tr.docChanged) tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => (inside ||= fromB < link.to && toB > link.from));
@@ -162,31 +169,79 @@ function hiddenInLinks(view: EditorView): RangeSet<RangeValue> {
   return RangeSet.of(out, true);
 }
 
+/** A link drawn as its words, with words to step into. */
+const readsAsWords = (state: EditorState, link: NoteLink | undefined): link is NoteLink =>
+  !!link && link.from !== state.field(linkBeingTyped) && link.to - 2 > link.shownFrom;
+
 /**
  * Hidden brackets take no room, so the place before them and the place after
- * look the same. The cursor never rests on the inner one: at either end of a
- * link it is outside it, so a comma typed after a link is not written into
- * it, and an arrow key that would only cross the brackets goes one letter on,
- * so no press is lost.
+ * look the same. The cursor never rests on the inner one, however it got
+ * there (Home, End, an arrow, a click): at either end of a link it is outside
+ * it, so words typed before or after a link are not written into it.
  */
-const stepThroughLinks = EditorState.transactionFilter.of((tr) => {
-  if (!tr.selection || tr.docChanged || tr.selection.ranges.length > 1) return tr;
-  const now = tr.selection.main;
-  if (!now.empty) return tr;
-  const link = noteLinkAt(tr.startState, now.head);
-  const textEnd = link ? link.to - 2 : 0;
-  if (!link || link.from === tr.startState.field(linkBeingTyped) || textEnd <= link.shownFrom) return tr;
-  const was = tr.startState.selection.main;
-  const line = tr.startState.doc.lineAt(now.head);
-  // An arrow key along the line, which the cursor's last place tells the direction of.
-  const along = tr.isUserEvent("select") && !tr.isUserEvent("select.pointer") && was.empty && was.head >= line.from && was.head <= line.to;
-  let head = now.head;
-  if (head === link.shownFrom && along && was.head <= link.from) head = link.shownFrom + 1;
-  else if (head === textEnd && along && was.head >= link.to) head = textEnd - 1;
-  if (head === link.shownFrom) head = link.from;
-  else if (head === textEnd) head = link.to;
-  return head === now.head ? tr : [tr, { selection: EditorSelection.cursor(head), sequential: true }];
+const restOutsideLinks = EditorState.transactionFilter.of((tr) => {
+  if (!tr.selection || tr.docChanged || tr.selection.ranges.length > 1 || !tr.selection.main.empty) return tr;
+  const { head } = tr.selection.main;
+  const link = noteLinksOn(tr.startState, tr.startState.doc.lineAt(head).number).find(
+    (one) => readsAsWords(tr.startState, one) && (head === one.shownFrom || head === one.to - 2 || (head > one.from && head < one.shownFrom) || head === one.to - 1),
+  );
+  if (!link) return tr;
+  const out = head <= link.shownFrom ? link.from : link.to;
+  return [tr, { selection: EditorSelection.cursor(out), sequential: true }];
 });
+
+/** The one cursor, when nothing is selected. */
+const caret = (state: EditorState) => (state.selection.ranges.length === 1 && state.selection.main.empty ? state.selection.main.head : null);
+const linksAt = (state: EditorState, pos: number) => noteLinksOn(state, state.doc.lineAt(pos).number).filter((link) => readsAsWords(state, link));
+
+/**
+ * At a link's edge the arrow that goes into it crosses the hidden brackets
+ * and the first letter in one press, so no press is lost; Backspace just
+ * after a link, and Delete just before one, would take a bracket the writer
+ * cannot see, so they show the link as typed first and take nothing.
+ */
+export const linkEdgeKeys: KeyBinding[] = [
+  {
+    key: "ArrowRight",
+    run(view) {
+      const head = caret(view.state);
+      const link = head === null ? undefined : linksAt(view.state, head).find((one) => one.from === head);
+      if (!link) return false;
+      view.dispatch({ selection: EditorSelection.cursor(link.shownFrom + 1 === link.to - 2 ? link.to : link.shownFrom + 1), scrollIntoView: true });
+      return true;
+    },
+  },
+  {
+    key: "ArrowLeft",
+    run(view) {
+      const head = caret(view.state);
+      const link = head === null ? undefined : linksAt(view.state, head).find((one) => one.to === head);
+      if (!link) return false;
+      view.dispatch({ selection: EditorSelection.cursor(link.to - 3 === link.shownFrom ? link.from : link.to - 3), scrollIntoView: true });
+      return true;
+    },
+  },
+  {
+    key: "Backspace",
+    run(view) {
+      const head = caret(view.state);
+      const link = head === null ? undefined : linksAt(view.state, head).find((one) => one.to === head);
+      if (!link) return false;
+      view.dispatch({ effects: showLinkAsTyped.of(link.from) });
+      return true;
+    },
+  },
+  {
+    key: "Delete",
+    run(view) {
+      const head = caret(view.state);
+      const link = head === null ? undefined : linksAt(view.state, head).find((one) => one.from === head);
+      if (!link) return false;
+      view.dispatch({ effects: showLinkAsTyped.of(link.from) });
+      return true;
+    },
+  },
+];
 
 const inline: Record<string, [cls: string, mark: string]> = {
   Emphasis: ["cm-em", "EmphasisMark"],
@@ -429,7 +484,8 @@ export const livePreview: Extension = [
   editorFocused,
   noteLinks,
   linkBeingTyped,
-  stepThroughLinks,
+  restOutsideLinks,
+  Prec.high(keymap.of(linkEdgeKeys)),
   EditorView.atomicRanges.of(hiddenInLinks),
   previewPlugin,
   EditorView.focusChangeEffect.of((_state, focusing) => setFocused.of(focusing)),

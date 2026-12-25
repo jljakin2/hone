@@ -36,6 +36,23 @@ function cameFrom(noteId: string): string | null {
 }
 
 /**
+ * The note has gone, and the focus with it: it is put on the heading of the
+ * page the writer lands on, so the next key is that page's, and a screen
+ * reader says where they are.
+ */
+function focusPageHeading(noteId: string, tries = 40) {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  // The router keeps pages the writer has left in the document, hidden: the heading wanted is the one in view.
+  const heading = window.location.pathname.includes(noteId)
+    ? null
+    : [...document.querySelectorAll<HTMLElement>("main h1")].find((one) => one.checkVisibility());
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  } else if (tries > 0) window.setTimeout(() => focusPageHeading(noteId, tries - 1), 50);
+}
+
+/**
  * The note's page. Deleting takes the note off the screen at once and, as
  * soon as it has gone, takes the writer back to the page they came from, or
  * to the list it was in, where a toast says so and offers Undo for eight
@@ -67,7 +84,8 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
           setGoing(false);
           router.push(`/notes/${noteId}`);
         });
-        router.replace(cameFrom(noteId) ?? (listOf[thing]));
+        router.replace(cameFrom(noteId) ?? listOf[thing]);
+        focusPageHeading(noteId);
       })
       .catch(() => {
         setGoing(false);
