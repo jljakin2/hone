@@ -7,6 +7,9 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { PlusIcon } from "lucide-react";
 
 import { warmEditor } from "@/components/editor/load";
+import { showStatus } from "@/components/shell/bar-status";
+import { BarAction, ListControls, type ListQuery } from "@/components/shell/list-controls";
+import { Count, Page } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
@@ -33,7 +36,7 @@ import {
 import { imageFiles, isEditable, onOpenCapture, typeIntoCapture } from "./editable";
 import { heldImages, holdImage, releaseImage, warmImages, type HeldImage } from "./image-store";
 import { showInboxCount, useServedInboxCount } from "./inbox-count";
-import { InboxTable } from "./inbox-table";
+import { InboxList } from "./inbox-list";
 import { PileContext, type Card, type CardImage, type PileActions } from "./pile-context";
 import { doneSending, prepareImage, startSending, uploadImage } from "./upload";
 
@@ -163,10 +166,12 @@ export function InboxCapture({ workspaceId, children }: { workspaceId?: string; 
   );
 }
 
-/** The inbox's own page: its heading, Add and the table. */
+/** The inbox's own page: its bar, with search and the one action, and the list. */
 function InboxView({ children }: { children?: React.ReactNode }) {
   const inbox = useContext(InboxContext)!;
   const { view, openComposer, open, error, arrived, shown, openItem, opening } = inbox;
+  // What the list is narrowed to. Kept here, not in the address: the captures are in the browser.
+  const [query, setQuery] = useState<ListQuery>({});
   useLayoutEffect(view, [view]);
 
   // Arriving by `?new` opens the capture.
@@ -176,31 +181,42 @@ function InboxView({ children }: { children?: React.ReactNode }) {
     openComposer();
   }, [openComposer]);
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex min-w-0 items-center gap-3">
-        <h1 className="text-xl font-semibold tracking-tight text-balance">Inbox</h1>
-        {/* Its room kept beside the heading, so a message never moves the table. */}
-        <div className="min-w-0 flex-1">
-          {error && !open && (
-            <p role="alert" className="truncate text-sm text-destructive text-pretty">
-              {error}
-            </p>
-          )}
-        </div>
-        <Button type="button" variant="outline" size="sm" aria-keyshortcuts="N" onClick={openComposer}>
-          <PlusIcon aria-hidden="true" data-icon="inline-start" />
-          Add
-          <Kbd aria-hidden="true" className="ms-1 max-md:hidden">
-            N
-          </Kbd>
-        </Button>
-      </div>
+  // What went wrong outside the capture is said in the bar, which never moves the list.
+  const said = error && !open ? error : null;
+  useEffect(() => {
+    if (!said) return;
+    showStatus({ message: said, tone: "error" });
+    return () => showStatus(null);
+  }, [said]);
 
-      <InboxTable cards={shown} arrived={arrived} onOpen={openItem} opening={opening}>
+  const words = query.q?.toLowerCase().split(/\s+/) ?? [];
+  const found = words.length
+    ? shown.filter((card) => words.every((word) => `${card.title}\n${card.body}`.toLowerCase().includes(word)))
+    : shown;
+
+  return (
+    <Page
+      type="list"
+      title="Inbox"
+      count={arrived ? <Count shown={found.length} all={shown.length} /> : undefined}
+      list={
+        <ListControls path="/inbox" query={query} search="Search the inbox" onChange={setQuery}>
+          <BarAction label="New capture" icon={<PlusIcon aria-hidden="true" />} keys="N" type="button" onClick={openComposer} />
+        </ListControls>
+      }
+    >
+      <InboxList
+        cards={found}
+        arrived={arrived}
+        searched={query.q}
+        onOpen={openItem}
+        onAdd={openComposer}
+        onClearSearch={() => setQuery({})}
+        opening={opening}
+      >
         {children}
-      </InboxTable>
-    </div>
+      </InboxList>
+    </Page>
   );
 }
 

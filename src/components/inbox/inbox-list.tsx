@@ -1,0 +1,137 @@
+"use client";
+
+import { ImageIcon, InboxIcon, LinkIcon, SearchXIcon } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
+
+import { ListEmpty } from "@/components/shell/list-empty";
+import { type RowItem, Rows, type RowSection } from "@/components/shell/row";
+import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
+import { urlsIn } from "@/lib/links/preview-text";
+import { firstLine } from "@/lib/notes/label";
+
+import { isRetrying, onRetrying, refusalOf } from "./capture-store";
+import type { Card } from "./pile-context";
+
+/** What a capture is called in the list: the writer's own title, or else their first line. */
+export const captureTitle = (card: Card) => card.title.trim() || firstLine(card.body);
+
+/**
+ * The inbox in the one list: a row per capture, newest first (decisions 0019
+ * and 0044). A row shows the writer's own title, or else their first line,
+ * small marks for links and images, and when it was added; the whole row
+ * opens it. Each working folder from a vault's inbox is a group under its own
+ * name (0039). `children` is the server's pile streaming in, with its
+ * placeholder rows.
+ */
+export function InboxList({
+  cards,
+  arrived,
+  searched,
+  onOpen,
+  onAdd,
+  onClearSearch,
+  opening,
+  children,
+}: {
+  cards: Card[];
+  /** Whether the server's pile has come, so an empty inbox can say so. */
+  arrived: boolean;
+  /** What the list is narrowed to, when nothing matches it. */
+  searched?: string;
+  /** Opens a row in place of following its link, so a capture just made is saved first. */
+  onOpen?: (id: string) => void;
+  onAdd: () => void;
+  onClearSearch: () => void;
+  /** The row being opened, held pressed until its page comes. */
+  opening?: string | null;
+  children?: React.ReactNode;
+}) {
+  // Told from now in the browser, where the captures are kept; the server draws none of these rows.
+  const [now] = useState(() => Date.now());
+  const item = (card: Card): RowItem => ({
+    id: card.id,
+    href: `/notes/${card.id}`,
+    title: captureTitle(card),
+    untitled: "Image",
+    mark: "capture",
+    kind: "Capture",
+    meta: <CaptureState card={card} opening={opening === card.id} />,
+    at: card.createdAt || new Date(now).toISOString(),
+  });
+  // Loose captures first, then each working folder brought in from a vault's inbox, by name.
+  const names = [...new Set(cards.flatMap((card) => card.group ?? []))].sort((a, b) => a.localeCompare(b));
+  const sections: RowSection[] = [
+    { id: "loose", items: cards.filter((card) => !card.group).map(item) },
+    ...names.map((group, at) => ({ id: `group-${at}`, label: group, items: cards.filter((card) => card.group === group).map(item) })),
+  ].filter((section) => section.items.length > 0);
+
+  return (
+    <>
+      {sections.length > 0 && (
+        <Rows label="Inbox" sections={sections} now={now} columns={{ meta: true }} onOpen={onOpen} opening={opening} />
+      )}
+      {arrived &&
+        !cards.length &&
+        (searched ? (
+          <ListEmpty
+            icon={<SearchXIcon />}
+            title={`Nothing matches “${searched}”`}
+            action={
+              <Button type="button" variant="outline" onClick={onClearSearch}>
+                Clear search
+              </Button>
+            }
+          />
+        ) : (
+          <ListEmpty
+            icon={<InboxIcon />}
+            title="Nothing in the inbox"
+            action={
+              <Button type="button" variant="outline" onClick={onAdd}>
+                New capture
+                {/* A phone has no N key. */}
+                <Kbd aria-hidden="true" className="max-md:hidden">
+                  N
+                </Kbd>
+              </Button>
+            }
+          >
+            A thought caught here waits until you file it.
+          </ListEmpty>
+        ))}
+      {children}
+    </>
+  );
+}
+
+/**
+ * The row's one quiet fact: a save that has not gone through yet, or never
+ * can, said where the eye already is; otherwise small marks for what the
+ * capture holds.
+ */
+function CaptureState({ card, opening }: { card: Card; opening: boolean }) {
+  const retrying = useSyncExternalStore(onRetrying, () => isRetrying(card.id), () => false);
+  const refusal = useSyncExternalStore(onRetrying, () => refusalOf(card.id), () => undefined);
+  if (opening) return "Opening…";
+  if (refusal) return <span className="text-destructive">{refusal}</span>;
+  if (retrying) return "Not saved yet. Retrying.";
+  const links = urlsIn(card.body).length;
+  const images = card.images.length;
+  return (
+    <span className="flex items-center gap-step-2">
+      {links > 0 && (
+        <>
+          <LinkIcon aria-hidden="true" className="size-3.5" strokeWidth={1.5} />
+          <span className="sr-only">{links === 1 ? "Has a link" : `Has ${links} links`}</span>
+        </>
+      )}
+      {images > 0 && (
+        <>
+          <ImageIcon aria-hidden="true" className="size-3.5" strokeWidth={1.5} />
+          <span className="sr-only">{images === 1 ? "Has an image" : `Has ${images} images`}</span>
+        </>
+      )}
+    </span>
+  );
+}

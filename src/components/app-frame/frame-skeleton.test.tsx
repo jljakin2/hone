@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { stubMatchMedia } from "@/test/match-media";
 
-import { FoldIfCollapsed, leftCollapsed, PageSkeleton, SidebarSkeleton } from "./frame-skeleton";
+import { FoldIfCollapsed, leftCollapsed, SidebarSkeleton } from "./frame-skeleton";
 
 beforeEach(() => stubMatchMedia(false));
 afterEach(() => {
@@ -34,15 +34,6 @@ describe("SidebarSkeleton", () => {
       </SidebarProvider>,
     );
     expect(sidebarState()).toBe("collapsed");
-  });
-});
-
-describe("PageSkeleton", () => {
-  it("holds the page's space without a spinner", () => {
-    render(<PageSkeleton />);
-    expect(document.querySelector('[aria-busy="true"]')).toBeTruthy();
-    expect(document.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(2);
-    expect(screen.queryByRole("progressbar")).toBeNull();
   });
 });
 

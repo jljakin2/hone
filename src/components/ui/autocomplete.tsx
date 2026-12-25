@@ -1,7 +1,7 @@
 "use client"
 
 import { Autocomplete as AutocompletePrimitive } from "@base-ui/react/autocomplete"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 
 // A free-text field that suggests values as it is typed. Unlike Combobox, what
 // is typed is the value; a suggestion only fills it in.

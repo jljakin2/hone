@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 import { type LogoDrawing, mark, wordmark, wordmarkSmall } from "@/components/brand/logo-drawings";
 

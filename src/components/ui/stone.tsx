@@ -1,7 +1,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { cva, type VariantProps } from "class-variance-authority"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 
 // A stone on the stepping-stones map. It opens its note, or an essay, as a link, or while
 // picking is a toggle button. A picked stone has a heavy outline and a tick,

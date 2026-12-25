@@ -14,7 +14,6 @@ import {
   NotebookTextIcon,
   PanelLeftIcon,
   PenLineIcon,
-  SearchIcon,
   SquarePenIcon,
   SunMoonIcon,
   WaypointsIcon,
@@ -27,7 +26,6 @@ import { appKeys } from "@/components/command-menu/app-keys";
 import { Keys, withMod } from "@/components/command-menu/keys";
 import { openKeysPanel, touchOnly } from "@/components/command-menu/keys-panel";
 import { isEditable, openCapture } from "@/components/inbox/editable";
-import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import {
   Command,
@@ -40,7 +38,6 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import { useSidebar } from "@/components/ui/sidebar";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { leave } from "@/lib/auth/leave";
 import { thingOf } from "@/lib/notes/kinds";
 import { type FoundNote, type FoundPiece, recentNotes, searchMenu } from "@/lib/search/menu-search";
@@ -59,7 +56,7 @@ const remember = () => {
   before = document.activeElement;
 };
 
-/** Opens the command menu, from the search button. */
+/** Opens the command menu, from the sidebar's Search row. */
 export function openCommandMenu() {
   opener?.();
 }
@@ -76,29 +73,6 @@ type Action = {
   keys?: string;
   run: () => void;
 };
-
-/** The search icon in the top bar, beside the sidebar's toggle. */
-export function SearchButton({ className }: { className?: string }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={<Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Search and commands"
-            className={className}
-            onClick={openCommandMenu}
-          />}
-      >
-        <SearchIcon />
-      </TooltipTrigger>
-      <TooltipContent side="bottom">
-        Search
-        <Keys keys={appKeys.menu.keys[0]} />
-      </TooltipContent>
-    </Tooltip>
-  );
-}
 
 // Whether back or forward is waiting on a save, so a key held down goes once.
 let going = false;

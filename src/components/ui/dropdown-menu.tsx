@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 
 import { CheckIcon, ChevronRightIcon } from "lucide-react"
 
@@ -18,12 +18,18 @@ import {
 } from "@/components/ui/drawer"
 
 // The parts of shadcn's base-nova dropdown-menu that Hone uses, on Base UI's
-// Menu, styled as the Select popup beside it. The item, link, separator and
-// sub-menu parts were written by hand in the same style: the registry was out
-// of reach when they were needed.
+// Menu. The item, link, separator and sub-menu parts were written by hand in
+// the same style: the registry was out of reach when they were needed.
+//
+// The one menu pattern (decision 0044), for the workspace menu, a row's menu,
+// a filter, a sort and a page's menu alike: 224px wide unless it says
+// otherwise; items 32px tall (44px in a phone's drawer); a 16px icon where it
+// helps the eye find the item; the item's key at the right; groups parted by a
+// separator; what destroys last, alone, in the destructive colour. Closing
+// puts the cursor back on what opened it.
 
 const itemClass =
-  "focus:bg-accent focus:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm [&_svg:not([class*='size-'])]:size-4 relative flex cursor-default items-center outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0"
+  "relative flex h-control cursor-default items-center gap-step-2 rounded-md px-step-2 text-ui outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 data-[variant=destructive]:text-destructive data-[variant=destructive]:data-highlighted:bg-destructive/10 data-[variant=destructive]:data-highlighted:text-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:stroke-[1.5] [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground data-[variant=destructive]:[&_svg]:text-destructive"
 
 // On a phone the menu, and each sub-menu, opens as a drawer from the bottom.
 function DropdownMenu({ open, defaultOpen, onOpenChange, modal, ...props }: MenuPrimitive.Root.Props) {
@@ -46,9 +52,10 @@ function DropdownMenuContent({
   sideOffset = 4,
   align = "start",
   alignOffset = 0,
+  anchor,
   ...props
 }: MenuPrimitive.Popup.Props &
-  Pick<MenuPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) {
+  Pick<MenuPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset" | "anchor">) {
   const { phone } = useSheetContext()
   return (
     <MenuDrawer>
@@ -59,6 +66,7 @@ function DropdownMenuContent({
             sideOffset={sideOffset}
             align={align}
             alignOffset={alignOffset}
+            anchor={anchor}
             className={phone ? sheetPositionerClass : "isolate z-50 outline-none"}
           >
             <MenuPrimitive.Popup
@@ -67,7 +75,7 @@ function DropdownMenuContent({
                 phone
                   ? sheetPopupClass
                   : cn(
-                      "bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 ring-foreground/10 min-w-36 rounded-lg p-1 shadow-md ring-1 duration-100 relative isolate z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto outline-none",
+                      "bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 ring-foreground/10 w-56 rounded-lg p-step-1 shadow-md ring-1 duration-100 relative isolate z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto outline-none",
                       className
                     )
               }
@@ -97,7 +105,7 @@ function DropdownMenuLabel({ className, ...props }: MenuPrimitive.GroupLabel.Pro
   return (
     <MenuPrimitive.GroupLabel
       data-slot="dropdown-menu-label"
-      className={cn("text-muted-foreground px-1.5 py-1 text-xs", className)}
+      className={cn("flex h-heading items-center px-step-2 text-caption text-muted-foreground", className)}
       {...props}
     />
   )
@@ -112,7 +120,8 @@ function DropdownMenuRadioItem({ className, children, ...props }: MenuPrimitive.
     <MenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
       className={cn(
-        "focus:bg-accent focus:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground gap-1.5 rounded-md py-1 pe-8 ps-1.5 text-sm [&_svg:not([class*='size-'])]:size-4 relative flex cursor-default items-center outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        itemClass,
+        "pe-step-6",
         className
       )}
       {...props}
@@ -120,15 +129,48 @@ function DropdownMenuRadioItem({ className, children, ...props }: MenuPrimitive.
       {children}
       <span className="pointer-events-none absolute inset-e-2 flex size-4 items-center justify-center">
         <MenuPrimitive.RadioItemIndicator>
-          <CheckIcon />
+          <CheckIcon className="text-foreground" />
         </MenuPrimitive.RadioItemIndicator>
       </span>
     </MenuPrimitive.RadioItem>
   )
 }
 
-function DropdownMenuItem({ className, ...props }: MenuPrimitive.Item.Props) {
-  return <MenuPrimitive.Item data-slot="dropdown-menu-item" className={cn(itemClass, className)} {...props} />
+function DropdownMenuItem({
+  className,
+  variant = "default",
+  ...props
+}: MenuPrimitive.Item.Props & { variant?: "default" | "destructive" }) {
+  return (
+    <MenuPrimitive.Item
+      data-slot="dropdown-menu-item"
+      data-variant={variant}
+      className={cn(itemClass, className)}
+      {...props}
+    />
+  )
+}
+
+/** An item's key, at its right edge. */
+function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="dropdown-menu-shortcut"
+      className={cn("ms-auto ps-step-4 text-caption text-muted-foreground pointer-coarse:hidden", className)}
+      {...props}
+    />
+  )
+}
+
+/** What an item is set to, quietly at its right edge, before a submenu's arrow. */
+function DropdownMenuValue({ className, ...props }: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="dropdown-menu-value"
+      className={cn("ms-auto max-w-32 truncate ps-step-4 text-muted-foreground", className)}
+      {...props}
+    />
+  )
 }
 
 /** An item that goes to another page. Pass the router's link as `render`. */
@@ -147,7 +189,7 @@ function DropdownMenuSeparator({ className, ...props }: MenuPrimitive.Separator.
   return (
     <MenuPrimitive.Separator
       data-slot="dropdown-menu-separator"
-      className={cn("bg-border -mx-1 my-1 h-px", className)}
+      className={cn("bg-border -mx-step-1 my-step-1 h-px", className)}
       {...props}
     />
   )
@@ -170,7 +212,7 @@ function DropdownMenuSubTrigger({ className, children, ...props }: MenuPrimitive
       {...props}
     >
       {children}
-      <ChevronRightIcon aria-hidden="true" className="ms-auto" />
+      <ChevronRightIcon aria-hidden="true" className="ms-auto [[data-slot=dropdown-menu-value]+&]:ms-0" />
     </MenuPrimitive.SubmenuTrigger>
   )
 }
@@ -204,6 +246,8 @@ export {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuValue,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,

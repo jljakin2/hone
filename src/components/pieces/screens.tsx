@@ -12,6 +12,7 @@ import { groupBySource } from "@/lib/pieces/sources";
 import type { Step } from "@/lib/pieces/step";
 import { essaysViewCookie, viewFrom } from "@/lib/pieces/view";
 import { createClient } from "@/lib/supabase/server";
+import { visitTime } from "@/lib/visit";
 import { tabTitle } from "@/lib/tab-title";
 
 import { BrainDump } from "./brain-dump";
@@ -30,7 +31,15 @@ import { PieceSteps } from "./step-bar";
 export async function Pieces() {
   const supabase = await createClient();
   const [pieces, finished, cookieStore] = await Promise.all([listPieces(supabase), listFinishedEssays(supabase), cookies()]);
-  return <EssaysViews pieces={pieces} finished={finished} initial={viewFrom(cookieStore.get(essaysViewCookie)?.value)} />;
+  const now = await visitTime();
+  return (
+    <EssaysViews
+      pieces={pieces}
+      finished={finished}
+      initial={viewFrom(cookieStore.get(essaysViewCookie)?.value)}
+      now={now}
+    />
+  );
 }
 
 // The header and the step read the same piece once per request.
@@ -75,7 +84,7 @@ export async function PieceHeader({ params }: { params: Promise<{ id: string }> 
 
 function PinnedHeader({ children }: { children: React.ReactNode }) {
   return (
-    <header data-pinned-header className="sticky top-0 z-10 -mx-4 -mt-6 flex flex-col gap-3 border-b bg-background px-4 pt-4 pb-3 md:-mx-6 md:px-6">
+    <header data-pinned-header className="sticky top-bar z-10 -mx-4 -mt-6 flex flex-col gap-3 border-b bg-background px-4 pt-4 pb-3 md:-mx-6 md:px-6">
       {children}
     </header>
   );

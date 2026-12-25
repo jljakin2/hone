@@ -2,16 +2,16 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { Home, HomeSkeleton } from "@/components/home-screen/home";
+import { Page } from "@/components/shell/page";
 
 export const metadata: Metadata = { title: "Home · Hone" };
 
 export default function HomePage() {
   return (
-    <>
-      <h1 className="text-xl font-semibold tracking-tight text-balance">Home</h1>
+    <Page type="document" title="Home">
       <Suspense fallback={<HomeSkeleton />}>
         <Home />
       </Suspense>
-    </>
+    </Page>
   );
 }
