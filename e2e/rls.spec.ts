@@ -765,6 +765,60 @@ test.describe("row-level security and the database's rules", () => {
     expect(await placesOf()).toEqual(before);
   });
 
+  test("R19 a second account cannot rename, merge, delete or restore the first account's tags, rename its tag files or undo its merge", async () => {
+    const admin = adminClient();
+    const tagsOf = async () => {
+      const tags = await admin.from("tags").select("id, name, note_tags(note_id)").eq("workspace_id", firstWorkspaceId).order("name");
+      const files = await admin.from("vault_texts").select("source_path, title, tag_id").eq("workspace_id", firstWorkspaceId).order("source_path");
+      return { tags: tags.data, files: files.data };
+    };
+    const before = await tagsOf();
+    expect(before.tags!.map((tag) => tag.name)).toEqual(["calm", "private", "shared"]);
+    const other = before.tags!.find((tag) => tag.id !== tagId)!.id;
+    const own = await asSecond.from("tags").insert({ workspace_id: secondWorkspaceId, name: "theirs" }).select("id").single();
+    expect(own.error).toBeNull();
+
+    expect((await asSecond.rpc("tags_with_counts")).data!.map((tag: { id: string }) => tag.id)).not.toContain(tagId);
+    expect((await asSecond.rpc("tags_in_common", { p_source: tagId, p_target: other })).data).toBe(0);
+    expect((await asSecond.rpc("rename_tag", { p_tag: tagId, p_name: "taken" })).error).not.toBeNull();
+    // Into each other, into the second account's own tag, and the second's own into the first's.
+    for (const [p_source, p_target] of [[tagId, other], [tagId, own.data!.id], [own.data!.id, tagId]]) {
+      expect((await asSecond.rpc("merge_tags", { p_source, p_target })).error, `${p_source} into ${p_target}`).not.toBeNull();
+    }
+    expect((await asSecond.rpc("delete_tag", { p_tag: tagId })).error).not.toBeNull();
+    const planted = await asSecond.rpc("restore_tag", {
+      snapshot: {
+        tag: { id: randomUUID(), workspace_id: firstWorkspaceId, name: "planted", created_at: new Date().toISOString() },
+        notes: [{ note_id: noteId, created_at: new Date().toISOString() }],
+        files: [],
+        kept: [],
+      },
+    });
+    expect(planted.error).not.toBeNull();
+
+    // The tables themselves, which the functions change as the caller.
+    expect((await asSecond.from("tags").update({ name: "taken" }).eq("id", tagId).select()).data ?? []).toEqual([]);
+    expect((await asSecond.from("tags").delete().eq("id", tagId).select()).data ?? []).toEqual([]);
+    const refile = await asSecond.from("vault_texts").update({ source_path: "Tags/taken.md" }).eq("workspace_id", firstWorkspaceId).select();
+    expect(refile.data ?? []).toEqual([]);
+
+    // A merge of the first account's own, which only the first account can take back.
+    const spare = await asFirst.from("tags").insert({ workspace_id: firstWorkspaceId, name: "spare" }).select("id").single();
+    expect(spare.error).toBeNull();
+    const merged = await asFirst.rpc("merge_tags", { p_source: tagId, p_target: spare.data!.id });
+    expect(merged.error).toBeNull();
+    const { undo } = merged.data as { undo: string };
+    expect((await asSecond.rpc("undo_merge", { p_undo: undo })).error).not.toBeNull();
+    expect((await asFirst.rpc("undo_merge", { p_undo: undo })).error).toBeNull();
+    // Once only: the undo is gone with its use.
+    expect((await asFirst.rpc("undo_merge", { p_undo: undo })).error).not.toBeNull();
+    expect((await asFirst.from("tags").delete().eq("id", spare.data!.id)).error).toBeNull();
+
+    expect(await tagsOf()).toEqual(before);
+    const { error } = await admin.from("tags").delete().eq("id", own.data!.id);
+    if (error) throw error;
+  });
+
   test("R9 a second account cannot read, save into or change the first account's paragraphs", async () => {
     const { tries, kept, typed, sentences, save } = written;
     for (const table of ["piece_paragraphs", "paragraph_sentences", "sentence_tries"]) {

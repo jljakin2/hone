@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { ListSkeleton } from "@/components/notes/list-skeleton";
-import { TagScreen } from "@/components/notes/screens";
+import { TagScreen, TagSkeleton } from "@/components/library/screens";
 
 export const metadata: Metadata = { title: "Tag · Hone" };
 
 export default function TagPage({ params, searchParams }: PageProps<"/tags/[id]">) {
   return (
-    <Suspense fallback={<ListSkeleton />}>
+    <Suspense fallback={<TagSkeleton />}>
       <TagScreen params={params} searchParams={searchParams} />
     </Suspense>
   );

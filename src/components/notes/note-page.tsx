@@ -236,7 +236,8 @@ export function NotePage({
             "group-data-[details=open]/note:visible group-data-[details=open]/note:translate-x-0 group-data-[details=open]/note:opacity-100",
           )}
         >
-          <div className="sticky top-0 flex max-h-dvh flex-col">
+          {/* Under the page's bar, which stays while the page scrolls. */}
+          <div className="sticky top-bar flex max-h-[calc(100dvh-var(--spacing-bar))] flex-col">
             <h2 className="sr-only">Details</h2>
             <div className="flex min-h-0 flex-col gap-8 overflow-y-auto overscroll-contain px-5 pt-6 pb-10">{details}</div>
           </div>
@@ -255,16 +256,24 @@ export function NotePage({
 }
 
 /**
- * The note's own controls, over the right end of the app's top bar, where a
+ * The note's own controls, over the right end of the page's bar, where a
  * page's controls go. They are part of the page the server sends, so they are
- * there when the note is: the bar is the 3rem above the page's column, and
- * the controls sit in it from below. The details button's place does not
- * move when its count arrives, which grows it to the left.
+ * there when the note is: the bar is the 3rem above the page's body, and the
+ * controls sit in it from below, held there as the bar is while the page
+ * scrolls. The details button's place does not move when its count arrives,
+ * which grows it to the left.
  */
 function BarEnd({ children }: { children: React.ReactNode }) {
   return (
-    <div data-note-controls="" className="absolute end-2 -top-12 z-10 flex h-12 items-center gap-1 text-sm max-md:end-1">
-      {children}
+    <div className="pointer-events-none absolute inset-0 z-30">
+      <div className="sticky top-bar h-0">
+        <div
+          data-note-controls=""
+          className="pointer-events-auto absolute end-2 -top-bar flex h-bar items-center gap-1 text-sm max-md:end-1"
+        >
+          {children}
+        </div>
+      </div>
     </div>
   );
 }

@@ -7,7 +7,9 @@ import {
   type LucideIcon,
   NotebookTextIcon,
   PenLineIcon,
+  SearchIcon,
   SquarePenIcon,
+  TagsIcon,
   WaypointsIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -17,6 +19,10 @@ import { useEffect, useId } from "react";
 import { essayRowsCookie, SidebarLogo } from "@/components/app-frame/frame-skeleton";
 import { type Place, useCurrentPlace } from "@/components/app-frame/place";
 import { WorkspaceMenu } from "@/components/app-frame/workspace-menu";
+import { appKeys } from "@/components/command-menu/app-keys";
+import { openCommandMenu } from "@/components/command-menu/command-menu";
+import { Keys } from "@/components/command-menu/keys";
+import { KeysPanel } from "@/components/command-menu/keys-panel";
 import { openCapture } from "@/components/inbox/editable";
 import { useInboxCount } from "@/components/inbox/inbox-count";
 import {
@@ -54,6 +60,7 @@ const groups: { label: string; places: PlaceLink[] }[] = [
       { place: "sources", href: "/sources", label: "Sources", icon: LibraryIcon },
       { place: "notecards", href: "/notecards", label: "Primitives", icon: NotebookTextIcon },
       { place: "essays", href: "/essays", label: "Atomic Essays", icon: PenLineIcon },
+      { place: "tags", href: "/tags", label: "Tags", icon: TagsIcon },
     ],
   },
   {
@@ -76,14 +83,19 @@ function PlaceGroup({ label, children }: { label: string; children: React.ReactN
   );
 }
 
+// A row's key, at its right edge: not on the icon rail, and not on a phone, which has no keys.
+const keyHint = "ms-auto group-data-[collapsible=icon]:hidden max-md:hidden";
+
 /**
- * The frame's sidebar (decisions 0002, 0014, 0030 and 0042): the logo, then
- * Home, then the places the writer works in two named groups, with the inbox's
- * count and the essays in progress under Atomic Essays. At its foot, New
- * capture, then the workspace menu, which holds everything about the workspace
- * and the account and opens upward. Search is the command menu, from the top
- * bar. It collapses to an icon rail in the same order, a divider standing in
- * for each group's label, and on a phone it opens as a sheet.
+ * The frame's sidebar (decisions 0002, 0014, 0030, 0042 and 0045): the logo,
+ * then the two things done from anywhere, New capture and Search, each with
+ * its key, as in Linear; then Home and the places the writer works in two
+ * named groups, with the inbox's count and the essays in progress under
+ * Atomic Essays, and Tags after them. At its foot, the workspace menu, which holds everything
+ * about the workspace and the account and opens upward, and the keys. The top
+ * bar belongs to the page. It collapses to an icon rail in the same order, a
+ * divider standing in for each group's label, and on a phone it opens as a
+ * sheet.
  */
 export function AppSidebar({
   workspaceName,
@@ -169,6 +181,46 @@ export function AppSidebar({
       </SidebarHeader>
 
       <SidebarContent>
+        <SidebarGroup>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                render={
+                  <Link
+                    href="/inbox?new"
+                    onClick={(event) => {
+                      // A new tab or window follows the link as it is.
+                      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                      closeSheet();
+                      // The capture opens in place, on any page.
+                      event.preventDefault();
+                      openCapture();
+                    }}
+                  />
+                }
+                tooltip="New capture"
+              >
+                <SquarePenIcon aria-hidden="true" strokeWidth={1.5} />
+                <span>New capture</span>
+                <Keys keys={appKeys.newNote.keys[0]} className={keyHint} />
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                aria-label="Search and commands"
+                tooltip="Search"
+                onClick={() => {
+                  closeSheet();
+                  openCommandMenu();
+                }}
+              >
+                <SearchIcon aria-hidden="true" strokeWidth={1.5} />
+                <span>Search</span>
+                <Keys keys={appKeys.menu.keys[1]} className={keyHint} joined />
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarGroup>
         <nav aria-label="Sections" className="flex flex-col">
           <SidebarGroup>
             <SidebarMenu>{row(home)}</SidebarMenu>
@@ -182,34 +234,14 @@ export function AppSidebar({
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              render={
-                <Link
-                  href="/inbox?new"
-                  onClick={(event) => {
-                    // A new tab or window follows the link as it is.
-                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                    closeSheet();
-                    // The capture opens in place, on any page.
-                    event.preventDefault();
-                    openCapture();
-                  }}
-                />
-              }
-              tooltip="New capture"
-              variant="muted"
-            >
-              <SquarePenIcon aria-hidden="true" strokeWidth={1.5} />
-              <span>New capture</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
+          <SidebarMenuItem className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
             <WorkspaceMenu
               workspaceName={workspaceName}
               memberEmail={memberEmail}
               isActive={current === "workspace"}
             />
+            {/* Every key and what it does; not on a phone. */}
+            <KeysPanel />
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>

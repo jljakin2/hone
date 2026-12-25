@@ -45,7 +45,7 @@ test("A2 Add opens a multi-line capture with the cursor in it and no save step, 
   signedIn,
 }) => {
   await openInbox(page);
-  await page.getByRole("main").getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("main").getByRole("button", { name: "New capture", exact: true }).first().click();
   await expect(capture(page)).toBeFocused();
   // Multi-line: the textarea it opens as, or the editor that takes its place.
   expect(await capture(page).evaluate((element) => element.tagName === "TEXTAREA" || element.ariaMultiLine === "true")).toBe(true);

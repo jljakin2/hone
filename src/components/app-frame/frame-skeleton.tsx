@@ -1,7 +1,7 @@
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 import { Logo } from "@/components/brand/logo";
-import { ListSkeleton } from "@/components/notes/list-skeleton";
+import { PageBar } from "@/components/shell/page";
 import {
   Sidebar,
   SidebarContent,
@@ -59,17 +59,6 @@ const holdEssayRows = `(function (list) {
   for (var i = Math.min(list.children.length, kept ? Number(kept[1]) : 0); i--; ) list.children[i].hidden = false;
   list.hidden = !kept || kept[1] === "0";
 })(document.currentScript.previousElementSibling);`;
-
-// Shared with the real frame, so the skeleton lines up with it exactly.
-// A note's page draws its own controls over the right end of the bar; on a phone the search button makes room for them.
-// Not for a note the writer has left, which the router keeps in the document, hidden by a style on a box round it.
-export const frameHeaderClass =
-  "flex h-12 shrink-0 items-center gap-2 border-b px-2 max-md:[main:has([data-note-controls]:not([style*=none]_*))_&]:pe-28";
-export const frameColumnClass = "mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6 md:px-6";
-// For a page with a side column on a wide screen. See FrameColumn.
-export const wideColumnClass = `${frameColumnClass} lg:max-w-6xl`;
-// For the graph, which fills the window. See FrameColumn.
-export const fullColumnClass = "relative flex min-h-0 w-full flex-1 flex-col";
 
 /**
  * The logo at the top of the sidebar: the wordmark when it is open, the h when
@@ -143,6 +132,12 @@ export function SidebarSkeleton() {
       <SidebarContent aria-hidden="true">
         <SidebarGroup>
           <SidebarMenu>
+            <Row label="w-24" />
+            <Row label="w-14" />
+          </SidebarMenu>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarMenu>
             <Row label="w-12" />
           </SidebarMenu>
         </SidebarGroup>
@@ -153,6 +148,7 @@ export function SidebarSkeleton() {
           <Row label="w-24">
             <EssayRows />
           </Row>
+          <Row label="w-9" />
         </RowGroup>
         <RowGroup>
           <Row label="w-12" />
@@ -160,7 +156,6 @@ export function SidebarSkeleton() {
       </SidebarContent>
       <SidebarFooter aria-hidden="true">
         <SidebarMenu>
-          <Row label="w-20" />
           <Row label="w-28" />
         </SidebarMenu>
       </SidebarFooter>
@@ -168,15 +163,12 @@ export function SidebarSkeleton() {
   );
 }
 
-/** The page's column while the writer's session is read, drawn in placeholders that do not pulse. */
+/** The page while the writer's session is read: its bar, empty, where the page's own bar will be. */
 export function PageSkeleton() {
   return (
-    <div className={frameColumnClass} aria-busy="true">
-      <div aria-hidden="true" className="flex flex-col gap-2">
-        <Skeleton className="h-7 w-40" />
-        <Skeleton className="h-4 w-72 max-w-full" />
-      </div>
-      <ListSkeleton />
-    </div>
+    <>
+      <PageBar type="canvas" title="" heading={false} />
+      <div aria-busy="true" className="flex-1" />
+    </>
   );
 }

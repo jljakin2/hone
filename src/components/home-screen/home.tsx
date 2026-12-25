@@ -1,8 +1,9 @@
-import { ListSkeleton } from "@/components/notes/list-skeleton";
+import { RowsSkeleton } from "@/components/shell/row";
 import { Skeleton } from "@/components/ui/skeleton";
 import { countInbox, listNotes, listRecentNotes } from "@/lib/notes/queries";
 import { hasPieces, listPieces } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
+import { visitTime } from "@/lib/visit";
 
 import { FirstSteps, HomeView } from "./home-view";
 
@@ -18,18 +19,20 @@ export async function Home() {
 
   // A writer whose pieces are all done is not new.
   if (!pieces.length && !inboxCount && !recent.length && !(await hasPieces(supabase))) return <FirstSteps />;
-  return <HomeView pieces={pieces} inbox={{ count: inboxCount, notes: inboxNotes }} recent={recent} />;
+  return <HomeView pieces={pieces} inbox={{ count: inboxCount, notes: inboxNotes }} recent={recent} now={await visitTime()} />;
 }
 
 export function HomeSkeleton() {
   return (
-    <div aria-hidden="true" className="flex flex-col gap-10">
-      <div className="flex flex-col gap-4 rounded-xl border p-5">
-        <Skeleton className="h-6 w-2/3" />
-        <Skeleton className="h-4 w-40" />
+    <div aria-hidden="true" className="flex flex-col gap-step-6">
+      <div className="flex flex-col gap-step-4 rounded-xl border p-step-5">
+        <div className="flex flex-col gap-step-1">
+          <Skeleton className="my-1 h-5 w-2/3" />
+          <Skeleton className="my-1 h-3 w-40" />
+        </div>
         <Skeleton className="h-8 w-44" />
       </div>
-      <ListSkeleton />
+      <RowsSkeleton rows={4} heading />
     </div>
   );
 }

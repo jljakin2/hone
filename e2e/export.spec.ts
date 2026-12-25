@@ -312,6 +312,23 @@ test("A21 a vault sorted into folders comes in by its folders and back out byte 
   expect(await shelvesOf(workspaceId)).toEqual(shelved);
   await unchanged();
 
+  // A tag renamed on the Tags page takes its file, and every link to it, along: the vault goes out the same but for the name.
+  await page.goto("/tags");
+  await page.getByRole("link", { name: "mastery", exact: true }).press("e");
+  await page.getByRole("textbox", { name: "Rename mastery" }).fill("craft");
+  const renamed = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/tags");
+  await page.keyboard.press("Enter");
+  await renamed;
+  await page.goto("/export");
+  expect(Object.fromEntries((await downloadExport(page)).texts)).toEqual(
+    Object.fromEntries(
+      [...original].map(([file, text]) => [
+        file.replace("Tags/mastery.md", "Tags/craft.md"),
+        file.endsWith("Tags/mastery.md") ? text : text.replaceAll("mastery", "craft"),
+      ]),
+    ),
+  );
+
   // The same vault as the old import left it: every file a note, an idea, linked to its tag files.
   // Marked sorted for now, so the pages opened below do not sort it before the writer's changes are in.
   for (const table of ["notes", "vault_texts", "tags"] as const) {

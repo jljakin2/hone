@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 
 import { useKeyboardInset } from "@/hooks/use-keyboard-inset"
 import { isPhone, useIsMobile } from "@/hooks/use-mobile"
@@ -74,7 +74,7 @@ function DrawerOverlay({
     <DrawerPrimitive.Backdrop
       data-slot="drawer-overlay"
       className={cn(
-        "fixed inset-0 z-50 min-h-dvh bg-black/10 opacity-[max(var(--drawer-overlay-min-opacity,0),calc(1-var(--drawer-swipe-progress)))] transition-opacity duration-450 ease-[cubic-bezier(0.32,0.72,0,1)] select-none data-ending-style:pointer-events-none data-ending-style:opacity-0 data-ending-style:duration-[calc(var(--drawer-swipe-strength)*400ms)] data-snap-points:[--drawer-overlay-min-opacity:0.5] data-starting-style:opacity-0 data-swiping:duration-0 supports-backdrop-filter:backdrop-blur-xs supports-[-webkit-touch-callout:none]:absolute motion-reduce:transition-none",
+        "fixed inset-0 z-50 min-h-dvh bg-black/10 opacity-[max(var(--drawer-overlay-min-opacity,0),calc(1-var(--drawer-swipe-progress)))] transition-opacity duration-450 ease-[cubic-bezier(0.32,0.72,0,1)] select-none data-ending-style:pointer-events-none data-ending-style:opacity-0 data-ending-style:duration-[calc(var(--drawer-swipe-strength)*400ms)] data-snap-points:[--drawer-overlay-min-opacity:0.5] data-starting-style:opacity-0 data-swiping:duration-0 supports-[-webkit-touch-callout:none]:absolute motion-reduce:transition-none",
         className
       )}
       {...props}
@@ -102,8 +102,10 @@ function DrawerSwipeHandle({
 /** The portal of the drawer around this one, if any: null while it mounts. */
 const OuterDrawerPortal = React.createContext<HTMLElement | null | undefined>(undefined)
 
+// Clipped, not hidden: a hidden box can still be scrolled, and moving the
+// cursor to a button that bleeds past the padding scrolled the sheet sideways.
 const contentClass =
-  "flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 group-data-swiping/drawer-popup:select-none"
+  "flex min-h-0 flex-1 flex-col overflow-clip overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 group-data-swiping/drawer-popup:select-none"
 
 function DrawerContent({
   className,
@@ -371,7 +373,23 @@ function MenuDrawer({
       }}
     >
       {/* A dialog named as its opener is; the menu inside keeps its own role and focus. */}
-      <DrawerContent {...name} initialFocus={false} finalFocus={false} selectable={false} onKeyboard={search}>
+      <DrawerContent
+        {...name}
+        initialFocus={false}
+        finalFocus={false}
+        selectable={false}
+        onKeyboard={search}
+        // A mouse press in a menu's drawer is held by the drawer, which
+        // watches for a drag, so the click lands on the drawer and not on the
+        // item under the pointer. Pass it on. A finger's tap needs no help.
+        onClick={(event) => {
+          if (event.target !== event.currentTarget) return
+          document
+            .elementFromPoint(event.clientX, event.clientY)
+            ?.closest<HTMLElement>("[role^='menuitem']")
+            ?.click()
+        }}
+      >
         {/* Its portal's wrapper passes the drawer's height down, so the list scrolls in it. */}
         <div ref={setHost} className="flex min-h-0 flex-1 flex-col *:flex *:min-h-0 *:flex-1 *:flex-col" />
         {/* Rendered here, not beside the drawer, so a drag on the menu reaches the drawer. */}

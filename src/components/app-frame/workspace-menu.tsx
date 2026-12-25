@@ -4,18 +4,19 @@ import {
   ChevronsUpDownIcon,
   FolderInputIcon,
   FolderOutputIcon,
+  KeyboardIcon,
   LogOutIcon,
   MonitorIcon,
   MoonIcon,
   SunIcon,
-  SunMoonIcon,
-  UsersIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { useTransition } from "react";
 
-import { Badge } from "@/components/ui/badge";
+import { appKeys } from "@/components/command-menu/app-keys";
+import { Keys } from "@/components/command-menu/keys";
+import { openKeysPanel } from "@/components/command-menu/keys-panel";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,9 +27,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenuButton, useSidebar } from "@/components/ui/sidebar";
@@ -42,9 +41,10 @@ const themes = [
 
 /**
  * The workspace's name at the foot of the sidebar, opening everything about the
- * workspace and the account: who is in it, bringing notes in and out, the
- * theme on this device, and signing out. As in Linear, none of it takes a row
- * of its own in the sidebar.
+ * workspace and the account, in the one menu pattern: whose account it is,
+ * then bringing notes in and out, the theme on this device as three choices in
+ * the menu itself, the keys, and signing out last and alone. As in Linear,
+ * none of it takes a row of its own in the sidebar.
  */
 export function WorkspaceMenu({
   workspaceName,
@@ -69,6 +69,7 @@ export function WorkspaceMenu({
     <DropdownMenu>
       <SidebarMenuButton
         render={<DropdownMenuTrigger />}
+        data-workspace-menu=""
         aria-label={`${workspaceName}, workspace menu`}
         tooltip={workspaceName}
         isActive={isActive}
@@ -86,70 +87,65 @@ export function WorkspaceMenu({
       <DropdownMenuContent
         side={isMobile || state === "expanded" ? "top" : "right"}
         align={isMobile || state === "expanded" ? "start" : "end"}
-        className="w-60"
+        className="w-64"
       >
         <DropdownMenuGroup>
           <DropdownMenuLabel className="truncate">{memberEmail}</DropdownMenuLabel>
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>
-              <UsersIcon aria-hidden="true" strokeWidth={1.5} />
-              Members
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="w-64">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>In {workspaceName}</DropdownMenuLabel>
-                <DropdownMenuItem closeOnClick={false}>
-                  <span className="min-w-0 flex-1 truncate">{memberEmail}</span>
-                  <Badge variant="outline">Owner</Badge>
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuLinkItem render={<Link href="/import" onClick={closeSheet} />}>
-            <FolderInputIcon aria-hidden="true" strokeWidth={1.5} />
+            <FolderInputIcon aria-hidden="true" />
             Import a vault
           </DropdownMenuLinkItem>
           <DropdownMenuLinkItem render={<Link href="/export" onClick={closeSheet} />}>
-            <FolderOutputIcon aria-hidden="true" strokeWidth={1.5} />
+            <FolderOutputIcon aria-hidden="true" />
             Export a vault
           </DropdownMenuLinkItem>
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>
-              <SunMoonIcon aria-hidden="true" strokeWidth={1.5} />
-              Theme
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="w-44">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>Theme on this device</DropdownMenuLabel>
-                <DropdownMenuRadioGroup
-                  value={theme}
-                  onValueChange={(value: string) => {
-                    setTheme(value);
-                    closeSheet();
-                  }}
-                >
-                  {themes.map(({ value, label, icon: Icon }) => (
-                    <DropdownMenuRadioItem key={value} value={value} closeOnClick>
-                      <Icon aria-hidden="true" strokeWidth={1.5} />
-                      {label}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuGroup>
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          disabled={signingOut}
-          onClick={() => startSignOut(leave)}
-        >
-          <LogOutIcon aria-hidden="true" strokeWidth={1.5} />
-          Sign out
-        </DropdownMenuItem>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="justify-between">
+            Theme on this device
+            <Keys keys={appKeys.theme.keys[0]} className="max-md:hidden" joined />
+          </DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={theme}
+            onValueChange={(value: string) => {
+              setTheme(value);
+              closeSheet();
+            }}
+          >
+            {themes.map(({ value, label, icon: Icon }) => (
+              <DropdownMenuRadioItem key={value} value={value} closeOnClick>
+                <Icon aria-hidden="true" />
+                {label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        {/* A phone has no keys to show. */}
+        {!isMobile && (
+          <>
+            <DropdownMenuGroup>
+              <DropdownMenuItem onClick={(event) => openKeysPanel(event.currentTarget.ownerDocument.querySelector("[data-workspace-menu]"))}>
+                <KeyboardIcon aria-hidden="true" />
+                Keyboard shortcuts
+                <DropdownMenuShortcut>
+                  <Keys keys={appKeys.shortcuts.keys[0]} />
+                </DropdownMenuShortcut>
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <DropdownMenuGroup>
+          <DropdownMenuItem disabled={signingOut} onClick={() => startSignOut(leave)}>
+            <LogOutIcon aria-hidden="true" />
+            Sign out
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

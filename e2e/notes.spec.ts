@@ -21,11 +21,6 @@ async function openNote(page: Page, id: string) {
   await page.waitForLoadState("networkidle");
 }
 
-async function pick(page: Page, label: string, option: string) {
-  await page.getByRole("combobox", { name: label }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
-}
-
 test("A7 a writer files a capture as a note, kept as plain Markdown, which saves itself through leaving, reloading, closing and going offline, then tags, finds, deletes and undoes it", async ({
   page,
   context,
@@ -134,7 +129,7 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   // Typed, then straight to another page.
   await openNote(page, id);
   await page.getByLabel("Body").fill("Typed, then left at once");
-  await page.getByRole("link", { name: "Primitives" }).click();
+  await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Primitives" }).click();
   await expect(page).toHaveURL("/notecards");
   await expect.poll(() => bodyOf(id)).toBe("Typed, then left at once");
 
@@ -197,10 +192,11 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   await page.goto("/notecards");
   const list = page.getByRole("list", { name: "Primitives" });
   await expect(list.getByRole("listitem")).toHaveCount(4);
-  await pick(page, "Filter by tag", "paper");
+  await page.locator("[data-page-bar]").getByLabel("Tag", { exact: true }).click();
+  await page.getByRole("option", { name: "paper", exact: true }).click();
   await expect(page).toHaveURL(/tag=/);
   await expect(list.getByRole("listitem")).toHaveCount(2);
-  await pick(page, "Filter by tag", "All tags");
+  await page.locator("[data-page-bar]").getByRole("button", { name: "Clear", exact: true }).click();
   await expect(page).not.toHaveURL(/tag=/);
   await page.getByRole("searchbox", { name: "Search primitives" }).fill("notebook");
   await page.getByRole("searchbox", { name: "Search primitives" }).press("Enter");

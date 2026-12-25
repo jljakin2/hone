@@ -67,6 +67,53 @@
      about 65 characters a line. A ch is the width of a zero, which in Geist is
      wider than the average letter, so 65 characters take 46ch. */
   --container-measure: 46ch;
+
+  /* The page shell (decision 0045). Every page is one of three types, and its
+     width comes from the type, never from the page. A list is 60rem. A
+     document is the reading measure at reading size and its gutters, about 70
+     characters a line. A canvas has no width: it runs to every edge. */
+  --container-list: 60rem;
+  --container-document: 40rem;
+
+  /* Type: six roles and no other size. text-caption for metadata, counts and
+     keys; text-ui for rows, menus, buttons and the bar; text-body for
+     sentences that explain; text-reading (below) for what the writer wrote;
+     text-title once on a document page; text-display for an essay's claim.
+     Weights are 400 and 500; 600 comes only with a title or a display. */
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-ui: 0.875rem;
+  --text-ui--line-height: 1.25rem;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5rem;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.75rem;
+  --text-title--font-weight: 600;
+  --text-title--letter-spacing: -0.01em;
+  --text-display: 1.75rem;
+  --text-display--line-height: 2.125rem;
+  --text-display--font-weight: 600;
+  --text-display--letter-spacing: -0.02em;
+
+  /* Space: seven steps and no other. Inside a group, step 2; between groups,
+     step 5; between a page's sections, step 6. Used as gap-step-2, px-step-5. */
+  --spacing-step-1: 0.25rem;
+  --spacing-step-2: 0.5rem;
+  --spacing-step-3: 0.75rem;
+  --spacing-step-4: 1rem;
+  --spacing-step-5: 1.5rem;
+  --spacing-step-6: 2rem;
+  --spacing-step-7: 3rem;
+
+  /* Sizes of the shell's parts, each with a thumb's size for a phone: the top
+     bar, a list row, a control or menu item, a group's heading, and the mark
+     or icon that leads a row. */
+  --spacing-bar: 3rem;
+  --spacing-row: 2.25rem;
+  --spacing-control: 2rem;
+  --spacing-touch: 2.75rem;
+  --spacing-heading: 1.75rem;
+  --spacing-mark: 1rem;
 }
 
 :root {
