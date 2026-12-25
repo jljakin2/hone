@@ -4,13 +4,17 @@ import { SidebarToggle } from "@/components/app-frame/sidebar-toggle";
 import { BarStatus } from "@/components/shell/bar-status";
 
 /**
- * The page shell (decision 0044). Every page is a bar and a body, and one of
- * three types sets the width of both:
+ * The page shell (decision 0044). Every page is a bar and a body, on one
+ * centre line:
  *
- * - `list`: 60rem. Inbox, Sources, Primitives, Atomic Essays, a tag.
- * - `document`: the reading measure, 40rem, starting on a list's left edge.
- *   Home, import, export, starting an essay; a note, once it is rebuilt.
- * - `canvas`: edge to edge. The graph, the whiteboard.
+ * - `list`: 60rem, centred. Inbox, Sources, Primitives, Atomic Essays, a tag.
+ * - `document`: the reading measure, 40rem, centred. Home, import, export,
+ *   starting an essay; a note, once it is rebuilt.
+ * - `canvas`: edge to edge. The graph, the essays' board.
+ *
+ * The bar's own content sits in the list's column on every page but the
+ * graph, so the title in the bar is at one x whatever is under it, and on a
+ * list the first row's words start on that x too.
  *
  * `wide` is not a fourth type. It holds a screen whose inside still has side
  * columns (Gather, Write, a note) at the width it had before the shell, until
@@ -18,23 +22,13 @@ import { BarStatus } from "@/components/shell/bar-status";
  */
 export type PageType = "list" | "document" | "canvas" | "wide";
 
-// The bar's content and the body share one column, so the title in the bar and
-// the first row under it start on the same x.
-const column: Record<PageType, string> = {
-  list: "mx-auto w-full max-w-list",
-  // A document's column starts where a list's does, so a title never moves between pages.
-  document: "mx-auto w-full max-w-list",
-  canvas: "w-full",
-  wide: "mx-auto w-full max-w-6xl",
-};
+/** Where the page under the bar puts what it adds to the bar's right end, such as a note's details and its menu. */
+export const barEndId = "frame-bar-end";
 
-// Where the column reaches the sidebar's toggle, the title starts after it.
-const barInset: Record<PageType, string> = {
-  list: "ps-11 pe-step-2 md:pe-step-5 xl:ps-step-5",
-  document: "ps-11 pe-step-2 md:pe-step-5 xl:ps-step-5",
-  canvas: "ps-11 pe-step-2",
-  wide: "ps-11 pe-step-2 md:pe-step-5 min-[90rem]:ps-step-5",
-};
+const listColumn = "mx-auto w-full max-w-list";
+
+// Where words start: clear of the sidebar's toggle while the column reaches it.
+const wordsInset = "ps-11 xl:ps-step-5";
 
 /**
  * The one top bar. Left to right: the sidebar's toggle, the page's title with
@@ -50,10 +44,11 @@ export function PageBar({
   children,
   heading = true,
   status = true,
+  end = false,
 }: {
   type: PageType;
   title: React.ReactNode;
-  /** How many the list holds, or "36 of 562" when it is narrowed. */
+  /** How many the list holds. */
   count?: React.ReactNode;
   /** The page's views, as tabs beside the title. */
   views?: React.ReactNode;
@@ -63,6 +58,8 @@ export function PageBar({
   heading?: boolean;
   /** False where the controls place the bar's status line themselves, between their two halves. */
   status?: boolean;
+  /** Leaves an empty place at the right end, named `barEndId`, for the page below to fill. */
+  end?: boolean;
 }) {
   const Title = heading ? "h1" : "p";
   return (
@@ -73,9 +70,17 @@ export function PageBar({
       <div className="absolute inset-y-0 start-step-2 z-10 flex items-center">
         <SidebarToggle />
       </div>
-      <div className={cn("relative flex h-full min-w-0 items-center gap-step-2", column[type], barInset[type])}>
-        <div className="flex min-w-0 shrink items-baseline gap-step-2">
-          <Title className="truncate text-ui font-medium">{title}</Title>
+      <div
+        className={cn(
+          "relative flex h-full min-w-0 items-center gap-step-2 pe-step-2",
+          type === "canvas" ? "w-full ps-11" : cn(listColumn, wordsInset, "md:pe-step-5"),
+        )}
+      >
+        {/* A list's name is short and never gives way; the title of what is open is long and does. */}
+        <div className={cn("flex min-w-0 shrink items-baseline gap-step-2", count !== undefined && "md:shrink-0")}>
+          <Title data-page-title="" className="min-w-0 truncate text-ui font-medium">
+            {title}
+          </Title>
           {count !== undefined && (
             <span data-page-count="" className="shrink-0 text-caption text-muted-foreground tabular-nums">
               {count}
@@ -85,32 +90,20 @@ export function PageBar({
         {views}
         {status && <BarStatus />}
         {children}
+        {end && <div id={barEndId} className="flex shrink-0 items-center gap-step-1" />}
       </div>
     </header>
   );
 }
 
-/**
- * How many a list holds: "562", or "36 of 562" when it is narrowed. It keeps
- * the room of its longest form, so narrowing the list moves nothing in the bar.
- */
-export function Count({ shown, all }: { shown: number; all: number }) {
-  return (
-    <span className="relative inline-block whitespace-nowrap">
-      <span aria-hidden="true" className="invisible max-md:hidden">
-        {all} of {all}
-      </span>
-      <span className="md:absolute md:inset-y-0 md:start-0">{shown === all ? all : `${shown} of ${all}`}</span>
-    </span>
-  );
-}
-
 const bodyClass: Record<PageType, string> = {
-  list: "flex flex-1 flex-col px-step-4 pt-step-2 pb-step-7 md:px-step-5",
-  document: "flex flex-1 flex-col gap-step-5 px-step-4 py-step-5 md:px-step-5 *:max-w-document",
+  // A row's words start where the bar's title does; its mark hangs in the margin before them.
+  list: cn(listColumn, wordsInset, "flex flex-1 flex-col pe-step-2 pt-step-2 pb-step-7 md:pe-step-5"),
+  // The reading column, on the same centre line as a list.
+  document: "flex w-full flex-1 flex-col items-center gap-step-5 px-step-4 py-step-5 md:px-step-5 *:w-full *:max-w-document",
   // A canvas fills what the bar leaves and places its own panels.
-  canvas: "relative flex min-h-0 flex-1 flex-col",
-  wide: "flex flex-1 flex-col gap-step-5 px-step-4 py-step-5 md:px-step-5",
+  canvas: "relative flex min-h-0 w-full flex-1 flex-col",
+  wide: "mx-auto flex w-full max-w-6xl flex-1 flex-col gap-step-5 px-step-4 py-step-5 md:px-step-5",
 };
 
 /** The page under the bar, at its type's width. */
@@ -119,32 +112,35 @@ export function PageBody({
   className,
   ...props
 }: { type: PageType } & React.ComponentProps<"div">) {
-  return <div data-page-body={type} className={cn(column[type], bodyClass[type], className)} {...props} />;
+  return <div data-page-body={type} className={cn(bodyClass[type], className)} {...props} />;
 }
 
 /**
- * A whole page: the bar, then the body, both at the type's width. `controls`
- * is the bar's right side; `list` is a list's controls, which sit on both
- * sides of the bar's free middle.
+ * A whole page: the bar, then the body. `controls` is the bar's right side;
+ * `list` is a list's controls, which sit on both sides of the bar's free
+ * middle. `bar` is the bar's type where it is not the body's: the essays'
+ * board is a canvas under the bar of the list it is another view of.
  */
 export function Page({
   controls,
   list,
   children,
   className,
-  ...bar
+  bar,
+  ...rest
 }: Omit<React.ComponentProps<typeof PageBar>, "children" | "status"> & {
   controls?: React.ReactNode;
   list?: React.ReactNode;
+  bar?: PageType;
   children?: React.ReactNode;
   className?: string;
 }) {
   return (
     <>
-      <PageBar {...bar} status={!list}>
+      <PageBar {...rest} type={bar ?? rest.type} status={!list}>
         {list ?? controls}
       </PageBar>
-      <PageBody type={bar.type} className={className}>
+      <PageBody type={rest.type} className={className}>
         {children}
       </PageBody>
     </>

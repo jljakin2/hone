@@ -4,12 +4,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { PlusIcon } from "lucide-react";
+import { PlusIcon, ShapesIcon } from "lucide-react";
 
 import { warmEditor } from "@/components/editor/load";
 import { showStatus } from "@/components/shell/bar-status";
 import { BarAction, ListControls, type ListQuery } from "@/components/shell/list-controls";
-import { Count, Page } from "@/components/shell/page";
+import { useDeleteUndo } from "@/components/library/delete-undo";
+import { Count } from "@/components/shell/count";
+import { markOf } from "@/components/shell/mark";
+import { Page } from "@/components/shell/page";
+import type { RowAction, RowItem } from "@/components/shell/row";
+import { kindLabels, kinds } from "@/lib/notes/kinds";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
@@ -169,7 +174,7 @@ export function InboxCapture({ workspaceId, children }: { workspaceId?: string; 
 /** The inbox's own page: its bar, with search and the one action, and the list. */
 function InboxView({ children }: { children?: React.ReactNode }) {
   const inbox = useContext(InboxContext)!;
-  const { view, openComposer, open, error, arrived, shown, openItem, opening } = inbox;
+  const { view, openComposer, open, error, status, arrived, shown, openItem, opening, discard, actions } = inbox;
   // What the list is narrowed to. Kept here, not in the address: the captures are in the browser.
   const [query, setQuery] = useState<ListQuery>({});
   useLayoutEffect(view, [view]);
@@ -189,6 +194,40 @@ function InboxView({ children }: { children?: React.ReactNode }) {
     return () => showStatus(null);
   }, [said]);
 
+  // What was just done, such as a capture filed, with the way to it.
+  useEffect(() => {
+    if (!status) return;
+    showStatus({ message: status });
+    const timer = setTimeout(() => showStatus(null), 5000);
+    return () => {
+      clearTimeout(timer);
+      showStatus(null);
+    };
+  }, [status]);
+
+  // A capture is deleted from its row as a note is from any list, with the same undo.
+  const backs = useRef(new Map<string, () => void>());
+  const remove = useDeleteUndo({
+    hide: (id) => backs.current.set(id, discard(id)),
+    show: (id) => {
+      backs.current.get(id)?.();
+      backs.current.delete(id);
+    },
+  });
+  // Filed from its row with the kind picked, under the title it has or its own first line.
+  const rowActions = (item: RowItem): RowAction[] => [
+    {
+      id: "file",
+      label: "File as",
+      icon: <ShapesIcon aria-hidden="true" />,
+      choices: kinds.map((kind) => ({ value: kind as string, label: kindLabels[kind], mark: markOf({ kind }) })),
+      onChoose: (value) => {
+        const kind = kinds.find((one) => one === value);
+        if (kind) actions.file(item.id, kind, "", () => whenSaved(item.id));
+      },
+    },
+  ];
+
   const words = query.q?.toLowerCase().split(/\s+/) ?? [];
   const found = words.length
     ? shown.filter((card) => words.every((word) => `${card.title}\n${card.body}`.toLowerCase().includes(word)))
@@ -198,9 +237,15 @@ function InboxView({ children }: { children?: React.ReactNode }) {
     <Page
       type="list"
       title="Inbox"
-      count={arrived ? <Count shown={found.length} all={shown.length} /> : undefined}
+      count={arrived ? <Count all={shown.length} /> : undefined}
       list={
-        <ListControls path="/inbox" query={query} search="Search the inbox" onChange={setQuery}>
+        <ListControls
+          path="/inbox"
+          query={query}
+          search="Search the inbox"
+          found={{ shown: found.length, all: shown.length }}
+          onChange={setQuery}
+        >
           <BarAction label="New capture" icon={<PlusIcon aria-hidden="true" />} keys="N" type="button" onClick={openComposer} />
         </ListControls>
       }
@@ -212,6 +257,8 @@ function InboxView({ children }: { children?: React.ReactNode }) {
         onOpen={openItem}
         onAdd={openComposer}
         onClearSearch={() => setQuery({})}
+        onRemove={remove}
+        actions={rowActions}
         opening={opening}
       >
         {children}
@@ -743,6 +790,17 @@ function useInboxState({
     };
   }, [unsure]);
 
+  /** Takes a row off the list for a delete the list asked for. The call it hands back puts the row back. */
+  const discard = useCallback((id: string) => {
+    const entry = entriesRef.current.find((item) => item.card.id === id);
+    gone.current.add(id);
+    setEntries((current) => current.filter((item) => item.card.id !== id));
+    return () => {
+      gone.current.delete(id);
+      if (entry) setEntries((current) => [...current.filter((item) => item.card.id !== id), entry].sort(newestFirst));
+    };
+  }, []);
+
   const undo = (card: Card) => {
     gone.current.delete(card.id);
     void (removals.current.get(card.id) ?? Promise.resolve()).then(() => save(card.id, card.body, card.createdAt));
@@ -880,6 +938,7 @@ function useInboxState({
     error,
     removedImages,
     undo,
+    discard,
     open,
     openComposer,
     closeComposer,

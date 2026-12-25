@@ -1,14 +1,21 @@
 "use client";
 
-import { PlusIcon, SearchXIcon } from "lucide-react";
+import { CircleCheckIcon, CircleDashedIcon, PlusIcon, SearchXIcon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+
+import { useDeleteUndo } from "@/components/library/delete-undo";
+import { showStatus } from "@/components/shell/bar-status";
+import { Count } from "@/components/shell/count";
 
 import { BarAction, type ListChoice, ListControls, type ListQuery, ListViews } from "@/components/shell/list-controls";
 import { ListEmpty } from "@/components/shell/list-empty";
-import { Count, Page } from "@/components/shell/page";
+import { Page } from "@/components/shell/page";
+import type { RowAction, RowItem } from "@/components/shell/row";
 import { Button } from "@/components/ui/button";
 import type { FinishedEssay } from "@/lib/notes/queries";
+import { markPieceDone } from "@/lib/pieces/actions";
 import type { PieceSummary } from "@/lib/pieces/queries";
 import { type EssaysView, essaysViewCookie, viewFrom } from "@/lib/pieces/view";
 
@@ -57,21 +64,57 @@ export function EssaysViews({
     setQuery(next);
   };
 
-  const all = pieces.length + finished.length;
+  const router = useRouter();
+  // Deleted here and not yet gone from what the server sent.
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const remove = useDeleteUndo({
+    hide: (id) => setHidden((ids) => new Set(ids).add(id)),
+    show: (id) =>
+      setHidden((ids) => {
+        const next = new Set(ids);
+        next.delete(id);
+        return next;
+      }),
+    settled: () => router.refresh(),
+  });
+  const kept = finished.filter((essay) => !hidden.has(essay.id));
+
+  // An essay written in Hone is marked done, or taken back up, from its row, as from its own steps.
+  function actions(item: RowItem): RowAction[] {
+    const piece = pieces.find((one) => one.id === item.id);
+    if (!piece) return [];
+    const done = piece.doneAt !== null;
+    return [
+      {
+        id: "done",
+        label: done ? "Take back up" : "Mark as done",
+        icon: done ? <CircleDashedIcon aria-hidden="true" /> : <CircleCheckIcon aria-hidden="true" />,
+        onSelect: () =>
+          void markPieceDone(piece.id, !done).then((result) =>
+            result.error ? showStatus({ message: result.error, tone: "error" }) : router.refresh(),
+          ),
+      },
+    ];
+  }
+
+  const all = pieces.length + kept.length;
   const words = query.q?.toLowerCase().split(/\s+/) ?? [];
   const matches = (title: string) => words.every((word) => title.toLowerCase().includes(word));
   const shownPieces = pieces.filter((piece) => matches(piece.claim));
-  const shownFinished = finished.filter((essay) => matches(essay.title));
+  const shownFinished = kept.filter((essay) => matches(essay.title));
   const shown = shownPieces.length + shownFinished.length;
+  const board = query.view === "board" && all > 0 && shown > 0;
 
   return (
     <Page
-      type="list"
+      // The board is a canvas, edge to edge, under the same bar as the list it is another view of.
+      type={board ? "canvas" : "list"}
+      bar="list"
       title="Atomic Essays"
-      count={<Count shown={shown} all={all} />}
+      count={<Count all={all} />}
       views={all > 0 && <ListViews path="/essays" query={query} views={views} onChange={change} />}
       list={
-        <ListControls path="/essays" query={query} search="Search atomic essays" views={views} onChange={change}>
+        <ListControls path="/essays" query={query} search="Search atomic essays" views={views} found={{ shown, all }} onChange={change}>
           <StartEssay />
         </ListControls>
       }
@@ -83,15 +126,15 @@ export function EssaysViews({
           icon={<SearchXIcon />}
           title={`Nothing matches “${query.q}”`}
           action={
-            <Button type="button" variant="outline" onClick={() => change({ ...query, q: undefined })}>
+            <Button type="button" onClick={() => change({ ...query, q: undefined })}>
               Clear search
             </Button>
           }
         />
-      ) : query.view === "board" ? (
+      ) : board ? (
         <PieceBoard pieces={shownPieces} finished={shownFinished} />
       ) : (
-        <PieceList pieces={shownPieces} finished={shownFinished} now={now} />
+        <PieceList pieces={shownPieces} finished={shownFinished} now={now} onRemove={remove} actions={actions} />
       )}
     </Page>
   );

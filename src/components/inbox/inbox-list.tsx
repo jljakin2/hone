@@ -4,7 +4,7 @@ import { ImageIcon, InboxIcon, LinkIcon, SearchXIcon } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
 import { ListEmpty } from "@/components/shell/list-empty";
-import { type RowItem, Rows, type RowSection } from "@/components/shell/row";
+import { type RowAction, type RowItem, Rows, type RowSection } from "@/components/shell/row";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { urlsIn } from "@/lib/links/preview-text";
@@ -31,9 +31,15 @@ export function InboxList({
   onOpen,
   onAdd,
   onClearSearch,
+  onRemove,
+  actions,
   opening,
   children,
 }: {
+  /** Deletes a capture the server has. */
+  onRemove?: (item: RowItem) => void;
+  /** What else a row's menu does: filing the capture. */
+  actions?: (item: RowItem) => RowAction[];
   cards: Card[];
   /** Whether the server's pile has come, so an empty inbox can say so. */
   arrived: boolean;
@@ -56,8 +62,10 @@ export function InboxList({
     untitled: "Image",
     mark: "capture",
     kind: "Capture",
-    meta: <CaptureState card={card} opening={opening === card.id} />,
+    note: <CaptureState card={card} opening={opening === card.id} />,
     at: card.createdAt || new Date(now).toISOString(),
+    // One the server has not taken yet is opened and finished first.
+    removable: !isRetrying(card.id) && refusalOf(card.id) === undefined,
   });
   // Loose captures first, then each working folder brought in from a vault's inbox, by name.
   const names = [...new Set(cards.flatMap((card) => card.group ?? []))].sort((a, b) => a.localeCompare(b));
@@ -69,7 +77,7 @@ export function InboxList({
   return (
     <>
       {sections.length > 0 && (
-        <Rows label="Inbox" sections={sections} now={now} columns={{ meta: true }} onOpen={onOpen} opening={opening} />
+        <Rows label="Inbox" sections={sections} now={now} onOpen={onOpen} onRemove={onRemove} actions={actions} opening={opening} />
       )}
       {arrived &&
         !cards.length &&
@@ -78,7 +86,7 @@ export function InboxList({
             icon={<SearchXIcon />}
             title={`Nothing matches “${searched}”`}
             action={
-              <Button type="button" variant="outline" onClick={onClearSearch}>
+              <Button type="button" onClick={onClearSearch}>
                 Clear search
               </Button>
             }
@@ -88,10 +96,10 @@ export function InboxList({
             icon={<InboxIcon />}
             title="Nothing in the inbox"
             action={
-              <Button type="button" variant="outline" onClick={onAdd}>
+              <Button type="button" onClick={onAdd}>
                 New capture
                 {/* A phone has no N key. */}
-                <Kbd aria-hidden="true" className="max-md:hidden">
+                <Kbd aria-hidden="true" tone="primary" className="max-md:hidden">
                   N
                 </Kbd>
               </Button>
@@ -118,6 +126,7 @@ function CaptureState({ card, opening }: { card: Card; opening: boolean }) {
   if (retrying) return "Not saved yet. Retrying.";
   const links = urlsIn(card.body).length;
   const images = card.images.length;
+  if (!links && !images) return null;
   return (
     <span className="flex items-center gap-step-2">
       {links > 0 && (

@@ -1,118 +1,183 @@
 "use client";
 
+import { PenLineIcon, ShapesIcon, TagIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { useDeleteUndo } from "@/components/library/delete-undo";
+import { TagDialog, type PickedTag } from "@/components/library/tag-dialog";
 import { showStatus } from "@/components/shell/bar-status";
-import { type RowColumns, type RowItem, Rows, type RowSection } from "@/components/shell/row";
-import { deleteNote, dropNoteImages, restoreNote, type DeletedNote } from "@/lib/notes/actions";
+import { setGone } from "@/components/shell/count";
+import { type RowAction, type RowItem, Rows, type RowSection, type RowTag } from "@/components/shell/row";
+import { addTag, createTag, removeTag, setKind } from "@/lib/notes/actions";
+import { kindLabels, primitiveKinds, type Kind } from "@/lib/notes/kinds";
+import { gatherNote } from "@/lib/pieces/actions";
 
-/** How long an undo stays offered, as on a note's own page. */
-const undoFor = 6000;
+/** A note's row, with what its menu needs to know: a primitive's kind, which the menu changes. */
+export type NoteRow = RowItem & { primitive?: Kind | null };
 
-type Gone = { id: string; deleted: Promise<DeletedNote> };
+export type NoteSection = Omit<RowSection, "items"> & { items: NoteRow[] };
+
+type PrimitiveKind = (typeof primitiveKinds)[number];
+
+const kindChoices = primitiveKinds.map((kind) => ({ value: kind as string, label: kindLabels[kind], mark: kind }));
+
+const say = (message: string, tone?: "error") => {
+  showStatus({ message, tone });
+  if (!tone) setTimeout(() => showStatus(null), 3000);
+};
 
 /**
- * A list of notes read on the server. Deleting one hides it at once and offers
- * an undo in the bar for six seconds, as on the note's page; left alone, the
- * delete stands and its image files go.
+ * A list of notes read on the server, with what can be done to one from its
+ * row: a primitive's kind changed, a tag added, the primitive added to an
+ * atomic essay in progress, and any of them deleted, with an undo in the bar.
+ * Each uses the action the note's own page and the essay's steps already use.
  */
 export function NoteRows({
   label,
   sections,
   now,
-  columns,
+  tags,
+  essays,
 }: {
   label: string;
-  sections: RowSection[];
+  sections: NoteSection[];
   now: number;
-  columns?: RowColumns;
+  /** Every tag the writer has, for a primitive's menu. */
+  tags?: PickedTag[];
+  /** The atomic essays in progress, for a primitive's menu. */
+  essays?: { id: string; claim: string }[];
 }) {
   const router = useRouter();
   // Deleted here and not yet gone from the list the server sends.
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-  const pending = useRef<Gone | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Changed here and not yet in the list the server sends: a row's kind, a row's tags.
+  const [changed, setChanged] = useState<{ from: NoteSection[]; kinds: Map<string, PrimitiveKind>; tags: Map<string, RowTag[]> }>({
+    from: sections,
+    kinds: new Map(),
+    tags: new Map(),
+  });
+  if (changed.from !== sections) setChanged({ from: sections, kinds: new Map(), tags: new Map() });
+  const [tagging, setTagging] = useState<string | null>(null);
+  const lastTagged = useRef<string | null>(null);
 
-  // The undo has run out, or another delete took its place.
-  function finish(done: Gone) {
-    if (pending.current === done) pending.current = null;
-    void done.deleted.then(
-      (deleted) => {
-        if (deleted.images.length) void dropNoteImages(done.id, deleted.images);
+  const remove = useDeleteUndo({
+    hide: (id) => setHidden((ids) => new Set(ids).add(id)),
+    show: (id) =>
+      setHidden((ids) => {
+        const next = new Set(ids);
+        next.delete(id);
+        return next;
+      }),
+    settled: () => router.refresh(),
+  });
+
+  const rows = sections.flatMap((section) => section.items);
+  const gone = rows.filter((row) => hidden.has(row.id)).length;
+  // The bar's counts go down with the row, before the server is asked again.
+  useEffect(() => {
+    setGone(gone);
+    return () => setGone(0);
+  }, [gone]);
+
+  const tagsOf = (row: NoteRow) => changed.tags.get(row.id) ?? row.tags ?? [];
+  const setTags = (id: string, next: RowTag[]) => setChanged((now) => ({ ...now, tags: new Map(now.tags).set(id, next) }));
+
+  function actions(item: RowItem): RowAction[] {
+    const row = rows.find((one) => one.id === item.id);
+    if (!row || row.primitive === undefined) return [];
+    return [
+      {
+        id: "kind",
+        label: "Change kind",
+        icon: <ShapesIcon aria-hidden="true" />,
+        choices: kindChoices,
+        value: changed.kinds.get(row.id) ?? row.primitive ?? "",
+        onChoose: (value) => {
+          const kind = primitiveKinds.find((one) => one === value);
+          if (!kind) return;
+          setChanged((now) => ({ ...now, kinds: new Map(now.kinds).set(row.id, kind) }));
+          void setKind(row.id, kind).then((result) => {
+            if (!result.error) return router.refresh();
+            setChanged((now) => {
+              const kinds = new Map(now.kinds);
+              kinds.delete(row.id);
+              return { ...now, kinds };
+            });
+            say(result.error, "error");
+          });
+        },
       },
-      () => undefined,
-    );
-  }
-
-  // Leaving the list while the undo is offered lets the delete stand.
-  useEffect(
-    () => () => {
-      clearTimeout(timer.current);
-      if (pending.current) finish(pending.current);
-      showStatus(null);
-    },
-    [],
-  );
-
-  const show = (id: string) =>
-    setHidden((ids) => {
-      const next = new Set(ids);
-      next.delete(id);
-      return next;
-    });
-
-  function undo() {
-    const done = pending.current;
-    if (!done) return;
-    clearTimeout(timer.current);
-    pending.current = null;
-    showStatus(null);
-    show(done.id);
-    void done.deleted.then(
-      async (deleted) => {
-        const result = await restoreNote(deleted.snapshot);
-        if (result.error) {
-          setHidden((ids) => new Set(ids).add(done.id));
-          showStatus({ message: result.error, tone: "error" });
-        }
-      },
-      () => undefined,
-    );
-  }
-
-  function remove(item: RowItem) {
-    clearTimeout(timer.current);
-    if (pending.current) finish(pending.current);
-    const deleted = deleteNote(item.id).then((result) => {
-      if (!result.deleted) throw new Error(result.error);
-      return result.deleted;
-    });
-    const next: Gone = { id: item.id, deleted };
-    pending.current = next;
-    setHidden((ids) => new Set(ids).add(item.id));
-    showStatus({ message: `${item.kind} deleted.`, undo });
-    deleted.then(
-      () => {
-        if (pending.current !== next) return;
-        timer.current = setTimeout(() => {
-          finish(next);
-          showStatus(null);
-          router.refresh();
-        }, undoFor);
-      },
-      () => {
-        if (pending.current !== next) return;
-        pending.current = null;
-        show(item.id);
-        showStatus({ message: "That didn't delete. Try again.", tone: "error" });
-      },
-    );
+      ...(tags ? [{ id: "tag", label: "Add tag…", icon: <TagIcon aria-hidden="true" />, onSelect: () => setTagging(row.id) }] : []),
+      ...(essays
+        ? [
+            {
+              id: "essay",
+              label: "Add to an essay",
+              icon: <PenLineIcon aria-hidden="true" />,
+              choices: essays.map((essay) => ({ value: essay.id, label: essay.claim || "No claim yet" })),
+              none: "No atomic essay in progress",
+              onChoose: (value: string) => {
+                const essay = essays.find((one) => one.id === value);
+                void gatherNote(value, row.id).then((result) =>
+                  result.error ? say(result.error, "error") : say(`Added to “${essay?.claim || "No claim yet"}”.`),
+                );
+              },
+            },
+          ]
+        : []),
+    ];
   }
 
   const shown = sections
-    .map((section) => ({ ...section, items: section.items.filter((item) => !hidden.has(item.id)) }))
+    .map((section) => ({
+      ...section,
+      items: section.items
+        .filter((item) => !hidden.has(item.id))
+        .map((item) => {
+          const kind = changed.kinds.get(item.id);
+          return { ...item, ...(kind ? { mark: kind, kind: kindLabels[kind] } : {}), tags: item.tags && tagsOf(item) };
+        }),
+    }))
     .filter((section) => section.items.length > 0);
 
-  return <Rows label={label} sections={shown} now={now} columns={columns} onRemove={remove} />;
+  const tagged = rows.find((row) => row.id === tagging);
+
+  return (
+    <>
+      <Rows label={label} sections={shown} now={now} onRemove={remove} actions={actions} />
+      {tags && (
+        <TagDialog
+          title={tagged ? tagged.title || "this" : null}
+          tags={tags}
+          on={new Set(tagged ? tagsOf(tagged).map((tag) => tag.id) : [])}
+          onToggle={(tag, add) => {
+            if (!tagged) return;
+            const before = tagsOf(tagged);
+            setTags(tagged.id, add ? [...before, tag] : before.filter((one) => one.id !== tag.id));
+            void (add ? addTag(tagged.id, tag.id) : removeTag(tagged.id, tag.id)).then((result) => {
+              if (!result.error) return;
+              setTags(tagged.id, before);
+              say(result.error, "error");
+            });
+          }}
+          onCreate={(name) => {
+            if (!tagged) return;
+            const before = tagsOf(tagged);
+            void createTag(tagged.id, name).then((result) => {
+              if (result.tag) setTags(tagged.id, [...before.filter((one) => one.id !== result.tag!.id), result.tag]);
+              else say(result.error ?? "That didn't save. Try again.", "error");
+            });
+          }}
+          onClose={() => {
+            lastTagged.current = tagging;
+            setTagging(null);
+            router.refresh();
+          }}
+          // Back to the row the tags are on.
+          onClosed={() => document.querySelector<HTMLElement>(`[data-row="${lastTagged.current}"] a[data-row-link]`)?.focus()}
+        />
+      )}
+    </>
+  );
 }

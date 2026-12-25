@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { SourcesControls, SourcesCount, SourcesList } from "@/components/library/screens";
+import { ImportSources, SourcesControls, SourcesCount, SourcesList } from "@/components/library/screens";
 import { ControlsSkeleton } from "@/components/shell/controls-skeleton";
 import { Page } from "@/components/shell/page";
 import { RowsSkeleton } from "@/components/shell/row";
@@ -19,7 +19,13 @@ export default function SourcesPage({ searchParams }: PageProps<"/sources">) {
         </Suspense>
       }
       list={
-        <Suspense fallback={<ControlsSkeleton filters={["Type"]} sort />}>
+        <Suspense
+          fallback={
+            <ControlsSkeleton filters={["Type"]} sort>
+              <ImportSources />
+            </ControlsSkeleton>
+          }
+        >
           <SourcesControls searchParams={searchParams} />
         </Suspense>
       }

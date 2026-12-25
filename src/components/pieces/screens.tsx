@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
+import { Crumb } from "@/components/shell/crumb";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isUuid } from "@/lib/notes/note-input";
 import { getLinksFrom, listFinishedEssays } from "@/lib/notes/queries";
@@ -59,6 +60,16 @@ export function pieceTitle(step: Step) {
     const piece = await pieceFrom(params);
     return { title: tabTitle(piece.claim || "No claim yet", step) };
   };
+}
+
+/** The bar's title on every step of a piece: the essays' list, as the way back, then the claim as it is typed. */
+export async function PieceCrumb({ params }: { params: Promise<{ id: string }> }) {
+  const piece = await pieceFrom(params);
+  return (
+    <Crumb href="/essays" title={piece.claim} untitled="No claim yet" follow='[data-pinned-header] textarea[name="claim"]'>
+      Atomic Essays
+    </Crumb>
+  );
 }
 
 /** The step bar with the claim under it, pinned to the top on every step. */

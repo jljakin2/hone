@@ -22,6 +22,12 @@ const buttonVariants = cva(
         // One of a page's views in its bar; the one shown is filled.
         tab:
           "rounded-md font-normal text-muted-foreground hover:text-foreground aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground",
+        // The bar's one primary action. On a phone its icon alone, filled at the control's size inside a thumb's reach.
+        action:
+          "bg-primary text-primary-foreground hover:bg-primary/80 max-md:bg-transparent max-md:hover:bg-transparent max-md:[&_svg]:size-control! max-md:[&_svg]:rounded-md max-md:[&_svg]:bg-primary max-md:[&_svg]:p-step-2",
+        // There all the time yet never asking to be looked at, such as the "…" at the end of every row on a phone.
+        quiet:
+          "text-muted-foreground/60 hover:text-foreground aria-expanded:text-foreground",
         // An action on a list row, which is already filled under the pointer.
         row:
           "text-muted-foreground hover:bg-background hover:text-foreground aria-expanded:bg-background aria-expanded:text-foreground",
@@ -43,7 +49,7 @@ const buttonVariants = cva(
         // In the page's bar: the control height, the UI type role.
         bar: "h-control gap-step-1 px-step-2 text-ui [&_svg:not([class*='size-'])]:size-3.5",
         // The bar's one primary action: its icon alone on a phone.
-        "bar-action": "h-control gap-step-1 px-step-2 text-ui max-md:w-control max-md:px-0 md:has-[kbd]:pe-step-1",
+        "bar-action": "h-control gap-step-1 px-step-2 text-ui max-md:size-touch max-md:px-0 md:has-[kbd]:pe-step-1",
         // An icon in the page's bar: a thumb's 44px on a phone, the control height on a computer.
         "icon-bar": "size-touch md:size-control",
         icon: "size-8",

@@ -38,7 +38,7 @@ export function ControlsSkeleton({
       )}
       <BarStatus />
       <div className="flex shrink-0 items-center gap-step-1">
-        {search && <div aria-hidden="true" className="h-control w-52 rounded-md bg-muted/60 max-md:hidden" />}
+        {search && <div aria-hidden="true" className="h-control w-36 rounded-md bg-muted/60 max-md:hidden" />}
         {search && <div aria-hidden="true" className="size-touch md:hidden" />}
         {sort && <div aria-hidden="true" className="size-control max-md:hidden" />}
         {children}

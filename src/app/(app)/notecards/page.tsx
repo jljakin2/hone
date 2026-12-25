@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { NewPrimitive } from "@/components/library/new-primitive";
 import { PrimitivesControls, PrimitivesCount, PrimitivesList, PrimitivesViews } from "@/components/library/screens";
 import { ControlsSkeleton } from "@/components/shell/controls-skeleton";
 import { Page } from "@/components/shell/page";
@@ -25,7 +26,13 @@ export default function NotecardsPage({ searchParams }: PageProps<"/notecards">)
         </Suspense>
       }
       list={
-        <Suspense fallback={<ControlsSkeleton filters={["Kind", "Tag"]} sort views />}>
+        <Suspense
+          fallback={
+            <ControlsSkeleton filters={["Kind", "Tag"]} sort views>
+              <NewPrimitive />
+            </ControlsSkeleton>
+          }
+        >
           <PrimitivesControls searchParams={searchParams} />
         </Suspense>
       }

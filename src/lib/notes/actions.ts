@@ -6,6 +6,7 @@ import type { Json } from "@/lib/supabase/database.types";
 import { signedInClient, workspaceId, type Client } from "@/lib/supabase/signed-in";
 
 import { imageBucket } from "./images";
+import { primitiveKinds } from "./kinds";
 import { firstLine, noteLabel } from "./label";
 import { isUuid, parseTagName, titleMax, titlePattern } from "./note-input";
 import { getLinkedNotes } from "./queries";
@@ -66,6 +67,27 @@ export async function dropNoteImages(noteId: string, paths: string[]): Promise<v
   const folder = `${workspace}/${id}/`;
   const mine = paths.filter((path) => typeof path === "string" && path.startsWith(folder) && !path.includes(".."));
   if (mine.length) await supabase.storage.from(imageBucket).remove(mine);
+}
+
+/**
+ * Changes a primitive's kind from a list, as the kind on its own page does.
+ * Nothing else of the note is touched, its date included: a kind is for
+ * finding the note, not a change to its words, so the row stays where it is.
+ */
+export async function setKind(id: string, kind: string): Promise<{ error?: string }> {
+  const to = primitiveKinds.find((one) => one === kind);
+  if (!isUuid(id) || !to) return { error: unexpected };
+  const supabase = await signedInClient();
+  const { data, error } = await supabase
+    .from("notes")
+    .update({ kind: to })
+    .eq("id", id.toLowerCase())
+    .eq("in_inbox", false)
+    .in("kind", [...primitiveKinds])
+    .select("id");
+  if (error || !data.length) return { error: unexpected };
+  refreshNotes();
+  return {};
 }
 
 export type TagResult = { error?: string; tag?: { id: string; name: string } };

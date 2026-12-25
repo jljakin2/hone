@@ -1,21 +1,23 @@
-import { LibraryIcon, NotebookTextIcon, SearchXIcon, TagIcon } from "lucide-react";
+import { DownloadIcon, LibraryIcon, NotebookTextIcon, SearchXIcon, TagIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
-import { NoteRows } from "@/components/library/note-rows";
-import { type Choice, ListControls, type ListChoice, type ListFilter, ListViews } from "@/components/shell/list-controls";
+import { NewPrimitive } from "@/components/library/new-primitive";
+import { type NoteRow, NoteRows, type NoteSection } from "@/components/library/note-rows";
+import { BarAction, type Choice, ListControls, type ListChoice, type ListFilter, ListViews } from "@/components/shell/list-controls";
 import { ControlsSkeleton } from "@/components/shell/controls-skeleton";
 import { ListEmpty } from "@/components/shell/list-empty";
 import { markOf } from "@/components/shell/mark";
-import { Count, Page } from "@/components/shell/page";
-import type { RowItem, RowSection } from "@/components/shell/row";
+import { Count } from "@/components/shell/count";
+import { Page } from "@/components/shell/page";
 import { RowsSkeleton } from "@/components/shell/row";
 import { buttonVariants } from "@/components/ui/button";
 import { listHref, type ListQuery } from "@/lib/list-query";
 import { kindLabels, kindPlurals, kinds, primitiveKinds, sourceTypeLabels, sourceTypes, type Kind } from "@/lib/notes/kinds";
 import { isUuid, looseEndsParam, param } from "@/lib/notes/note-input";
 import { countPrimitives, getTagged, listNotes, listSources, listTags, type ListedNote, type MixedNote } from "@/lib/notes/queries";
+import { listPieces } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
 import { visitTime } from "@/lib/visit";
 
@@ -35,13 +37,17 @@ function NothingMatches({ path, query, keep, what }: { path: string; query: List
       icon={<SearchXIcon />}
       title={query.q ? `Nothing matches “${query.q}”` : `No ${what} match these filters`}
       action={
-        <Link href={listHref(path, kept)} className={buttonVariants({ variant: "outline" })}>
+        <Link href={listHref(path, kept)} className={buttonVariants()}>
           Clear {query.q ? "search" : "filters"}
         </Link>
       }
     />
   );
 }
+
+/** The atomic essays a primitive can be added to from its row. */
+const inProgress = async (supabase: Awaited<ReturnType<typeof createClient>>) =>
+  (await listPieces(supabase, { inProgress: true })).map(({ id, claim }) => ({ id, claim }));
 
 // Primitives
 
@@ -75,7 +81,7 @@ const readPrimitives = cache(async (key: string) => {
   const supabase = await createClient();
   const tags = await listTags(supabase);
   const looseEnds = query.show === looseEndsParam;
-  const [notes, all] = await Promise.all([
+  const [notes, all, essays] = await Promise.all([
     listNotes(supabase, {
       section: "notecards",
       // Any other kind, such as an atomic essay, has a section of its own.
@@ -86,8 +92,9 @@ const readPrimitives = cache(async (key: string) => {
       looseEnds,
     }),
     looseEnds ? listNotes(supabase, { section: "notecards", looseEnds }).then((notes) => notes.length) : countPrimitives(supabase),
+    inProgress(supabase),
   ]);
-  return { tags, notes, all };
+  return { tags, notes, all, essays };
 });
 
 async function primitives(searchParams: SearchParams) {
@@ -106,8 +113,8 @@ async function primitives(searchParams: SearchParams) {
 }
 
 export async function PrimitivesCount({ searchParams }: { searchParams: SearchParams }) {
-  const { notes, all } = await primitives(searchParams);
-  return <Count shown={notes.length} all={all} />;
+  const { all } = await primitives(searchParams);
+  return <Count all={all} />;
 }
 
 export async function PrimitivesViews({ searchParams }: { searchParams: SearchParams }) {
@@ -116,7 +123,7 @@ export async function PrimitivesViews({ searchParams }: { searchParams: SearchPa
 }
 
 export async function PrimitivesControls({ searchParams }: { searchParams: SearchParams }) {
-  const { query, tags, focusSearch } = await primitives(searchParams);
+  const { query, tags, focusSearch, notes, all } = await primitives(searchParams);
   const filters: ListFilter[] = [
     { key: "kind", label: "Kind", choices: kindChoices },
     { key: "tag", label: "Tag", searchable: true, choices: tags.map((tag) => ({ value: tag.id, label: tag.name })) },
@@ -131,11 +138,14 @@ export async function PrimitivesControls({ searchParams }: { searchParams: Searc
       sort={query.show ? undefined : primitiveSort}
       views={primitiveViews}
       focusSearch={focusSearch}
-    />
+      found={{ shown: notes.length, all }}
+    >
+      <NewPrimitive />
+    </ListControls>
   );
 }
 
-const noteItem = (note: ListedNote | MixedNote, meta?: string | null): RowItem => {
+const noteItem = (note: ListedNote | MixedNote, meta?: string | null): NoteRow => {
   const mixed = "inInbox" in note ? note : undefined;
   const primitive = !mixed?.inInbox && primitiveKinds.some((kind) => kind === note.kind);
   return {
@@ -153,14 +163,16 @@ const noteItem = (note: ListedNote | MixedNote, meta?: string | null): RowItem =
     meta: meta ?? undefined,
     tags: note.tags,
     at: note.updatedAt,
-    removable: primitive,
+    // A capture is filed or deleted from the inbox, where what it holds can be seen.
+    removable: !mixed?.inInbox,
+    primitive: primitive ? note.kind : undefined,
   };
 };
 
 const kindOrder = (kind: Kind | null) => (kind ? kinds.indexOf(kind as (typeof kinds)[number]) : kinds.length);
 
 export async function PrimitivesList({ searchParams }: { searchParams: SearchParams }) {
-  const { query, notes } = await primitives(searchParams);
+  const { query, notes, tags, essays } = await primitives(searchParams);
   const now = await visitTime();
 
   if (!notes.length) {
@@ -176,7 +188,7 @@ export async function PrimitivesList({ searchParams }: { searchParams: SearchPar
         icon={<NotebookTextIcon />}
         title="No primitives yet"
         action={
-          <Link href="/inbox" className={buttonVariants({ variant: "outline" })}>
+          <Link href="/inbox" className={buttonVariants()}>
             Open the inbox
           </Link>
         }
@@ -196,8 +208,8 @@ export async function PrimitivesList({ searchParams }: { searchParams: SearchPar
           ? // Those with a source first, by its name.
             [...notes].sort((a, b) => Number(!a.source) - Number(!b.source) || (a.source ?? "").localeCompare(b.source ?? "") || byTitle(a, b))
           : [...notes].sort(lastChangedFirst);
-  const sections: RowSection[] = [{ id: "primitives", items: sorted.map((note) => noteItem(note, note.source)) }];
-  return <NoteRows label={query.show ? "Loose ends" : "Primitives"} sections={sections} now={now} columns={{ meta: true, tags: true }} />;
+  const sections: NoteSection[] = [{ id: "primitives", items: sorted.map((note) => noteItem(note, note.source)) }];
+  return <NoteRows label={query.show ? "Loose ends" : "Primitives"} sections={sections} now={now} tags={tags} essays={essays} />;
 }
 
 // Sources
@@ -210,7 +222,6 @@ const sourceSort: ListChoice = {
   choices: [
     { value: "primitives", label: "Most primitives" },
     { value: "title", label: "Title" },
-    { value: "type", label: "Type" },
     { value: "edited", label: "Last edited" },
   ],
 };
@@ -237,12 +248,12 @@ async function sources(searchParams: SearchParams) {
 }
 
 export async function SourcesCount({ searchParams }: { searchParams: SearchParams }) {
-  const { all, shown } = await sources(searchParams);
-  return <Count shown={shown.length} all={all.length} />;
+  const { all } = await sources(searchParams);
+  return <Count all={all.length} />;
 }
 
 export async function SourcesControls({ searchParams }: { searchParams: SearchParams }) {
-  const { query, types } = await sources(searchParams);
+  const { query, types, all, shown } = await sources(searchParams);
   return (
     <ListControls
       path={sourcesPath}
@@ -250,8 +261,19 @@ export async function SourcesControls({ searchParams }: { searchParams: SearchPa
       search="Search sources"
       filters={[{ key: "type", label: "Type", choices: types.map(({ value, label }) => ({ value, label })) }]}
       sort={sourceSort}
-    />
+      found={{ shown: shown.length, all: all.length }}
+    >
+      <ImportSources />
+    </ListControls>
   );
+}
+
+/**
+ * The Sources page's one action. A source comes from a vault's Source folder
+ * and nowhere else, so the way to a new one is the import.
+ */
+export function ImportSources() {
+  return <BarAction label="Import" icon={<DownloadIcon aria-hidden="true" />} nativeButton={false} render={<Link href="/import" />} />;
 }
 
 export async function SourcesList({ searchParams }: { searchParams: SearchParams }) {
@@ -264,7 +286,7 @@ export async function SourcesList({ searchParams }: { searchParams: SearchParams
         icon={<LibraryIcon />}
         title="No sources yet"
         action={
-          <Link href="/import" className={buttonVariants({ variant: "outline" })}>
+          <Link href="/import" className={buttonVariants()}>
             Import a vault
           </Link>
         }
@@ -275,39 +297,29 @@ export async function SourcesList({ searchParams }: { searchParams: SearchParams
   }
   if (!shown.length) return <NothingMatches path={sourcesPath} query={query} keep={["sort"]} what="sources" />;
 
-  const item = (source: (typeof shown)[number]): RowItem => ({
+  const item = (source: (typeof shown)[number]): NoteRow => ({
     id: source.id,
     href: `/notes/${source.id}`,
     title: source.title,
     mark: "source",
     kind: source.type ? sourceTypeLabels[source.type].one : "Source",
-    // Under a heading that names the type, the row does not say it again.
-    meta: [
-      query.sort !== "type" && (source.type ? sourceTypeLabels[source.type].one : "Source"),
-      source.noteCount > 0 && `${source.noteCount} ${source.noteCount === 1 ? "primitive" : "primitives"}`,
-    ]
-      .filter(Boolean)
-      .join(" · "),
+    // Its type is the heading it sits under.
+    meta: source.noteCount > 0 ? `${source.noteCount} ${source.noteCount === 1 ? "primitive" : "primitives"}` : undefined,
     at: source.updatedAt,
+    removable: true,
   });
+  const ordered =
+    query.sort === "title"
+      ? shown
+      : query.sort === "edited"
+        ? [...shown].sort(lastChangedFirst)
+        : [...shown].sort((a, b) => b.noteCount - a.noteCount || byTitle(a, b));
 
-  const sections: RowSection[] =
-    query.sort === "type"
-      ? types
-          .map((type) => ({ id: type.value, label: type.label, items: shown.filter((source) => (source.type ?? "other") === type.value).map(item) }))
-          .filter((section) => section.items.length > 0)
-      : [
-          {
-            id: "sources",
-            items: (query.sort === "title"
-              ? shown
-              : query.sort === "edited"
-                ? [...shown].sort(lastChangedFirst)
-                : [...shown].sort((a, b) => b.noteCount - a.noteCount || byTitle(a, b))
-            ).map(item),
-          },
-        ];
-  return <NoteRows label="Sources" sections={sections} now={now} columns={{ meta: true }} />;
+  // Under a small heading for each type, as the vault keeps them in a folder for each.
+  const sections: NoteSection[] = types
+    .map((type) => ({ id: type.value, label: type.label, items: ordered.filter((source) => (source.type ?? "other") === type.value).map(item) }))
+    .filter((section) => section.items.length > 0);
+  return <NoteRows label="Sources" sections={sections} now={now} />;
 }
 
 // A tag
@@ -339,7 +351,8 @@ export function TagSkeleton() {
 export async function TagScreen({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
   const id = (await params).id.toLowerCase();
   if (!isUuid(id)) notFound();
-  const tagged = await getTagged(await createClient(), id);
+  const supabase = await createClient();
+  const [tagged, tags, essays] = await Promise.all([getTagged(supabase, id), listTags(supabase), inProgress(supabase)]);
   if (!tagged) notFound();
   const asked = await searchParams;
   const now = await visitTime();
@@ -366,14 +379,21 @@ export async function TagScreen({ params, searchParams }: { params: Promise<{ id
       : query.sort === "kind"
         ? [...shown].sort((a, b) => kindOrder(a.kind) - kindOrder(b.kind) || byTitle(a, b))
         : shown;
+  // A primitive's kind is the colour of its mark; what is not a primitive says what it is.
   const what = (note: MixedNote) =>
-    note.inInbox ? "In the inbox" : note.sourceType ? sourceTypeLabels[note.sourceType].one : note.kind && kindLabels[note.kind];
+    note.inInbox
+      ? "In the inbox"
+      : note.sourceType
+        ? sourceTypeLabels[note.sourceType].one
+        : note.kind === "source" || note.kind === "atomic_essay"
+          ? kindLabels[note.kind]
+          : undefined;
 
   return (
     <Page
       type="list"
       title={tag.name}
-      count={<Count shown={shown.length} all={notes.length} />}
+      count={<Count all={notes.length} />}
       list={
         <ListControls
           path={path}
@@ -381,6 +401,7 @@ export async function TagScreen({ params, searchParams }: { params: Promise<{ id
           search="Search this tag"
           filters={[{ key: "kind", label: "Kind", choices: shelves }]}
           sort={tagSort}
+          found={{ shown: shown.length, all: notes.length }}
         />
       }
     >
@@ -401,7 +422,8 @@ export async function TagScreen({ params, searchParams }: { params: Promise<{ id
             },
           ]}
           now={now}
-          columns={{ meta: true, tags: true }}
+          tags={tags}
+          essays={essays}
         />
       )}
     </Page>

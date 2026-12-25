@@ -15,8 +15,10 @@ import {
 import { kindLabels } from "@/lib/notes/kinds";
 import type { NoteSummary, RecentNote } from "@/lib/notes/queries";
 import type { PieceSummary } from "@/lib/pieces/queries";
-import { stepHref } from "@/lib/pieces/step";
+import { stepHref, steps } from "@/lib/pieces/step";
 import { when } from "@/lib/when";
+
+const stepMarks = ["step-1", "step-2", "step-3", "step-4"] as const;
 
 const moreClass =
   "rounded-sm text-caption text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -116,7 +118,7 @@ export function HomeView({
           <Rows
             label="Atomic essays in progress"
             now={now}
-            columns={{ meta: true }}
+            margin={false}
             sections={[
               {
                 id: "home-essays-rows",
@@ -125,7 +127,7 @@ export function HomeView({
                   href: stepHref(piece.id, piece.step),
                   title: piece.claim,
                   untitled: "No claim yet",
-                  mark: "essay",
+                  mark: stepMarks[steps.indexOf(piece.step)],
                   kind: "Atomic essay",
                   meta: piece.step,
                   at: piece.updatedAt,
@@ -145,6 +147,7 @@ export function HomeView({
           <Rows
             label="Inbox"
             now={now}
+            margin={false}
             sections={[
               {
                 id: "home-inbox-rows",
@@ -169,7 +172,7 @@ export function HomeView({
           <Rows
             label="Recently touched"
             now={now}
-            columns={{ meta: true }}
+            margin={false}
             sections={[
               {
                 id: "home-recent-rows",
@@ -179,7 +182,6 @@ export function HomeView({
                   title: note.title,
                   mark: markOf({ kind: note.kind }),
                   kind: note.kind ? kindLabels[note.kind] : "Primitive",
-                  meta: note.kind ? kindLabels[note.kind] : undefined,
                   at: note.updatedAt,
                 })),
               },

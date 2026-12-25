@@ -16,6 +16,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 
 import { isEditable } from "@/components/inbox/editable";
 import { BarStatus } from "@/components/shell/bar-status";
+import { Found } from "@/components/shell/count";
 import { Mark, type MarkOf } from "@/components/shell/mark";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -44,6 +45,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { listHref, type ListQuery } from "@/lib/list-query";
 
 export type { ListQuery };
@@ -124,9 +126,12 @@ export function ListControls({
   sort,
   views,
   focusSearch = false,
+  found,
   onChange,
   children,
 }: {
+  /** How many the list shows of how many it holds, said beside the search once the list is narrowed. */
+  found?: { shown: number; all: number };
   path: string;
   query: ListQuery;
   /** For a list kept in the browser: called with the whole query in place of going to its address. */
@@ -158,11 +163,22 @@ export function ListControls({
       : startTransition(() => router.replace(listHref(path, query, change), { scroll: false }));
 
   const narrowed = Boolean(query.q) || filters.some((filter) => query[filter.key]);
+  const sorted = Boolean(sort && query[sort.key]);
+  // One Clear puts back everything the bar changed: the search, the filters and the order.
   const clear = () => {
     clearTimeout(typed.current);
     setText("");
-    go({ q: undefined, ...Object.fromEntries(filters.map((filter) => [filter.key, undefined])) });
+    go({
+      q: undefined,
+      ...Object.fromEntries(filters.map((filter) => [filter.key, undefined])),
+      ...(sort ? { [sort.key]: undefined } : {}),
+    });
   };
+  const count = found && narrowed && (
+    <span aria-live="polite" data-found="" className="shrink-0 px-step-1 text-caption whitespace-nowrap text-muted-foreground tabular-nums">
+      <Found {...found} />
+    </span>
+  );
 
   function type(next: string) {
     setText(next);
@@ -201,6 +217,7 @@ export function ListControls({
   }, [focusSearch, search]);
 
   const sortValue = sort ? (query[sort.key] ?? sort.choices[0].value) : undefined;
+  const sortLabel = sort?.choices.find((choice) => choice.value === sortValue)?.label;
   const viewValue = views ? (query[views.key] ?? views.choices[0].value) : undefined;
   const choose = (choice: ListChoice, value: string) =>
     go({ [choice.key]: value === choice.choices[0].value ? undefined : value });
@@ -225,7 +242,8 @@ export function ListControls({
             ),
           )}
 
-          {narrowed && (
+          {/* The search field has its own way to empty it. */}
+          {(filters.some((filter) => query[filter.key]) || sorted) && (
             <Button type="button" variant="bar" size="bar" onClick={clear}>
               Clear
             </Button>
@@ -233,7 +251,8 @@ export function ListControls({
         </div>
       )}
       <BarStatus />
-      <div className="flex shrink-0 items-center gap-step-1">
+      <div className="flex min-w-0 shrink-0 items-center gap-step-1">
+      {count && <span className="max-md:hidden">{count}</span>}
       {search && (
         <>
           <form
@@ -257,7 +276,7 @@ export function ListControls({
               type="search"
               name="q"
               aria-label={search}
-              placeholder={search}
+              placeholder="Search"
               value={text}
               autoComplete="off"
               onChange={(event) => type(event.target.value)}
@@ -278,7 +297,7 @@ export function ListControls({
                   }
                 }
               }}
-              className="peer flex-1 md:w-52"
+              className="peer flex-1 md:w-36"
             />
             {text ? (
               <Button
@@ -290,7 +309,7 @@ export function ListControls({
                   type("");
                   field.current?.focus();
                 }}
-                className="absolute end-step-1 top-1/2 -translate-y-1/2 max-md:end-18"
+                className="absolute end-step-1 top-1/2 -translate-y-1/2 max-md:static max-md:translate-y-0"
               >
                 <XIcon aria-hidden="true" strokeWidth={1.5} className="size-4" />
               </Button>
@@ -299,6 +318,7 @@ export function ListControls({
                 /
               </Kbd>
             )}
+            {count && <span className="md:hidden">{count}</span>}
             <Button
               type="button"
               variant="ghost"
@@ -328,20 +348,31 @@ export function ListControls({
 
       {sort && (
         <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="muted"
-                size="icon"
-                aria-label={`Sort: ${sort.choices.find((choice) => choice.value === sortValue)?.label}`}
-                title="Sort"
-                className="max-md:hidden"
-              />
-            }
-          >
-            <ArrowDownUpIcon aria-hidden="true" strokeWidth={1.5} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="bar"
+                      size={sorted ? "bar" : "icon"}
+                      data-set={sorted ? "" : undefined}
+                      aria-label={`${sort.label}: ${sortLabel}`}
+                      className="max-md:hidden"
+                    />
+                  }
+                />
+              }
+            >
+              <ArrowDownUpIcon aria-hidden="true" strokeWidth={1.5} />
+              {/* An order the writer chose is named on its control; the page's own order is the icon alone. */}
+              {sorted && sortLabel}
+            </TooltipTrigger>
+            <TooltipContent side="bottom">
+              {sort.label}: {sortLabel}
+            </TooltipContent>
+          </Tooltip>
+          <DropdownMenuContent align="end">
             <DropdownMenuGroup>
               <DropdownMenuLabel>{sort.label}</DropdownMenuLabel>
               <DropdownMenuRadioGroup value={sortValue} onValueChange={(value: string) => choose(sort, value)}>
@@ -366,7 +397,7 @@ export function ListControls({
           >
             <SlidersHorizontalIcon aria-hidden="true" strokeWidth={1.5} />
             {/* A dot says a filter is set. */}
-            {filters.some((filter) => query[filter.key]) && (
+            {(filters.some((filter) => query[filter.key]) || sorted) && (
               <span aria-hidden="true" className="absolute end-step-2 top-step-2 size-1.5 rounded-full bg-foreground" />
             )}
           </DropdownMenuTrigger>
@@ -410,13 +441,13 @@ export function ListControls({
                 />
               )}
             </DropdownMenuGroup>
-            {narrowed && (
+            {(narrowed || sorted) && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
                   <DropdownMenuItem onClick={clear}>
                     <XIcon aria-hidden="true" />
-                    Clear search and filters
+                    Clear search, filters and sort
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
               </>
@@ -497,8 +528,9 @@ function FilterMenu({
         <span className="max-w-32 truncate">{set?.label ?? filter.label}</span>
         <ChevronDownIcon aria-hidden="true" className="size-4 text-muted-foreground" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-48">
+      <DropdownMenuContent align="start">
         <DropdownMenuGroup>
+          <DropdownMenuLabel>Filter by {filter.label.toLowerCase()}</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={value ?? ""} onValueChange={(next: string) => onChange(next || undefined)}>
             <DropdownMenuRadioItem value="" closeOnClick>
               Any {filter.label.toLowerCase()}
@@ -586,7 +618,7 @@ export function BarAction({
   ...props
 }: { label: string; icon: React.ReactNode; keys?: string } & Omit<React.ComponentProps<typeof Button>, "children">) {
   return (
-    <Button size="bar-action" aria-label={label} aria-keyshortcuts={keys} className="ms-step-1" {...props}>
+    <Button variant="action" size="bar-action" aria-label={label} aria-keyshortcuts={keys} className="md:ms-step-1" {...props}>
       {icon}
       <span className="max-md:hidden">{label}</span>
       {keys && (
