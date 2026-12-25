@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 
 import { frameColumnClass, fullColumnClass, wideColumnClass } from "@/components/app-frame/frame-skeleton";
+import { NoteFrame } from "@/components/notes/note-frame";
 
 /**
  * Pages with side columns on a wide screen: every page of a
@@ -24,4 +25,18 @@ export function FrameColumn({ children }: { children: React.ReactNode }) {
   // The map runs to every edge. So does a note's page, which sets its own column in the middle of it.
   if (pathname === "/graph" || pathname.startsWith("/notes/")) return <div className={fullColumnClass}>{children}</div>;
   return <div className={isWidePath(pathname) ? wideColumnClass : frameColumnClass}>{children}</div>;
+}
+
+/**
+ * The page's column while the writer's session is read: for a note the note's
+ * own frame, where the note will be, and for every other page the list's.
+ */
+export function PageSkeletonByPath({ list }: { list: React.ReactNode }) {
+  const pathname = usePathname();
+  if (!pathname.startsWith("/notes/")) return list;
+  return (
+    <div className={fullColumnClass}>
+      <NoteFrame />
+    </div>
+  );
 }

@@ -61,9 +61,10 @@ const holdEssayRows = `(function (list) {
 })(document.currentScript.previousElementSibling);`;
 
 // Shared with the real frame, so the skeleton lines up with it exactly.
-/** The element at the right end of the top bar, which the page on screen fills. */
-export const frameBarEndId = "frame-bar-end";
-export const frameHeaderClass = "flex h-12 shrink-0 items-center gap-2 border-b px-2";
+// A note's page draws its own controls over the right end of the bar; on a phone the search button makes room for them.
+// Not for a note the writer has left, which the router keeps in the document, hidden by a style on a box round it.
+export const frameHeaderClass =
+  "flex h-12 shrink-0 items-center gap-2 border-b px-2 max-md:[main:has([data-note-controls]:not([style*=none]_*))_&]:pe-28";
 export const frameColumnClass = "mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6 md:px-6";
 // For a page with a side column on a wide screen. See FrameColumn.
 export const wideColumnClass = `${frameColumnClass} lg:max-w-6xl`;

@@ -51,7 +51,8 @@ export function ReadView({ text, links: known, className }: { text: string; link
     .map((found) => ({
       from: found.index,
       to: found.index + found[0].length,
-      shown: found[2] || found[1],
+      // The words after the bar, or the note's name without the folders before it.
+      shown: found[2] || found[1].slice(found[1].lastIndexOf("/") + 1),
       missing: known?.[linkKey(found[1])] === null,
     }))
     .filter((link) => !inCode(tree.resolveInner(link.from, 1)));
@@ -59,16 +60,19 @@ export function ReadView({ text, links: known, className }: { text: string; link
     <div className={cn("wrap-anywhere whitespace-pre-wrap", className)}>
       {lines.map((line, index) => {
         const from = starts[index];
-        if (!line.trim()) return <div key={from} className="min-h-[1lh]" />;
         let level = 0;
         let depth = -1;
         let bulleted = false;
+        let coded = false;
         for (let node: SyntaxNode | null = tree.resolveInner(from + line.length - line.trimStart().length, 1); node; node = node.parent) {
           const heading = /^ATXHeading(\d)$/.exec(node.name);
           if (heading && node.from === from) level = Number(heading[1]);
           if (node.name === "ListMark") bulleted = true;
           if (node.name === "BulletList" || node.name === "OrderedList") depth++;
+          if (node.name === "FencedCode" || node.name === "CodeBlock") coded = true;
         }
+        // An empty line under words is the space between two paragraphs, as the editor draws it; any other is a line.
+        if (!line.trim() && !coded) return <div key={from} className={index > 0 && lines[index - 1].trim() ? "h-[0.9em]" : "min-h-[1lh]"} />;
         const spaced = level > 0 && index > 0 && lines[index - 1].trim() !== "";
         return (
           <div
@@ -79,6 +83,7 @@ export function ReadView({ text, links: known, className }: { text: string; link
               spaced && "pt-[1.4em]",
               // As the editor sets a list item: in by a step a level, its marker in the margin, wrapped lines under its words.
               bulleted && "-indent-[1.5em]",
+              coded && "min-h-[1lh] bg-muted px-[0.75em] font-mono text-[0.875em]",
             )}
             style={bulleted ? { paddingInlineStart: `${(Math.max(0, depth) + 1) * 1.5}em` } : undefined}
           >
@@ -161,7 +166,8 @@ function part(node: SyntaxNode, text: string, from: number, to: number, links?: 
   // Square brackets round words that link nowhere are only brackets.
   const bare = (link: SyntaxNode | null) => !!links && link?.name === "Link" && !link.getChild("URL");
   if (hiddenMarks.has(name)) return bare(node.parent) ? [text.slice(from, to)] : [];
-  if (name === "CodeMark") return node.parent?.name === "InlineCode" ? [] : [muted(node, text, from, to)];
+  if (name === "CodeMark") return node.parent?.name === "InlineCode" ? [] : [links ? unseen(node, text, from, to) : muted(node, text, from, to)];
+  if (name === "CodeInfo" && links) return [unseen(node, text, from, to)];
   if (name === "URL" && node.parent?.name === "Link") return [];
   if (name === "ListMark" && /^[-*+]$/.test(text.slice(node.from, node.to))) {
     return [
@@ -181,6 +187,15 @@ function part(node: SyntaxNode, text: string, from: number, to: number, links?: 
       {shown}
     </span>,
   ];
+}
+
+/** A fence's marks on a note's page: in their place, and not seen. */
+function unseen(node: SyntaxNode, text: string, from: number, to: number) {
+  return (
+    <span key={node.from} className="invisible">
+      {text.slice(from, to)}
+    </span>
+  );
 }
 
 function muted(node: SyntaxNode, text: string, from: number, to: number) {

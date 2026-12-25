@@ -241,22 +241,22 @@ export async function NoteScreen({
           .catch(() => null)
       : null,
   ]);
+  // Its source is named under its title, and a source's primitives have their own list: neither is said twice, in the list or on the map.
+  const listed = linked.filter((other) => other.id !== note.sourceId && !fromSource?.some((one) => one.id === other.id));
   const stones = layoutStones(
     { id: note.id, title: noteLabel(note) },
-    linked,
+    listed,
     farLinks,
     essays.map((essay) => ({ id: essay.id, title: essay.claim || "No claim yet" })),
   );
 
   const thing = thingOf(note.kind, note.inInbox);
-  // Its source is named under its title, and a source's primitives have their own list: neither is said twice.
-  const listed = linked.filter((other) => other.id !== note.sourceId && !fromSource?.some((one) => one.id === other.id));
   // What the page shows only when asked: what this is tied to. A source's primitives come first, being what a source is for.
   const details = (
     <>
       {fromSource && <FromSource notes={fromSource} />}
       <Links key={note.id} noteId={note.id} linked={listed} thing={thing}>
-        {(linked.length > 0 || essays.length > 0) && <SteppingStones stones={stones} thing={thing} bare />}
+        {(listed.length > 0 || essays.length > 0) && <SteppingStones stones={stones} thing={thing} bare />}
       </Links>
       <UsedIn essays={essays} />
     </>

@@ -40,25 +40,41 @@ export function textOf({ path, title, body, frontmatter }: Pick<VaultNote, "path
 /** Words as written, with whatever is between them as one space, so a title is found whole or not at all. */
 const wordsOf = (text: string) => ` ${text.normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 
+// What may stand before a one-word title: a word or two that point at a source, and an opening quote mark.
+const leadIn = /^\s*(?:(?:heard|read|seen|found|listened|watched)\s+(?:on|in|to|at)\s+|(?:from|in|via|see)\s+)?["'“‘*_]*$/iu;
+// What may follow it: nothing, a mark of punctuation, "by" and an author, or a page or chapter.
+const afterTitle = /^["'”’*_]*\s*(?:$|[,;:.()[\]–—-]|by\s|pp?\.?\s*\d|page\s|ch(?:apter|\.)\s)/iu;
+
+/** Whether a written source is this one-word title and no more than its author, its page or a place in it. */
+function isOneWordTitle(written: string, title: string): boolean {
+  const text = written.normalize("NFKC");
+  const word = title.normalize("NFKC").trim();
+  for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1)) {
+    if (leadIn.test(text.slice(0, at)) && afterTitle.test(text.slice(at + word.length))) return true;
+  }
+  return false;
+}
+
 /**
- * The one source a written source clearly names: the source whose title it
- * holds, word for word and capital for capital ("…a sample of his Waking Up
- * podcast" names Waking Up), or the one source whose title holds it. A title
- * of one word counts inside the line ("Heard on Range, around the 40 minute
- * mark" names Range) or in a short line; opening a longer sentence it is only
- * a word. Two sources named, neither inside the other, is not clear, and the
- * source stays as written.
+ * The one source a written source clearly names. A title of several words
+ * names it when the written source holds it word for word and capital for
+ * capital ("…a sample of his Waking Up podcast" names Waking Up), or is itself
+ * held by it. A title of one word is too easily just a word ("the Range Rover
+ * ad", "a conversation about Mastery with Dad"): it names its source only
+ * when the written source is that title, with at most a pointer before it and
+ * an author, a page or a place after it ("Range by David Epstein", "Mastery,
+ * Robert Greene, p. 40", "Heard on Range, around the 40 minute mark"). Two
+ * sources named, neither inside the other, is not clear, and the source
+ * stays as written.
  */
 export function clearSource<Source extends { title: string }>(written: string, sources: Source[]): Source | null {
   const said = wordsOf(written);
   const count = said.trim().split(" ").length;
   const named = sources.filter((source) => {
     const title = wordsOf(source.title);
-    const words = title.trim().split(" ").length;
     if (title.trim().length < 4) return false;
-    // A one-word title is a name where it stands inside the line ("Heard on Range, …"), or in a short line; opening a sentence it is only a word.
-    const named = words > 1 || count <= 6 || said.indexOf(title) > 0;
-    return (said.includes(title) && named) || (count > 1 && said.trim().length >= 8 && title.includes(said));
+    if (!title.trim().includes(" ")) return isOneWordTitle(written, source.title);
+    return said.includes(title) || (count > 1 && said.trim().length >= 8 && title.includes(said));
   });
   const longest = named.reduce<Source | null>((best, source) => (best && best.title.length >= source.title.length ? best : source), null);
   if (!longest) return null;

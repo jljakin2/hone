@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
 import { kindLabels } from "@/lib/notes/kinds";
 import { isNoteFields } from "@/lib/notes/note-save";
 import { sourceLine } from "@/lib/notes/source";
+import { cn } from "@/lib/utils";
 import { splitScaffold } from "@/lib/vault/scaffold";
 
 import { NotePageFrame } from "./note-page";
@@ -22,7 +23,8 @@ const nothing = () => () => {};
 /**
  * The note page's frame, on screen before the note arrives: the reading
  * column, the title's place and the line under it, laid out as the note will
- * be so nothing moves when it lands. If this browser kept a copy of the note,
+ * be, in quiet bars where its line, tags and words will be, so nothing moves
+ * when it lands. If this browser kept a copy of the note,
  * that copy shows at once, its words without the vault's own lines. Nothing
  * pulses.
  */
@@ -43,6 +45,7 @@ export function NoteFrame() {
         <div data-note-frame-title aria-hidden="true" className="h-[calc(var(--title-size)*1.15)] w-2/3 rounded-md bg-muted" />
       )}
       <p className="mt-3 flex h-7 items-center gap-2.5 text-sm text-muted-foreground md:mt-4">
+        {!kept && <span aria-hidden="true" className="h-3 w-56 rounded-sm bg-muted" />}
         {kept && (
           <>
             <span>{kindLabels[kept.kind]}</span>
@@ -56,10 +59,27 @@ export function NoteFrame() {
         )}
       </p>
       {/* The tags' line. */}
-      <div aria-hidden="true" className="mt-2.5 h-6 max-md:h-8" />
-      <p className="mt-7 min-h-40 whitespace-pre-wrap md:mt-9">
-        {kept && splitScaffold(kept.body, { title: kept.title, source: kept.source, fromVault: true, shape: kept.scaffold }).visible}
-      </p>
+      <div aria-hidden="true" className="mt-2.5 flex h-6 items-center gap-1.5 max-md:h-8">
+        {!kept && (
+          <>
+            <span className="h-5 w-16 rounded-full bg-muted" />
+            <span className="h-5 w-20 rounded-full bg-muted" />
+          </>
+        )}
+      </div>
+      {kept ? (
+        <p className="mt-7 min-h-40 whitespace-pre-wrap md:mt-9">
+          {splitScaffold(kept.body, { title: kept.title, source: kept.source, fromVault: true, shape: kept.scaffold }).visible}
+        </p>
+      ) : (
+        // A heading and a paragraph where the words will be, at the words' own pitch.
+        <div aria-hidden="true" className="mt-7 flex min-h-40 flex-col md:mt-9">
+          <span className="my-[0.35lh] h-[0.5lh] w-40 rounded-sm bg-muted" />
+          {["w-full", "w-11/12", "w-2/3"].map((width) => (
+            <span key={width} className={cn("my-[0.3lh] h-[0.4lh] rounded-sm bg-muted", width)} />
+          ))}
+        </div>
+      )}
     </NotePageFrame>
   );
 }

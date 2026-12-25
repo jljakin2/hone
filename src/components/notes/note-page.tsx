@@ -1,12 +1,10 @@
 "use client";
 
 import { CopyIcon, EllipsisIcon, LinkIcon, PanelRightIcon, Trash2Icon } from "lucide-react";
-import { createContext, use, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { createContext, use, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { appKeys } from "@/components/command-menu/app-keys";
 import { Keys, withMod } from "@/components/command-menu/keys";
-import { frameBarEndId } from "@/components/app-frame/frame-skeleton";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -96,10 +94,21 @@ const columnClass = cn(
 export function NotePageFrame({ children }: { children: React.ReactNode }) {
   const leftOpen = useSyncExternalStore(subscribe, isLeftOpen, () => false);
   return (
-    <div data-note-frame="" data-details={leftOpen ? "open" : undefined} suppressHydrationWarning className={pageClass}>
-      <OpenIfLeftOpen />
-      <div className={columnClass}>{children}</div>
-    </div>
+    <>
+      {/* The controls' places, so they do not arrive after the note. */}
+      <BarEnd>
+        <Button variant="muted" size="tap" disabled aria-hidden="true">
+          <PanelRightIcon className="size-4" />
+        </Button>
+        <Button variant="muted" size="icon" disabled aria-hidden="true" className="max-md:size-11">
+          <EllipsisIcon />
+        </Button>
+      </BarEnd>
+      <div data-note-frame="" data-details={leftOpen ? "open" : undefined} suppressHydrationWarning className={pageClass}>
+        <OpenIfLeftOpen />
+        <div className={columnClass}>{children}</div>
+      </div>
+    </>
   );
 }
 
@@ -175,7 +184,7 @@ export function NotePage({
     const active = document.activeElement;
     // Closing with the cursor inside the panel hands it back to the button that opened it.
     if (!next && active instanceof HTMLElement && panel.current?.contains(active)) {
-      (opener.current ?? page.current?.querySelector<HTMLElement>("[data-details-toggle]"))?.focus();
+      (opener.current ?? document.querySelector<HTMLElement>("[data-details-toggle]"))?.focus();
     }
     if (next && active instanceof HTMLElement) opener.current = active;
     setInstant(how === "key");
@@ -197,6 +206,11 @@ export function NotePage({
 
   return (
     <DetailsContext value={{ open: phone ? sheet : leftOpen, count, toggle, editor, setEditor }}>
+      <BarEnd>
+        {noteId && <SaveStatus id={noteId} />}
+        <DetailsToggle />
+        {noteId && <NoteMenu />}
+      </BarEnd>
       <div
         ref={page}
         data-note-page=""
@@ -207,11 +221,6 @@ export function NotePage({
         className={pageClass}
       >
         <OpenIfLeftOpen />
-        <BarEnd>
-          {noteId && <SaveStatus id={noteId} />}
-          <DetailsToggle />
-          {noteId && <NoteMenu />}
-        </BarEnd>
         <div data-note-column="" className={columnClass}>
           {children}
         </div>
@@ -246,31 +255,17 @@ export function NotePage({
 }
 
 /**
- * The note's own controls, put at the right end of the app's top bar, where a
- * page's controls go. Only the page on screen has them there: one the router
- * keeps for Back gives the place up. Outside the app's frame they stay with the page.
+ * The note's own controls, over the right end of the app's top bar, where a
+ * page's controls go. They are part of the page the server sends, so they are
+ * there when the note is: the bar is the 3rem above the page's column, and
+ * the controls sit in it from below. The details button's place does not
+ * move when its count arrives, which grows it to the left.
  */
 function BarEnd({ children }: { children: React.ReactNode }) {
-  // The controls are drawn into an element of their own, which is put in the bar while this page is the one on screen.
-  const [host] = useState(() => {
-    if (typeof document === "undefined") return null;
-    const element = document.createElement("div");
-    element.className = "flex items-center gap-1 text-sm";
-    return element;
-  });
-  // A portal cannot be part of the page the server sent: the controls arrive with the page's script.
-  const fromServer = !useSyncExternalStore(never, () => true, () => false);
-  const here = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (!host) return;
-    (document.getElementById(frameBarEndId) ?? here.current)?.append(host);
-    return () => host.remove();
-  }, [host]);
   return (
-    <>
-      <div ref={here} className="flex justify-end px-3 empty:hidden" />
-      {host && !fromServer && createPortal(children, host)}
-    </>
+    <div data-note-controls="" className="absolute end-2 -top-12 z-10 flex h-12 items-center gap-1 text-sm max-md:end-1">
+      {children}
+    </div>
   );
 }
 
@@ -292,8 +287,8 @@ function DetailsToggle() {
           />
         }
       >
-        <PanelRightIcon aria-hidden="true" className="size-4" />
         {count > 0 && <span className="text-xs tabular-nums">{count > 99 ? "99+" : count}</span>}
+        <PanelRightIcon aria-hidden="true" className="size-4" />
       </TooltipTrigger>
       <TooltipContent side="bottom">
         {open ? "Hide details" : "Show details"}

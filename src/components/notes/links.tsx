@@ -2,17 +2,27 @@
 
 import { PlusIcon, XIcon } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useOptimistic, useState, useTransition } from "react";
+import { createContext, useEffect, useId, useOptimistic, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { findNotesToLink, linkNotes, unlinkNotes, type LinkResult } from "@/lib/notes/actions";
 import type { Thing } from "@/lib/notes/kinds";
 import type { StoneNote } from "@/lib/notes/stones";
+import { cn } from "@/lib/utils";
 
 import { Picker } from "./picker";
 
 type Change = { add: StoneNote } | { remove: string };
+
+const narrowHidden = "@max-[34.5rem]/links:hidden";
+
+/**
+ * For the map inside the list: where the panel is too narrow for the map, its
+ * stones are drawn as an outline that says every linked note by name, so the
+ * outline takes the list's place and each of its rows takes the list's Unlink.
+ */
+export const UnlinkContext = createContext<{ linked: (id: string) => boolean; unlink: (note: StoneNote) => void } | null>(null);
 
 type Search = { query: string; notes: StoneNote[]; failed?: boolean };
 
@@ -84,17 +94,28 @@ export function Links({
     });
   }
 
+  const pending = shown.filter((note) => !linked.some((one) => one.id === note.id));
+  const unlink = (note: StoneNote) => save({ remove: note.id }, () => unlinkNotes(noteId, note.id));
+
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+    <section aria-labelledby={headingId} className="@container/links flex flex-col gap-3">
       <h3 id={headingId} className="flex items-baseline gap-2 text-sm font-medium">
         Links
         {shown.length > 0 && <span className="text-xs font-normal text-muted-foreground tabular-nums">{shown.length}</span>}
       </h3>
-      {children}
+      <UnlinkContext value={{ linked: (id) => shown.some((note) => note.id === id), unlink }}>{children}</UnlinkContext>
       {shown.length > 0 ? (
-        <ul aria-label="Linked primitives" className="-mx-2 flex flex-col">
+        // Beside a map, the list. Under an outline, which already names each one, it would say them twice:
+        // there it shows only one just linked, which the outline does not have until the server answers.
+        <ul aria-label="Linked primitives" className={cn("-mx-2 flex flex-col", children && !pending.length && narrowHidden)}>
           {shown.map((note) => (
-            <li key={note.id} className="group/reveal relative flex items-center rounded-md hover:bg-muted/60">
+            <li
+              key={note.id}
+              className={cn(
+                "group/reveal relative flex items-center rounded-md hover:bg-muted/60",
+                children && linked.some((one) => one.id === note.id) && narrowHidden,
+              )}
+            >
               <Link
                 href={`/notes/${note.id}`}
                 title={note.title}
@@ -107,7 +128,7 @@ export function Links({
                 size="icon-xs"
                 reveal
                 aria-label={`Unlink ${note.title}`}
-                onClick={() => save({ remove: note.id }, () => unlinkNotes(noteId, note.id))}
+                onClick={() => unlink(note)}
                 className="absolute end-1.5 max-md:size-8"
               >
                 <XIcon />

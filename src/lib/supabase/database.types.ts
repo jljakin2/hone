@@ -878,11 +878,19 @@ export type Database = {
         Args: { p_places: Json; p_workspace_id: string };
         Returns: undefined;
       };
+      record_vault_shapes: {
+        Args: { p_shapes: Json; p_workspace_id: string };
+        Returns: undefined;
+      };
       sort_vault_notes: {
         Args: { p_sort: Json; p_workspace_id: string };
         Returns: Json;
       };
       start_piece_from_notes: { Args: { note_ids: string[] }; Returns: string };
+      vault_notes_without_shape: {
+        Args: { p_workspace_id?: string };
+        Returns: { id: string; title: string; source: string | null; body: string }[];
+      };
     };
     Enums: {
       [_ in never]: never;

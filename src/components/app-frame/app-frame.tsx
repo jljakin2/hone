@@ -3,14 +3,13 @@ import { cache, Suspense } from "react";
 
 import { AppSidebar } from "@/components/app-frame/app-sidebar";
 import { Logo } from "@/components/brand/logo";
-import { FrameColumn } from "@/components/app-frame/frame-column";
+import { FrameColumn, PageSkeletonByPath } from "@/components/app-frame/frame-column";
 import { FrameProvider } from "@/components/app-frame/frame-provider";
 import { SidebarToggle } from "@/components/app-frame/sidebar-toggle";
 import { CommandMenu, SearchButton } from "@/components/command-menu/command-menu";
 import { KeysPanel } from "@/components/command-menu/keys-panel";
 import {
   FoldIfCollapsed,
-  frameBarEndId,
   frameHeaderClass,
   PageSkeleton,
   SidebarSkeleton,
@@ -19,6 +18,7 @@ import {
 import { CaptureKey } from "@/components/inbox/capture-key";
 import { CaptureScope } from "@/components/inbox/capture-scope";
 import { InboxCapture } from "@/components/inbox/pile";
+import { NoteToasts } from "@/components/notes/note-delete";
 import { SendKeptNotes } from "@/components/notes/send-kept-notes";
 import { SidebarInset } from "@/components/ui/sidebar";
 import { countInbox } from "@/lib/notes/queries";
@@ -66,14 +66,21 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
           <SearchButton className="max-md:ms-auto" />
           {/* Every key and what it does; not on a phone. */}
           <KeysPanel />
-          {/* The right end of the bar belongs to the page: a note puts its details button and its "…" menu here. */}
-          <div id={frameBarEndId} className="flex items-center gap-1 md:ms-auto" />
         </header>
-        <Suspense fallback={<PageSkeleton />}>
+        <Suspense
+          fallback={
+            // Which skeleton depends on the address, which a page built ahead of time does not know: it comes with the request, an instant after the frame.
+            <Suspense fallback={null}>
+              <PageSkeletonByPath list={<PageSkeleton />} />
+            </Suspense>
+          }
+        >
           <FrameCapture>
             <FrameColumn>{children}</FrameColumn>
           </FrameCapture>
         </Suspense>
+        {/* A deleted note's toast, with its Undo, at the foot of whatever page the writer is back on. */}
+        <NoteToasts />
       </SidebarInset>
       <CommandMenu />
     </FrameProvider>

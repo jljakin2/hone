@@ -8,7 +8,7 @@ import { isPhone } from "@/hooks/use-mobile";
 import { embeddedImages, type EmbedSource } from "@/lib/editor/embeds";
 import { continueMarkup, linkKey, onListLines, toggleBlock, toggleInline, type StateCommand } from "@/lib/editor/format";
 import { lineKeys as lineKindKeys, noteKeys } from "@/lib/editor/keys";
-import { noteLinks, setNoteLinks, type NoteLinks } from "@/lib/editor/live-preview";
+import { noteLinkAt, noteLinks, setNoteLinks, type NoteLinks } from "@/lib/editor/live-preview";
 import { editorState } from "@/lib/editor/setup";
 import { closeSlash, matchingBlocks, moveSlash, pickBlock, slashIds, slashOf } from "@/lib/editor/slash";
 import { registerTextHandle } from "@/lib/editor/text-handle";
@@ -273,6 +273,10 @@ const theme = EditorView.theme({
   // On a note's own page the #s of the heading being typed hang in the page's margin, outside the words' box.
   "&.cm-on-page .cm-scroller": { overflowX: "visible" },
   ".cm-quote": { borderInlineStart: "2px solid var(--border)", paddingInlineStart: "0.875em" },
+  // A fence's marks away from the cursor: there, taking their room, and not seen.
+  ".cm-fence-away": { visibility: "hidden" },
+  // The space between two paragraphs: an empty line at about half its height.
+  ".cm-line.cm-gap": { lineHeight: "0.9" },
   ".cm-codeblock": { fontFamily: mono, fontSize: "0.875em", backgroundColor: "var(--muted)", paddingInline: "0.75em" },
 });
 
@@ -346,6 +350,23 @@ export function createEditor(options: EditorOptions): LiveEditor {
     extensions: [
       Prec.highest(keymap.of(slashKeys)),
       Prec.high(keymap.of([...formatKeys, lineKeys])),
+      options.onOpenLink
+        ? Prec.high(
+            keymap.of([
+              {
+                // With the cursor in a link to another note: opens that note. Anywhere else the key is not taken.
+                key: noteKeys.openLink.keys,
+                run(view) {
+                  const link = noteLinkAt(view.state, view.state.selection.main.head);
+                  const note = link ? view.state.field(noteLinks)?.[link.key] : null;
+                  if (!link) return false;
+                  if (note) options.onOpenLink?.(note, false);
+                  return true;
+                },
+              },
+            ]),
+          )
+        : [],
       keymap.of(baseKeys),
       EditorView.lineWrapping,
       options.placeholder ? placeholderText(options.placeholder) : [],

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { noteBatches } from "./batches";
 import { readNote } from "./parse";
 import { joinScaffold, scaffoldDate, shapeOf, splitScaffold, withSource, withTag, withTitle } from "./scaffold";
 
@@ -143,6 +144,27 @@ describe("a vault file's scaffolding", () => {
     // A note with nothing of its own hides nothing, ever.
     expect(shapeOf("Just words.\n", about)).toBe("");
     expect(splitScaffold("2022-07-24\n\nJust words.\n", { ...about, shape: "" }).visible).toBe("2022-07-24\n\nJust words.\n");
+  });
+
+  it("reads a file's lines as it comes in, so a line typed in the inbox before the note is filed is never one of them", () => {
+    // A capture from the vault with no line of its own: what the import writes down for it.
+    const capture = { title: "A thought", source: null, fromVault: true };
+    const [row] = noteBatches([
+      { ...readNote("Inbox/A thought.md", null, "Loose words.\n").note, linkedTags: [], sourcePath: null },
+    ])[0];
+    expect(row.scaffold).toBe("");
+    // Typed on the capture card, which saves the text and nothing else; then the note is filed and its page opens.
+    for (const typed of ["Tags: [[growth]]", "2026-12-25", "# A thought"]) {
+      const body = `${typed}\nLoose words.\n`;
+      const page = splitScaffold(body, { ...capture, shape: row.scaffold });
+      expect(page.visible).toBe(body);
+      expect(scaffoldDate(page.head)).toBeNull();
+    }
+    // One that came in with its day: a Tags line typed under it in the inbox shows, and the day is still the file's.
+    const dated = shapeOf("2022-07-24\nLoose words.\n", capture);
+    const filed = splitScaffold("2022-07-24\nTags: [[growth]]\nLoose words.\n", { ...capture, shape: dated });
+    expect(filed.visible).toBe("Tags: [[growth]]\nLoose words.\n");
+    expect(scaffoldDate(filed.head)).toBe("2022-07-24");
   });
 
   it("keeps the note's own lines out of sight by their place once known, through a retitle and a changed source", () => {

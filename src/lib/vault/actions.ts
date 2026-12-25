@@ -9,6 +9,7 @@ import { everyPage } from "@/lib/supabase/every-page";
 import { signedInClient, workspaceId, type Client } from "@/lib/supabase/signed-in";
 
 import { parseLinkPairs, parseNoteRows, parseSourceRows, parseTextRows } from "./batches";
+import { shapeOf } from "./scaffold";
 import { parseEmbedRequest, signEmbeds, type EmbedFile } from "./embeds";
 import { exportPageSize, type ExportNote, type ExportText, type ExportVaultFile } from "./export";
 import { fileBucket, fileLimits, parseFileRows } from "./files";
@@ -172,7 +173,8 @@ export type SortResult = { sorted: true } | { error: string };
 
 /**
  * Sorts the notes imported before Hone knew the vault's folders, in one step:
- * all of them or none. The app runs it by itself when a page opens and finds
+ * all of them or none, then writes down, for each vault note nothing has
+ * changed since it came in, which of its lines are the vault's own. The app runs it by itself when a page opens and finds
  * some waiting (decision 0043). Notes sorted already are left as they are, and
  * the database sorts one workspace at a time, so running it again, or from two
  * tabs at once, changes nothing more.
@@ -200,6 +202,17 @@ export async function sortImportedNotes(): Promise<SortResult> {
 
   const { error } = await supabase.rpc("sort_vault_notes", { p_workspace_id: workspace, p_sort: resort });
   if (error) return { error: unexpected };
+
+  // Notes still as they came in, with no record of which of their lines are the vault's own: read from the file's text, once.
+  const unread = await everyPage(
+    (from, to) => supabase.rpc("vault_notes_without_shape", { p_workspace_id: workspace }).range(from, to),
+    bodiesPerPage,
+  );
+  if (unread.length) {
+    const shapes = unread.map((note) => [note.id, shapeOf(note.body, note)]);
+    const recorded = await supabase.rpc("record_vault_shapes", { p_workspace_id: workspace, p_shapes: shapes });
+    if (recorded.error) return { error: unexpected };
+  }
 
   // Nothing is revalidated here: the page that asked reads itself again, and shows nothing until it has.
   return { sorted: true };

@@ -1,12 +1,15 @@
 "use client";
 
-import { CheckIcon } from "lucide-react";
-import { useState } from "react";
+import { CheckIcon, XIcon } from "lucide-react";
+import { use, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { Stone } from "@/components/ui/stone";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { type Box, placeStones, type Side, type StoneNote, type Stones } from "@/lib/notes/stones";
 import { cn } from "@/lib/utils";
+
+import { UnlinkContext } from "./links";
 
 export const pickCount = 2;
 
@@ -70,6 +73,7 @@ function centreOnOpen(canvas: HTMLDivElement | null) {
  * step beyond it under it.
  */
 export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick = null }: StoneMapProps) {
+  const links = use(UnlinkContext);
   const [measured, setMeasured] = useState<Record<string, number>>({});
   const placed = placeStones(stones, measured);
   // Each stone's drawn height, so the map makes room for a title that wraps
@@ -237,10 +241,20 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
       {/* Where the map does not fit, as in a phone's sheet: the same stones as an outline, each linked note with the notes one step beyond it under it. */}
       <ul aria-label={nearLabel} className="flex flex-col gap-2.5 p-3 @min-[34.5rem]:hidden">
         {[...stones.near, ...stones.essays].map((note, index) => {
+          const near = index < stones.near.length;
+          // One just unlinked goes at once, as it does from the list.
+          if (near && links && !links.linked(note.id)) return null;
           const beyond = stones.far.filter((far) => far.from[0] === note.id);
           return (
-            <li key={note.id} className="flex flex-col items-start gap-1.5">
-              {stone(note, index < stones.near.length ? "near" : "essay", "right")}
+            <li key={note.id} className="group/reveal flex flex-col items-start gap-1.5">
+              <div className="flex w-full items-center justify-between gap-2">
+                {stone(note, near ? "near" : "essay", "right")}
+                {near && links && !pick && (
+                  <Button variant="muted" size="icon-xs" reveal aria-label={`Unlink ${note.title}`} onClick={() => links.unlink(note)} className="max-md:size-8">
+                    <XIcon aria-hidden="true" />
+                  </Button>
+                )}
+              </div>
               {beyond.length > 0 && (
                 <ul aria-label={`One step further from ${note.title}`} className="ms-3 flex flex-col items-start gap-1 border-s border-dashed border-foreground/30 ps-3">
                   {beyond.map((far) => (

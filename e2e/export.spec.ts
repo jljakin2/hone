@@ -146,7 +146,7 @@ test("A17 the sample vault comes back out byte for byte, its image included, and
   await details.getByRole("button", { name: "Link a primitive…" }).click();
   await page.getByRole("combobox", { name: "Link a primitive" }).fill("Welc");
   await page.getByRole("option", { name: "Welcome", exact: true }).click();
-  await expect(details.getByRole("list", { name: "Linked primitives" }).getByRole("link", { name: "Welcome" })).toBeVisible();
+  await expect(details.getByRole("list", { name: "Linked to this primitive" }).getByRole("link", { name: "Welcome" }).first()).toBeVisible();
   // The page shows the link before the server has it; wait for the server.
   await expect.poll(async () => (await workspaceAsWritten(signedIn.id)).links).toContain("Welcome ↔ What? Why");
   const before = await workspaceAsWritten(signedIn.id);
@@ -479,6 +479,10 @@ test("A22 a vault note's day, tags, repeated title and Source section stay off i
   const stored = async () =>
     (await admin.from("notes").select("id, body, source, source_id").eq("workspace_id", workspaceId).eq("title", "Woman who searched for herself").single()).data!;
   const { id } = await stored();
+  // What the vault put round each note's words is read from the file as it comes in, the inbox's notes too: nothing typed later, on any surface, is taken for it.
+  const shapes = (await admin.from("notes").select("scaffold, in_inbox").eq("workspace_id", workspaceId).not("source_path", "is", null)).data!;
+  expect(shapes.filter((note) => note.scaffold === null)).toEqual([]);
+  expect((await admin.from("notes").select("scaffold").eq("id", id).single()).data?.scaffold).toBe("date,tags,title+source");
   const wakingUp = (await admin.from("notes").select("id").eq("workspace_id", workspaceId).eq("title", "Waking Up").single()).data!.id;
   // The closing Source section was read, and names the one source it clearly means.
   expect(await stored()).toMatchObject({

@@ -221,15 +221,16 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   await page.goBack();
   await expect(list.getByRole("link", { name: /Why my drafts still stall/ })).toBeVisible();
 
-  // Delete is in the "…" menu and goes straight through; Undo, in the toast, brings the note back with its tag and link.
+  // Delete is in the "…" menu and goes straight through; Undo, in the toast, brings the note back with its tag and link, and opens it.
   await seedLinks(signedIn.id, [[id, otherId]]);
   await list.getByRole("link", { name: /Why my drafts still stall/ }).click();
   await expect(page.getByRole("button", { name: /Delete/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Primitive actions" }).click();
   await page.getByRole("menuitem", { name: "Delete primitive" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  const deleted = page.getByRole("status").filter({ hasText: "Primitive deleted." });
-  await expect(deleted).toBeVisible();
+  // The writer is back on the list they came from, and the toast is there with them.
+  await expect(page).toHaveURL(/\/notecards\?q=drafts$/);
+  await expect(page.getByText("Primitive deleted")).toBeVisible();
   await expect.poll(() => noteRow(id)).toBeNull();
   await page.getByRole("button", { name: /^Undo/ }).click();
   await expect(page.getByLabel("Title")).toHaveValue("Why my drafts still stall");
@@ -237,10 +238,10 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   expect(await tagsOfNote(id)).toEqual(["Thinking"]);
   expect(await linksOf(id)).toEqual([otherId]);
 
-  // Left alone, the delete stands and the page goes back to Primitives.
+  // Left alone, the delete stands.
   await page.getByRole("button", { name: "Primitive actions" }).click();
   await page.getByRole("menuitem", { name: "Delete primitive" }).click();
-  await expect(page).toHaveURL("/notecards", { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/notecards/, { timeout: 15_000 });
   await expect(page.getByRole("link", { name: /Why my drafts still stall/ })).toHaveCount(0);
   const { count } = await adminClient().from("notes").select("*", { count: "exact", head: true }).eq("id", id);
   expect(count).toBe(0);

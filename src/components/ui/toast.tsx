@@ -143,4 +143,7 @@ function ToastStack(props: ToastPrimitive.Viewport.Props) {
   )
 }
 
-export { Toaster, ToastStack, toast }
+/** A stack of toasts of its own, for a `Toaster` that shows them somewhere the shared one is not. */
+const createToasts = ToastPrimitive.createToastManager
+
+export { Toaster, ToastStack, createToasts, toast }

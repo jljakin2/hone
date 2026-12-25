@@ -91,7 +91,7 @@ export function SourcePicker({
     <div className="flex min-h-0 flex-1 flex-col">
       <Command shouldFilter={false} label="Source" className="min-h-0 flex-1">
         <CommandInput value={query} onValueChange={setQuery} placeholder="Search your sources, or type one…" maxLength={sourceMax} />
-        <CommandList className="max-md:max-h-none max-md:flex-1 md:max-h-88">
+        <CommandList className="max-md:max-h-none max-md:flex-1 md:max-h-[min(30rem,55vh)]">
           {!sources.length && !typed && !source && <CommandEmpty>No sources yet. Type one to use it as written.</CommandEmpty>}
           {typed && !matching.length && exact === false && sources.length > 0 && (
             <p className="px-3 pt-3 pb-1 text-xs text-pretty text-muted-foreground">None of your sources match.</p>
