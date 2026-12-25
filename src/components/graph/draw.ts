@@ -62,7 +62,7 @@ export function readPaint(element: HTMLElement): Paint {
 export type Camera = { x: number; y: number; zoom: number };
 
 /** A title on the graph: `dx` and `dy` are where the middle of its top edge is from the middle of its node. */
-export type DrawnTitle = { item: PlacedItem; words: Words; alpha: number; on: boolean; strong: boolean; dx: number; dy: number; side: number };
+export type DrawnTitle = { item: PlacedItem; words: Words; alpha: number; on: boolean; strong: boolean; dy: number };
 
 /** Every link once: its two ends by item number, and how well linked the two are, from 0 to 1. */
 export type Links = { from: Uint32Array; to: Uint32Array; weight: Float32Array };
@@ -111,8 +111,18 @@ const smooth = (value: number) => {
   return held * held * (3 - 2 * held);
 };
 
-/** How far a node reaches on the screen. It grows with the zoom, a little slower, so from far off a dot is still a dot. */
-export const reachOf = (item: PlacedItem, zoom: number, nodeSize: number) => Math.max(1.4, item.r * nodeSize * zoom ** 0.62);
+/**
+ * How far a node reaches on the screen. It grows with the zoom, but much more
+ * slowly, as in Obsidian: from far off a dot is still a dot, and close in the
+ * room between nodes opens up faster than the nodes fill it.
+ */
+export const reachOf = (item: PlacedItem, zoom: number, nodeSize: number) => Math.max(1.4, item.r * nodeSize * zoom ** (zoom < 1 ? 0.62 : 0.3));
+
+/** How much larger than their least titles are set. They grow with the zoom, as Obsidian's do: 11px with the graph at its own size, 18px at the closest. */
+export const titleScaleOf = (zoom: number) => Math.max(1, 1 + (18 / 11 - 1) * (Math.log(zoom) / Math.log(12)));
+
+/** How far a plain title has gone from grey to the full colour of words: grey until the graph is close, full at the closest levels. */
+export const titleToneOf = (zoom: number) => smooth(Math.log2(zoom / 3) / 1.5);
 
 /** How far in the graph is, in doublings of the zoom that shows all of it. */
 export const stepsIn = (zoom: number, whole: number) => Math.log2(zoom / whole);
@@ -291,19 +301,28 @@ export function draw(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
   pen.lineJoin = "round";
   pen.lineWidth = 3;
   pen.strokeStyle = paint.board;
+  const scale = titleScaleOf(camera.zoom);
+  const tone = titleToneOf(camera.zoom);
   for (const strong of [false, true]) {
-    pen.font = `${strong ? 500 : 400} ${titleSize}px ${paint.family}`;
-    pen.fillStyle = strong ? paint.text : paint.muted;
+    pen.font = `${strong ? 500 : 400} ${titleSize * scale}px ${paint.family}`;
     for (const title of view.titles) {
       if (title.strong !== strong || title.alpha <= 0.01) continue;
-      const x = title.item.x * camera.zoom + camera.x + title.dx;
+      const x = title.item.x * camera.zoom + camera.x;
       const top = title.item.y * camera.zoom + camera.y + title.dy;
-      if (x < -80 || x > width + 80 || top < -30 || top > height) continue;
-      // A thin halo of the ground, so a title reads where a line or a small dot runs behind it.
-      pen.globalAlpha = title.alpha * 0.85;
-      title.words.lines.forEach((line, at) => pen.strokeText(line, x, top + at * titleLeading));
-      pen.globalAlpha = title.alpha;
-      title.words.lines.forEach((line, at) => pen.fillText(line, x, top + at * titleLeading));
+      if (x < -160 || x > width + 160 || top < -60 || top > height) continue;
+      const write = (alpha: number, stroke = false) => {
+        pen.globalAlpha = alpha;
+        title.words.lines.forEach((line, at) => pen[stroke ? "strokeText" : "fillText"](line, x, top + at * titleLeading * scale));
+      };
+      // A thin halo of the ground, so a title reads where a line runs behind it.
+      write(title.alpha * 0.85, true);
+      pen.fillStyle = strong ? paint.text : paint.muted;
+      write(title.alpha);
+      // Close in, a plain title is written over in the full colour, by as much as the graph is close.
+      if (!strong && tone > 0) {
+        pen.fillStyle = paint.text;
+        write(title.alpha * tone);
+      }
     }
   }
   pen.globalAlpha = 1;
