@@ -11,7 +11,8 @@ import { sortImportedNotes } from "@/lib/vault/actions";
  * Sorts the vault as the page arrives, once, and holds the page back until it
  * has: nothing unsorted is shown. The page is then read again, sorted, with
  * nothing waiting, and is drawn without this. If the sort fails nothing has
- * changed; the page says so and opens as it was, and the next page tries again.
+ * changed; the page says only that, not what is unsorted, and the next page
+ * tries again.
  */
 export function SortOnArrival({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -47,7 +48,7 @@ export function SortOnArrival({ children }: { children: React.ReactNode }) {
         </div>
       )}
       {state === "failed" && (
-        <div className={cn(bare && "absolute inset-x-0 top-16 z-10 px-3")}>
+        <div className={cn(bare && "p-6")}>
           <Alert variant="destructive">
             <AlertTitle>Your vault could not be sorted</AlertTitle>
             <AlertDescription>
@@ -56,8 +57,8 @@ export function SortOnArrival({ children }: { children: React.ReactNode }) {
           </Alert>
         </div>
       )}
-      {/* Kept out of sight and asleep while the sort runs: a graph laid out from unsorted notes would keep its places. */}
-      <Activity mode={state === "sorting" ? "hidden" : "visible"}>{children}</Activity>
+      {/* Kept out of sight and asleep until it has been read again, sorted: a graph laid out from unsorted notes would keep its places. */}
+      <Activity mode={state === "sorted" ? "visible" : "hidden"}>{children}</Activity>
     </>
   );
 }

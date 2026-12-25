@@ -312,7 +312,7 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
         const inward = stepsIn(view.zoom, state.whole);
         const lit = state.light?.lit;
         const [spots, asked] = [[] as Spot[], [] as (Wanted & { order: number })[]];
-        // Close in, every node in view is named, as in Obsidian.
+        // Close in, every node in view is named, as in Obsidian; one with no room for its whole title has it cut short.
         const every = !lit && !bright && view.zoom >= closest * everyFrom;
         for (const item of items) {
           if (hidden[item.index]) continue;
@@ -333,13 +333,15 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
             pen.font = `500 ${titleSize}px ${paint.family}`;
             state.words.set(item.id, (words = breakTitle(item.title, (text) => pen.measureText(text).width)));
           }
-          asked.push({ ...spot, words, order, forced, side: state.titles.get(item.id)?.side });
+          asked.push({ ...spot, words, order, forced });
         }
         asked.sort((a, b) => (a.order === b.order ? 0 : a.order - b.order));
         for (const title of state.titles.values()) title.on = false;
-        for (const { item, words, dx, dy, side } of fitTitles(asked, spots, state.covers, width, height, every, titleScaleOf(view.zoom))) {
+        pen.font = `500 ${titleSize}px ${paint.family}`;
+        const measure = every ? (text: string) => pen.measureText(text).width : undefined;
+        for (const { item, words, dy } of fitTitles(asked, spots, state.covers, width, height, titleScaleOf(view.zoom), measure)) {
           const strong = item === state.hovered || item === picked || item === grip || Boolean(lit?.[item.index]);
-          state.titles.set(item.id, { item, words, alpha: state.titles.get(item.id)?.alpha ?? 0, on: true, strong, dx, dy, side });
+          state.titles.set(item.id, { item, words, alpha: state.titles.get(item.id)?.alpha ?? 0, on: true, strong, dy });
         }
       }
       for (const [key, title] of state.titles) {

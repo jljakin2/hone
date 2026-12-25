@@ -1,12 +1,13 @@
-// Titles sit under their nodes in small grey type, as in Obsidian, with what
-// Obsidian lacks: they come out by weight as the zoom grows, the most linked
-// first, and none lies over another. One with no room under its node goes
-// over it or beside it, and close in, where every node is named, a little
-// further off if it must.
+// Titles sit under their nodes in small grey type, as in Obsidian: always
+// directly under, centred, and nowhere else. What Obsidian lacks is that none
+// lies over another or over a node: they come out by weight as the zoom
+// grows, the most linked first, and one with no room under its node waits for
+// a closer zoom. Close in every node is named: one whose whole title has no
+// room there is cut short to what has.
 
 import type { PlacedItem } from "./graph";
 
-/** Never smaller: a title is for reading. Close in it is set larger, by `scale`. */
+/** Never smaller: a title is for reading. It grows with the zoom, by `scale`. */
 export const titleSize = 11;
 export const titleLeading = 13;
 /** The widest a title's line runs before it breaks; it has two lines at most. */
@@ -56,60 +57,16 @@ export type Wanted = Spot & {
   words: Words;
   /** Named whatever is under it: what is pointed at or picked. */
   forced?: boolean;
-  /** Where its title was last, to be tried first, so a title does not hop about. */
-  side?: number;
 };
 
-/** A title that has a place: where the middle of its top edge is from the middle of its node, and which place that is. */
-export type Fitted = Wanted & { dx: number; dy: number; side: number };
-
-/** The places a title is tried in, the nearest first: under its node, over it, either side, then each of those a little off. */
-function sidesOf(reach: number, half: number, tall: number, leading: number): [number, number][] {
-  const [under, over, beside] = [reach + gap, -reach - gap - tall, reach + gap + half];
-  return [
-    [0, under],
-    [0, over],
-    [beside, -tall / 2],
-    [-beside, -tall / 2],
-    [half * 0.7, under],
-    [-half * 0.7, under],
-    [half * 0.7, over],
-    [-half * 0.7, over],
-    [beside, tall / 2],
-    [-beside, tall / 2],
-    [beside, -tall * 1.5],
-    [-beside, -tall * 1.5],
-    [0, under + leading],
-    [0, over - leading],
-    [beside, under],
-    [-beside, under],
-    [beside, over],
-    [-beside, over],
-    [half * 1.4, under + leading],
-    [-half * 1.4, under + leading],
-    [half * 1.4, over - leading],
-    [-half * 1.4, over - leading],
-    [0, under + leading * 2],
-    [0, over - leading * 2],
-    // In a crowd, further off still, ring by ring, before any title is set over another.
-    ...[2, 3, 4].flatMap((ring) =>
-      Array.from({ length: 12 }, (_, at): [number, number] => {
-        const turn = (at / 12) * Math.PI * 2;
-        return [Math.sin(turn) * (beside + half * 0.5 * (ring - 1)), -tall / 2 - Math.cos(turn) * (reach + gap + tall * 0.5 + tall * 0.9 * (ring - 1))];
-      }),
-    ),
-  ];
-}
+/** A title that has its place: how far under the middle of its node its top edge is. */
+export type Fitted = Wanted & { dy: number };
 
 const cell = 96;
-/** A title or a panel: nothing is set over one. A node is in the way only of the titles of nodes with less weight than it. */
-const always = -1;
-
-type Held = { box: Box; rank: number };
 
 /** Boxes kept by where they are, so one is tried against its neighbours only. */
 class Taken {
-  private cells = new Map<number, Held[]>();
+  private cells = new Map<number, Box[]>();
 
   private each(box: Box, visit: (key: number) => boolean | void): boolean {
     for (let column = Math.floor(box[0] / cell); column <= Math.floor(box[2] / cell); column += 1) {
@@ -120,58 +77,83 @@ class Taken {
     return false;
   }
 
-  add(box: Box, rank: number) {
-    const held = { box, rank };
+  add(box: Box) {
     this.each(box, (key) => {
       const boxes = this.cells.get(key);
-      if (boxes) boxes.push(held);
-      else this.cells.set(key, [held]);
+      if (boxes) boxes.push(box);
+      else this.cells.set(key, [box]);
     });
   }
 
-  /** Whether a box lies over one taken by something of more weight than `rank`. */
-  hits(box: Box, rank: number): boolean {
-    return this.each(box, (key) => this.cells.get(key)?.some(({ box: other, rank: its }) => its < rank && box[0] < other[2] && other[0] < box[2] && box[1] < other[3] && other[1] < box[3]));
+  hits(box: Box): boolean {
+    return this.each(box, (key) => this.cells.get(key)?.some((other) => box[0] < other[2] && other[0] < box[2] && box[1] < other[3] && other[1] < box[3]));
   }
 }
 
+const inside = (x: number, y: number, box: Box) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3];
+
+/** Where a title of these words lies under a node, with a little air round it. */
+export function titleBox({ x, y, reach }: Pick<Spot, "x" | "y" | "reach">, words: Words, scale: number): Box {
+  const half = (words.width * scale) / 2 + 3;
+  const top = y + reach + gap;
+  return [x - half, top - 1, x + half, top + words.lines.length * titleLeading * scale];
+}
+
+/** The same title with less of it: two lines made one, then a letter at a time. Nothing, once only two letters are left. */
+function shorter(words: Words, measure: (text: string) => number): Words | null {
+  const whole = words.lines[0].replace(/…$/, "");
+  const line = words.lines.length === 1 ? whole.slice(0, -1).trimEnd() : whole;
+  if (line.length < 2) return null;
+  return { lines: [`${line}…`], width: measure(`${line}…`) };
+}
+
 /**
- * Of the titles wanted, those that fit, the first asked for first. A title
- * never lies over another title, a panel, or a node with more links than its
- * own, and is never cut by the edge of the screen: it is tried under its node,
- * then over it, then beside it, then a little off each. A small dot may sit
- * behind the words of a weightier neighbour, as on a map a village does behind
- * a city's name. With `every`, as at the closest zoom, none is left out: one
- * with no free place at all goes where it lies over no other title. `scale`
- * is how much larger than `titleSize` the titles are set.
+ * Of the titles wanted, those that fit, the first asked for first. A title is
+ * only ever directly under its own node. It is shown if, there, it touches no
+ * title already shown and no other node; otherwise it is left out, and comes
+ * when the graph is closer. One whose node is off the screen or under a panel
+ * is not shown. What is pointed at or picked is named whatever lies under its
+ * title. `scale` is how much larger than `titleSize` the titles are set. With
+ * `measure`, as when every node is to be named, a title with no room is cut
+ * short until it has.
  */
-export function fitTitles(wanted: Wanted[], nodes: Spot[], covers: Box[], width: number, height: number, every: boolean, scale = 1): Fitted[] {
-  const [taken, words] = [new Taken(), new Taken()];
-  for (const cover of covers) taken.add(cover, always);
-  for (const node of nodes) taken.add([node.x - node.reach, node.y - node.reach, node.x + node.reach, node.y + node.reach], node.item.rank);
-  const fitted: Fitted[] = [];
+export function fitTitles(wanted: Wanted[], nodes: Spot[], covers: Box[], width: number, height: number, scale: number, measure?: (text: string) => number): Fitted[] {
+  const taken = new Taken();
+  for (const node of nodes) taken.add([node.x - node.reach, node.y - node.reach, node.x + node.reach, node.y + node.reach]);
+  const fitted: (Fitted & { box: Box })[] = [];
+  const hit = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  /** The most of a title that has room, or nothing. */
+  const fit = (title: Wanted): [Words, Box] | null => {
+    let words: Words | null = title.words;
+    for (;;) {
+      const box = titleBox(title, words, scale);
+      if (title.forced || !taken.hits(box)) return [words, box];
+      words = measure ? shorter(words, measure) : null;
+      if (!words) return null;
+    }
+  };
   for (const title of wanted) {
-    const half = (title.words.width * scale) / 2 + 3;
-    const tall = title.words.lines.length * titleLeading * scale;
-    const sides = sidesOf(title.reach, half, tall, titleLeading * scale);
-    const boxAt = (side: number): Box => [title.x + sides[side][0] - half, title.y + sides[side][1] - 1, title.x + sides[side][0] + half, title.y + sides[side][1] + tall];
-    const order = sides.map((_, side) => side);
-    // Where it was last is tried first, unless it can go back under its node.
-    if (title.side) order.splice(1, 0, ...order.splice(order.indexOf(title.side), 1));
-    const free = (rank: number) =>
-      order.find((one) => {
-        const box = boxAt(one);
-        return box[0] >= 2 && box[2] <= width - 2 && box[1] >= 2 && box[3] <= height - 2 && !taken.hits(box, rank);
-      });
-    // Where every node is named, a title first looks for a place over no node at all.
-    let side = (every && !title.forced ? free(Infinity) : undefined) ?? free(title.forced ? always + 0.5 : title.item.rank);
-    const inView = title.x >= 0 && title.x <= width && title.y >= 0 && title.y <= height;
-    if (side === undefined && !((every && inView) || title.forced)) continue;
-    // No place is free: one that lies over no other title, though a panel may hide it or the edge cut it; under the node if there is not even that.
-    side ??= order.find((one) => !words.hits(boxAt(one), always + 0.5)) ?? 0;
-    taken.add(boxAt(side), always);
-    words.add(boxAt(side), always);
-    fitted.push({ ...title, dx: sides[side][0], dy: sides[side][1], side });
+    if (title.x < 0 || title.x > width || title.y < 0 || title.y > height || covers.some((cover) => inside(title.x, title.y, cover))) continue;
+    let found = fit(title);
+    if (!found && measure) {
+      // Every node is to be named, and a title beside this one runs under it: that one gives way, cut short to leave room for the least of this.
+      let least = title.words;
+      for (let less = shorter(least, measure); less; less = shorter(least, measure)) least = less;
+      const room = titleBox(title, least, scale);
+      for (const other of fitted) {
+        if (other.forced) continue;
+        let cut: Words | null = other.words;
+        while (cut && hit(titleBox(other, cut, scale), room)) cut = shorter(cut, measure);
+        if (!cut || cut === other.words) continue;
+        other.words = cut;
+        // Its box is made smaller where it is kept, so it is still found by where it was.
+        other.box.splice(0, 4, ...titleBox(other, cut, scale));
+      }
+      found = fit(title);
+    }
+    if (!found) continue;
+    taken.add(found[1]);
+    fitted.push({ ...title, words: found[0], dy: title.reach + gap, box: found[1] });
   }
   return fitted;
 }
