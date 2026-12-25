@@ -23,15 +23,10 @@ test.describe("making an account", () => {
     // The sign-up trigger made one workspace with them as its only member.
     await page.getByRole("button", { name: "My workspace, workspace menu" }).click();
     await expect(page.getByRole("menu")).toContainText(credentials.email);
-    await page.getByRole("menuitem", { name: "Members" }).click();
-    const members = page.getByRole("menu").filter({ hasText: "Owner" });
-    await expect(members.getByRole("menuitem")).toHaveCount(1);
-    await expect(members.getByRole("menuitem")).toContainText(credentials.email);
     const id = await accountIdByEmail(credentials.email);
     const { data, error } = await adminClient().from("workspaces").select("workspace_members(user_id)").eq("created_by", id);
     expect(error).toBeNull();
     expect(data).toEqual([{ workspace_members: [{ user_id: id }] }]);
-    await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
 
     await page.getByRole("button", { name: /workspace menu/ }).click();

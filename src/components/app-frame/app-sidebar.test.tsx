@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { ThemeProvider } from "next-themes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -56,11 +56,6 @@ function sidebarState() {
 
 const sections = () => within(screen.getByRole("navigation", { name: "Sections" }));
 
-async function openWorkspaceMenu() {
-  fireEvent.click(screen.getByRole("button", { name: "My workspace, workspace menu" }));
-  return screen.findByRole("menu");
-}
-
 describe("AppSidebar", () => {
   it("shows how many notes wait in the inbox, and nothing when none do", () => {
     renderSidebar();
@@ -96,29 +91,6 @@ describe("AppSidebar", () => {
     pathname = "/export";
     renderSidebar();
     expect(screen.getByRole("button", { name: /workspace menu/ }).hasAttribute("data-active")).toBe(true);
-  });
-
-  it("lists the members, each with their role", async () => {
-    renderSidebar();
-    const menu = await openWorkspaceMenu();
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "Members" }));
-
-    const members = (await screen.findAllByRole("menu")).find((one) => one.textContent?.includes("Owner"));
-    expect(members?.textContent).toContain("you@example.com");
-  });
-
-  it("keeps the theme on this device and applies it to the page", async () => {
-    renderSidebar();
-    const menu = await openWorkspaceMenu();
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "Theme" }));
-
-    const choices = await screen.findAllByRole("menuitemradio");
-    expect(choices.map((choice) => choice.textContent)).toEqual(["Light", "Dark", "System"]);
-    expect(screen.getByRole("menuitemradio", { name: "System" }).getAttribute("aria-checked")).toBe("true");
-    await act(async () => fireEvent.click(screen.getByRole("menuitemradio", { name: "Dark" })));
-
-    expect(localStorage.getItem("theme")).toBe("dark");
-    expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
   it("starts collapsed when the writer left it so", () => {

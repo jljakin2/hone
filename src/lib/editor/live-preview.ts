@@ -1,7 +1,9 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
-import { StateEffect, StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
-import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { EditorSelection, EditorState, Prec, RangeSet, RangeValue, StateEffect, StateField, type Extension, type Range } from "@codemirror/state";
+import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type KeyBinding, type ViewUpdate } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
+
+import { linkKey, wikilink } from "@/lib/notes/wikilinks";
 
 import { toggleTaskAt } from "./format";
 
@@ -75,6 +77,172 @@ const listLine = (depth: number, marker: string) => {
   return listLines.get(style) ?? listLines.set(style, Decoration.line({ class: "cm-list-line", attributes: { style } })).get(style)!;
 };
 
+const headMarks = new Map<number, Decoration>();
+/** A heading's `#`s while the cursor is on its line: hung in the margin, so showing them moves no word. */
+const headMark = (length: number) =>
+  headMarks.get(length) ??
+  headMarks.set(length, Decoration.mark({ class: "cm-md-mark cm-h-mark", attributes: { style: `--mark: ${length}` } })).get(length)!;
+
+/** Which note each wikilink's target names, by `linkKey`; null for one that names none. A key not in it is not known yet. */
+export type NoteLinks = Readonly<Record<string, string | null>>;
+export const setNoteLinks = StateEffect.define<NoteLinks | null>();
+/** Null where the page has not said which notes there are: a wikilink is then drawn as a link and leads nowhere. */
+export const noteLinks = StateField.define<NoteLinks | null>({
+  create: () => null,
+  update(value, tr) {
+    for (const effect of tr.effects) if (effect.is(setNoteLinks)) value = effect.value;
+    return value;
+  },
+});
+
+const inCode = new Set(["InlineCode", "FencedCode", "CodeBlock", "CodeText"]);
+
+/** A link to another note in the text: where it is, where the words it reads as start, and which note it names. */
+export type NoteLink = { from: number; to: number; shownFrom: number; key: string };
+
+/** The links to other notes on one line, outside code. */
+function noteLinksOn(state: EditorState, number: number): NoteLink[] {
+  const at = state.doc.line(number);
+  if (!at.text.includes("[[")) return [];
+  const tree = syntaxTree(state);
+  const found: NoteLink[] = [];
+  for (const match of at.text.matchAll(wikilink)) {
+    const from = at.from + match.index;
+    let code = false;
+    for (let node: SyntaxNode | null = tree.resolveInner(from + 1, 1); node && !code; node = node.parent) code = inCode.has(node.name);
+    if (code) continue;
+    const [whole, target, alias] = match;
+    // The words after the bar, or the note's name without the folders before it.
+    const shownFrom = alias ? from + 2 + target.length + 1 : from + 2 + target.lastIndexOf("/") + 1;
+    found.push({ from, to: from + whole.length, shownFrom, key: linkKey(target) });
+  }
+  return found;
+}
+
+/** The link to another note the cursor is in or beside, if any. */
+export function noteLinkAt(state: EditorState, pos: number): NoteLink | null {
+  return noteLinksOn(state, state.doc.lineAt(pos).number).find((link) => link.from <= pos && pos <= link.to) ?? null;
+}
+
+/** Shows the link that starts here as typed, brackets and all, before a key takes anything from it. */
+const showLinkAsTyped = StateEffect.define<number>();
+
+/**
+ * The link being put right: where it starts. A link reads as its words, with
+ * the cursor in it too, so walking through a line moves nothing. It shows as
+ * typed, brackets and all, only once the writer changes something inside it,
+ * or presses Backspace just after it or Delete just before it, and until the
+ * cursor leaves it.
+ */
+export const linkBeingTyped = StateField.define<number | null>({
+  create: () => null,
+  update(value, tr) {
+    if (value !== null && tr.docChanged) value = tr.changes.mapPos(value, 1);
+    for (const effect of tr.effects) if (effect.is(showLinkAsTyped)) value = effect.value;
+    const head = tr.state.selection.main.head;
+    // Between two links that touch, the one already shown as typed is the one the cursor is in.
+    const link = noteLinksOn(tr.state, tr.state.doc.lineAt(head).number).find((one) => one.from === value && one.from <= head && head <= one.to) ?? noteLinkAt(tr.state, head);
+    if (!link) return null;
+    let inside = false;
+    if (tr.docChanged) tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => (inside ||= fromB < link.to && toB > link.from));
+    if (inside) return link.from;
+    return value === link.from ? value : null;
+  },
+});
+
+class Skipped extends RangeValue {}
+const skipped = new Skipped();
+
+/** The brackets and names the preview hides in the links on screen: the cursor steps over each as one. */
+function hiddenInLinks(view: EditorView): RangeSet<RangeValue> {
+  const { state } = view;
+  const typed = state.field(linkBeingTyped);
+  const out: Range<RangeValue>[] = [];
+  const first = state.doc.lineAt(view.viewport.from).number;
+  const last = state.doc.lineAt(view.viewport.to).number;
+  for (let number = first; number <= last; number++) {
+    for (const link of noteLinksOn(state, number)) {
+      if (link.from === typed || link.to - 2 <= link.shownFrom) continue;
+      out.push(skipped.range(link.from, link.shownFrom), skipped.range(link.to - 2, link.to));
+    }
+  }
+  return RangeSet.of(out, true);
+}
+
+/** A link drawn as its words, with words to step into. */
+const readsAsWords = (state: EditorState, link: NoteLink | undefined): link is NoteLink =>
+  !!link && link.from !== state.field(linkBeingTyped) && link.to - 2 > link.shownFrom;
+
+/**
+ * Hidden brackets take no room, so the place before them and the place after
+ * look the same. The cursor never rests on the inner one, however it got
+ * there (Home, End, an arrow, a click): at either end of a link it is outside
+ * it, so words typed before or after a link are not written into it.
+ */
+const restOutsideLinks = EditorState.transactionFilter.of((tr) => {
+  if (!tr.selection || tr.docChanged || tr.selection.ranges.length > 1 || !tr.selection.main.empty) return tr;
+  const { head } = tr.selection.main;
+  const link = noteLinksOn(tr.startState, tr.startState.doc.lineAt(head).number).find(
+    (one) => readsAsWords(tr.startState, one) && (head === one.shownFrom || head === one.to - 2 || (head > one.from && head < one.shownFrom) || head === one.to - 1),
+  );
+  if (!link) return tr;
+  const out = head <= link.shownFrom ? link.from : link.to;
+  return [tr, { selection: EditorSelection.cursor(out), sequential: true }];
+});
+
+/** The one cursor, when nothing is selected. */
+const caret = (state: EditorState) => (state.selection.ranges.length === 1 && state.selection.main.empty ? state.selection.main.head : null);
+const linksAt = (state: EditorState, pos: number) => noteLinksOn(state, state.doc.lineAt(pos).number).filter((link) => readsAsWords(state, link));
+
+/**
+ * At a link's edge the arrow that goes into it crosses the hidden brackets
+ * and the first letter in one press, so no press is lost; Backspace just
+ * after a link, and Delete just before one, would take a bracket the writer
+ * cannot see, so they show the link as typed first and take nothing.
+ */
+export const linkEdgeKeys: KeyBinding[] = [
+  {
+    key: "ArrowRight",
+    run(view) {
+      const head = caret(view.state);
+      const link = head === null ? undefined : linksAt(view.state, head).find((one) => one.from === head);
+      if (!link) return false;
+      view.dispatch({ selection: EditorSelection.cursor(link.shownFrom + 1 === link.to - 2 ? link.to : link.shownFrom + 1), scrollIntoView: true });
+      return true;
+    },
+  },
+  {
+    key: "ArrowLeft",
+    run(view) {
+      const head = caret(view.state);
+      const link = head === null ? undefined : linksAt(view.state, head).find((one) => one.to === head);
+      if (!link) return false;
+      view.dispatch({ selection: EditorSelection.cursor(link.to - 3 === link.shownFrom ? link.from : link.to - 3), scrollIntoView: true });
+      return true;
+    },
+  },
+  {
+    key: "Backspace",
+    run(view) {
+      const head = caret(view.state);
+      const link = head === null ? undefined : linksAt(view.state, head).find((one) => one.to === head);
+      if (!link) return false;
+      view.dispatch({ effects: showLinkAsTyped.of(link.from) });
+      return true;
+    },
+  },
+  {
+    key: "Delete",
+    run(view) {
+      const head = caret(view.state);
+      const link = head === null ? undefined : linksAt(view.state, head).find((one) => one.from === head);
+      if (!link) return false;
+      view.dispatch({ effects: showLinkAsTyped.of(link.from) });
+      return true;
+    },
+  },
+];
+
 const inline: Record<string, [cls: string, mark: string]> = {
   Emphasis: ["cm-em", "EmphasisMark"],
   StrongEmphasis: ["cm-strong", "EmphasisMark"],
@@ -135,6 +303,8 @@ export function previewDecorations(
     else hide(node.from, node.to);
   };
 
+  // Lines of a code block, where an empty line is a line of code.
+  const coded = new Set<number>();
   tree.iterate({
     from: first.from,
     to: last.to,
@@ -144,8 +314,11 @@ export function previewDecorations(
       if (heading) {
         out.push(line(`cm-h${heading[2]}`).range(doc.lineAt(node.from).from));
         for (const headerMark of node.getChildren("HeaderMark")) {
-          if (heading[1] === "Setext" || onLine(headerMark.from)) muted(headerMark);
-          else hideMark(headerMark);
+          if (heading[1] === "Setext") muted(headerMark);
+          else if (!onLine(headerMark.from)) hideMark(headerMark);
+          else if (doc.sliceString(headerMark.to, headerMark.to + 1) === " ") {
+            out.push(headMark(headerMark.to + 1 - headerMark.from).range(headerMark.from, headerMark.to + 1));
+          } else muted(headerMark);
         }
         return;
       }
@@ -215,13 +388,52 @@ export function previewDecorations(
           else hideMark(node);
           return;
         case "FencedCode":
-        case "CodeBlock":
+        case "CodeBlock": {
           lineClass(node.from, node.to, "cm-codeblock");
-          for (const child of [...node.getChildren("CodeMark"), ...node.getChildren("CodeInfo")]) muted(child);
+          // The fence keeps its lines, as the block's own margin, and its marks show only with the cursor in the block: nothing moves either way.
+          const fence = touches(node.from, node.to) ? "cm-md-mark" : "cm-fence-away";
+          for (const child of [...node.getChildren("CodeMark"), ...node.getChildren("CodeInfo")]) mark(child.from, child.to, fence);
+          for (let at = doc.lineAt(node.from); at.from <= Math.min(node.to, last.to); at = doc.line(at.number + 1)) {
+            coded.add(at.number);
+            if (at.number === doc.lines) break;
+          }
           return false;
+        }
       }
     },
   });
+
+  // A link to another note reads as its words: the note's name, or the words after the bar, and
+  // opens that note when pressed. It stays so with the cursor in it. Its brackets, and what the
+  // words stand for, show once the writer changes something inside it (`linkBeingTyped`).
+  const links = state.field(noteLinks, false) ?? null;
+  const typed = state.field(linkBeingTyped, false) ?? null;
+  for (let number = first.number; number <= last.number; number++) {
+    for (const { from, to, shownFrom, key } of noteLinksOn(state, number)) {
+      const note = links?.[key];
+      const raw = typed === from && touches(from, to);
+      const cls = `cm-wikilink${note === null ? " cm-wikilink-missing" : ""}`;
+      const attributes = { "data-wikilink": key, ...(note && !raw ? { "data-note-id": note } : {}) };
+      if (to - 2 > shownFrom) out.push(Decoration.mark({ class: cls, attributes }).range(shownFrom, to - 2));
+      if (raw) {
+        mark(from, shownFrom, "cm-md-mark");
+        mark(to - 2, to, "cm-md-mark");
+      } else if (to - 2 > shownFrom) {
+        hide(from, shownFrom);
+        hide(to - 2, to);
+      }
+    }
+  }
+
+  // An empty line between two paragraphs is the space between them, not a line of its own height.
+  // The line the cursor has just made, with nothing under it yet, keeps its height until it is left.
+  const blank = (number: number) => number >= 1 && number <= doc.lines && doc.line(number).text.trim() === "";
+  for (let number = Math.max(2, first.number); number <= last.number; number++) {
+    if (!blank(number) || blank(number - 1) || coded.has(number)) continue;
+    const at = doc.line(number);
+    if (touches(at.from, at.to) && (number === doc.lines || blank(number + 1))) continue;
+    out.push(line("cm-gap").range(at.from));
+  }
 
   // A note written on Windows keeps its line endings; their carriage returns are not drawn.
   for (let number = first.number; number <= last.number; number++) {
@@ -257,6 +469,8 @@ const previewPlugin = ViewPlugin.fromClass(
         update.selectionSet ||
         update.viewportChanged ||
         state.field(editorFocused) !== startState.field(editorFocused) ||
+        state.field(noteLinks) !== startState.field(noteLinks) ||
+        state.field(linkBeingTyped) !== startState.field(linkBeingTyped) ||
         syntaxTree(state) !== syntaxTree(startState)
       ) {
         this.decorations = drawn(update.view);
@@ -268,6 +482,11 @@ const previewPlugin = ViewPlugin.fromClass(
 
 export const livePreview: Extension = [
   editorFocused,
+  noteLinks,
+  linkBeingTyped,
+  restOutsideLinks,
+  Prec.high(keymap.of(linkEdgeKeys)),
+  EditorView.atomicRanges.of(hiddenInLinks),
   previewPlugin,
   EditorView.focusChangeEffect.of((_state, focusing) => setFocused.of(focusing)),
 ];

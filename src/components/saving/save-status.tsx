@@ -20,9 +20,22 @@ function onConnection(listener: () => void) {
  * The one place the app says whether the writer's words are saved. "Saved"
  * only while the server has every word on the page; plain when it does not,
  * and what happens to the words meanwhile. It
- * sits at the right end of the top bar on every page.
+ * sits in the page's bar (components/shell/page.tsx), before the place the
+ * page's own controls take at the bar's right end.
  */
 export function SaveStatus() {
+  // A page the router keeps for Back stays in the document, hidden, with its bar: only the bar on screen says it.
+  const [onScreen, setOnScreen] = useState(false);
+  useEffect(() => {
+    // The effect running is the only sign that this bar is the one on screen: React stops a hidden page's effects.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOnScreen(true);
+    return () => setOnScreen(false);
+  }, []);
+  return onScreen ? <Status /> : null;
+}
+
+function Status() {
   const save = useSyncExternalStore(onSaveChange, saveSnapshot, idleSnapshot);
   const online = useSyncExternalStore(
     onConnection,
@@ -74,25 +87,25 @@ export function SaveStatus() {
     <div
       data-slot="save-status"
       data-state={save.state}
-      className="pointer-events-none fixed end-3 top-0 z-20 flex h-12 max-w-[calc(100vw-9rem)] items-center gap-1 max-md:end-20"
+      className="flex max-w-[min(22rem,60vw)] shrink-0 items-center gap-step-1 has-[p:empty]:hidden"
     >
       {/* Always here, so a screen reader hears each change. */}
       <p
         role="status"
         className={cn(
-          "pointer-events-auto rounded-md bg-background px-2 py-1 text-xs text-pretty empty:hidden",
+          "px-step-2 text-caption text-pretty empty:hidden",
           urgent ? "text-destructive" : "text-muted-foreground",
         )}
       >
         {words}
       </p>
       {online && save.state === "waiting" && (
-        <Button size="xs" variant="outline" className="pointer-events-auto" onClick={retrySaves}>
+        <Button size="xs" variant="outline" onClick={retrySaves}>
           Retry now
         </Button>
       )}
       {online && href && (save.state === "refused" || save.state === "aside") && (
-        <Link href={href} className={cn(buttonVariants({ size: "xs", variant: "outline" }), "pointer-events-auto")}>
+        <Link href={href} className={buttonVariants({ size: "xs", variant: "outline" })}>
           {save.state === "aside" ? "See both" : "See why"}
         </Link>
       )}

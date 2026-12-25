@@ -1,6 +1,6 @@
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 
 const textareaVariants = cva(
   "border-input focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 disabled:bg-input/50 dark:disabled:bg-input/80 dark:bg-input/30 rounded-lg border bg-transparent px-2.5 py-2 transition-colors focus-visible:ring-3 aria-invalid:ring-3 flex field-sizing-content min-h-16 w-full outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
@@ -14,6 +14,8 @@ const textareaVariants = cva(
         bare: "min-h-0 resize-none rounded-none border-0 px-0 py-0 dark:bg-transparent focus-visible:ring-0",
         // A page's own title, edited in place: a heading that wraps, with no box.
         heading: "min-h-0 resize-none rounded-none border-0 px-0 py-0 text-2xl leading-tight font-semibold tracking-tight text-balance dark:bg-transparent focus-visible:ring-0",
+        // A note's title on its own page: the heading, a step larger where the page is wide and the words under it are too.
+        title: "min-h-0 resize-none rounded-none border-0 px-0 py-0 text-(length:--title-size) leading-[1.15] font-semibold tracking-tight text-balance wrap-anywhere dark:bg-transparent focus-visible:ring-0 md:text-(length:--title-size)",
         // A capture in the inbox: words on the card, with no box of their own.
         // The card around it shows focus. Quiet, it gives way to the card's link.
         card: "min-h-0 resize-none rounded-none border-0 px-0 py-0 dark:bg-transparent focus-visible:ring-0 data-[quiet=true]:sr-only",

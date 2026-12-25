@@ -6,9 +6,8 @@ import { workspaceIdOf } from "./notes";
 
 // The inbox's parts, as a writer finds them.
 export const capture = (page: Page) => page.getByRole("textbox", { name: "New capture" });
-const inboxTable = (page: Page) => page.getByRole("table", { name: "Inbox" });
-/** The table's captures, newest first, without its placeholder or empty rows. */
-export const rows = (page: Page) => inboxTable(page).locator("tbody > tr[data-row]");
+/** The inbox's captures, newest first, without its placeholder rows. */
+export const rows = (page: Page) => page.getByRole("main").locator("li[data-row]");
 export const imagesIn = (scope: Locator | Page) => scope.getByRole("img", { name: "Image in this capture" });
 
 /** The photo button, as a phone's camera or a computer's file picker answers it. */
@@ -18,10 +17,10 @@ export async function pickPhoto(page: Page) {
   await (await chooser).setFiles({ name: "photo.png", mimeType: "image/png", buffer: onePixelPng() });
 }
 
-/** The inbox, once its captures have arrived: a row, or the empty one, in place of the placeholders. */
+/** The inbox, once its captures have arrived: a row, or the empty inbox's line, in place of the placeholders. */
 export async function openInbox(page: Page) {
   await page.goto("/inbox");
-  await expect(inboxTable(page).locator("tbody > tr:not([aria-hidden])").first()).toBeVisible();
+  await expect(rows(page).or(page.getByText("Nothing in the inbox")).first()).toBeVisible();
 }
 
 /** N, and the capture is open with the cursor in it: the moment a writer starts typing. */

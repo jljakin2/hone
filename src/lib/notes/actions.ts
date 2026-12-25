@@ -6,9 +6,10 @@ import type { Json } from "@/lib/supabase/database.types";
 import { signedInClient, workspaceId, type Client } from "@/lib/supabase/signed-in";
 
 import { imageBucket } from "./images";
+import { primitiveKinds } from "./kinds";
 import { firstLine, noteLabel } from "./label";
 import { isUuid, parseTagName, titleMax, titlePattern } from "./note-input";
-import { getLinkedNotes } from "./queries";
+import { getLinkedNotes, resolveNoteLinks } from "./queries";
 import type { StoneNote } from "./stones";
 
 const unexpected = "That didn't save. Try again.";
@@ -66,6 +67,27 @@ export async function dropNoteImages(noteId: string, paths: string[]): Promise<v
   const folder = `${workspace}/${id}/`;
   const mine = paths.filter((path) => typeof path === "string" && path.startsWith(folder) && !path.includes(".."));
   if (mine.length) await supabase.storage.from(imageBucket).remove(mine);
+}
+
+/**
+ * Changes a primitive's kind from a list, as the kind on its own page does.
+ * Nothing else of the note is touched, its date included: a kind is for
+ * finding the note, not a change to its words, so the row stays where it is.
+ */
+export async function setKind(id: string, kind: string): Promise<{ error?: string }> {
+  const to = primitiveKinds.find((one) => one === kind);
+  if (!isUuid(id) || !to) return { error: unexpected };
+  const supabase = await signedInClient();
+  const { data, error } = await supabase
+    .from("notes")
+    .update({ kind: to })
+    .eq("id", id.toLowerCase())
+    .eq("in_inbox", false)
+    .in("kind", [...primitiveKinds])
+    .select("id");
+  if (error || !data.length) return { error: unexpected };
+  refreshNotes();
+  return {};
 }
 
 export type TagResult = { error?: string; tag?: { id: string; name: string } };
@@ -191,6 +213,13 @@ const findMax = 8;
 // heading, list or quote marker, then what was typed, as written.
 const firstLineMatching = (typed: string) =>
   `^[[:space:]]*(#{1,6}[[:space:]]+|[-*+][[:space:]]+|>[[:space:]]*)?[^\n]*${typed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`;
+
+/** Which of the writer's notes the links just typed name, for the page to draw each as a link to its note or as one that names none. */
+export async function findLinkedNotes(rawKeys: string[]): Promise<Record<string, string | null>> {
+  if (!Array.isArray(rawKeys)) return {};
+  const keys = rawKeys.filter((key): key is string => typeof key === "string" && key.length > 0 && key.length <= titleMax).slice(0, 200);
+  return resolveNoteLinks(await signedInClient(), keys);
+}
 
 /**
  * The writer's own notes whose title holds what they typed, and captures with

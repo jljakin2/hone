@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import { useId, useRef, useSyncExternalStore } from "react";
 
 import { KeptAside } from "@/components/saving/kept-aside";

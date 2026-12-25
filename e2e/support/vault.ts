@@ -14,6 +14,10 @@ export const sampleVault = path.resolve("e2e/fixtures/vault");
 // a working folder, sources by type, primitives by kind and atomic essays.
 export const shelvedVault = path.resolve("e2e/fixtures/shelves");
 
+// Two files as the owner keeps his: the day, a "Tags:" line of links to tag
+// files, a heading repeating the file's name, and a closing "Source" section.
+export const ownerVault = path.resolve("e2e/fixtures/owner-vault");
+
 // A folder picked one level too high: "Documents" holds a receipt and, at
 // Writing/Notes, a two-note vault.
 export const aboveAVault = path.resolve("e2e/fixtures/above-a-vault/Documents");
@@ -32,4 +36,11 @@ export async function importFolder(page: Page, notes: number, folder = sampleVau
   await chooseFolder(page, folder);
   await page.getByRole("button", { name: `Import ${notes} Markdown files` }).click();
   await expect(page.getByRole("heading", { name: "Import finished" })).toBeVisible();
+}
+
+/** Opens a note's details, if they are not open already: they stay as the writer left them. */
+export async function openDetails(page: Page) {
+  const toggle = page.locator("[data-details-toggle]");
+  if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
+  return page.getByRole("complementary", { name: "Details" });
 }

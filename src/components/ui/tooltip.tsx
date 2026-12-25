@@ -1,7 +1,7 @@
 "use client"
 
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 
 function TooltipProvider({
   delay = 0,
@@ -16,8 +16,26 @@ function TooltipProvider({
   )
 }
 
-function Tooltip({ ...props }: TooltipPrimitive.Root.Props) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+// Whether the last thing the person did was press Tab. A tooltip answers focus
+// only then: focus handed back to a button when its menu closes, or put there
+// by a click, is not someone asking what the button is.
+let tabbed = false
+if (typeof window !== "undefined") {
+  window.addEventListener("keydown", (event) => (tabbed = event.key === "Tab"), true)
+  window.addEventListener("pointerdown", () => (tabbed = false), true)
+}
+
+function Tooltip({ onOpenChange, ...props }: TooltipPrimitive.Root.Props) {
+  return (
+    <TooltipPrimitive.Root
+      data-slot="tooltip"
+      onOpenChange={(open, details) => {
+        if (open && details.reason === "trigger-focus" && !tabbed) details.cancel()
+        onOpenChange?.(open, details)
+      }}
+      {...props}
+    />
+  )
 }
 
 function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props) {

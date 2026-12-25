@@ -2,15 +2,11 @@ import { redirect } from "next/navigation";
 import { cache, Suspense } from "react";
 
 import { AppSidebar } from "@/components/app-frame/app-sidebar";
-import { Logo } from "@/components/brand/logo";
-import { FrameColumn } from "@/components/app-frame/frame-column";
+import { PageSkeletonByPath } from "@/components/app-frame/page-skeleton-by-path";
 import { FrameProvider } from "@/components/app-frame/frame-provider";
-import { SidebarToggle } from "@/components/app-frame/sidebar-toggle";
-import { CommandMenu, SearchButton } from "@/components/command-menu/command-menu";
-import { KeysPanel } from "@/components/command-menu/keys-panel";
+import { CommandMenu } from "@/components/command-menu/command-menu";
 import {
   FoldIfCollapsed,
-  frameHeaderClass,
   PageSkeleton,
   SidebarSkeleton,
   sidebarPieces,
@@ -18,6 +14,7 @@ import {
 import { CaptureKey } from "@/components/inbox/capture-key";
 import { CaptureScope } from "@/components/inbox/capture-scope";
 import { InboxCapture } from "@/components/inbox/pile";
+import { NoteToasts } from "@/components/notes/note-delete";
 import { SendKeptNotes } from "@/components/notes/send-kept-notes";
 import { SidebarInset } from "@/components/ui/sidebar";
 import { countInbox } from "@/lib/notes/queries";
@@ -41,6 +38,8 @@ const session = cache(async () => {
  * The collapsible sidebar beside the page, open unless the writer last closed
  * it. The frame reads nothing on the server, so it is on screen with the first
  * bytes; the sidebar's data and the page stream in, each in its own place.
+ * Each page brings its own bar and body (components/shell/page.tsx): the frame
+ * holds no header and sets no width.
  */
 export function AppFrame({ children }: { children: React.ReactNode }) {
   return (
@@ -57,20 +56,18 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
       </Suspense>
       {/* SidebarInset is the page's <main>. */}
       <SidebarInset>
-        <header className={frameHeaderClass}>
-          <SidebarToggle />
-          {/* On a phone the sidebar is a sheet, out of sight; the h stays. */}
-          <Logo variant="mark" className="h-6 md:hidden" />
-          {/* Beside the toggle on a computer; at the right edge on a phone, by the thumb. */}
-          <SearchButton className="max-md:ms-auto" />
-          {/* Every key and what it does; not on a phone. */}
-          <KeysPanel />
-        </header>
-        <Suspense fallback={<PageSkeleton />}>
-          <FrameCapture>
-            <FrameColumn>{children}</FrameColumn>
-          </FrameCapture>
+        <Suspense
+          fallback={
+            // Which skeleton depends on the address, which a page built ahead of time does not know: it comes with the request, an instant after the frame.
+            <Suspense fallback={null}>
+              <PageSkeletonByPath page={<PageSkeleton />} />
+            </Suspense>
+          }
+        >
+          <FrameCapture>{children}</FrameCapture>
         </Suspense>
+        {/* A deleted note's toast, with its Undo, at the foot of whatever page the writer is back on. */}
+        <NoteToasts />
       </SidebarInset>
       <CommandMenu />
     </FrameProvider>

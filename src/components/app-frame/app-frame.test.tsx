@@ -18,8 +18,7 @@ vi.mock("next/navigation", () => ({
 
 const { AppFrame, FrameCapture, FrameSidebar } = await import("./app-frame");
 const { SidebarInset, SidebarProvider } = await import("@/components/ui/sidebar");
-const { FoldIfCollapsed, PageSkeleton, SidebarSkeleton } = await import("./frame-skeleton");
-const { FrameColumn } = await import("./frame-column");
+const { FoldIfCollapsed, SidebarSkeleton } = await import("./frame-skeleton");
 const { keep, keptCaptures } = await import("@/components/inbox/capture-store");
 
 async function renderContent(defaultOpen = true) {
@@ -90,24 +89,6 @@ describe("AppFrame", () => {
     fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
     await waitFor(() => expect(sidebarState()).toBe("expanded"));
     expect(document.cookie).toContain("sidebar_state=true");
-  });
-
-  it("draws the frame at once, without reading anything on the server, and the page once the writer's session is read", () => {
-    const frame = AppFrame({ children: <h1>Notecards</h1> });
-    const [, inset] = frame.props.children;
-    expect(isValidElement(inset) && inset.type).toBe(SidebarInset);
-    const [, page] = (inset.props as { children: React.ReactElement[] }).children;
-    expect(page.type).toBe(Suspense);
-    const boundary = page.props as { fallback: React.ReactElement; children: React.ReactElement<{ children: React.ReactElement }> };
-    expect(boundary.fallback.type).toBe(PageSkeleton);
-    // Whose captures these are is known before the page inside it runs, and the capture opens on it.
-    expect(boundary.children.type).toBe(FrameCapture);
-    expect(boundary.children.props.children.type).toBe(FrameColumn);
-
-    render(frame);
-    expect(screen.getByRole("button", { name: "Toggle sidebar" })).toBeTruthy();
-    expect(screen.getByRole("main").querySelector('[aria-busy="true"]')).toBeTruthy();
-    expect(sidebarState()).toBe("expanded");
   });
 
   it("names a workspace and member it cannot find", async () => {

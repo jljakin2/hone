@@ -4,6 +4,7 @@ import type { createClient } from "@/lib/supabase/server";
 import { isKind, isSourceType, type Kind, primitiveKinds, type SourceType } from "./kinds";
 import { noteLabel } from "./label";
 import type { FarLink, StoneNote } from "./stones";
+import { resolveLinkKeys } from "./wikilinks";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
@@ -17,8 +18,8 @@ export type NoteSummary = {
   tags: Tag[];
 };
 
-/** A note in a list, with when it last changed. */
-export type ListedNote = NoteSummary & { updatedAt: string };
+/** A note in a list, with when it last changed and, for a primitive, the source it names. */
+export type ListedNote = NoteSummary & { updatedAt: string; source: string | null };
 
 export type Note = NoteSummary & {
   body: string;
@@ -31,14 +32,21 @@ export type Note = NoteSummary & {
   sourceId: string | null;
   /** What a source is. */
   sourceType: SourceType | null;
+  /** Which of a vault file's lines its page keeps out of sight, once it has been saved from there. */
+  scaffold: string | null;
   inInbox: boolean;
 };
+
+/** One of the workspace's own sources, as a note's page names it. */
+export type SourceNote = { id: string; title: string; type: SourceType | null };
 
 export type NoteFilters = {
   section: "inbox" | "notecards";
   kind?: Kind;
   tagId?: string;
   search?: string;
+  /** Words still being typed: each is matched from its start, so a list can narrow on every key. */
+  typing?: string;
   /** Only filed notes tied to no other note and gathered into no piece, the longest untouched first. */
   looseEnds?: boolean;
   limit?: number;
@@ -67,7 +75,7 @@ export async function listNotes(supabase: Client, filters: NoteFilters): Promise
   let query = supabase
     .from("notes")
     .select(
-      `id, title, ${inbox ? "body, " : ""}kind, created_at, updated_at, tags:note_tags(tags(id, name))${
+      `id, title, ${inbox ? "body, " : ""}kind, source, created_at, updated_at, tags:note_tags(tags(id, name))${
         filters.tagId ? ", tagged:note_tags!inner(tag_id)" : ""
       }${
         loose
@@ -87,6 +95,8 @@ export async function listNotes(supabase: Client, filters: NoteFilters): Promise
   if (filters.search) {
     query = query.textSearch("search", filters.search, { type: "websearch", config: "english" });
   }
+  const typing = filters.typing ? startsOfWords(filters.typing) : null;
+  if (typing) query = query.textSearch("search", typing, { config: "english" });
   if (filters.limit) query = query.limit(filters.limit);
 
   const { data, error } = await query.overrideTypes<
@@ -95,6 +105,7 @@ export async function listNotes(supabase: Client, filters: NoteFilters): Promise
       title: string;
       body?: string;
       kind: string | null;
+      source: string | null;
       created_at: string;
       updated_at: string;
       tags: TagRows;
@@ -109,8 +120,31 @@ export async function listNotes(supabase: Client, filters: NoteFilters): Promise
     kind: isKind(row.kind) ? row.kind : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    source: row.source,
     tags: tagsOf(row.tags),
   }));
+}
+
+/**
+ * What is typed, as a search for notes with a word starting with each word of
+ * it: "dead li" finds "deadline" and "lines". Only letters and digits are
+ * kept, so nothing typed can be read as an operator. Null when there is no
+ * word in it.
+ */
+export function startsOfWords(typed: string): string | null {
+  const words = typed.match(/[\p{L}\p{N}]+/gu);
+  return words ? words.map((word) => `${word}:*`).join(" & ") : null;
+}
+
+/** How many primitives there are, whatever the list is narrowed to. */
+export async function countPrimitives(supabase: Client): Promise<number> {
+  const { count, error } = await supabase
+    .from("notes")
+    .select("id", { count: "exact", head: true })
+    .eq("in_inbox", false)
+    .in("kind", [...primitiveKinds]);
+  if (error) throw error;
+  return count ?? 0;
 }
 
 /** How many notes wait in the inbox, counted without reading them. */
@@ -145,7 +179,7 @@ export async function getNoteTitle(supabase: Client, id: string): Promise<string
 export async function getNote(supabase: Client, id: string): Promise<Note | null> {
   const { data, error } = await supabase
     .from("notes")
-    .select("id, title, kind, source, source_page, source_path, source_id, source_type, body, in_inbox, created_at, tags:note_tags(tags(id, name))")
+    .select("id, title, kind, source, source_page, source_path, source_id, source_type, scaffold, body, in_inbox, created_at, tags:note_tags(tags(id, name))")
     .eq("id", id)
     .maybeSingle();
   if (error) throw error;
@@ -160,6 +194,7 @@ export async function getNote(supabase: Client, id: string): Promise<Note | null
     sourcePath: data.source_path,
     sourceId: data.source_id,
     sourceType: isSourceType(data.source_type) ? data.source_type : null,
+    scaffold: data.scaffold,
     body: data.body,
     inInbox: data.in_inbox,
     createdAt: data.created_at,
@@ -197,6 +232,23 @@ export async function listTags(supabase: Client): Promise<Tag[]> {
   return data;
 }
 
+/** A tag with how many things carry it. */
+export type CountedTag = Tag & { count: number };
+
+/** Every tag by name, each with how many notes, sources and captures carry it. */
+export async function listTagsWithCounts(supabase: Client): Promise<CountedTag[]> {
+  const rows = await everyPage((from, to) =>
+    supabase
+      .from("tags")
+      .select("id, name, note_tags(count)")
+      .order("name")
+      .order("id")
+      .range(from, to)
+      .overrideTypes<{ id: string; name: string; note_tags: { count: number }[] }[], { merge: false }>(),
+  );
+  return rows.map(({ id, name, note_tags }) => ({ id, name, count: note_tags[0]?.count ?? 0 }));
+}
+
 type SummaryRow = {
   id: string;
   title: string;
@@ -204,11 +256,12 @@ type SummaryRow = {
   source_type: string | null;
   in_inbox: boolean;
   created_at: string;
+  updated_at: string;
   tags: TagRows;
 };
 
 /** A note in a list that mixes notes, sources and captures. */
-export type MixedNote = NoteSummary & { sourceType: SourceType | null; inInbox: boolean };
+export type MixedNote = NoteSummary & { sourceType: SourceType | null; inInbox: boolean; updatedAt: string };
 
 /** Only an untitled capture is named by its text, so only those texts are read. */
 async function mixed(supabase: Client, rows: SummaryRow[]): Promise<MixedNote[]> {
@@ -226,11 +279,12 @@ async function mixed(supabase: Client, rows: SummaryRow[]): Promise<MixedNote[]>
     sourceType: isSourceType(row.source_type) ? row.source_type : null,
     inInbox: row.in_inbox,
     createdAt: row.created_at,
+    updatedAt: row.updated_at,
     tags: tagsOf(row.tags),
   }));
 }
 
-const mixedColumns = "id, title, kind, source_type, in_inbox, created_at, tags:note_tags(tags(id, name))";
+const mixedColumns = "id, title, kind, source_type, in_inbox, created_at, updated_at, tags:note_tags(tags(id, name))";
 
 /** A tag and everything under it, by title: notes, sources and captures. Null when there is no such tag. */
 export async function getTagged(supabase: Client, tagId: string): Promise<{ tag: Tag; notes: MixedNote[] } | null> {
@@ -266,7 +320,7 @@ export async function listFromSource(supabase: Client, sourceId: string): Promis
   return mixed(supabase, rows);
 }
 
-export type SourceSummary = { id: string; title: string; type: SourceType | null; noteCount: number };
+export type SourceSummary = { id: string; title: string; type: SourceType | null; noteCount: number; updatedAt: string };
 
 /** Every source, by title, each with how many notes came from it. */
 export async function listSources(supabase: Client): Promise<SourceSummary[]> {
@@ -274,7 +328,7 @@ export async function listSources(supabase: Client): Promise<SourceSummary[]> {
     everyPage((start, end) =>
       supabase
         .from("notes")
-        .select("id, title, source_type")
+        .select("id, title, source_type, updated_at")
         .eq("kind", "source")
         .eq("in_inbox", false)
         .order("title")
@@ -292,6 +346,7 @@ export async function listSources(supabase: Client): Promise<SourceSummary[]> {
     title: row.title,
     type: isSourceType(row.source_type) ? row.source_type : null,
     noteCount: counts.get(row.id) ?? 0,
+    updatedAt: row.updated_at,
   }));
 }
 
@@ -367,4 +422,17 @@ export async function getLinksFrom(supabase: Client, noteIds: string[]): Promise
     if (from.has(row.note_b) && row.a) links.push({ from: row.note_b, to: stone(row.a) });
     return links;
   });
+}
+
+/** Which of the writer's notes each wikilink key names, by title or by the name of the file it came from. */
+export async function resolveNoteLinks(supabase: Client, keys: string[]): Promise<Record<string, string | null>> {
+  if (!keys.length) return {};
+  // Filed notes before captures, oldest first, so two notes with one name always give the same one.
+  const rows = await everyPage((from, to) =>
+    supabase.from("notes").select("id, title, source_path").order("in_inbox").order("created_at").order("id").range(from, to),
+  );
+  return resolveLinkKeys(
+    keys,
+    rows.map((row) => ({ id: row.id, title: row.title, sourcePath: row.source_path })),
+  );
 }

@@ -332,6 +332,8 @@ export type Database = {
           id: string;
           in_inbox: boolean;
           kind: string | null;
+          scaffold: string | null;
+          source_read_at: string | null;
           search: unknown;
           sorted_at: string | null;
           source: string | null;
@@ -353,6 +355,8 @@ export type Database = {
           in_inbox?: boolean;
           kind?: string | null;
           search?: never;
+          scaffold?: string | null;
+          source_read_at?: string | null;
           sorted_at?: string | null;
           source?: string | null;
           source_id?: string | null;
@@ -372,6 +376,8 @@ export type Database = {
           in_inbox?: boolean;
           kind?: string | null;
           search?: never;
+          scaffold?: string | null;
+          source_read_at?: string | null;
           sorted_at?: string | null;
           source?: string | null;
           source_id?: string | null;
@@ -841,6 +847,7 @@ export type Database = {
     };
     Functions: {
       delete_note: { Args: { note: string }; Returns: Json };
+      delete_tag: { Args: { p_tag: string }; Returns: Json };
       import_vault_files: {
         Args: { p_files: Json; p_workspace_id: string };
         Returns: number;
@@ -861,11 +868,14 @@ export type Database = {
         Args: { p_texts: Json; p_workspace_id: string };
         Returns: Json;
       };
+      merge_tags: { Args: { p_source: string; p_target: string }; Returns: Json };
+      rename_tag: { Args: { p_name: string; p_tag: string }; Returns: Json };
       reorder_piece_ideas: {
         Args: { idea_ids: string[]; piece: string };
         Returns: undefined;
       };
       restore_note: { Args: { snapshot: Json }; Returns: undefined };
+      restore_tag: { Args: { snapshot: Json }; Returns: undefined };
       save_paragraph: {
         // Generated as string; the function takes null for a paragraph under an idea, or under a note.
         Args: { idea: string | null; note: string | null; paragraph: string; piece: string; seen: number; sentences: Json };
@@ -875,11 +885,30 @@ export type Database = {
         Args: { p_places: Json; p_workspace_id: string };
         Returns: undefined;
       };
+      read_vault_sources: {
+        Args: { p_sources: Json; p_workspace_id: string };
+        Returns: number;
+      };
+      record_vault_shapes: {
+        Args: { p_shapes: Json; p_workspace_id: string };
+        Returns: undefined;
+      };
       sort_vault_notes: {
         Args: { p_sort: Json; p_workspace_id: string };
         Returns: Json;
       };
       start_piece_from_notes: { Args: { note_ids: string[] }; Returns: string };
+      tags_in_common: { Args: { p_source: string; p_target: string }; Returns: number };
+      tags_with_counts: {
+        Args: Record<PropertyKey, never>;
+        // Generated as string; a tag that came from no vault file has no path.
+        Returns: { file_has_text: boolean; file_path: string | null; id: string; items: number; name: string }[];
+      };
+      undo_merge: { Args: { p_undo: string }; Returns: Json };
+      vault_notes_without_shape: {
+        Args: { p_workspace_id?: string };
+        Returns: { id: string; title: string; source: string | null; body: string }[];
+      };
     };
     Enums: {
       [_ in never]: never;

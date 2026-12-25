@@ -7,7 +7,8 @@ import { strFromU8, unzipSync } from "fflate";
 import { adminClient, expect, test } from "./support/accounts";
 import { imageBucket, onePixelPng } from "./support/images";
 import { seedNotes, workspaceIdOf } from "./support/notes";
-import { importFolder, row, sampleVault, shelvedVault } from "./support/vault";
+import { markdownOf } from "./support/editor";
+import { importFolder, openDetails, ownerVault, row, sampleVault, shelvedVault } from "./support/vault";
 
 /** Every file in a folder, by its path inside it. */
 function filesIn(folder: string): Map<string, string> {
@@ -105,7 +106,7 @@ test("A17 the sample vault comes back out byte for byte, its image included, and
 
   // Then made in Hone: a note with a title no file name can hold, a source with
   // pages and a tag with a space, a note that spells an existing tag in capitals in its text, a tag
-  // added to an imported note, a tag on no note, a link made with Tie it back,
+  // added to an imported note, a tag on no note, a link made in the details,
   // and a capture still in the inbox, untitled, with a photo.
   const [made, alpha, capture] = await seedNotes(signedIn.id, [
     { title: "What? Why", kind: "story", body: "Made in Hone.\n", tags: ["new tag"], source: "Notebook, March", sourcePage: "12–14" },
@@ -141,10 +142,11 @@ test("A17 the sample vault comes back out byte for byte, its image included, and
   ]);
 
   await page.goto(`/notes/${made}`);
+  const details = await openDetails(page);
+  await details.getByRole("button", { name: "Link a primitive…" }).click();
   await page.getByRole("combobox", { name: "Link a primitive" }).fill("Welc");
   await page.getByRole("option", { name: "Welcome", exact: true }).click();
-  const tieItBack = page.getByRole("region", { name: "Tie it back" });
-  await expect(tieItBack.getByRole("list", { name: "Linked primitives" }).getByRole("link", { name: "Welcome" })).toBeVisible();
+  await expect(details.getByRole("list", { name: "Linked to this primitive" }).getByRole("link", { name: "Welcome" }).first()).toBeVisible();
   // The page shows the link before the server has it; wait for the server.
   await expect.poll(async () => (await workspaceAsWritten(signedIn.id)).links).toContain("Welcome ↔ What? Why");
   const before = await workspaceAsWritten(signedIn.id);
@@ -310,6 +312,23 @@ test("A21 a vault sorted into folders comes in by its folders and back out byte 
   expect(await shelvesOf(workspaceId)).toEqual(shelved);
   await unchanged();
 
+  // A tag renamed on the Tags page takes its file, and every link to it, along: the vault goes out the same but for the name.
+  await page.goto("/tags");
+  await page.getByRole("link", { name: "mastery", exact: true }).press("e");
+  await page.getByRole("textbox", { name: "Rename mastery" }).fill("craft");
+  const renamed = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/tags");
+  await page.keyboard.press("Enter");
+  await renamed;
+  await page.goto("/export");
+  expect(Object.fromEntries((await downloadExport(page)).texts)).toEqual(
+    Object.fromEntries(
+      [...original].map(([file, text]) => [
+        file.replace("Tags/mastery.md", "Tags/craft.md"),
+        file.endsWith("Tags/mastery.md") ? text : text.replaceAll("mastery", "craft"),
+      ]),
+    ),
+  );
+
   // The same vault as the old import left it: every file a note, an idea, linked to its tag files.
   // Marked sorted for now, so the pages opened below do not sort it before the writer's changes are in.
   for (const table of ["notes", "vault_texts", "tags"] as const) {
@@ -377,7 +396,8 @@ test("A21 a vault sorted into folders comes in by its folders and back out byte 
     ["Deep focus", "Loose thought"].map(async (name) => {
       const tab = await page.context().newPage();
       await tab.goto(`/notes/${idOf.get(name)}`);
-      await expect(tab.getByRole("combobox", { name: "Kind" })).toBeVisible();
+      await expect(tab.getByRole("textbox", { name: "Body" })).toBeVisible();
+      await tab.waitForLoadState("networkidle");
       return { name, tab };
     }),
   );
@@ -426,18 +446,25 @@ test("A21 a vault sorted into folders comes in by its folders and back out byte 
   const words = await admin.from("notes").select("id, title, body, updated_at").eq("workspace_id", workspaceId);
   for (const note of words.data!) expect(note, note.title).toEqual(old.data.find((one) => one.id === note.id));
 
+  // Each was opened showing only its words; what is typed goes after the lines its file opens with.
+  const typed = "Kept while it moved.";
+  const bodyBefore = (name: string) => old.data.find((one) => one.id === idOf.get(name)!)!.body;
   for (const { name, tab } of stale) {
-    await tab.getByRole("textbox", { name: "Page" }).fill("7");
+    await tab.getByRole("textbox", { name: "Body" }).click();
+    await tab.keyboard.press("ControlOrMeta+End");
+    await tab.keyboard.type(typed);
     await expect
-      .poll(async () => (await admin.from("notes").select("source_page").eq("id", idOf.get(name)!).single()).data?.source_page)
-      .toBe("7");
+      .poll(async () => (await admin.from("notes").select("body").eq("id", idOf.get(name)!).single()).data?.body)
+      .toBe(bodyBefore(name) + typed);
     // Let go of once the server has answered; closed sooner, the next page would send them again.
     await expect.poll(() => tab.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("hone:note:")))).toEqual([]);
     await tab.close();
   }
   expect((await shelvesOf(workspaceId)).notes).toEqual(resorted.notes);
-  const reset = await admin.from("notes").update({ source_page: null }).in("id", stale.map(({ name }) => idOf.get(name)!));
-  if (reset.error) throw reset.error;
+  for (const { name } of stale) {
+    const reset = await admin.from("notes").update({ body: bodyBefore(name) }).eq("id", idOf.get(name)!);
+    if (reset.error) throw reset.error;
+  }
 
   // Opened again there is nothing left to sort, and only what was set by hand differs on the way out.
   await page.reload();
@@ -447,4 +474,104 @@ test("A21 a vault sorted into folders comes in by its folders and back out byte 
   await admin.from("note_tags").delete().eq("tag_id", own.data.id);
   original.set("2. 🌊 Source/Articles/On habits.md", "---\nsource: A friend\n---\n# On habits\n");
   await unchanged();
+});
+
+test("A22 a vault note's day, tags, repeated title and Source section stay off its page and in its file: its words are edited, a tag added and taken off and its source changed, and it goes back out with only those changes", async ({
+  page,
+  signedIn,
+}) => {
+  const original = filesIn(ownerVault);
+  original.delete(".obsidian/app.json");
+  const file = "3. 🧱 Primitives/Stories/Woman who searched for herself.md";
+  const exported = async (expected: string) => {
+    await page.goto("/export");
+    const { texts } = await downloadExport(page);
+    expect([...texts.keys()].sort()).toEqual([...original.keys()].sort());
+    for (const [name, text] of original) expect(texts.get(name), name).toBe(name === file ? expected : text);
+  };
+
+  await importFolder(page, 4, ownerVault);
+  const admin = adminClient();
+  const workspaceId = await workspaceIdOf(signedIn.id);
+  const stored = async () =>
+    (await admin.from("notes").select("id, body, source, source_id").eq("workspace_id", workspaceId).eq("title", "Woman who searched for herself").single()).data!;
+  const { id } = await stored();
+  // What the vault put round each note's words is read from the file as it comes in, the inbox's notes too: nothing typed later, on any surface, is taken for it.
+  const shapes = (await admin.from("notes").select("scaffold, in_inbox").eq("workspace_id", workspaceId).not("source_path", "is", null)).data!;
+  expect(shapes.filter((note) => note.scaffold === null)).toEqual([]);
+  expect((await admin.from("notes").select("scaffold").eq("id", id).single()).data?.scaffold).toBe("date,tags,title+source");
+  const wakingUp = (await admin.from("notes").select("id").eq("workspace_id", workspaceId).eq("title", "Waking Up").single()).data!.id;
+  // The closing Source section was read, and names the one source it clearly means.
+  expect(await stored()).toMatchObject({
+    body: original.get(file),
+    source: "Sam Harris on Tim Ferriss podcast #599 as a sample of his Waking Up podcast",
+    source_id: wakingUp,
+  });
+
+  // The page shows the words alone; the day, the tags and the source are said once, where they belong.
+  const open = async () => {
+    await page.goto(`/notes/${id}`);
+    await page.waitForLoadState("networkidle");
+  };
+  await open();
+  const words = page.getByRole("textbox", { name: "Body" });
+  const visible =
+    "# 🦉 Lesson of the story\nWhat you are looking for is the one who is looking.\n\n# 🗣️ Story\nA woman runs through the village asking who has seen her head.";
+  await expect.poll(() => markdownOf(words)).toBe(visible);
+  const about = page.getByRole("group", { name: "About this primitive" });
+  await expect(about.getByRole("button", { name: "Kind: Story" })).toBeVisible();
+  await expect(about.getByRole("link", { name: "Waking Up" })).toHaveAttribute("href", `/notes/${wakingUp}`);
+  await expect(about.getByText("24 July 2022")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Tags" }).getByRole("link")).toHaveText(["growth", "mindfulness"]);
+  // Reading changed nothing.
+  await exported(original.get(file)!);
+
+  // Words typed at the end go before the hidden Source section, and a tag made here is written on the Tags line as the vault writes one.
+  await open();
+  await words.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(" Kept.");
+  await page.getByRole("button", { name: "Add a tag" }).click();
+  await page.getByRole("combobox", { name: "Tags" }).fill("calm");
+  await page.getByRole("option", { name: "Create “calm”" }).click();
+  await page.keyboard.press("Escape");
+  const edited = original
+    .get(file)!
+    .replace("seen her head.", "seen her head. Kept.")
+    .replace("[[mindfulness|#mindfulness]]", "[[mindfulness|#mindfulness]], [[calm|#calm]]");
+  await expect.poll(async () => (await stored()).body).toBe(edited);
+  await expect.poll(async () => (await admin.from("note_tags").select("tags(name)").eq("note_id", id)).data?.length).toBe(3);
+  await exported(edited);
+
+  // A tag taken off leaves the line, and a source picked from the writer's own is written as a link to it.
+  await open();
+  await expect.poll(() => markdownOf(words)).toBe(`${visible} Kept.`);
+  await page.getByRole("button", { name: "Remove growth" }).click();
+  await about.getByRole("button", { name: "Change source" }).click();
+  await page.getByRole("combobox", { name: "Source" }).fill("waking");
+  await page.getByRole("option", { name: "Waking Up" }).click();
+  const changed = edited
+    .replace("[[growth|#growth]], ", "")
+    .replace("Sam Harris on Tim Ferriss podcast #599 as a sample of his Waking Up podcast", "[[Waking Up]]");
+  await expect.poll(async () => (await stored()).body).toBe(changed);
+  await expect.poll(async () => (await stored()).source).toBe("Waking Up");
+  await expect.poll(async () => (await admin.from("note_tags").select("tag_id").eq("note_id", id)).data?.length).toBe(2);
+  await exported(changed);
+
+  // Opened again, the page still shows only the words.
+  await open();
+  await expect.poll(() => markdownOf(words)).toBe(`${visible} Kept.`);
+  await expect(about.getByRole("link", { name: "Waking Up" })).toBeVisible();
+
+  // A line the writer types at the top, even in the very form of the vault's own, is their words: kept, and still in view after a reload.
+  await words.click();
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.type("Tags: [[growth]] are a thing I think about");
+  await page.keyboard.press("Enter");
+  const typedOnTop = changed.replace("# 🦉 Lesson", "Tags: [[growth]] are a thing I think about\n# 🦉 Lesson");
+  await expect.poll(async () => (await stored()).body).toBe(typedOnTop);
+  expect((await admin.from("notes").select("scaffold").eq("id", id).single()).data?.scaffold).toBe("date,tags,title+source");
+  await open();
+  await expect.poll(() => markdownOf(words)).toBe(`Tags: [[growth]] are a thing I think about\n${visible} Kept.`);
+  await exported(typedOnTop);
 });

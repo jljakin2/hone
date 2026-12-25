@@ -6,6 +6,8 @@ import type { PileCard } from "@/lib/notes/pile";
 const refresh = vi.fn();
 const router = { refresh, push: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+// The sidebar's toggle belongs to the frame, which these tests do not draw.
+vi.mock("@/components/app-frame/sidebar-toggle", () => ({ SidebarToggle: () => null }));
 
 const saveCapture = vi.fn();
 const removeCapture = vi.fn();
@@ -72,8 +74,8 @@ function alone(one: PileCard) {
 }
 
 // Hidden from assistive technology while the capture is open over it, but there.
-const table = () => screen.getByRole("table", { name: "Inbox", hidden: true });
-const rows = () => [...table().querySelectorAll<HTMLElement>("tbody > tr[data-row]")];
+// An empty inbox draws no list.
+const rows = () => [...document.querySelectorAll<HTMLElement>("li[data-row]")];
 const labels = () => rows().map((row) => within(row).getByRole("link", { hidden: true }).textContent);
 const captures = () => screen.getByRole("list", { name: "Captures" });
 const cardItems = () => [...captures().children] as HTMLElement[];
@@ -81,7 +83,8 @@ const cardText = (item: HTMLElement) => within(item).getByRole<HTMLTextAreaEleme
 const composer = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "New capture" });
 /** Add, and the capture is open with the cursor in it. */
 async function add() {
-  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  // The bar's own, before the empty inbox's.
+  fireEvent.click(screen.getAllByRole("button", { name: "New capture" })[0]);
   await waitFor(() => expect(document.activeElement).toBe(composer()));
 }
 /** Escape: the capture closes. */
@@ -223,42 +226,6 @@ describe("Pile, the inbox's table and capture", () => {
     expect(router.push).not.toHaveBeenCalled();
     expect(composer().value).toBe("Offline thought");
     expect(labels()).toEqual(["Saved one"]);
-  });
-
-  it("shows each row's title or first line, marks for its links and images, and when it was added, newest first", () => {
-    render(
-      inbox([
-        card("a", { body: "First line\nsecond line", createdAt: "2026-12-16T09:05:00Z" }),
-        card("b", { title: "Heard on the train", body: "Words", createdAt: "2026-12-15T00:00:00Z" }),
-        card("c", { body: "See https://example.com/x", images: [anImage, { ...anImage, id: "i2" }], createdAt: "2026-12-14T00:00:00Z" }),
-        card("d", { images: [anImage], createdAt: "2025-06-01T00:00:00Z" }),
-      ]),
-    );
-    expect(labels()).toEqual(["First line", "Heard on the train", "See https://example.com/x", "Image"]);
-    expect(within(rows()[0]).queryByText(/Has /)).toBeNull();
-    expect(within(rows()[2]).getByText("Has a link")).toBeTruthy();
-    expect(within(rows()[2]).getByText("Has 2 images")).toBeTruthy();
-    expect(within(rows()[3]).getByText("Has an image")).toBeTruthy();
-    expect(rows()[0].querySelector("time")!.getAttribute("datetime")).toBe("2026-12-16T09:05:00Z");
-    expect(rows()[3].querySelector("time")!.textContent).toMatch(/2025$/);
-    // A phone shows the month and year, short enough never to be cut off.
-    expect(rows()[3].querySelector("time .md\\:hidden")!.textContent).toBe("Jun 2025");
-    expect(within(rows()[1]).getByRole("link").getAttribute("href")).toBe("/notes/b");
-    expect(screen.queryByRole("img")).toBeNull();
-    expect(document.querySelector("[data-capture]")).toBeNull();
-  });
-
-  it("shows a quiet empty state with the N hint once the pile has arrived empty, and not before", () => {
-    const { unmount } = render(<Pile />);
-    expect(screen.queryByText("Nothing in the inbox.")).toBeNull();
-    unmount();
-    render(inbox());
-    const empty = screen.getByText("Nothing in the inbox.").closest("tr")!;
-    expect(empty.querySelector("kbd")!.textContent).toBe("N");
-    // A phone has no N key: its line names Add, and the N line is for a keyboard.
-    expect(empty.querySelector("kbd")!.closest(".max-md\\:hidden")).toBeTruthy();
-    expect(within(empty).getByText("Tap Add to catch a thought.").closest(".md\\:hidden")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
   });
 
   it("keeps the inbox's count in step with the table, from when the pile arrives until the inbox closes", async () => {

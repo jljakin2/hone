@@ -1,107 +1,100 @@
-import { cn } from "cn";
+import { PenLineIcon } from "lucide-react";
 import Link from "next/link";
-import { Fragment } from "react";
 
+import { ListEmpty } from "@/components/shell/list-empty";
+import { type RowAction, type RowItem, Rows, type RowSection } from "@/components/shell/row";
+import { buttonVariants } from "@/components/ui/button";
 import type { FinishedEssay } from "@/lib/notes/queries";
 import type { PieceSummary } from "@/lib/pieces/queries";
-
-const dateFormat = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
+import { stepHref, steps } from "@/lib/pieces/step";
+import { cn } from "@/lib/utils";
 
 export const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** A piece's claim, or a quiet note that it has none yet. */
 export function Claim({ claim, className }: { claim: string; className?: string }) {
   return claim ? (
-    <span className={cn("text-sm font-medium", className)}>{claim}</span>
+    <span className={cn("text-ui font-medium", className)}>{claim}</span>
   ) : (
-    <span className="text-sm text-muted-foreground italic">No claim yet</span>
+    <span className="text-ui text-muted-foreground italic">No claim yet</span>
   );
 }
-
-export const fromVault = "From your vault";
 
 export const lastChangedFirst = (a: { updatedAt: string }, b: { updatedAt: string }) => b.updatedAt.localeCompare(a.updatedAt);
 
-type Row = { id: string; href: string; claim: string; meta: string[]; updatedAt: string };
+const counts = (piece: PieceSummary) =>
+  `${count(piece.ideaCount, "idea", "ideas")} · ${count(piece.noteCount, "primitive", "primitives")} gathered`;
 
-const pieceRow = (piece: PieceSummary): Row => ({
+const stepMarks = ["step-1", "step-2", "step-3", "step-4"] as const;
+
+const pieceRow = (piece: PieceSummary): RowItem => ({
   id: piece.id,
-  href: `/pieces/${piece.id}`,
-  claim: piece.claim,
-  meta: [count(piece.ideaCount, "idea", "ideas"), count(piece.noteCount, "primitive gathered", "primitives gathered")],
-  updatedAt: piece.updatedAt,
+  // Where the writer left off.
+  href: stepHref(piece.id, piece.step),
+  title: piece.claim,
+  untitled: "No claim yet",
+  // In progress, the mark fills as far as the step; done, it is the essay's own shape.
+  mark: piece.doneAt === null ? stepMarks[steps.indexOf(piece.step)] : "essay",
+  kind: "Atomic essay",
+  meta: piece.doneAt === null ? `${piece.step} · ${counts(piece)}` : counts(piece),
+  at: piece.updatedAt,
 });
 
-const finishedRow = (essay: FinishedEssay): Row => ({
+const finishedRow = (essay: FinishedEssay): RowItem => ({
   id: essay.id,
   href: `/notes/${essay.id}`,
-  claim: essay.title,
-  meta: essay.fromVault ? [fromVault] : [],
-  updatedAt: essay.updatedAt,
+  title: essay.title,
+  mark: "essay",
+  kind: "Atomic essay",
+  at: essay.updatedAt,
+  // Kept as a note, it is deleted as one. An essay written in Hone has no delete yet.
+  removable: true,
 });
 
-/** One group of atomic essays: each claim, or a note that it has none yet, over a muted line about it. */
-function Rows({ rows, labelledBy, label }: { rows: Row[]; labelledBy?: string; label?: string }) {
+/** The list with no atomic essay in it. */
+export function NoEssays() {
   return (
-    <ul aria-labelledby={labelledBy} aria-label={label} className="flex flex-col gap-px">
-      {rows.map((row) => (
-        <li key={row.id}>
-          <Link
-            href={row.href}
-            className="flex flex-col gap-1 rounded-md px-3 py-2.5 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <Claim claim={row.claim} className="line-clamp-2" />
-            <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-              {row.meta.map((said) => (
-                <Fragment key={said}>
-                  <span>{said}</span>
-                  <span aria-hidden="true">·</span>
-                </Fragment>
-              ))}
-              <time dateTime={row.updatedAt}>{dateFormat.format(new Date(row.updatedAt))}</time>
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Group({ id, title, rows }: { id: string; title: string; rows: Row[] }) {
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-1">
-      <h2 id={id} className="flex items-baseline gap-2 px-3 text-sm font-medium">
-        {title}
-        <span className="text-xs font-normal text-muted-foreground tabular-nums">{rows.length}</span>
-      </h2>
-      <Rows rows={rows} labelledBy={id} />
-    </section>
+    <ListEmpty
+      icon={<PenLineIcon />}
+      title="No atomic essays yet"
+      action={
+        <Link href="/pieces/new" className={buttonVariants()}>
+          Start an atomic essay
+        </Link>
+      }
+    >
+      One starts from a first guess at what it says.
+    </ListEmpty>
   );
 }
 
 /**
- * The writer's atomic essays: the pieces, and the ones kept as notes, which are
- * done. Once any is done, they sit under two plain headings: In progress, then Done.
+ * The writer's atomic essays in the one list: the pieces, and the ones kept as
+ * notes, which are done. Once any is done, they sit under two plain headings:
+ * In progress, then Done.
  */
-export function PieceList({ pieces, finished }: { pieces: PieceSummary[]; finished: FinishedEssay[] }) {
-  if (!pieces.length && !finished.length) {
-    return <p className="px-3 py-8 text-sm text-muted-foreground text-pretty">No atomic essays yet. Start one with a first guess at what it says.</p>;
-  }
-
+export function PieceList({
+  pieces,
+  finished,
+  now,
+  onRemove,
+  actions,
+}: {
+  pieces: PieceSummary[];
+  finished: FinishedEssay[];
+  now: number;
+  onRemove?: (item: RowItem) => void;
+  actions?: (item: RowItem) => RowAction[];
+}) {
   const inProgress = pieces.filter((piece) => piece.doneAt === null).map(pieceRow);
-  const donePieces = pieces.filter((piece) => piece.doneAt !== null).map(pieceRow);
-  const done = [...donePieces, ...finished.map(finishedRow)].sort(lastChangedFirst);
-  if (!done.length) return <Rows rows={inProgress} label="Atomic essays" />;
+  const donePieces = pieces.filter((piece) => piece.doneAt !== null);
+  const done = [...donePieces, ...finished].sort(lastChangedFirst).map((essay) => ("claim" in essay ? pieceRow(essay) : finishedRow(essay)));
+  const sections: RowSection[] = done.length
+    ? [
+        { id: "essays-in-progress", label: "In progress", items: inProgress },
+        { id: "essays-done", label: "Done", items: done },
+      ].filter((section) => section.items.length > 0)
+    : [{ id: "essays", items: inProgress }];
 
-  return (
-    <div className="flex flex-col gap-8">
-      {inProgress.length > 0 && <Group id="essays-in-progress" title="In progress" rows={inProgress} />}
-      <Group id="essays-done" title="Done" rows={done} />
-    </div>
-  );
+  return <Rows label="Atomic essays" sections={sections} now={now} onRemove={onRemove} actions={actions} />;
 }

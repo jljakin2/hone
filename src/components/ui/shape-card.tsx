@@ -1,5 +1,5 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 // A pressable card for one item of the graph, made as the graph is drawn: flat,
 // with the graph's one thin line round it. What the item is shows as its block

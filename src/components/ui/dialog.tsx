@@ -3,7 +3,7 @@
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cva, type VariantProps } from "class-variance-authority"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerClose, DrawerContent, usePhoneWhileOpen } from "@/components/ui/drawer"
@@ -78,10 +78,10 @@ const dialogContentVariants = cva(
     variants: {
       variant: {
         default:
-          "top-1/2 left-1/2 max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl p-4 data-ending-style:scale-95 data-starting-style:scale-95 sm:max-w-sm",
+          "top-1/2 left-1/2 max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl p-4 data-ending-style:scale-95 data-starting-style:scale-95 motion-reduce:data-ending-style:scale-100 motion-reduce:data-starting-style:scale-100 sm:max-w-sm",
         // Quick entry: near the top of the screen. A phone has the drawer.
         quick:
-          "top-[12vh] left-1/2 max-w-[calc(100%-2rem)] -translate-x-1/2 gap-3 rounded-xl p-4 data-ending-style:scale-95 data-starting-style:scale-95 sm:max-w-150",
+          "top-[12vh] left-1/2 max-w-[calc(100%-2rem)] -translate-x-1/2 gap-3 rounded-xl p-4 data-ending-style:scale-95 data-starting-style:scale-95 motion-reduce:data-ending-style:scale-100 motion-reduce:data-starting-style:scale-100 sm:max-w-150",
       },
     },
     defaultVariants: {

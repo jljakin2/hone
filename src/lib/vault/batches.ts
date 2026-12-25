@@ -2,6 +2,7 @@ import { isKind, isSourceType, type Kind, type SourceType } from "@/lib/notes/ki
 import { bodyMax, parseTagName, sourceMax, sourcePageMax, titleMax } from "@/lib/notes/note-input";
 
 import { pathMax } from "./parse";
+import { isShape, shapeOf } from "./scaffold";
 import type { SortedNote, VaultText } from "./sort";
 
 // A vault can hold thousands of notes, more than one server action accepts
@@ -21,6 +22,8 @@ export type NoteRow = {
   frontmatter: string | null;
   source?: string | null;
   page?: string | null;
+  /** Which of the file's lines are the vault's own (`shapeOf`), read from the file as it comes in. */
+  scaffold?: string;
 };
 
 export const notesPerBatch = 100;
@@ -63,6 +66,7 @@ export function noteBatches(notes: SortedNote[]): NoteRow[][] {
       frontmatter,
       source,
       page,
+      scaffold: shapeOf(body, { title, source: source ?? null }),
     })),
   );
 }
@@ -112,6 +116,7 @@ function isNoteRow(row: unknown): row is NoteRow {
     (row.sourceType === undefined || row.sourceType === null || (row.kind === "source" && isSourceType(row.sourceType))) &&
     isShortText(row.source, sourceMax) &&
     isShortText(row.page, sourcePageMax) &&
+    (row.scaffold === undefined || isShape(row.scaffold)) &&
     Array.isArray(row.tags) &&
     row.tags.length <= tagsPerNote &&
     row.tags.every(isTag)

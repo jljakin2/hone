@@ -19,6 +19,8 @@ import { cn } from "@/lib/utils";
 
 import type { EmbedSource } from "@/lib/editor/embeds";
 
+import type { NoteLinks } from "@/lib/editor/live-preview";
+
 import type { FieldMark, LiveEditor } from "./live-editor";
 import { loadEditor, loadedEditor, onEditorLoaded } from "./load";
 
@@ -207,6 +209,9 @@ export function MarkdownField({
   oneOfMany = false,
   phoneBar = "fixed",
   images,
+  links = null,
+  onOpenLink,
+  preview,
 }: {
   ref?: Ref<MarkdownFieldHandle>;
   value: string;
@@ -238,6 +243,12 @@ export function MarkdownField({
   phoneBar?: "fixed" | "inline";
   /** Where the images the words embed are found, to show them where they sit. Fixed for the field's life. */
   images?: EmbedSource;
+  /** Which notes the words' wikilinks name. Without it a wikilink is drawn as a link and leads nowhere. */
+  links?: NoteLinks | null;
+  /** A link to another note was pressed. */
+  onOpenLink?(noteId: string, newTab: boolean): void;
+  /** The words as they read, shown until the editor has loaded in place of the plain text with its marks. */
+  preview?: ReactNode;
 }) {
   const uid = useId();
   const editorModule = useSyncExternalStore(onEditorLoaded, loadedEditor, () => null);
@@ -249,7 +260,7 @@ export function MarkdownField({
   const editor = useSyncExternalStore(swap.subscribe, swap.editor, swap.editor);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const mount = useRef<HTMLDivElement>(null);
-  const latest = useRef({ value, onChange, onPasteFiles, onSelect });
+  const latest = useRef({ value, onChange, onPasteFiles, onSelect, onOpenLink });
   const layer = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const sent = useRef(value);
@@ -285,7 +296,7 @@ export function MarkdownField({
   };
 
   useLayoutEffect(() => {
-    latest.current = { value, onChange, onPasteFiles, onSelect };
+    latest.current = { value, onChange, onPasteFiles, onSelect, onOpenLink };
   });
 
   useEffect(() => {
@@ -319,6 +330,7 @@ export function MarkdownField({
         labelledBy,
         placeholder,
         inPage: variant === "page",
+        onPage: variant === "bare",
         uid,
         onChange(next, caret) {
           sent.current = next;
@@ -333,6 +345,7 @@ export function MarkdownField({
         },
         onPasteFiles: (files) => latest.current.onPasteFiles?.(files),
         images,
+        onOpenLink: (noteId, newTab) => latest.current.onOpenLink?.(noteId, newTab),
       });
       sent.current = doc;
       if (focused) live.view.focus();
@@ -398,6 +411,20 @@ export function MarkdownField({
     editor?.setMarks(marks);
   }, [editor, marks]);
 
+  useLayoutEffect(() => {
+    editor?.setLinks(links);
+  }, [editor, links]);
+
+  // The words as they read stand in for the plain text until the editor is here, unless the
+  // writer starts on the plain text first, or the editor is not coming.
+  const [plain, setPlain] = useState(false);
+  const reading = preview !== undefined && !editor && !readyAtMount && !plain;
+  useEffect(() => {
+    if (preview === undefined || editorModule) return;
+    const timer = setTimeout(() => setPlain(true), 4000);
+    return () => clearTimeout(timer);
+  }, [preview, editorModule]);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -451,6 +478,18 @@ export function MarkdownField({
           {backdrop()}
         </div>
       )}
+      {reading && (
+        <div
+          data-slot="markdown-preview"
+          aria-hidden="true"
+          onPointerDown={() => {
+            setPlain(true);
+            requestAnimationFrame(() => textarea.current?.focus());
+          }}
+        >
+          {preview}
+        </div>
+      )}
       {!editor && !readyAtMount && (
         <Textarea
           ref={textarea}
@@ -483,7 +522,8 @@ export function MarkdownField({
           spellCheck
           data-quiet={quiet}
           variant={variant}
-          className={cn(variant === "page" && "relative min-h-24 resize-none")}
+          className={cn(variant === "page" && "relative min-h-24 resize-none", reading && "sr-only")}
+          onKeyDown={reading ? () => setPlain(true) : undefined}
         />
       )}
       {editor && editorModule && <editorModule.EditorChrome editor={editor} uid={uid} phoneBar={phoneBar} />}

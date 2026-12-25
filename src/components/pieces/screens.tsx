@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
+import { Crumb } from "@/components/shell/crumb";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isUuid } from "@/lib/notes/note-input";
 import { getLinksFrom, listFinishedEssays } from "@/lib/notes/queries";
@@ -12,6 +13,7 @@ import { groupBySource } from "@/lib/pieces/sources";
 import type { Step } from "@/lib/pieces/step";
 import { essaysViewCookie, viewFrom } from "@/lib/pieces/view";
 import { createClient } from "@/lib/supabase/server";
+import { visitTime } from "@/lib/visit";
 import { tabTitle } from "@/lib/tab-title";
 
 import { BrainDump } from "./brain-dump";
@@ -30,7 +32,15 @@ import { PieceSteps } from "./step-bar";
 export async function Pieces() {
   const supabase = await createClient();
   const [pieces, finished, cookieStore] = await Promise.all([listPieces(supabase), listFinishedEssays(supabase), cookies()]);
-  return <EssaysViews pieces={pieces} finished={finished} initial={viewFrom(cookieStore.get(essaysViewCookie)?.value)} />;
+  const now = await visitTime();
+  return (
+    <EssaysViews
+      pieces={pieces}
+      finished={finished}
+      initial={viewFrom(cookieStore.get(essaysViewCookie)?.value)}
+      now={now}
+    />
+  );
 }
 
 // The header and the step read the same piece once per request.
@@ -50,6 +60,16 @@ export function pieceTitle(step: Step) {
     const piece = await pieceFrom(params);
     return { title: tabTitle(piece.claim || "No claim yet", step) };
   };
+}
+
+/** The bar's title on every step of a piece: the essays' list, as the way back, then the claim as it is typed. */
+export async function PieceCrumb({ params }: { params: Promise<{ id: string }> }) {
+  const piece = await pieceFrom(params);
+  return (
+    <Crumb href="/essays" title={piece.claim} untitled="No claim yet" follow='[data-pinned-header] textarea[name="claim"]'>
+      Atomic Essays
+    </Crumb>
+  );
 }
 
 /** The step bar with the claim under it, pinned to the top on every step. */
@@ -75,7 +95,7 @@ export async function PieceHeader({ params }: { params: Promise<{ id: string }> 
 
 function PinnedHeader({ children }: { children: React.ReactNode }) {
   return (
-    <header data-pinned-header className="sticky top-0 z-10 -mx-4 -mt-6 flex flex-col gap-3 border-b bg-background px-4 pt-4 pb-3 md:-mx-6 md:px-6">
+    <header data-pinned-header className="sticky top-bar z-10 -mx-4 -mt-6 flex flex-col gap-3 border-b bg-background px-4 pt-4 pb-3 md:-mx-6 md:px-6">
       {children}
     </header>
   );

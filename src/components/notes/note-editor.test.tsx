@@ -2,13 +2,13 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openScope } from "@/lib/kept-store";
-import { pick } from "@/test/pick";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh }) }));
 vi.mock("@/lib/notes/actions", () => ({ deleteNote: vi.fn(), restoreNote: vi.fn(), dropNoteImages: vi.fn() }));
 
 const { NoteEditor } = await import("./note-editor");
+const { NotePage } = await import("./note-page");
 const { NoteShell } = await import("./note-shell");
 
 const note = {
@@ -26,7 +26,9 @@ const fetchMock = vi.fn();
 function renderEditor(shown = note) {
   return render(
     <NoteShell noteId={shown.id}>
-      <NoteEditor note={shown} />
+      <NotePage noteId={shown.id} count={0} details={null}>
+        <NoteEditor note={shown} />
+      </NotePage>
     </NoteShell>,
   );
 }
@@ -76,13 +78,6 @@ describe("NoteEditor", () => {
     unmount();
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(refresh).toHaveBeenCalledTimes(1);
-  });
-
-  it("sends a kind change at once", async () => {
-    vi.useRealTimers();
-    renderEditor();
-    await pick("Kind", "Idea");
-    expect(sent().at(-1)).toMatchObject({ kind: "idea" });
   });
 
   it("sends a change still waiting when the page is left", async () => {

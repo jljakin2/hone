@@ -2,6 +2,8 @@ import { changedSomewhereElse } from "@/lib/kept-store";
 import type { Client } from "@/lib/supabase/signed-in";
 import { changedElsewhere, isBases, tokenOf } from "@/lib/token";
 
+import { isShape } from "@/lib/vault/scaffold";
+
 import { isKind, type Kind } from "./kinds";
 import { bodyMax, isUuid, sourceMax, sourcePageMax, titleMax } from "./note-input";
 
@@ -29,6 +31,8 @@ export type NoteFields = {
    * before copies were compared come without, and are taken as they are.
    */
   bases?: string[];
+  /** For a note from a vault: which of its text's lines are the vault's own, as its page read them (`shapeOf`). Kept with the note. */
+  scaffold?: string;
 };
 
 export type NoteSaveResult = { error?: string; refused?: true; token?: string; conflict?: true; current?: NoteFields };
@@ -58,7 +62,8 @@ export function isNoteFields(value: unknown): value is NoteFields {
     (!("sourcePage" in value) || typeof value.sourcePage === "string") &&
     typeof value.body === "string" &&
     (!("setHere" in value) || Array.isArray(value.setHere)) &&
-    (!("bases" in value) || isBases(value.bases))
+    (!("bases" in value) || isBases(value.bases)) &&
+    (!("scaffold" in value) || isShape(value.scaffold))
   );
 }
 
@@ -111,6 +116,7 @@ export async function saveNoteFields(supabase: Client, id: string, fields: NoteF
     ...(sets("source") ? { source: source || null } : {}),
     ...(page === undefined ? {} : { source_page: page || null }),
     body,
+    ...(fields.scaffold === undefined ? {} : { scaffold: fields.scaffold }),
     updated_at: new Date().toISOString(),
   };
   const saved = await supabase

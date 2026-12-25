@@ -19,6 +19,7 @@ export const noteKeys = {
   indent: { label: "Indent a list line", keys: "Tab" },
   outdent: { label: "Outdent a list line", keys: "Shift-Tab" },
   slash: { label: "Choose a block", keys: "/" },
+  openLink: { label: "Open the note a [[link]] names, with the cursor in it", keys: "Mod-Enter" },
   // CodeMirror's own history keys, which the editor takes as they come.
   undo: { label: "Undo", keys: "Mod-z" },
   redo: { label: "Redo", keys: "Mod-y", mac: "Mod-Shift-z" },
