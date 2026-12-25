@@ -148,6 +148,7 @@ export function SidebarSkeleton() {
           <Row label="w-24">
             <EssayRows />
           </Row>
+          <Row label="w-9" />
         </RowGroup>
         <RowGroup>
           <Row label="w-12" />

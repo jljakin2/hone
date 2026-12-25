@@ -10,8 +10,10 @@ import { ControlsSkeleton } from "@/components/shell/controls-skeleton";
 import { ListEmpty } from "@/components/shell/list-empty";
 import { markOf } from "@/components/shell/mark";
 import { Count } from "@/components/shell/count";
+import { Crumb } from "@/components/shell/crumb";
 import { Page } from "@/components/shell/page";
 import { RowsSkeleton } from "@/components/shell/row";
+import { TagActions, TagActionsMenu, TagRename } from "@/components/tags/tag-header";
 import { buttonVariants } from "@/components/ui/button";
 import { listHref, type ListQuery } from "@/lib/list-query";
 import { kindLabels, kindPlurals, kinds, primitiveKinds, sourceTypeLabels, sourceTypes, type Kind } from "@/lib/notes/kinds";
@@ -19,6 +21,7 @@ import { isUuid, looseEndsParam, param } from "@/lib/notes/note-input";
 import { countPrimitives, getTagged, listNotes, listSources, listTags, type ListedNote, type MixedNote } from "@/lib/notes/queries";
 import { listPieces } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
+import { listCountedTags } from "@/lib/tags/queries";
 import { visitTime } from "@/lib/visit";
 
 // The data-reading parts of the library's lists: Primitives, Sources and a
@@ -339,7 +342,7 @@ export function TagSkeleton() {
   return (
     <Page
       type="list"
-      title={<span className="inline-block h-3.5 w-32 rounded-md bg-muted align-middle" />}
+      title={<Crumb href="/tags">Tags</Crumb>}
       list={<ControlsSkeleton filters={["Kind"]} sort />}
     >
       <RowsSkeleton />
@@ -347,13 +350,18 @@ export function TagSkeleton() {
   );
 }
 
-/** A tag's page: everything under it, in the one list, with the kinds of thing there as its filter. */
+/**
+ * A tag's page: everything under it, in the one list, with the kinds of thing
+ * there as its filter, under "Tags / name" and the menu that renames, merges
+ * or deletes the tag.
+ */
 export async function TagScreen({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
   const id = (await params).id.toLowerCase();
   if (!isUuid(id)) notFound();
   const supabase = await createClient();
-  const [tagged, tags, essays] = await Promise.all([getTagged(supabase, id), listTags(supabase), inProgress(supabase)]);
-  if (!tagged) notFound();
+  const [tagged, tags, essays] = await Promise.all([getTagged(supabase, id), listCountedTags(supabase), inProgress(supabase)]);
+  const counted = tags.find((one) => one.id === id);
+  if (!tagged || !counted) notFound();
   const asked = await searchParams;
   const now = await visitTime();
 
@@ -390,42 +398,51 @@ export async function TagScreen({ params, searchParams }: { params: Promise<{ id
           : undefined;
 
   return (
-    <Page
-      type="list"
-      title={tag.name}
-      count={<Count all={notes.length} />}
-      list={
-        <ListControls
-          path={path}
-          query={query}
-          search="Search this tag"
-          filters={[{ key: "kind", label: "Kind", choices: shelves }]}
-          sort={tagSort}
-          found={{ shown: shown.length, all: notes.length }}
-        />
-      }
-    >
-      {!notes.length ? (
-        <ListEmpty icon={<TagIcon />} title="Nothing has this tag yet">
-          Add it to a primitive from the primitive’s own page.
-        </ListEmpty>
-      ) : !shown.length ? (
-        <NothingMatches path={path} query={query} keep={["sort"]} what="things" />
-      ) : (
-        <NoteRows
-          label={`Tagged ${tag.name}`}
-          // Every row here has this tag; its chips are the others.
-          sections={[
-            {
-              id: "tagged",
-              items: sorted.map((note) => ({ ...noteItem(note, what(note)), tags: note.tags.filter((other) => other.id !== tag.id) })),
-            },
-          ]}
-          now={now}
-          tags={tags}
-          essays={essays}
-        />
-      )}
-    </Page>
+    <TagActions key={tag.id} tag={counted} tags={tags}>
+      <Page
+        type="list"
+        title={
+          <Crumb href="/tags" title={tag.name}>
+            Tags
+          </Crumb>
+        }
+        count={<Count all={notes.length} />}
+        list={
+          <ListControls
+            path={path}
+            query={query}
+            search="Search this tag"
+            filters={[{ key: "kind", label: "Kind", choices: shelves }]}
+            sort={tagSort}
+            found={{ shown: shown.length, all: notes.length }}
+          >
+            <TagActionsMenu />
+          </ListControls>
+        }
+      >
+        <TagRename />
+        {!notes.length ? (
+          <ListEmpty icon={<TagIcon />} title="Nothing has this tag yet">
+            Add it to a primitive from the primitive’s own page.
+          </ListEmpty>
+        ) : !shown.length ? (
+          <NothingMatches path={path} query={query} keep={["sort"]} what="things" />
+        ) : (
+          <NoteRows
+            label={`Tagged ${tag.name}`}
+            // Every row here has this tag; its chips are the others.
+            sections={[
+              {
+                id: "tagged",
+                items: sorted.map((note) => ({ ...noteItem(note, what(note)), tags: note.tags.filter((other) => other.id !== tag.id) })),
+              },
+            ]}
+            now={now}
+            tags={tags}
+            essays={essays}
+          />
+        )}
+      </Page>
+    </TagActions>
   );
 }
