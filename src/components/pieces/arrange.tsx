@@ -77,12 +77,11 @@ const cardOffset = { x: 112, y: 28 };
 const cardRoom = { width: 224, height: 112, gap: 24 };
 // The space around the cards when the board shows some of them.
 const fitOptions = { maxZoom: 1, padding: "8%" } as const;
-// As the board opens its cards are never smaller than reads easily, and a
-// little larger than life on a screen with room for it. Asked to show the
-// whole board, it goes smaller, but never to dust: the writer zooms out by
-// hand for that.
+// However the board frames itself (as it opens, on Fit, when the order takes
+// its side of the page) its cards are never smaller than reads easily, and a
+// little larger than life on a screen with room for it. Smaller than that is
+// the writer's to ask for, by zooming out by hand.
 const readable = 0.875;
-const smallest = 0.7;
 const largest = 1.25;
 // The room kept clear around the cards, and at the foot for the tools.
 const room = { side: 32, phoneSide: 16, top: 32, foot: 88 };
@@ -374,10 +373,10 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
   }
 
   // Frames the cards in the room the board has now. They are shown whole, in
-  // the middle, when that leaves them no smaller than `least`: as large as
-  // fits, up to a little over life size. A board too big for that starts at
-  // its top left corner, at `otherwise`, and is moved through.
-  function frame(least: number, otherwise: number, duration = 0) {
+  // the middle, when that leaves them readable: as large as fits, up to a
+  // little over life size. A board too big for that is shown from the first
+  // card in its order, at `otherwise`, and is moved through.
+  function frame(otherwise: number, duration = 0) {
     const box = boardRef.current?.getBoundingClientRect();
     const cards = nodes.filter((node) => node.measured?.width);
     if (!box || !cards.length) return;
@@ -385,13 +384,14 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
     const side = box.width < 640 ? room.phoneSide : room.side;
     const [wide, tall] = [box.width - side * 2, box.height - room.top - room.foot];
     const whole = Math.min(wide / bounds.width, tall / bounds.height);
-    const zoom = whole >= least ? Math.min(whole, largest) : otherwise;
+    const zoom = whole >= readable ? Math.min(whole, largest) : otherwise;
+    const first = cards.find((node) => node.id === order.items[0]?.cardId)?.position ?? bounds;
     const [width, height] = [bounds.width * zoom, bounds.height * zoom];
     void setViewport(
       {
         zoom,
-        x: (width <= wide ? (box.width - width) / 2 : side) - bounds.x * zoom,
-        y: (height <= tall ? room.top + (tall - height) / 2 : room.top) - bounds.y * zoom,
+        x: width <= wide ? (box.width - width) / 2 - bounds.x * zoom : side - first.x * zoom,
+        y: height <= tall ? room.top + (tall - height) / 2 - bounds.y * zoom : room.top - first.y * zoom,
       },
       { duration: pace(duration) },
     );
@@ -403,7 +403,7 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
   useLayoutEffect(() => {
     if (framed.current || (nodes.length > 0 && !measured)) return;
     framed.current = true;
-    frame(readable, 1);
+    frame(1);
     boardRef.current?.setAttribute("data-framed", "");
   });
   // And again when the order takes its side of the page or gives it back, so no card is left under it.
@@ -411,7 +411,7 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
   useEffect(() => {
     if (wasBeside.current === beside) return;
     wasBeside.current = beside;
-    frame(smallest, smallest, 250);
+    frame(readable, 250);
   });
 
   const picked = nodes.filter((node) => node.selected);
@@ -506,7 +506,7 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
                 tray={tray}
                 placed={nodes.length}
                 onPlace={(item) => void place(item)}
-                onFit={() => frame(smallest, smallest, 200)}
+                onFit={() => frame(readable, 200)}
               />
             </Panel>
           </ReactFlow>

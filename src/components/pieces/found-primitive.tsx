@@ -10,13 +10,14 @@ export function FoundPrimitive({ note }: { note: FoundNote }) {
   return (
     <>
       <Mark of={markOf({ kind: note.kind })} />
-      <span className="flex min-w-0 flex-1 items-baseline gap-step-2 max-md:flex-col max-md:gap-0">
+      <span className="flex min-w-0 flex-1 max-md:flex-col md:items-baseline md:gap-step-2">
         <span className="min-w-0 shrink-0 truncate max-md:max-w-full md:max-w-3/5">{note.title}</span>
-        {note.line && <span className="min-w-0 truncate text-caption text-muted-foreground max-md:max-w-full">{note.line}</span>}
+        {/* On a phone the second line: how it starts, cut to leave its source whole. */}
+        <span className="flex min-w-0 items-baseline gap-step-2 text-caption text-muted-foreground md:flex-1">
+          {note.line && <span className="min-w-0 flex-1 truncate">{note.line}</span>}
+          {note.source && <span className="max-w-2/5 shrink-0 truncate md:ms-auto md:max-w-48">{note.source}</span>}
+        </span>
       </span>
-      {note.source && (
-        <span className="max-w-48 shrink-0 truncate text-caption text-muted-foreground max-md:hidden">{note.source}</span>
-      )}
     </>
   );
 }

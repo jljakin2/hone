@@ -251,6 +251,17 @@
    note's page uses, read from the room the page has, not from the window.
    620px at 17px; from 64rem of page, 18px; from 90rem (a 2000px screen with
    the sidebar open), 700px of words at 20px. */
+/* Where an essay's step starts under the bar when it is a list, not the column: the same line the column starts on. */
+@utility essay-top {
+  padding-top: var(--spacing-step-5);
+  @container essay (min-width: 52rem) {
+    padding-top: var(--spacing-step-7);
+  }
+  @container essay (min-width: 90rem) {
+    padding-top: 4rem;
+  }
+}
+
 @utility essay-column {
   max-width: 38.75rem;
   padding-inline: 1.25rem;

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { loadedEditor } from "@/components/editor/load";
 import type { FieldMark } from "@/components/editor/live-editor";
@@ -10,13 +10,13 @@ import {
 } from "@/components/editor/markdown-field";
 import { EllipsisIcon } from "lucide-react";
 
+import { showStatus, type Status } from "@/components/shell/bar-status";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
@@ -126,12 +126,42 @@ export function ParagraphEditor({
     returnTo.current = null;
   }, [open]);
 
+  // A sentence deleted from the text is kept, and right after it goes the bar
+  // says so and offers it back where it stood.
+  const now = useRef<{ paragraph: Paragraph; change: (next: Paragraph, now?: boolean) => void } | null>(null);
+  const offer = useRef<Status | null>(null);
+  const withdraw = () => showStatus((said) => (said === offer.current ? null : said));
+  useEffect(() => withdraw, []);
+  function offerBack(out: { id: string; after: number }[]) {
+    const mine: Status = {
+      message: out.length === 1 ? "Sentence taken out" : `${out.length} sentences taken out`,
+      undo: () => {
+        withdraw();
+        const here = now.current;
+        here?.change(
+          out.reduce((all, { id, after }) => putBack(all, id, after), here.paragraph),
+          true,
+        );
+      },
+    };
+    offer.current = mine;
+    showStatus(mine);
+    setTimeout(() => showStatus((said) => (said === mine ? null : said)), 8000);
+  }
+
   function change(next: Paragraph, now = false) {
     setParagraph(next);
     save(next, now);
     const written = next.placed.length > 0;
     if (written !== paragraph.placed.length > 0) onWritten?.(written);
+    const had = new Set(paragraph.taken.map((one) => one.id));
+    const out = next.taken.filter((one) => !had.has(one.id));
+    if (out.length) offerBack(out.map(({ id }) => ({ id, after: paragraph.placed.findIndex((one) => one.id === id) - 1 })));
   }
+
+  useEffect(() => {
+    now.current = { paragraph, change };
+  });
 
   // A paragraph stored before sentences ended after their closing marks is cut
   // anew once the writer works in it, never just by opening the page.
@@ -258,7 +288,7 @@ export function ParagraphEditor({
               </Button>
             )}
             {/* Everything else a sentence or its paragraph offers, asked for. Only what can be done now is listed. */}
-            {(canJoinBefore || canJoinNext || canSplit || paragraph.taken.length > 0) && (
+            {(canJoinBefore || canJoinNext || canSplit) && (
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={
@@ -275,8 +305,7 @@ export function ParagraphEditor({
                   align="start"
                   aria-label="More for this paragraph"
                 >
-                  {(canJoinBefore || canJoinNext || canSplit) && (
-                    <DropdownMenuGroup>
+                  <DropdownMenuGroup>
                       {canJoinBefore && (
                         <DropdownMenuItem onClick={() => joinWith(index - 1)}>
                           Join with the sentence before
@@ -288,22 +317,22 @@ export function ParagraphEditor({
                         </DropdownMenuItem>
                       )}
                       {canSplit && <DropdownMenuItem onClick={splitHere}>Split at the cursor</DropdownMenuItem>}
-                    </DropdownMenuGroup>
-                  )}
-                  {paragraph.taken.length > 0 && (
-                    <>
-                      {(canJoinBefore || canJoinNext || canSplit) && <DropdownMenuSeparator />}
-                      <DropdownMenuGroup>
-                        <DropdownMenuItem onClick={() => setShowTaken(!showTaken)}>
-                          {showTaken ? "Hide" : "Show"} what was taken out ({paragraph.taken.length})
-                        </DropdownMenuItem>
-                      </DropdownMenuGroup>
-                    </>
-                  )}
+                  </DropdownMenuGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
           </div>
+        )}
+        {/* What was deleted from this paragraph is kept, and the page always says so. */}
+        {paragraph.taken.length > 0 && (
+          <Button
+            size="tap"
+            variant="quiet"
+            aria-expanded={showTaken}
+            onClick={() => setShowTaken(!showTaken)}
+          >
+            {paragraph.taken.length} taken out
+          </Button>
         )}
         <div className="ms-auto flex items-center gap-step-2">
           <p

@@ -294,8 +294,7 @@ describe("ParagraphEditor", () => {
   it("shows sentences taken out of the text, and puts one back with its tries", async () => {
     const { field } = setup();
     cursorAt(field, 0);
-    fireEvent.click(screen.getByRole("button", { name: "More for this paragraph" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Show what was taken out (1)" }));
+    fireEvent.click(screen.getByRole("button", { name: "1 taken out" }));
     const taken = screen.getByRole("list", { name: "Taken out" });
     expect(taken.textContent).toContain("Four.");
     expect(taken.textContent).toContain("2 tries");

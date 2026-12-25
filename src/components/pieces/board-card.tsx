@@ -70,7 +70,7 @@ export const BoardContext = createContext<{
 const sides = [Position.Top, Position.Right, Position.Bottom, Position.Left];
 const handleStyle = { width: "var(--handle)", height: "var(--handle)", background: "none", border: 0 };
 const handleClass =
-  "nodrag flex items-center justify-center opacity-0 transition-opacity [--handle:1.5rem] group-hover/card:opacity-100 group-data-picked/card:opacity-100 focus-visible:opacity-100 pointer-coarse:[--handle:2.75rem] after:size-2 after:rounded-full after:bg-foreground after:ring-2 after:ring-background [&.connectingto]:opacity-100 motion-reduce:transition-none";
+  "nodrag flex items-center justify-center opacity-0 transition-opacity [--handle:1.75rem] group-hover/card:opacity-100 group-data-picked/card:opacity-100 focus-visible:opacity-100 pointer-coarse:[--handle:2.75rem] after:size-2 after:rounded-full after:bg-foreground after:ring-2 after:ring-background [&.connectingto]:opacity-100 motion-reduce:transition-none";
 // The room a card's actions need over it, below the bar.
 const toolbarRoom = 64;
 
@@ -171,7 +171,7 @@ export function CardActions({ id, item }: { id: string; item: ArrangeItem }) {
       {item.kind === "note" && board && (
         <Link
           href={`${noteFromPiece(item.id, board.pieceId)}&step=arrange`}
-          className={buttonVariants({ variant: "ghost", size: "tap" })}
+          className={cn(buttonVariants({ variant: "ghost", size: "tap" }))}
           aria-label={`Open ${item.text}`}
         >
           <ArrowUpRightIcon aria-hidden="true" strokeWidth={1.5} data-icon="inline-start" />
