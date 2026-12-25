@@ -156,6 +156,8 @@ export function CommandMenu() {
   // Whether the writer has moved with the arrows since they last typed:
   // results arriving late do not take the row they chose.
   const chosen = useRef(false);
+  // Whether a command has the very name typed, so it stays the one Enter runs when the search comes back.
+  const named = useRef(false);
   // Whether there is a search, so the recent notes, arriving late, are not what is shown.
   const searching = useRef(false);
   // What runs once the menu has closed and given the cursor back, so a capture it opens keeps it.
@@ -287,9 +289,9 @@ export function CommandMenu() {
         (result) => {
           setFound({ search: query, ...result });
           setFailed(false);
-          // The best match is the one Enter opens, as soon as it is there.
+          // The best match is the one Enter opens, as soon as it is there, unless a command has the very name typed.
           const first = result.notes[0] ? `note-${result.notes[0].id}` : result.pieces[0] && `piece-${result.pieces[0].id}`;
-          if (first && !chosen.current) setSelected(first);
+          if (first && !chosen.current && !named.current) setSelected(first);
         },
         () => {
           if (!stop.signal.aborted) setFailed(true);
@@ -308,12 +310,25 @@ export function CommandMenu() {
   };
   const goTo = (href: string) => choose(() => router.push(href));
 
+  // A command whose name is exactly what was typed, such as "tags", is what was asked for: it goes first.
+  const exact = commands.flatMap(({ items }) => items).find((item) => query && item.label.toLowerCase() === query.toLowerCase());
   const matching = commands
     .map(({ heading, items }) => ({
       heading,
-      items: query ? items.filter((item) => defaultFilter(item.label, query) > 0) : items,
+      items: query ? items.filter((item) => item !== exact && defaultFilter(item.label, query) > 0) : items,
     }))
     .filter(({ items }) => items.length > 0);
+  const commandItem = (item: (typeof commands)[number]["items"][number]) => (
+    <CommandItem key={item.id} value={item.id} onSelect={() => choose(item.run)}>
+      <item.icon aria-hidden="true" strokeWidth={1.5} />
+      <span className="truncate">{item.label}</span>
+      {item.keys && (
+        <CommandShortcut>
+          <Keys keys={item.keys} />
+        </CommandShortcut>
+      )}
+    </CommandItem>
+  );
   // Results for an earlier search stay until the new ones come, so the list does not jump.
   const notes = query ? (found?.notes ?? []) : recent;
   const pieces = query ? (found?.pieces ?? []) : [];
@@ -329,6 +344,7 @@ export function CommandMenu() {
         if (now) return;
         // Each time it opens, it starts empty.
         chosen.current = false;
+        named.current = false;
         searching.current = false;
         setSearch("");
         setSelected("");
@@ -355,6 +371,10 @@ export function CommandMenu() {
           onValueChange={(next) => {
             chosen.current = false;
             searching.current = next.trim() !== "";
+            const name = next.trim().toLowerCase();
+            const hit = commands.flatMap(({ items }) => items).find((item) => name && item.label.toLowerCase() === name);
+            named.current = Boolean(hit);
+            if (hit) setSelected(hit.id);
             setSearch(next);
           }}
           placeholder="Search or type a command"
@@ -362,6 +382,7 @@ export function CommandMenu() {
         />
         <CommandList className="max-h-[min(24rem,50dvh)]">
         <CommandEmpty>{query && found?.search === query ? `Nothing found for “${query}”` : null}</CommandEmpty>
+        {exact && <CommandGroup heading="Best match">{commandItem(exact)}</CommandGroup>}
         {headings.map((heading) => (
           <CommandGroup key={heading} heading={heading}>
             {notes.filter((note) => headingOf(note) === heading).map((note) => (
@@ -385,17 +406,7 @@ export function CommandMenu() {
         {failed && query && <p className="px-3 py-2 text-sm text-pretty text-muted-foreground">The search didn&apos;t work. Try again.</p>}
         {matching.map(({ heading, items }) => (
           <CommandGroup key={heading} heading={heading}>
-            {items.map((item) => (
-              <CommandItem key={item.id} value={item.id} onSelect={() => choose(item.run)}>
-                <item.icon aria-hidden="true" strokeWidth={1.5} />
-                <span className="truncate">{item.label}</span>
-                {item.keys && (
-                  <CommandShortcut>
-                    <Keys keys={item.keys} />
-                  </CommandShortcut>
-                )}
-              </CommandItem>
-            ))}
+            {items.map(commandItem)}
           </CommandGroup>
         ))}
         </CommandList>

@@ -1,64 +1,48 @@
 "use client";
 
-import { EllipsisIcon, ListIcon, MergeIcon, PencilIcon, PlusIcon, SearchIcon, TagIcon, Trash2Icon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, SearchIcon, TagIcon } from "lucide-react";
+import { cn } from "cn";
 import Link from "next/link";
 import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
 
-import { Keys, withMod } from "@/components/command-menu/keys";
+import { DeleteDialog } from "@/components/tags/delete-dialog";
 import { MergeDialog, type Merging } from "@/components/tags/merge-dialog";
-import { fileLine, items, number } from "@/components/tags/words";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { NameField } from "@/components/tags/name-field";
+import { TagMenu } from "@/components/tags/tag-menu";
+import { offerUndo } from "@/components/tags/undo";
+import { items, number } from "@/components/tags/words";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLinkItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Input } from "@/components/ui/input";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { Kbd } from "@/components/ui/kbd";
-import { toast, Toaster } from "@/components/ui/toast";
-import { parseTagName, tagNameMax } from "@/lib/notes/note-input";
-import { createTag, deleteTag, mergeTags, renameTag, restoreTag } from "@/lib/tags/actions";
+import { parseTagName } from "@/lib/notes/note-input";
+import { createTag, deleteTag, mergeTags, renameTag, restoreTag, undoMerge } from "@/lib/tags/actions";
+import { nameProblem } from "@/lib/tags/names";
 import type { CountedTag } from "@/lib/tags/queries";
-import type { Json } from "@/lib/supabase/database.types";
 
 // The Tags page (decision 0044): every tag in one quiet list, with how many
-// items carry it. A tag is renamed in its row, merged into another, deleted
-// with an undo, or made new, from the row, its menu or the keyboard.
+// items carry it. A tag is renamed in its row, merged into another, deleted,
+// or made new, from the row's menu or the keyboard. A merge and a delete can
+// both be undone.
 
-const sorts = [
-  { value: "used", label: "Most used" },
-  { value: "name", label: "A to Z" },
-  { value: "unused", label: "Never used first" },
-] as const;
-type Sort = (typeof sorts)[number]["value"];
+/** The list is sorted by clicking a column's heading; again turns it round. */
+type Sort = { by: "name" | "items"; down: boolean };
 
-/** How long the undo for a deleted tag is offered, as for a deleted primitive. */
-const undoFor = 6000;
-
-const needsName = `A tag needs a name of ${tagNameMax} characters or fewer.`;
 const newRow = "new";
 
 const byName = (a: CountedTag, b: CountedTag) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true });
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
+// On a wide screen the list runs in up to three columns, so tags with names
+// alike can be seen side by side. A column is only started once the one
+// before it has enough rows to be worth leaving.
+const rowsBeforeNextColumn = 20;
+const columnsClass = [
+  "min-[1600px]:w-[calc((100%-4rem)/3)]",
+  "min-[1600px]:w-[calc((200%-2rem)/3)] min-[1600px]:columns-2",
+  "min-[1600px]:columns-3",
+];
+
 type Change =
-  | { type: "add"; tag: CountedTag }
   | { type: "rename"; id: string; name: string }
   | { type: "merge"; source: string; target: string; items: number }
   | { type: "delete"; id: string };
@@ -66,8 +50,6 @@ type Change =
 /** What the list shows while the server catches up with a change. */
 function changed(tags: CountedTag[], change: Change): CountedTag[] {
   switch (change.type) {
-    case "add":
-      return tags.some((tag) => tag.id === change.tag.id) ? tags : [...tags, change.tag];
     case "rename":
       return tags.map((tag) => (tag.id === change.id ? { ...tag, name: change.name } : tag));
     case "merge":
@@ -83,7 +65,7 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
   const [shown, apply] = useOptimistic(tags, changed);
   const [, startTransition] = useTransition();
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<Sort>("used");
+  const [sort, setSort] = useState<Sort>({ by: "items", down: true });
   // The row being renamed, or the new row, with what is typed in it.
   const [editing, setEditing] = useState<{ id: string; value: string } | null>(null);
   // What went wrong, under the row it went wrong in, or above the list.
@@ -91,18 +73,19 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
   const [merging, setMerging] = useState<Merging | null>(null);
   const [deleting, setDeleting] = useState<CountedTag | null>(null);
   const list = useRef<HTMLDivElement>(null);
-  const search = useRef<HTMLInputElement>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
   // The row to put the cursor on once the list has been drawn again.
   const focusNext = useRef<string | null>(null);
-  // The undo on offer, for Mod-Z.
-  const undoOffer = useRef<{ toastId: string; run: () => void } | null>(null);
-  const searchId = useId();
+  const problemId = useId();
 
   const typed = query.trim().toLowerCase();
+  const turn = sort.down ? -1 : 1;
   const visible = shown
     .filter((tag) => !typed || tag.name.toLowerCase().includes(typed))
-    .sort(sort === "name" ? byName : (a, b) => (sort === "used" ? b.items - a.items : a.items - b.items) || byName(a, b));
+    .sort(sort.by === "name" ? (a, b) => turn * byName(a, b) : (a, b) => turn * (a.items - b.items) || byName(a, b));
+  const columns = Math.min(3, Math.ceil(visible.length / rowsBeforeNextColumn) || 1);
 
+  const rowLinks = () => [...(list.current?.querySelectorAll<HTMLElement>("[data-tag] a") ?? [])];
   const rowLink = (id: string) => list.current?.querySelector<HTMLElement>(`[data-tag="${id}"] a`);
 
   useEffect(() => {
@@ -110,38 +93,37 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
     const link = rowLink(focusNext.current);
     if (!link) return;
     focusNext.current = null;
-    // After a menu or a dialog has handed the cursor back.
+    // After a dialog has handed the cursor back.
     const frame = requestAnimationFrame(() => link.focus());
     return () => cancelAnimationFrame(frame);
   });
 
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (!undoOffer.current || event.key.toLowerCase() !== "z" || !withMod(event)) return;
-      // In a field, Mod-Z undoes typing.
-      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable]")) return;
-      event.preventDefault();
-      undoOffer.current.run();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  function rename(tag: CountedTag) {
+    setProblem(null);
+    setEditing({ id: tag.id, value: tag.name });
+  }
 
-  function stopEditing(focus?: string) {
+  function addNew() {
+    setProblem(null);
+    setEditing({ id: newRow, value: "" });
+  }
+
+  function stopEditing(id: string) {
     setEditing(null);
     setProblem(null);
-    if (focus) focusNext.current = focus;
+    if (id === newRow) newButton.current?.focus();
+    else focusNext.current = id;
   }
 
   function startMerge(source: CountedTag, target: CountedTag | null = null) {
     setEditing(null);
     setProblem(null);
-    setMerging({ source, target });
+    setMerging({ source, target, typed: target !== null });
   }
 
   function saveName(tag: CountedTag, raw: string) {
     const name = parseTagName(raw);
-    if (!name) return setProblem({ id: tag.id, message: needsName });
+    if (!name) return setProblem({ id: tag.id, message: nameProblem(raw) ?? "" });
     if (name === tag.name) return stopEditing(tag.id);
     // A name another tag has: the two become one, if the writer says so.
     const other = shown.find((one) => one.id !== tag.id && sameName(one.name, name));
@@ -161,7 +143,7 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
 
   function saveNew(raw: string) {
     const name = parseTagName(raw);
-    if (!name) return setProblem({ id: newRow, message: needsName });
+    if (!name) return setProblem({ id: newRow, message: nameProblem(raw) ?? "" });
     const taken = shown.find((one) => sameName(one.name, name));
     if (taken) return setProblem({ id: newRow, message: `“${taken.name}” is already a tag.` });
 
@@ -174,9 +156,18 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
         setEditing({ id: newRow, value: raw });
         setProblem({ id: newRow, message: result.error });
       } else {
-        // A tag on nothing sorts last under "Most used": the cursor goes to it, wherever it is.
+        // A tag on nothing sorts last by use: the cursor goes to it, wherever it is.
         focusNext.current = result.tag.id;
       }
+    });
+  }
+
+  /** Runs an undo and says so if it did not work. */
+  function undo(put: () => Promise<{ error?: string }>, focus: string) {
+    focusNext.current = focus;
+    startTransition(async () => {
+      const result = await put();
+      if (result.error) setProblem({ id: null, message: result.error });
     });
   }
 
@@ -188,8 +179,12 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
     startTransition(async () => {
       apply({ type: "delete", id: tag.id });
       const result = await deleteTag(tag.id);
-      if ("error" in result) setProblem({ id: null, message: result.error });
-      else offerUndo(tag, result.snapshot);
+      if ("error" in result) return setProblem({ id: null, message: result.error });
+      offerUndo({
+        title: `Deleted “${tag.name}”`,
+        description: tag.items ? `It came off ${items(tag.items)}.` : undefined,
+        undo: () => undo(() => restoreTag(result.snapshot), tag.id),
+      });
     });
   }
 
@@ -201,65 +196,49 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
       apply({ type: "merge", source: source.id, target: target.id, items: total });
       const result = await mergeTags(source.id, target.id);
       if ("error" in result) return setProblem({ id: null, message: result.error });
-      toast.add({
-        title: `Merged “${source.name}” into “${target.name}”`,
-        description: `“${target.name}” is on ${items(result.items)}.`,
-        timeout: undoFor,
+      const { undo: token } = result;
+      if (!token) return;
+      offerUndo({
+        title: `Merged “${source.name}”`,
+        description: `${items(result.items)} now carry “${target.name}”.`,
+        undo: () => undo(() => undoMerge(token), source.id),
       });
     });
   }
 
-  function offerUndo(tag: CountedTag, snapshot: Json) {
-    const run = () => {
-      toast.close(toastId);
-      undoOffer.current = null;
-      focusNext.current = tag.id;
-      startTransition(async () => {
-        apply({ type: "add", tag });
-        const result = await restoreTag(snapshot);
-        if (result.error) setProblem({ id: null, message: result.error });
-      });
-    };
-    const toastId = toast.add({
-      title: `Deleted “${tag.name}”`,
-      description: tag.items ? `${items(tag.items)} lost it.` : undefined,
-      timeout: undoFor,
-      onClose: () => {
-        if (undoOffer.current?.toastId === toastId) undoOffer.current = null;
-      },
-      actionProps: {
-        onClick: run,
-        children: (
-          <>
-            Undo
-            <Keys keys="Mod-Z" joined className="max-md:hidden" />
-          </>
-        ),
-      },
-    });
-    undoOffer.current = { toastId, run };
-  }
-
-  function onRowKey(event: React.KeyboardEvent, tag: CountedTag) {
+  function onRowKey(event: React.KeyboardEvent<HTMLElement>, tag: CountedTag) {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const at = visible.findIndex((one) => one.id === tag.id);
-    const go = (to: CountedTag | undefined) => {
+    const go = (to: HTMLElement | null | undefined) => {
       event.preventDefault();
-      if (to) rowLink(to.id)?.focus();
+      to?.focus();
+    };
+    /** The row at the same height one column over, where the list runs in columns. */
+    const across = (way: 1 | -1) => {
+      const from = event.currentTarget.getBoundingClientRect();
+      const beside = rowLinks()
+        .map((link) => ({ link, box: link.getBoundingClientRect() }))
+        .filter(({ box }) => way * (box.left - from.left) > 1)
+        .sort((a, b) => way * (a.box.left - b.box.left) || Math.abs(a.box.top - from.top) - Math.abs(b.box.top - from.top));
+      return beside[0]?.link;
     };
     switch (event.key) {
       case "ArrowDown":
-        return go(visible[at + 1]);
+        return go(visible[at + 1] && rowLink(visible[at + 1].id));
       case "ArrowUp":
-        return go(visible[at - 1]);
+        return go(visible[at - 1] && rowLink(visible[at - 1].id));
+      case "ArrowRight":
+        return go(across(1));
+      case "ArrowLeft":
+        return go(across(-1));
       case "Home":
-        return go(visible[0]);
+        return go(visible[0] && rowLink(visible[0].id));
       case "End":
-        return go(visible.at(-1));
+        return go(visible.at(-1) && rowLink(visible.at(-1)!.id));
       case "e":
       case "F2":
         event.preventDefault();
-        return setEditing({ id: tag.id, value: tag.name });
+        return rename(tag);
       case "m":
         event.preventDefault();
         return startMerge(tag);
@@ -271,354 +250,257 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
   }
 
   const adding = editing?.id === newRow;
+  const heading = (by: Sort["by"], label: string) => (
+    <SortButton
+      label={label}
+      down={sort.by === by ? sort.down : null}
+      // Names start at A; counts start at the most used.
+      onClick={() => setSort(sort.by === by ? { by, down: !sort.down } : { by, down: by === "items" })}
+    />
+  );
 
   return (
-    <Toaster>
-      <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="flex items-baseline gap-2 text-xl font-semibold tracking-tight text-balance">
+    <>
+      {/* The title, the search and the headings stay while the list scrolls under them. */}
+      <div className="sticky top-0 z-10 -mx-1 -mt-3 flex flex-col gap-3 bg-background px-1 pt-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="flex flex-1 items-baseline gap-2 text-xl font-semibold tracking-tight text-balance">
             Tags
             {shown.length > 0 && (
               <span className="text-sm font-normal tracking-normal text-muted-foreground tabular-nums">
-                {number(shown.length)}
-                <span className="sr-only"> in all</span>
+                {typed ? `${number(visible.length)} of ${number(shown.length)}` : number(shown.length)}
+                <span className="sr-only">{typed ? " match" : " in all"}</span>
               </span>
             )}
           </h1>
-          <Button
-            size="sm"
-            onClick={() => {
-              setProblem(null);
-              setEditing({ id: newRow, value: "" });
-            }}
-          >
+          {shown.length > 0 && (
+            <InputGroup className="max-md:order-last md:w-64">
+              <InputGroupAddon>
+                <SearchIcon aria-hidden="true" />
+              </InputGroupAddon>
+              <InputGroupInput
+                type="search"
+                aria-label="Search tags"
+                placeholder="Search tags"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && query) {
+                    event.stopPropagation();
+                    setQuery("");
+                  }
+                  // Down from the field goes into the list.
+                  if (event.key === "ArrowDown" && visible[0]) {
+                    event.preventDefault();
+                    rowLink(visible[0].id)?.focus();
+                  }
+                }}
+              />
+            </InputGroup>
+          )}
+          <Button ref={newButton} size="sm" onClick={addNew}>
             <PlusIcon data-icon="inline-start" aria-hidden="true" />
             New tag
           </Button>
         </div>
 
-        {shown.length === 0 && !adding ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <TagIcon aria-hidden="true" />
-              </EmptyMedia>
-              <EmptyTitle>No tags yet</EmptyTitle>
-              <EmptyDescription>Tags come in with your vault. You can also make one here and put it on a primitive later.</EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button variant="outline" size="sm" onClick={() => setEditing({ id: newRow, value: "" })}>
-                New tag
-              </Button>
-            </EmptyContent>
-          </Empty>
-        ) : (
-          <>
-            <div className="flex flex-wrap items-center gap-2">
-              <InputGroup className="min-w-48 flex-1">
-                <InputGroupAddon>
-                  <SearchIcon aria-hidden="true" />
-                </InputGroupAddon>
-                <InputGroupInput
-                  ref={search}
-                  id={searchId}
-                  type="search"
-                  aria-label="Search tags"
-                  placeholder="Search tags"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape" && query) {
-                      event.stopPropagation();
-                      setQuery("");
-                    }
-                    // Down from the field goes into the list.
-                    if (event.key === "ArrowDown" && visible[0]) {
-                      event.preventDefault();
-                      rowLink(visible[0].id)?.focus();
-                    }
-                  }}
-                />
-              </InputGroup>
-              <div role="group" aria-label="Sort tags" className="flex gap-0.5 rounded-lg bg-muted p-0.5">
-                {sorts.map(({ value, label }) => (
-                  <Button key={value} variant="segment" size="sm" aria-pressed={sort === value} onClick={() => setSort(value)}>
-                    {label}
-                  </Button>
-                ))}
-              </div>
-            </div>
+        {problem && problem.id === null && (
+          <p role="alert" className="text-sm text-pretty text-destructive">
+            {problem.message}
+          </p>
+        )}
 
-            <p role="status" className="sr-only">
-              {typed ? `${number(visible.length)} of ${number(shown.length)} tags match.` : ""}
-            </p>
-            {problem && problem.id === null && (
-              <p role="alert" className="px-3 text-sm text-pretty text-destructive">
-                {problem.message}
-              </p>
-            )}
-
-            <div ref={list} className="flex flex-col">
-              <div aria-hidden="true" className="flex items-center gap-2 border-b px-3 pb-2 text-xs text-muted-foreground">
-                <span className="flex-1">Tag</span>
+        {(visible.length > 0 || adding) && (
+          <div className="grid gap-x-8 border-b min-[1600px]:grid-cols-3">
+            {[0, 1, 2].map((column) => (
+              <div
+                key={column}
+                // One heading is enough for a screen reader and for Tab; the others are for the eye.
+                aria-hidden={column > 0}
+                inert={column > 0}
+                className={cn(
+                  "flex items-center justify-between pb-1 ps-1 md:pe-1",
+                  column > 0 && (column < columns ? "max-[1599.98px]:hidden" : "hidden"),
+                )}
+              >
+                {heading("name", "Tag")}
                 {/* On a phone a row ends with its menu, so the count sits a menu's width in. */}
-                <span className="max-md:me-11.5">Items</span>
+                <span className="max-md:me-11.5">{heading("items", "Items")}</span>
               </div>
+            ))}
+          </div>
+        )}
+      </div>
 
-              {adding && (
-                <NameForm
+      <p role="status" className="sr-only">
+        {typed ? `${number(visible.length)} of ${number(shown.length)} tags match.` : ""}
+      </p>
+
+      {shown.length === 0 && !adding ? (
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <TagIcon aria-hidden="true" />
+            </EmptyMedia>
+            <EmptyTitle>No tags yet</EmptyTitle>
+            <EmptyDescription>
+              Make one with New tag. Tags also come in with a vault: <Link href="/import">import your notes</Link>.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <div ref={list} className="-mt-5 flex flex-col">
+          {adding && (
+            <div className={columnsClass[0]}>
+              <div className="flex min-h-11 items-center gap-2 ps-3 pe-1.5 md:min-h-9 md:pe-3">
+                <NameField
                   label="Name the new tag"
                   placeholder="Tag name"
                   save="Create"
                   value={editing.value}
-                  problem={problem?.id === newRow ? problem.message : null}
+                  describedBy={problem?.id === newRow ? problemId : undefined}
                   onSave={saveNew}
-                  onCancel={() => stopEditing()}
+                  onCancel={() => stopEditing(newRow)}
                 />
-              )}
-
-              {visible.length > 0 ? (
-                <ul aria-label="Tags" className="flex flex-col gap-px pt-1">
-                  {visible.map((tag) => (
-                    <li key={tag.id} data-tag={tag.id}>
-                      {editing?.id === tag.id ? (
-                        <NameForm
-                          label={`Rename ${tag.name}`}
-                          save="Save"
-                          value={editing.value}
-                          problem={problem?.id === tag.id ? problem.message : null}
-                          onSave={(name) => saveName(tag, name)}
-                          onCancel={() => stopEditing(tag.id)}
-                        />
-                      ) : (
-                        <TagRow
-                          tag={tag}
-                          onKeyDown={(event) => onRowKey(event, tag)}
-                          onRename={() => {
-                            setProblem(null);
-                            setEditing({ id: tag.id, value: tag.name });
-                          }}
-                          onMerge={() => startMerge(tag)}
-                          onDelete={() => setDeleting(tag)}
-                        />
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                !adding && (
-                  <div className="flex flex-col items-start gap-2 px-3 py-8">
-                    <p className="text-sm text-pretty text-muted-foreground wrap-anywhere">No tag matches “{query.trim()}”.</p>
-                    {parseTagName(query) && (
-                      <Button variant="outline" size="sm" onClick={() => saveNew(query)}>
-                        <PlusIcon data-icon="inline-start" aria-hidden="true" />
-                        <span className="max-w-60 truncate">Create “{parseTagName(query)}”</span>
-                      </Button>
-                    )}
-                  </div>
-                )
-              )}
+              </div>
+              {problem?.id === newRow && <RowProblem id={problemId} message={problem.message} />}
             </div>
-          </>
-        )}
-      </div>
+          )}
 
-      <AlertDialog
-        open={deleting !== null}
-        onOpenChange={(open) => {
-          if (open || !deleting) return;
-          focusNext.current = deleting.id;
+          {visible.length > 0 ? (
+            <ul aria-label="Tags" className={cn("gap-x-8", columnsClass[columns - 1])}>
+              {visible.map((tag) => (
+                <li key={tag.id} data-tag={tag.id} className="break-inside-avoid pb-px">
+                  <TagRow
+                    tag={tag}
+                    editing={editing?.id === tag.id ? editing.value : null}
+                    describedBy={problem?.id === tag.id ? problemId : undefined}
+                    onKeyDown={(event) => onRowKey(event, tag)}
+                    onSave={(name) => saveName(tag, name)}
+                    onCancel={() => stopEditing(tag.id)}
+                    onRename={() => rename(tag)}
+                    onMerge={() => startMerge(tag)}
+                    onDelete={() => setDeleting(tag)}
+                  />
+                  {problem?.id === tag.id && <RowProblem id={problemId} message={problem.message} />}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            !adding && (
+              <div className="flex flex-col items-start gap-2 px-3 py-8">
+                <p className="text-sm text-pretty text-muted-foreground wrap-anywhere">No tag matches “{query.trim()}”.</p>
+                {parseTagName(query) && (
+                  <Button variant="outline" size="sm" onClick={() => saveNew(query)}>
+                    <PlusIcon data-icon="inline-start" aria-hidden="true" />
+                    <span className="max-w-60 truncate">Create “{parseTagName(query)}”</span>
+                  </Button>
+                )}
+              </div>
+            )
+          )}
+        </div>
+      )}
+
+      <DeleteDialog
+        tag={deleting}
+        onClose={() => {
+          if (deleting) focusNext.current = deleting.id;
           setDeleting(null);
         }}
-      >
-        {deleting && (
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle className="wrap-anywhere">Delete “{deleting.name}”?</AlertDialogTitle>
-              <AlertDialogDescription>
-                {deleting.items === 0
-                  ? "Nothing carries this tag."
-                  : deleting.items === 1
-                    ? "1 item loses this tag. The item itself stays."
-                    : `${number(deleting.items)} items lose this tag. The items themselves stay.`}
-                {fileLine(deleting) && <span className="mt-2 block wrap-anywhere">{fileLine(deleting)}</span>}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={() => remove(deleting)}>
-                Delete tag
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        )}
-      </AlertDialog>
+        onConfirm={remove}
+      />
 
       <MergeDialog
         merging={merging}
         tags={shown}
-        onChoose={(target) => setMerging((now) => now && { ...now, target })}
+        onChoose={(target) => setMerging((now) => now && { source: now.source, target })}
         onClose={() => {
           if (merging) focusNext.current = merging.source.id;
           setMerging(null);
         }}
         onConfirm={merge}
       />
-    </Toaster>
+    </>
   );
 }
 
-/** One tag: its name opens what carries it; its actions show when the row is pointed at or holds the cursor. */
+/** A column's heading, which sorts by it. `down` is its direction when the list is sorted by it. */
+function SortButton({ label, down, onClick }: { label: string; down: boolean | null; onClick: () => void }) {
+  const Arrow = down ? ArrowDownIcon : ArrowUpIcon;
+  return (
+    <Button
+      variant="muted"
+      size="xs"
+      aria-label={`Sort by ${label.toLowerCase()}${down === null ? "" : down ? ", descending now" : ", ascending now"}`}
+      aria-pressed={down !== null}
+      onClick={onClick}
+    >
+      {label}
+      {down !== null && <Arrow data-icon="inline-end" aria-hidden="true" />}
+    </Button>
+  );
+}
+
+function RowProblem({ id, message }: { id: string; message: string }) {
+  return (
+    <p id={id} role="alert" className="px-3 pt-1 pb-2 text-sm text-pretty text-destructive">
+      {message}
+    </p>
+  );
+}
+
+/**
+ * One tag: its name opens what carries it, and its menu shows when the row is
+ * pointed at or holds the cursor. Renamed, the name becomes a field where it
+ * stood and the rest of the row stays.
+ */
 function TagRow({
   tag,
+  editing,
+  describedBy,
   onKeyDown,
+  onSave,
+  onCancel,
   onRename,
   onMerge,
   onDelete,
 }: {
   tag: CountedTag;
-  onKeyDown: (event: React.KeyboardEvent) => void;
+  /** What is in the field while the name is being changed, else null. */
+  editing: string | null;
+  describedBy: string | undefined;
+  onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
+  onSave: (name: string) => void;
+  onCancel: () => void;
   onRename: () => void;
   onMerge: () => void;
   onDelete: () => void;
 }) {
   return (
-    <div className="group/row relative flex min-h-11 items-center gap-2 rounded-md ps-3 pe-1.5 hover:bg-accent has-[[aria-expanded=true]]:bg-accent has-[a:focus-visible]:bg-accent has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50 md:min-h-9 md:pe-3">
-      {/* The link covers the whole row, under its actions. */}
-      <Link
-        href={`/tags/${tag.id}`}
-        onKeyDown={onKeyDown}
-        className="min-w-0 flex-1 truncate text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-md"
-      >
-        {tag.name}
-      </Link>
-      <div className="relative flex shrink-0 items-center gap-1 transition-opacity duration-100 max-md:order-last md:opacity-0 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100 md:group-has-[[aria-expanded=true]]/row:opacity-100">
-        <Button variant="ghost" size="icon-sm" aria-label={`Rename ${tag.name}`} className="max-md:hidden" onClick={onRename}>
-          <PencilIcon aria-hidden="true" />
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${tag.name}`} className="max-md:size-11" />}
+    <div className="group/row relative flex min-h-11 items-center gap-2 rounded-md ps-3 pe-1.5 hover:bg-accent has-[[aria-expanded=true]]:bg-accent has-[a:focus-visible]:bg-accent has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50 has-[form]:bg-transparent md:min-h-9 md:pe-3">
+      {editing === null ? (
+        <>
+          {/* The link covers the whole row, under its menu. */}
+          <Link
+            href={`/tags/${tag.id}`}
+            title={tag.name}
+            onKeyDown={onKeyDown}
+            className="min-w-0 flex-1 truncate text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-md"
           >
-            <EllipsisIcon aria-hidden="true" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-48">
-            <DropdownMenuGroup>
-              <DropdownMenuLinkItem render={<Link href={`/tags/${tag.id}`} />}>
-                <ListIcon aria-hidden="true" strokeWidth={1.5} />
-                Open
-                <span className="ms-auto ps-4 text-xs text-muted-foreground tabular-nums">{items(tag.items)}</span>
-              </DropdownMenuLinkItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem onClick={onRename}>
-                <PencilIcon aria-hidden="true" strokeWidth={1.5} />
-                Rename
-                <Kbd className="ms-auto max-md:hidden">E</Kbd>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={onMerge}>
-                <MergeIcon aria-hidden="true" strokeWidth={1.5} />
-                Merge into…
-                <Kbd className="ms-auto max-md:hidden">M</Kbd>
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem variant="destructive" onClick={onDelete}>
-                <Trash2Icon aria-hidden="true" strokeWidth={1.5} />
-                Delete
-                <Kbd className="ms-auto max-md:hidden">⌫</Kbd>
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-      <span className="w-10 shrink-0 text-end text-sm text-muted-foreground tabular-nums">
+            {tag.name}
+          </Link>
+          <div className="relative flex shrink-0 items-center transition-opacity duration-100 max-md:order-last md:opacity-0 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100 md:group-has-[[aria-expanded=true]]/row:opacity-100">
+            <TagMenu name={tag.name} onRename={onRename} onMerge={onMerge} onDelete={onDelete} />
+          </div>
+        </>
+      ) : (
+        <NameField label={`Rename ${tag.name}`} save="Save" value={editing} describedBy={describedBy} onSave={onSave} onCancel={onCancel} />
+      )}
+      <span className="w-10 shrink-0 text-end text-sm text-muted-foreground tabular-nums max-md:group-has-[form]/row:hidden">
         {number(tag.items)}
         <span className="sr-only"> {tag.items === 1 ? "item" : "items"}</span>
       </span>
     </div>
-  );
-}
-
-/** A tag's name being typed, in the row's own place. Enter saves, Esc cancels, and leaving the row saves what is there. */
-function NameForm({
-  label,
-  placeholder,
-  save,
-  value,
-  problem,
-  onSave,
-  onCancel,
-}: {
-  label: string;
-  placeholder?: string;
-  save: string;
-  value: string;
-  problem: string | null;
-  onSave: (name: string) => void;
-  onCancel: () => void;
-}) {
-  const field = useRef<HTMLInputElement>(null);
-  const problemId = useId();
-
-  useEffect(() => {
-    // A frame on, so a menu that is closing has handed the cursor back first.
-    const frame = requestAnimationFrame(() => {
-      field.current?.focus();
-      field.current?.select();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, []);
-
-  return (
-    <form
-      className="flex flex-col"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSave(field.current?.value ?? "");
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        event.stopPropagation();
-        onCancel();
-      }}
-      onBlur={(event) => {
-        // Still in the row: on Save or Cancel.
-        if (event.currentTarget.contains(event.relatedTarget)) return;
-        const typed = field.current?.value ?? "";
-        // Leaving with a name saves it; leaving with nothing new is a cancel.
-        if (parseTagName(typed) && typed.trim() !== value) onSave(typed);
-        else onCancel();
-      }}
-    >
-      <div className="flex min-h-11 items-center gap-2 ps-px pe-1.5 md:min-h-9">
-        <Input
-          ref={field}
-          aria-label={label}
-          placeholder={placeholder}
-          defaultValue={value}
-          maxLength={tagNameMax}
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          aria-invalid={problem ? true : undefined}
-          aria-describedby={problem ? problemId : undefined}
-          className="flex-1 max-md:h-11"
-        />
-        <Button type="submit" size="sm" className="max-md:h-11">
-          {save}
-        </Button>
-        <Button type="button" variant="ghost" size="sm" className="max-md:h-11" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-      {problem && (
-        <p id={problemId} role="alert" className="px-3 pt-1 pb-2 text-sm text-pretty text-destructive">
-          {problem}
-        </p>
-      )}
-    </form>
   );
 }

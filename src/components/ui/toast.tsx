@@ -13,12 +13,14 @@ import { Button } from "@/components/ui/button"
 
 const toast = ToastPrimitive.createToastManager()
 
+// The stack sits where it is put: at the foot of the column it belongs to,
+// held at the bottom of the screen while the page scrolls under it.
 function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
   return (
     <ToastPrimitive.Viewport
       data-slot="toast-viewport"
       className={cn(
-        "pointer-events-none fixed inset-x-4 bottom-[max(--spacing(4),env(safe-area-inset-bottom))] z-50 mx-auto w-auto max-w-sm outline-none sm:inset-s-auto sm:inset-e-4 sm:mx-0 sm:w-full",
+        "pointer-events-none sticky bottom-[max(--spacing(4),env(safe-area-inset-bottom))] z-40 mt-auto h-0 w-full max-w-sm outline-none",
         className
       )}
       {...props}
@@ -31,15 +33,17 @@ function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
     <ToastPrimitive.Root
       data-slot="toast"
       className={cn(
-        "group/toast pointer-events-auto absolute inset-e-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom rounded-xl bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/10 will-change-transform outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        "group/toast pointer-events-auto absolute inset-s-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom rounded-xl bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/10 will-change-transform outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50",
         "[--gap:0.75rem] [--height:var(--toast-frontmost-height,var(--toast-height))] [--offset-y:calc(var(--toast-offset-y)*-1+calc(var(--toast-index)*var(--gap)*-1)+var(--toast-swipe-movement-y))] [--peek:0.75rem] [--scale:calc(max(0,1-(var(--toast-index)*0.1)))] [--shrink:calc(1-var(--scale))]",
-        "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--peek))-(var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_300ms_cubic-bezier(0.22,1,0.36,1),opacity_200ms,height_150ms] motion-reduce:transition-none",
+        "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--peek))-(var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_300ms_cubic-bezier(0.22,1,0.36,1),opacity_200ms,height_150ms] motion-reduce:[transition:opacity_200ms]",
         "after:absolute after:top-full after:left-0 after:h-[calc(var(--gap)+1px)] after:w-full after:content-['']",
         "data-expanded:h-(--toast-height) data-expanded:[transform:translateX(var(--toast-swipe-movement-x))_translateY(var(--offset-y))]",
         "data-limited:opacity-0 data-starting-style:opacity-0 data-starting-style:[transform:translateY(--spacing(4))]",
         "data-ending-style:opacity-0 [&[data-ending-style]:not([data-limited]):not([data-swipe-direction])]:[transform:translateY(--spacing(2))]",
         "data-ending-style:data-[swipe-direction=down]:[transform:translateY(calc(var(--toast-swipe-movement-y)+150%))]",
         "data-ending-style:data-[swipe-direction=right]:[transform:translateX(calc(var(--toast-swipe-movement-x)+150%))_translateY(var(--offset-y))]",
+        // With motion turned down a toast fades in place: no slide, no scale.
+        "motion-reduce:[transform:none]! motion-reduce:data-expanded:[transform:translateY(var(--offset-y))]!",
         className
       )}
       {...props}
@@ -64,7 +68,7 @@ function ToastTitle({ className, ...props }: ToastPrimitive.Title.Props) {
   return (
     <ToastPrimitive.Title
       data-slot="toast-title"
-      className={cn("text-sm font-medium wrap-anywhere", className)}
+      className={cn("truncate text-sm font-medium", className)}
       {...props}
     />
   )
@@ -74,7 +78,7 @@ function ToastDescription({ className, ...props }: ToastPrimitive.Description.Pr
   return (
     <ToastPrimitive.Description
       data-slot="toast-description"
-      className={cn("text-sm text-pretty text-muted-foreground", className)}
+      className={cn("truncate text-sm text-muted-foreground", className)}
       {...props}
     />
   )
@@ -85,7 +89,10 @@ function ToastAction({
   render = <Button variant="outline" size="sm" />,
   ...props
 }: ToastPrimitive.Action.Props) {
-  return <ToastPrimitive.Action data-slot="toast-action" render={render} className={cn("shrink-0", className)} {...props} />
+  // On a phone the action is a full touch target.
+  return (
+    <ToastPrimitive.Action data-slot="toast-action" render={render} className={cn("shrink-0 max-md:h-11 max-md:px-4", className)} {...props} />
+  )
 }
 
 function ToastClose({
@@ -98,7 +105,7 @@ function ToastClose({
       data-slot="toast-close"
       aria-label="Dismiss"
       render={render}
-      className={cn("relative shrink-0 after:absolute after:-inset-2 after:content-['']", className)}
+      className={cn("relative shrink-0 after:absolute after:-inset-2 after:content-[''] max-md:size-11", className)}
       {...props}
     >
       <XIcon aria-hidden="true" />
@@ -122,18 +129,18 @@ function ToastList() {
   ))
 }
 
-/** Where toasts show. Put one around the part of the page that raises them, then call `toast.add()`. */
-function Toaster({ children, toastManager = toast, ...props }: ToastPrimitive.Provider.Props) {
+/** Around the part of the app that raises toasts with `toast.add()`. Put a `ToastStack` inside it, where they should show. */
+function Toaster({ toastManager = toast, ...props }: ToastPrimitive.Provider.Props) {
+  return <ToastPrimitive.Provider toastManager={toastManager} {...props} />
+}
+
+/** The toasts, at the foot of the column this is the last thing in. */
+function ToastStack(props: ToastPrimitive.Viewport.Props) {
   return (
-    <ToastPrimitive.Provider toastManager={toastManager} {...props}>
-      {children}
-      <ToastPrimitive.Portal data-slot="toast-portal">
-        <ToastViewport>
-          <ToastList />
-        </ToastViewport>
-      </ToastPrimitive.Portal>
-    </ToastPrimitive.Provider>
+    <ToastViewport {...props}>
+      <ToastList />
+    </ToastViewport>
   )
 }
 
-export { Toaster, toast }
+export { Toaster, ToastStack, toast }

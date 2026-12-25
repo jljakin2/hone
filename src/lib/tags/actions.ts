@@ -6,13 +6,13 @@ import { isUuid, parseTagName } from "@/lib/notes/note-input";
 import type { Json } from "@/lib/supabase/database.types";
 import { signedInClient, workspaceId, type Client } from "@/lib/supabase/signed-in";
 
+import { nameProblem } from "./names";
 import type { CountedTag } from "./queries";
 
 // Each change to a tag is one database function, so it happens whole or not
 // at all (decision 0044). Row-level security decides which tags it reaches.
 
 const unexpected = "That didn't save. Try again.";
-const needsName = "A tag needs a name of 60 characters or fewer.";
 
 function refresh() {
   revalidatePath("/", "layout");
@@ -34,7 +34,7 @@ export type CreateResult = { tag: CountedTag } | { error: string; existing?: str
 /** Makes a tag on nothing yet. A name already taken says which tag has it. */
 export async function createTag(rawName: string): Promise<CreateResult> {
   const name = parseTagName(rawName);
-  if (!name) return { error: needsName };
+  if (!name) return { error: nameProblem(rawName) ?? unexpected };
   const supabase = await signedInClient();
   const created = await supabase
     .from("tags")
@@ -60,7 +60,7 @@ export type RenameResult =
 export async function renameTag(id: string, rawName: string): Promise<RenameResult> {
   const name = parseTagName(rawName);
   if (!isUuid(id)) return { error: unexpected };
-  if (!name) return { error: needsName };
+  if (!name) return { error: nameProblem(rawName) ?? unexpected };
   const supabase = await signedInClient();
   const { data, error } = await supabase.rpc("rename_tag", { p_tag: id.toLowerCase(), p_name: name });
   if (error?.code === "23505") {
@@ -98,6 +98,8 @@ export type MergeResult =
       items: number;
       /** What became of the merged tag's vault file. */
       file: "renamed" | "dropped" | "kept" | null;
+      /** What undoMerge takes to put it all back. */
+      undo: string | null;
     }
   | { error: string };
 
@@ -119,7 +121,20 @@ export async function mergeTags(sourceId: string, targetId: string): Promise<Mer
     already: count(data.already),
     items: count(data.items),
     file: file === "renamed" || file === "dropped" || file === "kept" ? file : null,
+    undo: typeof data.undo === "string" ? data.undo : null,
   };
+}
+
+/** Takes a merge back: the merged tag, the items it was on, its vault file and the links the merge rewrote. */
+export async function undoMerge(undo: string): Promise<{ error?: string }> {
+  if (!isUuid(undo)) return { error: "That didn't come back. Try again." };
+  const supabase = await signedInClient();
+  const { error } = await supabase.rpc("undo_merge", { p_undo: undo.toLowerCase() });
+  if (error?.code === "23505") return { error: "Another tag has taken that name since, so the merge stays." };
+  if (error?.code === "P0002") return { error: "That merge can no longer be undone." };
+  if (error) return { error: "That didn't come back. Try again." };
+  refresh();
+  return {};
 }
 
 /** Deletes a tag in one step and hands back what went, so an undo can put it all back. */

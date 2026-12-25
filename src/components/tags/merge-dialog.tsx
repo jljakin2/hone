@@ -2,15 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { fileLine, items, number } from "@/components/tags/words";
+import { alike, mergeLine, number } from "@/components/tags/words";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { countInCommon } from "@/lib/tags/actions";
 import type { CountedTag } from "@/lib/tags/queries";
 
-/** The tag being merged, and the tag it goes into once the writer has picked one. */
-export type Merging = { source: CountedTag; target: CountedTag | null };
+/**
+ * The tag being merged, and the tag it goes into once the writer has picked
+ * one. `typed` is set when a rename to a taken name asked for the merge: the
+ * writer did not pick it from a list, so Enter must not confirm it.
+ */
+export type Merging = { source: CountedTag; target: CountedTag | null; typed?: boolean };
 
 /**
  * Merging one tag into another, in two steps: pick the tag to keep, then read
@@ -39,45 +43,18 @@ export function MergeDialog({
       }}
     >
       {merging && (
-        <DialogContent className="sm:max-w-md">
+        <DialogContent>
           {merging.target ? (
             <Confirm
               key={merging.target.id}
               source={merging.source}
               target={merging.target}
+              typed={merging.typed ?? false}
               onBack={() => onChoose(null)}
               onConfirm={onConfirm}
             />
           ) : (
-            <>
-              <DialogHeader>
-                <DialogTitle className="me-8">
-                  <span className="block leading-snug text-balance wrap-anywhere">Merge “{merging.source.name}” into…</span>
-                </DialogTitle>
-                <DialogDescription className="text-pretty">
-                  Everything tagged “{merging.source.name}” takes the tag you pick, and “{merging.source.name}” goes.
-                </DialogDescription>
-              </DialogHeader>
-              <Command label="Tags to merge into" className="-mx-1 w-auto">
-                <CommandInput placeholder="Find a tag" aria-label="Find a tag" />
-                <CommandList>
-                  <CommandEmpty>No tag matches.</CommandEmpty>
-                  <CommandGroup>
-                    {tags
-                      .filter((tag) => tag.id !== merging.source.id)
-                      .sort((a, b) => b.items - a.items || a.name.localeCompare(b.name))
-                      .map((tag) => (
-                        <CommandItem key={tag.id} value={tag.name} onSelect={() => onChoose(tag)}>
-                          <span className="truncate">{tag.name}</span>
-                          <CommandShortcut>
-                            <span className="tracking-normal tabular-nums">{number(tag.items)}</span>
-                          </CommandShortcut>
-                        </CommandItem>
-                      ))}
-                  </CommandGroup>
-                </CommandList>
-              </Command>
-            </>
+            <Pick source={merging.source} tags={tags} onChoose={onChoose} />
           )}
         </DialogContent>
       )}
@@ -85,20 +62,65 @@ export function MergeDialog({
   );
 }
 
+/** The other tags, the ones with names like this one's first: they are the likely duplicates. */
+function Pick({ source, tags, onChoose }: { source: CountedTag; tags: CountedTag[]; onChoose: (target: CountedTag) => void }) {
+  const others = tags
+    .filter((tag) => tag.id !== source.id)
+    .map((tag) => ({ tag, score: alike(source.name, tag.name) }))
+    .sort((a, b) => b.score - a.score || b.tag.items - a.tag.items || a.tag.name.localeCompare(b.tag.name));
+  const groups = [
+    { heading: "Similar names", tags: others.filter((one) => one.score > 0) },
+    { heading: "Every other tag", tags: others.filter((one) => one.score === 0) },
+  ].filter((group) => group.tags.length > 0);
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle className="me-8">
+          <span className="block leading-snug text-balance wrap-anywhere">Merge “{source.name}” into…</span>
+        </DialogTitle>
+        <DialogDescription>Pick the tag to keep.</DialogDescription>
+      </DialogHeader>
+      <Command label="Tags to merge into" className="-mx-1 w-auto">
+        <CommandInput placeholder="Find a tag" aria-label="Find a tag" />
+        <CommandList>
+          <CommandEmpty>No tag matches.</CommandEmpty>
+          {groups.map((group) => (
+            <CommandGroup key={group.heading} heading={groups.length > 1 ? group.heading : undefined}>
+              {group.tags.map(({ tag }) => (
+                <CommandItem key={tag.id} value={tag.name} onSelect={() => onChoose(tag)}>
+                  <span className="truncate">{tag.name}</span>
+                  <CommandShortcut>
+                    <span className="tracking-normal tabular-nums">{number(tag.items)}</span>
+                  </CommandShortcut>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          ))}
+        </CommandList>
+      </Command>
+    </>
+  );
+}
+
 function Confirm({
   source,
   target,
+  typed,
   onBack,
   onConfirm,
 }: {
   source: CountedTag;
   target: CountedTag;
+  typed: boolean;
   onBack: () => void;
   onConfirm: (source: CountedTag, target: CountedTag, total: number) => void;
 }) {
   // How many items carry both; null until it has been counted.
   const [both, setBoth] = useState<number | null>(source.items === 0 || target.items === 0 ? 0 : null);
   const [failed, setFailed] = useState(false);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const confirm = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (source.items === 0 || target.items === 0) return;
@@ -113,16 +135,14 @@ function Confirm({
     };
   }, [source.id, source.items, target.id, target.items]);
 
-  const moving = both === null ? null : source.items - both;
-  const total = moving === null ? null : target.items + moving;
-  const counted = total !== null;
-  const mergeButton = useRef<HTMLButtonElement>(null);
-
-  // Enter merges, once the numbers are on screen to be read.
+  // Picked from the list, Enter merges once the numbers are there to be read.
+  // Asked for by typing a taken name, the Enter that saved the name is still
+  // under the finger: the cursor waits on Cancel.
+  const counted = both !== null;
   useEffect(() => {
-    if (counted) mergeButton.current?.focus();
-  }, [counted]);
-  const file = fileLine(source, target);
+    if (typed) cancel.current?.focus();
+    else if (counted) confirm.current?.focus();
+  }, [typed, counted]);
 
   return (
     <>
@@ -132,34 +152,25 @@ function Confirm({
             Merge “{source.name}” into “{target.name}”?
           </span>
         </DialogTitle>
-        <DialogDescription render={<div />} className="flex flex-col gap-2 wrap-anywhere">
-          <p className="text-pretty">
-            Everything tagged “{source.name}” will be tagged “{target.name}” instead, and “{source.name}” goes.
-          </p>
-          {/* Held open while the count is read, so the buttons do not move. */}
-          <p aria-live="polite" className="min-h-5 text-pretty text-foreground">
-            {failed
-              ? "The items could not be counted. Close this and try again."
-              : moving === null || total === null || both === null
-                ? ""
-                : source.items === 0
-                  ? `Nothing is tagged “${source.name}”, so “${target.name}” stays on ${items(target.items)}.`
-                  : moving === 0
-                    ? `Everything tagged “${source.name}” already carries “${target.name}”, so it stays on ${items(target.items)}.`
-                    : `${items(moving)} ${moving === 1 ? "takes" : "take"} “${target.name}”${
-                        both ? `, and ${number(both)} more already ${both === 1 ? "carries" : "carry"} both` : ""
-                      }. “${target.name}” will be on ${items(total)}.`}
-          </p>
-          {file && <p className="text-pretty">{file}</p>}
-          <p className="text-pretty">A merge can’t be undone.</p>
+        {/* Held open while the count is read, so the buttons do not move. */}
+        <DialogDescription aria-live="polite" className="min-h-10">
+          {failed ? "The items could not be counted. Close this and try again." : both === null ? "" : mergeLine(source, target, both)}
         </DialogDescription>
       </DialogHeader>
       <DialogFooter>
-        <Button variant="ghost" className="sm:me-auto" onClick={onBack}>
-          Pick another tag
-        </Button>
-        <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-        <Button ref={mergeButton} disabled={total === null} onClick={() => total !== null && onConfirm(source, target, total)}>
+        {!typed && (
+          <Button variant="ghost" className="sm:me-auto" onClick={onBack}>
+            Back
+          </Button>
+        )}
+        <DialogClose ref={cancel} render={<Button variant="outline" />}>
+          Cancel
+        </DialogClose>
+        <Button
+          ref={confirm}
+          disabled={both === null}
+          onClick={() => both !== null && onConfirm(source, target, target.items + source.items - both)}
+        >
           Merge tags
         </Button>
       </DialogFooter>

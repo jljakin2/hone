@@ -362,6 +362,16 @@ function MenuDrawer({
         initialFocus={false}
         finalFocus={false}
         selectable={false}
+        // A mouse press in a menu's drawer is held by the drawer, which
+        // watches for a drag, so the click lands on the drawer and not on the
+        // item under the pointer. Pass it on. A finger's tap needs no help.
+        onClick={(event) => {
+          if (event.target !== event.currentTarget) return
+          document
+            .elementFromPoint(event.clientX, event.clientY)
+            ?.closest<HTMLElement>("[role^='menuitem']")
+            ?.click()
+        }}
         className={cn(
           search &&
             "bottom-(--keyboard-inset)! [--drawer-content-height:calc(100dvh-6rem-var(--keyboard-inset))]! max-h-none!"
