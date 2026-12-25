@@ -220,6 +220,7 @@ function InboxView({ children }: { children?: React.ReactNode }) {
       id: "file",
       label: "File as",
       icon: <ShapesIcon aria-hidden="true" />,
+      takes: true,
       choices: kinds.map((kind) => ({ value: kind as string, label: kindLabels[kind], mark: markOf({ kind }) })),
       onChoose: (value) => {
         const kind = kinds.find((one) => one === value);

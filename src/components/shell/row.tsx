@@ -2,7 +2,7 @@
 
 import { CopyIcon, EllipsisIcon, ExternalLinkIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Keys } from "@/components/command-menu/keys";
 import { focusUndo, showStatus } from "@/components/shell/bar-status";
@@ -64,6 +64,8 @@ export type RowAction = {
   none?: string;
   onChoose?: (value: string) => void;
   onSelect?: () => void;
+  /** Choosing takes the row from the list, so the cursor goes to the next one. */
+  takes?: boolean;
 };
 
 function modKey(event: React.KeyboardEvent) {
@@ -85,7 +87,7 @@ const menuButton = (row: Element | null | undefined) =>
   [...(row?.querySelectorAll<HTMLElement>("[data-row-menu]") ?? [])].find((button) => button.offsetParent) ?? null;
 
 /**
- * The one list (decision 0044). Each row is a single line, 36px on a computer
+ * The one list (decision 0045). Each row is a single line, 36px on a computer
  * and 44px under a thumb. Its words start on the x of the page's title, with
  * the mark of what it is hanging in the margin before them; one quiet fact
  * follows the title directly; its tags, only as many as fit whole, sit against
@@ -133,6 +135,8 @@ export function Rows({
   const after = useRef<HTMLElement | null>(null);
   // What a menu item asked for, done when the menu has closed.
   const then = useRef<(() => void) | null>(null);
+  // Such an item was picked: where the cursor goes next is its own business.
+  const acted = useRef(false);
 
   const links = () => [...(list.current?.querySelectorAll<HTMLAnchorElement>("a[data-row-link]") ?? [])];
   const linkOf = (id: string) => list.current?.querySelector<HTMLAnchorElement>(`[data-row="${id}"] a[data-row-link]`) ?? null;
@@ -144,6 +148,7 @@ export function Rows({
   function openMenu(item: RowItem, anchor: HTMLElement) {
     after.current = null;
     then.current = null;
+    acted.current = false;
     setMenu({ item, anchor });
     setOpen(true);
   }
@@ -163,6 +168,24 @@ export function Rows({
     after.current = next;
     onRemove?.(item);
     next?.focus();
+  }
+
+  // A sheet on a phone closes without saying when it has gone: what a menu item asked for runs then all the same.
+  useEffect(() => {
+    if (open || !then.current) return;
+    const wait = setTimeout(() => {
+      const next = then.current;
+      then.current = null;
+      next?.();
+    }, 250);
+    return () => clearTimeout(wait);
+  }, [open]);
+
+  /** The row after this one, for the cursor when an action takes the row from the list. */
+  function leave(item: RowItem) {
+    const all = links();
+    const at = all.indexOf(linkOf(item.id)!);
+    after.current = all[at + 1] ?? all[at - 1] ?? null;
   }
 
   async function copy(item: RowItem) {
@@ -383,6 +406,7 @@ export function Rows({
           const next = then.current;
           then.current = null;
           if (next) return next();
+          if (acted.current) return;
           const to = after.current ?? linkOf(menu.item.id);
           if (to?.isConnected) to.focus();
         }}
@@ -430,6 +454,7 @@ export function Rows({
                                 <DropdownMenuItem
                                   key={choice.value}
                                   onClick={() => {
+                                    if (action.takes) leave(menu.item);
                                     setOpen(false);
                                     action.onChoose?.(choice.value);
                                   }}
@@ -443,7 +468,14 @@ export function Rows({
                         </DropdownMenuSubContent>
                       </DropdownMenuSub>
                     ) : (
-                      <DropdownMenuItem key={action.id} onClick={() => (then.current = action.onSelect ?? null)}>
+                      <DropdownMenuItem
+                        key={action.id}
+                        onClick={() => {
+                          then.current = action.onSelect ?? null;
+                          acted.current = true;
+                          setOpen(false);
+                        }}
+                      >
                         {action.icon}
                         {action.label}
                       </DropdownMenuItem>

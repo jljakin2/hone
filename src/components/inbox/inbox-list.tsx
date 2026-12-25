@@ -18,7 +18,7 @@ export const captureTitle = (card: Card) => card.title.trim() || firstLine(card.
 
 /**
  * The inbox in the one list: a row per capture, newest first (decisions 0019
- * and 0044). A row shows the writer's own title, or else their first line,
+ * and 0045). A row shows the writer's own title, or else their first line,
  * small marks for links and images, and when it was added; the whole row
  * opens it. Each working folder from a vault's inbox is a group under its own
  * name (0039). `children` is the server's pile streaming in, with its

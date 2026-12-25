@@ -21,7 +21,7 @@ import {
 // Menu. The item, link, separator and sub-menu parts were written by hand in
 // the same style: the registry was out of reach when they were needed.
 //
-// The one menu pattern (decision 0044), for the workspace menu, a row's menu,
+// The one menu pattern (decision 0045), for the workspace menu, a row's menu,
 // a filter, a sort and a page's menu alike: 224px wide unless it says
 // otherwise; items 32px tall (44px in a phone's drawer); a 16px icon where it
 // helps the eye find the item; the item's key at the right; groups parted by a

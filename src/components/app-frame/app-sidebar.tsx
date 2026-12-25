@@ -85,7 +85,7 @@ function PlaceGroup({ label, children }: { label: string; children: React.ReactN
 const keyHint = "ms-auto group-data-[collapsible=icon]:hidden max-md:hidden";
 
 /**
- * The frame's sidebar (decisions 0002, 0014, 0030, 0042 and 0044): the logo,
+ * The frame's sidebar (decisions 0002, 0014, 0030, 0042 and 0045): the logo,
  * then the two things done from anywhere, New capture and Search, each with
  * its key, as in Linear; then Home and the places the writer works in two
  * named groups, with the inbox's count and the essays in progress under

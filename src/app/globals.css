@@ -68,7 +68,7 @@
      wider than the average letter, so 65 characters take 46ch. */
   --container-measure: 46ch;
 
-  /* The page shell (decision 0044). Every page is one of three types, and its
+  /* The page shell (decision 0045). Every page is one of three types, and its
      width comes from the type, never from the page. A list is 60rem. A
      document is the reading measure at reading size and its gutters, about 70
      characters a line. A canvas has no width: it runs to every edge. */

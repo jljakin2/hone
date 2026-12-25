@@ -1,4 +1,4 @@
-# 0044: One page shell and one list
+# 0045: One page shell and one list
 
 Date: 2026-12-25. Every page had been designed alone: six title styles, four list rows, three date formats, a frame header that held nothing, and menus that each looked different. The owner works at 2000px and on a phone and wants the content first.
 

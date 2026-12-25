@@ -4,7 +4,7 @@ import { SidebarToggle } from "@/components/app-frame/sidebar-toggle";
 import { BarStatus } from "@/components/shell/bar-status";
 
 /**
- * The page shell (decision 0044). Every page is a bar and a body, on one
+ * The page shell (decision 0045). Every page is a bar and a body, on one
  * centre line:
  *
  * - `list`: 60rem, centred. Inbox, Sources, Primitives, Atomic Essays, a tag.
