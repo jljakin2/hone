@@ -9,6 +9,7 @@ import {
   PenLineIcon,
   SearchIcon,
   SquarePenIcon,
+  TagsIcon,
   WaypointsIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -59,6 +60,7 @@ const groups: { label: string; places: PlaceLink[] }[] = [
       { place: "sources", href: "/sources", label: "Sources", icon: LibraryIcon },
       { place: "notecards", href: "/notecards", label: "Primitives", icon: NotebookTextIcon },
       { place: "essays", href: "/essays", label: "Atomic Essays", icon: PenLineIcon },
+      { place: "tags", href: "/tags", label: "Tags", icon: TagsIcon },
     ],
   },
   {
@@ -89,7 +91,7 @@ const keyHint = "ms-auto group-data-[collapsible=icon]:hidden max-md:hidden";
  * then the two things done from anywhere, New capture and Search, each with
  * its key, as in Linear; then Home and the places the writer works in two
  * named groups, with the inbox's count and the essays in progress under
- * Atomic Essays. At its foot, the workspace menu, which holds everything
+ * Atomic Essays, and Tags after them. At its foot, the workspace menu, which holds everything
  * about the workspace and the account and opens upward, and the keys. The top
  * bar belongs to the page. It collapses to an icon rail in the same order, a
  * divider standing in for each group's label, and on a phone it opens as a
