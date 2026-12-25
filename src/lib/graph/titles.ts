@@ -6,7 +6,7 @@
 
 import type { PlacedItem } from "./graph";
 
-/** Never smaller: a title is for reading. */
+/** Never smaller: a title is for reading. Close in it is set larger, by `scale`. */
 export const titleSize = 11;
 export const titleLeading = 13;
 /** The widest a title's line runs before it breaks; it has two lines at most. */
@@ -42,9 +42,10 @@ export function breakTitle(title: string, measure: (text: string) => number): Wo
 /**
  * How far in the graph must be for an item's title to be offered, in doublings
  * of the zoom that shows the whole graph: none from all the way out, the most
- * linked a step in, and every one by the time the graph is close.
+ * linked a step in, and the rest a few at a time over the three steps after,
+ * so the middle of the zoom is not a wall of titles.
  */
-export const titleFrom = (rank: number, count: number) => 0.7 + 1.6 * Math.sqrt(rank / Math.max(1, count));
+export const titleFrom = (rank: number, count: number) => 0.7 + 2.4 * Math.sqrt(rank / Math.max(1, count));
 
 export type Box = [left: number, top: number, right: number, bottom: number];
 
@@ -63,7 +64,7 @@ export type Wanted = Spot & {
 export type Fitted = Wanted & { dx: number; dy: number; side: number };
 
 /** The places a title is tried in, the nearest first: under its node, over it, either side, then each of those a little off. */
-function sidesOf(reach: number, half: number, tall: number): [number, number][] {
+function sidesOf(reach: number, half: number, tall: number, leading: number): [number, number][] {
   const [under, over, beside] = [reach + gap, -reach - gap - tall, reach + gap + half];
   return [
     [0, under],
@@ -78,18 +79,18 @@ function sidesOf(reach: number, half: number, tall: number): [number, number][] 
     [-beside, tall / 2],
     [beside, -tall * 1.5],
     [-beside, -tall * 1.5],
-    [0, under + titleLeading],
-    [0, over - titleLeading],
+    [0, under + leading],
+    [0, over - leading],
     [beside, under],
     [-beside, under],
     [beside, over],
     [-beside, over],
-    [half * 1.4, under + titleLeading],
-    [-half * 1.4, under + titleLeading],
-    [half * 1.4, over - titleLeading],
-    [-half * 1.4, over - titleLeading],
-    [0, under + titleLeading * 2],
-    [0, over - titleLeading * 2],
+    [half * 1.4, under + leading],
+    [-half * 1.4, under + leading],
+    [half * 1.4, over - leading],
+    [-half * 1.4, over - leading],
+    [0, under + leading * 2],
+    [0, over - leading * 2],
     // In a crowd, further off still, ring by ring, before any title is set over another.
     ...[2, 3, 4].flatMap((ring) =>
       Array.from({ length: 12 }, (_, at): [number, number] => {
@@ -141,17 +142,18 @@ class Taken {
  * then over it, then beside it, then a little off each. A small dot may sit
  * behind the words of a weightier neighbour, as on a map a village does behind
  * a city's name. With `every`, as at the closest zoom, none is left out: one
- * with no free place at all goes where it lies over no other title.
+ * with no free place at all goes where it lies over no other title. `scale`
+ * is how much larger than `titleSize` the titles are set.
  */
-export function fitTitles(wanted: Wanted[], nodes: Spot[], covers: Box[], width: number, height: number, every: boolean): Fitted[] {
+export function fitTitles(wanted: Wanted[], nodes: Spot[], covers: Box[], width: number, height: number, every: boolean, scale = 1): Fitted[] {
   const [taken, words] = [new Taken(), new Taken()];
   for (const cover of covers) taken.add(cover, always);
   for (const node of nodes) taken.add([node.x - node.reach, node.y - node.reach, node.x + node.reach, node.y + node.reach], node.item.rank);
   const fitted: Fitted[] = [];
   for (const title of wanted) {
-    const half = title.words.width / 2 + 3;
-    const tall = title.words.lines.length * titleLeading;
-    const sides = sidesOf(title.reach, half, tall);
+    const half = (title.words.width * scale) / 2 + 3;
+    const tall = title.words.lines.length * titleLeading * scale;
+    const sides = sidesOf(title.reach, half, tall, titleLeading * scale);
     const boxAt = (side: number): Box => [title.x + sides[side][0] - half, title.y + sides[side][1] - 1, title.x + sides[side][0] + half, title.y + sides[side][1] + tall];
     const order = sides.map((_, side) => side);
     // Where it was last is tried first, unless it can go back under its node.

@@ -10,7 +10,7 @@ import { type Depth, depths, sharedFrom, stepsFrom } from "@/lib/graph/steps";
 import { type Box, breakTitle, fitTitles, type Spot, titleFrom, titleSize, type Wanted, type Words } from "@/lib/graph/titles";
 import { cn } from "@/lib/utils";
 
-import { type Camera, draw, type DrawnTitle, type Links, type Paint, reachOf, readPaint, stepsIn } from "./draw";
+import { type Camera, draw, type DrawnTitle, type Links, type Paint, reachOf, readPaint, stepsIn, titleScaleOf } from "./draw";
 import { FocusView } from "./focus-view";
 import { type Display, FilterPill, ItemCard, LayersMenu, stride, usual, ZoomPill } from "./map-panels";
 import { MapSearch } from "./map-search";
@@ -28,9 +28,10 @@ const easeInOut = (t: number) => (t < 0.5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 /
 const easeOut = (t: number) => 1 - (1 - t) ** 4;
 export const isStill = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const closest = 5;
+/** As far in as the graph goes: linked nodes, 30 apart on the graph, are 360px apart on the screen. */
+const closest = 12;
 /** From this share of the closest zoom on, no node in view is left without its title. */
-const everyFrom = 0.8;
+const everyFrom = 0.5;
 /** The furthest out, as a share of the zoom that shows the whole graph. */
 const furthest = 0.6;
 /** The whole graph is never shown larger than this: a few items are not blown up to fill a screen. */
@@ -336,7 +337,7 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
         }
         asked.sort((a, b) => (a.order === b.order ? 0 : a.order - b.order));
         for (const title of state.titles.values()) title.on = false;
-        for (const { item, words, dx, dy, side } of fitTitles(asked, spots, state.covers, width, height, every)) {
+        for (const { item, words, dx, dy, side } of fitTitles(asked, spots, state.covers, width, height, every, titleScaleOf(view.zoom))) {
           const strong = item === state.hovered || item === picked || item === grip || Boolean(lit?.[item.index]);
           state.titles.set(item.id, { item, words, alpha: state.titles.get(item.id)?.alpha ?? 0, on: true, strong, dx, dy, side });
         }

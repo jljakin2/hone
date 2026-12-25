@@ -48,11 +48,12 @@ export function NoteRow({ note, when }: { note: Row; when?: React.ReactNode }) {
       <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
         {is && (
           <>
-            <span>{is}</span>
+            <span className="shrink-0">{is}</span>
             <span aria-hidden="true">·</span>
           </>
         )}
-        {when ?? <time dateTime={note.createdAt}>{dateFormat.format(new Date(note.createdAt))}</time>}
+        {/* The tags give way, never the date: a primitive from a vault can have a line of them. */}
+        <span className="shrink-0">{when ?? <time dateTime={note.createdAt}>{dateFormat.format(new Date(note.createdAt))}</time>}</span>
         {note.tags.length > 0 && (
           <>
             <span aria-hidden="true">·</span>

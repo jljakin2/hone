@@ -111,8 +111,15 @@ const smooth = (value: number) => {
   return held * held * (3 - 2 * held);
 };
 
-/** How far a node reaches on the screen. It grows with the zoom, a little slower, so from far off a dot is still a dot. */
-export const reachOf = (item: PlacedItem, zoom: number, nodeSize: number) => Math.max(1.4, item.r * nodeSize * zoom ** 0.62);
+/**
+ * How far a node reaches on the screen. It grows with the zoom, but much more
+ * slowly, as in Obsidian: from far off a dot is still a dot, and close in the
+ * room between nodes opens up faster than the nodes fill it.
+ */
+export const reachOf = (item: PlacedItem, zoom: number, nodeSize: number) => Math.max(1.4, item.r * nodeSize * zoom ** (zoom < 1 ? 0.62 : 0.3));
+
+/** How much larger than their least titles are set: none until the graph is close, then a little with each step in, so the closest view reads easily. */
+export const titleScaleOf = (zoom: number) => Math.min(14 / 11, Math.max(1, 1 + 0.17 * Math.log2(zoom / 4)));
 
 /** How far in the graph is, in doublings of the zoom that shows all of it. */
 export const stepsIn = (zoom: number, whole: number) => Math.log2(zoom / whole);
@@ -291,8 +298,9 @@ export function draw(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
   pen.lineJoin = "round";
   pen.lineWidth = 3;
   pen.strokeStyle = paint.board;
+  const scale = titleScaleOf(camera.zoom);
   for (const strong of [false, true]) {
-    pen.font = `${strong ? 500 : 400} ${titleSize}px ${paint.family}`;
+    pen.font = `${strong ? 500 : 400} ${titleSize * scale}px ${paint.family}`;
     pen.fillStyle = strong ? paint.text : paint.muted;
     for (const title of view.titles) {
       if (title.strong !== strong || title.alpha <= 0.01) continue;
@@ -301,9 +309,9 @@ export function draw(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
       if (x < -80 || x > width + 80 || top < -30 || top > height) continue;
       // A thin halo of the ground, so a title reads where a line or a small dot runs behind it.
       pen.globalAlpha = title.alpha * 0.85;
-      title.words.lines.forEach((line, at) => pen.strokeText(line, x, top + at * titleLeading));
+      title.words.lines.forEach((line, at) => pen.strokeText(line, x, top + at * titleLeading * scale));
       pen.globalAlpha = title.alpha;
-      title.words.lines.forEach((line, at) => pen.fillText(line, x, top + at * titleLeading));
+      title.words.lines.forEach((line, at) => pen.fillText(line, x, top + at * titleLeading * scale));
     }
   }
   pen.globalAlpha = 1;

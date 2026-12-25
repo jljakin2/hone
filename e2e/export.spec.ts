@@ -263,7 +263,7 @@ async function shelvesOf(workspaceId: string) {
   };
 }
 
-test("A21 a vault sorted into folders comes in by its folders and back out byte for byte, and so does one imported before Hone read them, both before and after its notes are re-sorted", async ({
+test("A21 a vault sorted into folders comes in by its folders and back out byte for byte, and so does one imported before Hone read them, which sorts itself when a page opens, in two tabs at once", async ({
   page,
   signedIn,
 }) => {
@@ -311,6 +311,7 @@ test("A21 a vault sorted into folders comes in by its folders and back out byte 
   await unchanged();
 
   // The same vault as the old import left it: every file a note, an idea, linked to its tag files.
+  // Marked sorted for now, so the pages opened below do not sort it before the writer's changes are in.
   for (const table of ["notes", "vault_texts", "tags"] as const) {
     const { error } = await admin.from(table).delete().eq("workspace_id", workspaceId);
     if (error) throw error;
@@ -330,6 +331,7 @@ test("A21 a vault sorted into folders comes in by its folders and back out byte 
           kind: "idea",
           in_inbox: false,
           source_path: file,
+          sorted_at: new Date().toISOString(),
         };
       }),
     )
@@ -348,7 +350,6 @@ test("A21 a vault sorted into folders comes in by its folders and back out byte 
     [...pairs].map((pair) => ({ workspace_id: workspaceId, note_a: pair.split(" ")[0], note_b: pair.split(" ")[1] })),
   );
   if (linked.error) throw linked.error;
-  await unchanged();
 
   // What the writer set by hand since: a kind, a source, and a tag file gathered into an essay, a tag on a template.
   const set = async (name: string, fields: { kind?: string; source?: string }) => {
@@ -371,7 +372,7 @@ test("A21 a vault sorted into folders comes in by its folders and back out byte 
     .insert({ workspace_id: workspaceId, note_id: idOf.get("Primitive")!, tag_id: own.data.id });
   if (tagged.error) throw tagged.error;
 
-  // Notes left open elsewhere while the re-sort moves them under the page: what is typed there is still kept.
+  // Notes left open elsewhere while the sort moves them under the page: what is typed there is still kept.
   const stale = await Promise.all(
     ["Deep focus", "Loose thought"].map(async (name) => {
       const tab = await page.context().newPage();
@@ -381,13 +382,32 @@ test("A21 a vault sorted into folders comes in by its folders and back out byte 
     }),
   );
 
-  await page.goto("/import");
-  await page.getByRole("button", { name: "Sort these" }).click();
-  const result = page.getByRole("region", { name: "Vault sorted" });
-  await expect(row(result, "Tag files")).toHaveText("4, now tags");
+  // Not sorted yet, as the owner's vault was, with a place kept on the graph for a tag file and for a note.
+  const places = await admin.from("map_places").insert(
+    ["unused", "Notes compound"].map((name) => ({ workspace_id: workspaceId, note_id: idOf.get(name)!, x: 1, y: 1 })),
+  );
+  if (places.error) throw places.error;
+  const waiting = await admin.from("notes").update({ sorted_at: null }).eq("workspace_id", workspaceId);
+  if (waiting.error) throw waiting.error;
+
+  // Nothing is pressed: the first pages opened sort it, two at once, and neither shows it unsorted.
+  const second = await page.context().newPage();
+  await Promise.all([page.goto("/import"), second.goto("/notecards")]);
+  const result = page.getByRole("region", { name: "Your vault, sorted" });
+  await expect(row(result, "Tag files")).toHaveText("3, now tags");
   await expect(row(result, "Sources")).toHaveText("5");
-  await expect(row(result, "In the inbox")).toHaveText("2");
-  await expect(result.getByRole("list", { name: "Still primitives" }).getByRole("listitem")).toHaveText(["Primitive", "unused"]);
+  await expect(row(result, "In the inbox")).toHaveText("4");
+  await expect(result.getByRole("list", { name: "Tag files and templates in the inbox" }).getByRole("listitem")).toHaveText(["Primitive", "unused"]);
+  await expect(page.getByRole("button", { name: /sort/i })).toHaveCount(0);
+  for (const tab of [page, second]) await expect(tab.getByRole("alert").filter({ hasText: "could not be sorted" })).toHaveCount(0);
+  // No tag file or template is listed as a primitive, and the graph is to be laid out again.
+  const listed = second.getByRole("main").getByRole("link", { name: "Notes compound" });
+  await expect(listed).toBeVisible();
+  for (const name of ["unused", "Primitive", "mastery", "Book"]) {
+    await expect(second.getByRole("main").getByRole("link", { name, exact: true })).toHaveCount(0);
+  }
+  await second.close();
+  expect((await admin.from("map_places").select("id").eq("workspace_id", workspaceId)).data).toEqual([]);
 
   const resorted = await shelvesOf(workspaceId);
   expect(resorted).toEqual({
@@ -396,8 +416,9 @@ test("A21 a vault sorted into folders comes in by its folders and back out byte 
       ...shelved.notes,
       "The first draft": { ...plain, kind: "question" },
       "On habits": { ...plain, kind: "source", type: "article", source: "A friend" },
-      unused: { ...plain, kind: "idea" },
-      Primitive: { ...plain, kind: "idea", tags: ["mastery", "mine"] },
+      // What had to stay a note waits in the inbox, and is not a primitive.
+      unused: { ...plain, kind: "idea", inbox: true },
+      Primitive: { ...plain, kind: "idea", inbox: true, tags: ["mastery", "mine"] },
     },
     texts: shelved.texts.filter((file) => !/(unused|Primitive)\.md$/.test(file)),
     tags: ["action-biased", "mastery", "mine", "productivity", "unused"],
@@ -418,10 +439,10 @@ test("A21 a vault sorted into folders comes in by its folders and back out byte 
   const reset = await admin.from("notes").update({ source_page: null }).in("id", stale.map(({ name }) => idOf.get(name)!));
   if (reset.error) throw reset.error;
 
-  // Run again there is nothing left to sort, and only what was set by hand differs on the way out.
+  // Opened again there is nothing left to sort, and only what was set by hand differs on the way out.
   await page.reload();
   await expect(page.getByRole("heading", { name: "Import a vault" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sort these" })).toHaveCount(0);
+  expect((await shelvesOf(workspaceId)).notes).toEqual(resorted.notes);
   await set("The first draft", { kind: "story" });
   await admin.from("note_tags").delete().eq("tag_id", own.data.id);
   original.set("2. 🌊 Source/Articles/On habits.md", "---\nsource: A friend\n---\n# On habits\n");

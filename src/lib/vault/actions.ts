@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { imageBucket, imageLimits } from "@/lib/notes/images";
-import { isKind } from "@/lib/notes/kinds";
+import { isKind, isSourceType } from "@/lib/notes/kinds";
 import { noteLabel } from "@/lib/notes/label";
 import { everyPage } from "@/lib/supabase/every-page";
 import { signedInClient, workspaceId, type Client } from "@/lib/supabase/signed-in";
@@ -14,7 +14,8 @@ import { exportPageSize, type ExportNote, type ExportText, type ExportVaultFile 
 import { fileBucket, fileLimits, parseFileRows } from "./files";
 import type { AlreadyHere } from "./plan";
 import { planResort, type StoredNote } from "./resort";
-import type { ShelfCounts } from "./shelf-counts";
+import { shelfOf } from "./shelf";
+import { countShelves, type ShelfCounts } from "./shelf-counts";
 
 export type NotesResult = { notes: number; tags: number } | { error: string };
 export type TextsResult = { texts: number; tags: number } | { error: string };
@@ -166,30 +167,15 @@ const storedNote = (row: StoredRow): StoredNote => ({
   sorted: row.sorted_at !== null,
 });
 
-/** How the imported notes not sorted yet would sort, from their folders alone. Null when there are none. */
-export async function getWaitingToSort(): Promise<ShelfCounts | null> {
-  const supabase = await signedInClient();
-  const workspace = await workspaceId(supabase);
-  const rows = await everyPage((from, to) =>
-    supabase
-      .from("notes")
-      .select(storedColumns)
-      .eq("workspace_id", workspace)
-      .not("source_path", "is", null)
-      .is("sorted_at", null)
-      .order("id")
-      .range(from, to),
-  );
-  return rows.length ? planResort(rows.map(storedNote), []).counts : null;
-}
-
-/** What the re-sort did: how many files sit on each shelf, and the tag files and templates that had to stay notes. */
-export type SortResult = { counts: ShelfCounts; stillNotes: { id: string; title: string }[] } | { error: string };
+/** Whether the sort went through. */
+export type SortResult = { sorted: true } | { error: string };
 
 /**
- * Re-sorts the notes imported before Hone knew the vault's folders, in one
- * step: all of them or none. Notes sorted already are left as they are, so
- * running it again changes nothing.
+ * Sorts the notes imported before Hone knew the vault's folders, in one step:
+ * all of them or none. The app runs it by itself when a page opens and finds
+ * some waiting (decision 0043). Notes sorted already are left as they are, and
+ * the database sorts one workspace at a time, so running it again, or from two
+ * tabs at once, changes nothing more.
  */
 export async function sortImportedNotes(): Promise<SortResult> {
   const supabase = await signedInClient();
@@ -210,16 +196,50 @@ export async function sortImportedNotes(): Promise<SortResult> {
     ),
     textPaths(supabase, workspace),
   ]);
-  const stored = [...waiting, ...sorted].map(storedNote);
-  const { resort, counts } = planResort(stored, texts);
+  const { resort } = planResort([...waiting, ...sorted].map(storedNote), texts);
 
-  const { data, error } = await supabase.rpc("sort_vault_notes", { p_workspace_id: workspace, p_sort: resort });
+  const { error } = await supabase.rpc("sort_vault_notes", { p_workspace_id: workspace, p_sort: resort });
   if (error) return { error: unexpected };
 
-  revalidatePath("/", "layout");
-  const kept = new Set(data as string[]);
-  const stillNotes = stored.filter((note) => kept.has(note.id)).map(({ id, title }) => ({ id, title }));
-  return { counts, stillNotes: stillNotes.sort((a, b) => a.title.localeCompare(b.title)) };
+  // Nothing is revalidated here: the page that asked reads itself again, and shows nothing until it has.
+  return { sorted: true };
+}
+
+/** What is here from the vault, shelf by shelf, and the tag files and templates that had to stay notes. Null with no vault. */
+export type VaultShelves = { counts: ShelfCounts; inInbox: { id: string; title: string }[] } | null;
+
+export async function getVaultShelves(): Promise<VaultShelves> {
+  const supabase = await signedInClient();
+  const workspace = await workspaceId(supabase);
+  const [notes, texts] = await Promise.all([
+    everyPage((from, to) =>
+      supabase
+        .from("notes")
+        .select("id, title, source_path, kind, in_inbox, source_type")
+        .eq("workspace_id", workspace)
+        .not("source_path", "is", null)
+        .order("id")
+        .range(from, to),
+    ),
+    everyPage((from, to) =>
+      supabase.from("vault_texts").select("shelf").eq("workspace_id", workspace).order("id").range(from, to),
+    ),
+  ]);
+  if (!notes.length && !texts.length) return null;
+
+  const shelved = notes.map((note) => ({
+    path: note.source_path!,
+    kind: isKind(note.kind) ? note.kind : null,
+    inInbox: note.in_inbox,
+    sourceType: isSourceType(note.source_type) ? note.source_type : null,
+  }));
+  return {
+    counts: countShelves(shelved, texts.map(({ shelf }) => ({ shelf: shelf === "tag" ? "tag" : "template" }))),
+    inInbox: notes
+      .filter((note) => note.in_inbox && ["tag", "template"].includes(shelfOf(note.source_path!)?.name ?? ""))
+      .map(({ id, title }) => ({ id, title }))
+      .sort((a, b) => a.title.localeCompare(b.title)),
+  };
 }
 
 /** Records one batch of images already in the bucket. A path already here, in any case, is left alone. */
