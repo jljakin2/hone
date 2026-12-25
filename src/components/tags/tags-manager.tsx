@@ -4,10 +4,11 @@ import { ArrowDownIcon, ArrowUpIcon, PlusIcon, SearchIcon, TagIcon } from "lucid
 import { cn } from "cn";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useLayoutEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
 
 import { DeleteDialog } from "@/components/tags/delete-dialog";
 import { MergeDialog, type Merging } from "@/components/tags/merge-dialog";
+import { blockWidth, columnGap, columnsFor as columnsIn, longestOf, useRoom } from "@/components/tags/room";
 import { NameField, NameNote } from "@/components/tags/name-field";
 import { TagMenu } from "@/components/tags/tag-menu";
 import { offerUndo, tellKept } from "@/components/tags/undo";
@@ -32,66 +33,6 @@ const newRow = "new";
 
 const byName = (a: CountedTag, b: CountedTag) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true });
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-
-// The list runs in as many columns as the screen has room for, each as wide
-// as the longest name needs and no taller than the screen, so reading from A
-// to Z never means scrolling down one column and back up for the next. Tags
-// past one screenful go on in a second set of the same columns, under a line
-// that says which tags they are.
-const columnGap = 24;
-const rowHeight = 37;
-/** A row around its name: its padding, the menu, the count and the gaps between them. */
-const rowChrome = 112;
-const nameWidthMax = 280;
-const columnWidthMin = 232;
-const columnsMax = 5;
-/** One column alone is given this much: a name and its count stay in one glance. */
-const oneColumnWidth = 560;
-const footRoom = 24;
-
-/** The room the list has: how wide a column is, how many fit across and how many rows fit down. */
-type Room = { width: number; column: number; across: number; down: number };
-
-const blockWidth = (room: Room, columns: number) =>
-  columns === 1 ? Math.min(room.width, oneColumnWidth) : columns * room.column + (columns - 1) * columnGap;
-
-/** Measures the room, again whenever the window, the fonts or the longest name change. */
-function useRoom(frame: React.RefObject<HTMLElement | null>, longest: string) {
-  const [room, setRoom] = useState<Room | null>(null);
-  useLayoutEffect(() => {
-    const within = frame.current;
-    if (!within) return;
-    const measure = () => {
-      const width = within.clientWidth;
-      const probe = document.createElement("span");
-      probe.className = "invisible absolute text-sm font-medium whitespace-nowrap";
-      probe.textContent = longest;
-      within.append(probe);
-      const name = Math.min(Math.ceil(probe.getBoundingClientRect().width) + 1, nameWidthMax);
-      probe.remove();
-      const column = Math.max(columnWidthMin, name + rowChrome);
-      const phone = window.matchMedia("(max-width: 767.98px)").matches;
-      const across = phone ? 1 : Math.max(1, Math.min(columnsMax, Math.floor((width + columnGap) / (column + columnGap))));
-      // Where the list starts on the page, whatever it is scrolled to.
-      const start = within.querySelector("[data-list-start]") ?? within;
-      const top = start.getBoundingClientRect().top + window.scrollY;
-      const down = Math.max(6, Math.floor((window.innerHeight - top - footRoom) / rowHeight));
-      setRoom((now) =>
-        now && now.width === width && now.column === column && now.across === across && now.down === down ? now : { width, column, across, down },
-      );
-    };
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(within);
-    window.addEventListener("resize", measure);
-    void document.fonts.ready.then(measure);
-    return () => {
-      watch.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [frame, longest]);
-  return room;
-}
 
 type Change =
   | { type: "rename"; id: string; name: string }
@@ -137,10 +78,8 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
     .filter((tag) => !typed || tag.name.toLowerCase().includes(typed))
     .sort(sort.by === "name" ? (a, b) => turn * byName(a, b) : (a, b) => turn * (a.items - b.items) || byName(a, b));
 
-  // By letters, which is close enough to choose the name to measure.
-  const longest = shown.reduce((longest, tag) => (tag.name.length > longest.length ? tag.name : longest), "");
-  const room = useRoom(frame, longest);
-  const columnsFor = (count: number) => (room ? Math.max(1, Math.min(room.across, Math.ceil(count / room.down))) : 1);
+  const room = useRoom(frame, longestOf(shown.map((tag) => tag.name)));
+  const columnsFor = (count: number) => columnsIn(room, count);
   const columns = columnsFor(visible.length);
   // Every tag in one long column where only one fits; else a screenful at a time.
   const perScreen = room && room.across > 1 ? room.across * room.down : Infinity;
@@ -151,12 +90,18 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
       tags,
       // The last screenful is spread over the same columns, so no column stands alone.
       rows: Math.ceil(tags.length / (from > 0 ? columns : columnsFor(tags.length))),
-      range: `${number(from + 1)}–${number(from + tags.length)} of ${number(visible.length)}`,
+      // By name, a screenful is known by its letters; by use, by where it stands in the count.
+      range:
+        sort.by === "name"
+          ? [...new Set([tags[0], tags[tags.length - 1]].map((tag) => tag.name.slice(0, 1).toLocaleUpperCase()))].join(" to ")
+          : `${number(from + 1)}–${number(from + tags.length)} of ${number(visible.length)}`,
     });
   }
   // The page's head is as wide as the whole list, so it stays put while a search narrows what is under it.
-  const headWidth = room ? blockWidth(room, columnsFor(shown.length)) : undefined;
-  const listWidth = room ? blockWidth(room, columns) : undefined;
+  const allColumns = columnsFor(shown.length);
+  const headWidth = room ? blockWidth(room, allColumns) : undefined;
+  // What a search leaves stays in the list's own first columns, under the title, so typing moves nothing sideways.
+  const listWidth = room && allColumns > 1 ? columns * room.column + (columns - 1) * columnGap : headWidth;
 
   const rowLinks = () => [...(list.current?.querySelectorAll<HTMLElement>("[data-tag] a") ?? [])];
   const rowLink = (id: string) => list.current?.querySelector<HTMLElement>(`[data-tag="${id}"] a`);
@@ -408,9 +353,9 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
           )}
 
           {(visible.length > 0 || adding) && (
-            // The rule is as wide as the columns under it, and centred as they are.
+            // The rule is as wide as the columns under it.
             <div
-              className="mx-auto grid w-full border-b"
+              className="grid w-full border-b"
               style={{ maxWidth: listWidth, columnGap, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
             >
               {Array.from({ length: columns }, (_, column) => (
@@ -447,11 +392,11 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
             </EmptyHeader>
           </Empty>
         ) : (
-          <div ref={list} data-list-start="" className="mx-auto -mt-5 flex w-full flex-col" style={{ maxWidth: listWidth }}>
+          <div ref={list} className="-mt-5 flex w-full flex-col" style={{ maxWidth: listWidth }}>
             {adding && (
               <div
                 className="relative flex min-h-11 items-center gap-2 ps-3 pe-1.5 md:min-h-9 md:pe-3"
-                style={{ maxWidth: room && columns > 1 ? room.column : undefined }}
+                style={{ maxWidth: room && allColumns > 1 ? room.column : undefined }}
               >
                 <NameField
                   label="Name the new tag"

@@ -96,10 +96,20 @@ function Pick({ source, tags, onChoose }: { source: CountedTag; tags: CountedTag
     .filter((tag) => tag.id !== source.id)
     .map((tag) => ({ tag, score: alike(source.name, tag.name) }))
     .sort((a, b) => b.score - a.score || b.tag.items - a.tag.items || a.tag.name.localeCompare(b.tag.name));
-  const groups = [
-    { heading: "Similar names", tags: others.filter((one) => one.score > 0) },
-    { heading: "Every other tag", tags: others.filter((one) => one.score === 0) },
-  ].filter((group) => group.tags.length > 0);
+  const [typed, setTyped] = useState("");
+  // Typed for, the tags are one list, best answer first: the very name always leads and takes Enter.
+  const answers = others
+    .map((one) => ({ ...one, found: found(one.tag.name, typed) }))
+    .filter((one) => one.found > 0)
+    .sort((a, b) => b.found - a.found);
+  const groups = (
+    typed.trim()
+      ? [{ heading: "", tags: answers }]
+      : [
+          { heading: "Similar names", tags: others.filter((one) => one.score > 0) },
+          { heading: "Every other tag", tags: others.filter((one) => one.score === 0) },
+        ]
+  ).filter((group) => group.tags.length > 0);
 
   return (
     <>
@@ -109,8 +119,9 @@ function Pick({ source, tags, onChoose }: { source: CountedTag; tags: CountedTag
         </DialogTitle>
         <DialogDescription>Pick the tag to keep.</DialogDescription>
       </DialogHeader>
-      <Command label="Tags to merge into" filter={found} className="-mx-1 w-auto">
-        <CommandInput placeholder="Find a tag" aria-label="Find a tag" />
+      {/* The list is put in order here, so the menu must not sort it again. */}
+      <Command label="Tags to merge into" shouldFilter={false} className="-mx-1 w-auto">
+        <CommandInput placeholder="Find a tag" aria-label="Find a tag" value={typed} onValueChange={setTyped} />
         <CommandList>
           <CommandEmpty>No tag matches.</CommandEmpty>
           {groups.map((group) => (

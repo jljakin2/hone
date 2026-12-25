@@ -1,8 +1,5 @@
 "use client";
 
-import { cn } from "cn";
-import { usePathname } from "next/navigation";
-
 import { useUndoKey } from "@/components/tags/undo";
 import { Toaster, ToastStack } from "@/components/ui/toast";
 
@@ -12,15 +9,13 @@ import { Toaster, ToastStack } from "@/components/ui/toast";
  * it is about rather than in a far corner of a wide screen.
  */
 export function TagsFrame({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
   useUndoKey();
-  const list = pathname === "/tags";
   return (
     <Toaster>
       <div className="flex w-full flex-1 flex-col gap-6">
         {children}
-        {/* Under the middle of the list, which is centred; at the start of a tag's own page. */}
-        <ToastStack className={cn(list && "self-center")} />
+        {/* Under the middle of the page, where the list is centred. */}
+        <ToastStack className="self-center" />
       </div>
     </Toaster>
   );

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 
 import { ChipLinks } from "@/components/notes/chip-links";
 import { NoteList } from "@/components/notes/note-list";
+import { ListWide } from "@/components/tags/room";
 import { TagHeader } from "@/components/tags/tag-header";
 import { kindPlurals, kinds, type Kind } from "@/lib/notes/kinds";
 import { isUuid, param } from "@/lib/notes/note-input";
@@ -34,7 +35,7 @@ export async function TagScreen({ params, searchParams }: Pick<PageProps<"/tags/
   const current = chips.find((chip) => chip.value === asked)?.value;
 
   return (
-    <>
+    <ListWide names={tags.map((one) => one.name)}>
       <TagHeader key={tag.id} tag={tag} tags={tags} />
       <div className="flex flex-col gap-3">
         <ChipLinks label="Kinds" name="kind" path={`/tags/${tag.id}`} total={notes.length} chips={chips} current={current} />
@@ -44,6 +45,6 @@ export async function TagScreen({ params, searchParams }: Pick<PageProps<"/tags/
           empty="Nothing has this tag yet."
         />
       </div>
-    </>
+    </ListWide>
   );
 }
