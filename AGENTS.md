@@ -19,6 +19,8 @@ The assistant may offer; it never does the thinking. It can surface the writer's
 - Done means the blocking checks pass and a separate agent has shown every checklist line true in the running app. A card that changes nothing the app does (docs, process, checks) needs no agent.
 - `.claude/skills/hone-gm/SKILL.md` is the procedure. The owner also has a personal skill called `gm`; it is for other repos. In this repo, follow only the files under `.claude/skills/hone-*`.
 - The owner tests every card by opening the pull request's preview link. Only the owner merges.
+- Pull requests reach the owner ready to merge in any order, back to back. Cards that touch the same files are stacked or merged into each other, with every conflict resolved, before the owner hears about them. Never give the owner a merge order.
+- When the agent owes work, it does the work. It does not list it for the owner.
 
 ## Stack
 
@@ -49,6 +51,7 @@ The interface and motion skills are copied into the repository so cloud sessions
 ## Rules for code
 
 - **Proof is the running app.** A separate agent shows every checklist line true in the running app. Write an automated test only for: a second user cannot read or change the first user's rows; a vault survives import and export unchanged; anything that has lost the owner's words before. Its name goes in your report.
+- **Proof for the writer's words.** A card about keeping the writer's words is proved by trying to lose them: network cut, reload, closed tab, two tabs, sign-out, every way of selecting and deleting.
 - **Tests already here.** They still run. When a card's change breaks one that guards none of those three, delete it and name it in your report. Do not repair it and do not write its replacement.
 - **Types.** No `any` to get past an error. No `@ts-ignore` without a comment saying why.
 - **Data.** Every note and every piece belongs to a workspace. Every table in an exposed schema has row-level security on, with a test that a second user cannot read or change the first user's rows.
@@ -70,6 +73,9 @@ The product must not look like a vibe-coded app. The owner's direction is in `do
 - A subagent in a cloud session often cannot reach Mobbin when the session that started it can. The coordinating session runs the searches and puts the references in the builder's brief.
 - If the Mobbin connector is not available to the coordinating session either, say so and stop on any card that changes a screen. Do not design from memory.
 - Show design work as images in the conversation, never as a file path for the owner to open. Show a logo or a screen in the real places it will be used (the site, a phone, the desktop app, the landing page, an ad), not on an abstract test board.
+- Screens are judged at the owner's size, 2000px wide and dark, and on a phone, with test data shaped like the owner's vault files (date line, Tags line, repeated title, Source section).
+- A screen shows its content first. Occasional tools open from the bar, a menu or a panel. New pages are built from `src/components/shell`.
+- Polish rounds go to the screens where the owner reads and writes. Any other screen gets one critic pass and ships.
 
 ## Checks
 
