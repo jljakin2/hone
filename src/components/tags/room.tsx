@@ -7,24 +7,18 @@ import { useLayoutEffect, useState } from "react";
 // to Z never means scrolling down one column and back up for the next. Tags
 // past one screenful go on in a second set of the same columns, under a line
 // that says which tags they are.
+/** As the shell's list parts its columns (`gap-x-step-5`). */
 export const columnGap = 24;
-const rowHeight = 37;
-/** A row around its name: its padding, the menu, the count and the gaps between them. */
-const rowChrome = 112;
+const rowHeight = 36;
+/** A row around its name: its padding, the count and the gaps between them. */
+const rowChrome = 72;
 const nameWidthMax = 280;
 const columnWidthMin = 232;
 const columnsMax = 5;
-/** One column alone is given this much: a name and its count stay in one glance. */
-const oneColumnWidth = 560;
 const footRoom = 24;
-/** The Tags page's title, search and headings, above its list. */
-const headHeight = 78;
 
 /** The room the list has: how wide a column is, how many fit across and how many rows fit down. */
 export type Room = { width: number; column: number; across: number; down: number };
-
-export const blockWidth = (room: Room, columns: number) =>
-  columns === 1 ? Math.min(room.width, oneColumnWidth) : columns * room.column + (columns - 1) * columnGap;
 
 /** Measures the room, again whenever the window, the fonts or the longest name change. */
 export function useRoom(frame: React.RefObject<HTMLElement | null>, longest: string) {
@@ -44,7 +38,7 @@ export function useRoom(frame: React.RefObject<HTMLElement | null>, longest: str
       const phone = window.matchMedia("(max-width: 767.98px)").matches;
       const across = phone ? 1 : Math.max(1, Math.min(columnsMax, Math.floor((width + columnGap) / (column + columnGap))));
       // Where the list starts on the page, whatever it is scrolled to.
-      const top = within.getBoundingClientRect().top + window.scrollY + headHeight;
+      const top = within.getBoundingClientRect().top + window.scrollY;
       const down = Math.max(6, Math.floor((window.innerHeight - top - footRoom) / rowHeight));
       setRoom((now) =>
         now && now.width === width && now.column === column && now.across === across && now.down === down ? now : { width, column, across, down },

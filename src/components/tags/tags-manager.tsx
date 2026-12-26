@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, SearchIcon, TagIcon } from "lucide-react";
+import { MergeIcon, PencilIcon, PlusIcon, TagIcon } from "lucide-react";
 import { cn } from "cn";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -8,26 +8,36 @@ import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from
 
 import { DeleteDialog } from "@/components/tags/delete-dialog";
 import { MergeDialog, type Merging } from "@/components/tags/merge-dialog";
-import { blockWidth, columnGap, columnsFor as columnsIn, longestOf, useRoom } from "@/components/tags/room";
+import { BarAction, type ListChoice, ListControls, type ListQuery } from "@/components/shell/list-controls";
+import { Page } from "@/components/shell/page";
+import { type RowItem, Rows } from "@/components/shell/row";
+import { columnGap, columnsFor as columnsIn, longestOf, useRoom } from "@/components/tags/room";
 import { NameField, NameNote } from "@/components/tags/name-field";
-import { TagMenu } from "@/components/tags/tag-menu";
 import { offerUndo, tellKept } from "@/components/tags/undo";
 import { items, number } from "@/components/tags/words";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { parseTagName } from "@/lib/notes/note-input";
 import { createTag, deleteTag, type KeptNote, mergeTags, renameTag, restoreTag, undoMerge } from "@/lib/tags/actions";
 import { nameProblem } from "@/lib/tags/names";
 import type { CountedTag } from "@/lib/tags/queries";
 
-// The Tags page (decision 0044): every tag in one quiet list, with how many
-// items carry it. A tag is renamed in its row, merged into another, deleted,
-// or made new, from the row's menu or the keyboard. A merge and a delete can
-// both be undone.
+// The Tags page (decisions 0044 and 0051): every tag in the shell's one list,
+// with how many items carry it, under a bar that holds its search, its order
+// and New tag. A tag is renamed in its row, merged into another, deleted, or
+// made new, from the row's menu or the keyboard. A merge and a delete can both
+// be undone.
 
-/** The list is sorted by clicking a column's heading; again turns it round. */
-type Sort = { by: "name" | "items"; down: boolean };
+/** The orders the bar offers. The most used come first until the writer says otherwise. */
+const sorts: ListChoice = {
+  key: "sort",
+  label: "Sort",
+  choices: [
+    { value: "used", label: "Most used" },
+    { value: "name", label: "Name" },
+    { value: "unused", label: "Least used" },
+  ],
+};
 
 const newRow = "new";
 
@@ -56,8 +66,8 @@ function changed(tags: CountedTag[], change: Change): CountedTag[] {
 export function TagsManager({ tags }: { tags: CountedTag[] }) {
   const [shown, apply] = useOptimistic(tags, changed);
   const [, startTransition] = useTransition();
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<Sort>({ by: "items", down: true });
+  // The search and the order, as the bar's controls keep them.
+  const [query, setQuery] = useState<ListQuery>({});
   // The row being renamed, or the new row, with what is typed in it.
   const [editing, setEditing] = useState<{ id: string; value: string } | null>(null);
   // What went wrong, under the row it went wrong in, or above the list.
@@ -72,11 +82,11 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
   const focusNext = useRef<string | null>(null);
   const problemId = useId();
 
-  const typed = query.trim().toLowerCase();
-  const turn = sort.down ? -1 : 1;
+  const typed = (query.q ?? "").toLowerCase();
+  const sort = query.sort ?? "used";
   const visible = shown
     .filter((tag) => !typed || tag.name.toLowerCase().includes(typed))
-    .sort(sort.by === "name" ? (a, b) => turn * byName(a, b) : (a, b) => turn * (a.items - b.items) || byName(a, b));
+    .sort(sort === "name" ? byName : (a, b) => (sort === "used" ? b.items - a.items : a.items - b.items) || byName(a, b));
 
   const room = useRoom(frame, longestOf(shown.map((tag) => tag.name)));
   const columnsFor = (count: number) => columnsIn(room, count);
@@ -90,21 +100,22 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
       tags,
       // The last screenful is spread over the same columns, so no column stands alone.
       rows: Math.ceil(tags.length / (from > 0 ? columns : columnsFor(tags.length))),
-      // By name, a screenful is known by its letters; by use, by where it stands in the count.
+      // By name, a screenful is known by its letters; by use, by which way the counts run.
       range:
-        sort.by === "name"
+        sort === "name"
           ? [...new Set([tags[0], tags[tags.length - 1]].map((tag) => tag.name.slice(0, 1).toLocaleUpperCase()))].join(" to ")
-          : `${number(from + 1)}–${number(from + tags.length)} of ${number(visible.length)}`,
+          : sort === "used"
+            ? "Used less"
+            : "Used more",
     });
   }
-  // The page's head is as wide as the whole list, so it stays put while a search narrows what is under it.
-  const allColumns = columnsFor(shown.length);
-  const headWidth = room ? blockWidth(room, allColumns) : undefined;
-  // What a search leaves stays in the list's own first columns, under the title, so typing moves nothing sideways.
-  const listWidth = room && allColumns > 1 ? columns * room.column + (columns - 1) * columnGap : headWidth;
 
-  const rowLinks = () => [...(list.current?.querySelectorAll<HTMLElement>("[data-tag] a") ?? [])];
-  const rowLink = (id: string) => list.current?.querySelector<HTMLElement>(`[data-tag="${id}"] a`);
+  // What a search leaves stays in the list's own first columns, under the title, so a name and its count stay in one glance.
+  const allColumns = columnsFor(shown.length);
+  const listWidth = room && allColumns > columns ? columns * ((room.width + columnGap) / allColumns) - columnGap : undefined;
+
+  const rowLinks = () => [...(list.current?.querySelectorAll<HTMLElement>("a[data-row-link]") ?? [])];
+  const rowLink = (id: string) => list.current?.querySelector<HTMLElement>(`[data-row="${id}"] a[data-row-link]`);
 
   useEffect(() => {
     if (!focusNext.current) return;
@@ -167,7 +178,7 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
 
     setEditing(null);
     setProblem(null);
-    setQuery("");
+    setQuery((now) => ({ ...now, q: undefined }));
     startTransition(async () => {
       const result = await createTag(name);
       if ("error" in result) {
@@ -225,16 +236,20 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
     });
   }
 
-  function onRowKey(event: React.KeyboardEvent<HTMLElement>, tag: CountedTag) {
+  /** The keys a row takes besides the list's own: across the columns, and what its menu does. */
+  function onRowKey(event: React.KeyboardEvent<HTMLElement>) {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
-    const at = visible.findIndex((one) => one.id === tag.id);
+    const link = (event.target as Element).closest?.("a[data-row-link]");
+    const id = link?.closest("[data-row]")?.getAttribute("data-row");
+    const tag = visible.find((one) => one.id === id);
+    if (!link || !tag) return;
     const go = (to: HTMLElement | null | undefined) => {
       event.preventDefault();
       to?.focus();
     };
     /** The row at the same height one column over, where the list runs in columns. */
     const across = (way: 1 | -1) => {
-      const from = event.currentTarget.getBoundingClientRect();
+      const from = link.getBoundingClientRect();
       const beside = rowLinks()
         .map((link) => ({ link, box: link.getBoundingClientRect() }))
         .filter(({ box }) => way * (box.left - from.left) > 1)
@@ -242,18 +257,10 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
       return beside[0]?.link;
     };
     switch (event.key) {
-      case "ArrowDown":
-        return go(visible[at + 1] && rowLink(visible[at + 1].id));
-      case "ArrowUp":
-        return go(visible[at - 1] && rowLink(visible[at - 1].id));
       case "ArrowRight":
         return go(across(1));
       case "ArrowLeft":
         return go(across(-1));
-      case "Home":
-        return go(visible[0] && rowLink(visible[0].id));
-      case "End":
-        return go(visible.at(-1) && rowLink(visible.at(-1)!.id));
       case "e":
       case "F2":
         event.preventDefault();
@@ -269,115 +276,61 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
   }
 
   const adding = editing?.id === newRow;
-  const heading = (by: Sort["by"], label: string) => (
-    <SortButton
-      label={label}
-      down={sort.by === by ? sort.down : null}
-      // Names start at A; counts start at the most used.
-      onClick={() => setSort(sort.by === by ? { by, down: !sort.down } : { by, down: by === "items" })}
-    />
-  );
-
   const note = (id: string, save: string) => <NameNote id={problemId} problem={problem?.id === id ? problem.message : null} save={save} />;
-  const rows = new Map(
-    visible.map((tag) => [
-      tag.id,
-      <li key={tag.id} data-tag={tag.id} className="pb-px">
-        <TagRow
-          tag={tag}
-          editing={editing?.id === tag.id ? editing.value : null}
-          describedBy={problem?.id === tag.id ? problemId : undefined}
-          note={note(tag.id, "Save")}
-          onKeyDown={(event) => onRowKey(event, tag)}
-          onSave={(name) => saveName(tag, name)}
-          onCancel={() => stopEditing(tag.id)}
-          onRename={() => rename(tag)}
-          onMerge={() => startMerge(tag)}
-          onDelete={() => setDeleting(tag)}
-        />
-      </li>,
-    ]),
-  );
+  const tagOf = (item: RowItem) => visible.find((tag) => tag.id === item.id);
+  const row = (tag: CountedTag): RowItem => ({
+    id: tag.id,
+    href: `/tags/${tag.id}`,
+    title: tag.name,
+    kind: "Tag",
+    end: (
+      <>
+        {number(tag.items)}
+        <span className="sr-only"> {tag.items === 1 ? "item" : "items"}</span>
+      </>
+    ),
+    removable: true,
+    replace:
+      editing?.id === tag.id ? (
+        <>
+          <NameField
+            label={`Rename ${tag.name}`}
+            save="Save"
+            value={editing.value}
+            describedBy={problem?.id === tag.id ? problemId : undefined}
+            onSave={(name) => saveName(tag, name)}
+            onCancel={() => stopEditing(tag.id)}
+          />
+          {note(tag.id, "Save")}
+        </>
+      ) : undefined,
+  });
 
   return (
-    <div ref={frame} className="flex w-full flex-1 flex-col">
+    <Page
+      type="list"
+      title="Tags"
+      count={shown.length > 0 ? number(shown.length) : undefined}
+      list={
+        <ListControls
+          path="/tags"
+          query={query}
+          onChange={setQuery}
+          search={shown.length > 0 ? "Search tags" : undefined}
+          sort={shown.length > 1 ? sorts : undefined}
+          found={{ shown: visible.length, all: shown.length }}
+        >
+          <BarAction ref={newButton} label="New tag" icon={<PlusIcon aria-hidden="true" />} onClick={addNew} />
+        </ListControls>
+      }
+    >
       {/* Until the room is measured the list has no shape to be drawn in. */}
-      <div className={cn("mx-auto flex w-full flex-1 flex-col gap-6", !room && "invisible")} style={{ maxWidth: headWidth }}>
-        {/* The title, the search and the headings stay while the list scrolls under them. */}
-        <div className="sticky top-bar z-10 -mx-1 -mt-3 flex flex-col gap-3 bg-background px-1 pt-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="flex flex-1 items-baseline gap-2 text-xl font-semibold tracking-tight text-balance">
-              Tags
-              {shown.length > 0 && (
-                <span className="text-sm font-normal tracking-normal text-muted-foreground tabular-nums">
-                  {typed ? `${number(visible.length)} of ${number(shown.length)}` : number(shown.length)}
-                  <span className="sr-only">{typed ? " match" : " in all"}</span>
-                </span>
-              )}
-            </h1>
-            {shown.length > 0 && (
-              <InputGroup className="max-md:order-last md:w-64">
-                <InputGroupAddon>
-                  <SearchIcon aria-hidden="true" />
-                </InputGroupAddon>
-                <InputGroupInput
-                  type="search"
-                  aria-label="Search tags"
-                  placeholder="Search tags"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape" && query) {
-                      event.stopPropagation();
-                      setQuery("");
-                    }
-                    // Down from the field goes into the list.
-                    if (event.key === "ArrowDown" && visible[0]) {
-                      event.preventDefault();
-                      rowLink(visible[0].id)?.focus();
-                    }
-                  }}
-                />
-              </InputGroup>
-            )}
-            <Button ref={newButton} size="sm" onClick={addNew}>
-              <PlusIcon data-icon="inline-start" aria-hidden="true" />
-              New tag
-            </Button>
-          </div>
-
-          {problem && problem.id === null && (
-            <p role="alert" className="text-sm text-pretty text-destructive">
-              {problem.message}
-            </p>
-          )}
-
-          {(visible.length > 0 || adding) && (
-            // The rule is as wide as the columns under it.
-            <div
-              className="grid w-full border-b"
-              style={{ maxWidth: listWidth, columnGap, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
-            >
-              {Array.from({ length: columns }, (_, column) => (
-                <div
-                  key={column}
-                  // One heading is enough for a screen reader and for Tab; the others are for the eye.
-                  aria-hidden={column > 0}
-                  inert={column > 0}
-                  className="flex items-center justify-between pb-1 ps-1 md:pe-1"
-                >
-                  {heading("name", "Tag")}
-                  {/* On a phone a row ends with its menu, so the count sits a menu's width in. */}
-                  <span className="max-md:me-11.5">{heading("items", "Items")}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <p role="status" className="sr-only">
-          {typed ? `${number(visible.length)} of ${number(shown.length)} tags match.` : ""}
-        </p>
+      <div ref={frame} className={cn("flex w-full flex-1 flex-col", !room && "invisible")}>
+        {problem && problem.id === null && (
+          <p role="alert" className="pb-step-2 text-ui text-pretty text-destructive">
+            {problem.message}
+          </p>
+        )}
 
         {shown.length === 0 && !adding ? (
           <Empty>
@@ -392,12 +345,9 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
             </EmptyHeader>
           </Empty>
         ) : (
-          <div ref={list} className="-mt-5 flex w-full flex-col" style={{ maxWidth: listWidth }}>
+          <div ref={list} className="flex w-full flex-col" style={{ maxWidth: listWidth }} onKeyDown={onRowKey}>
             {adding && (
-              <div
-                className="relative flex min-h-11 items-center gap-2 ps-3 pe-1.5 md:min-h-9 md:pe-3"
-                style={{ maxWidth: room && allColumns > 1 ? room.column : undefined }}
-              >
+              <div className="relative flex min-h-touch items-center gap-step-2 md:min-h-row">
                 <NameField
                   label="Name the new tag"
                   placeholder="Tag name"
@@ -411,39 +361,40 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
               </div>
             )}
 
-            {visible.length > 0
-              ? screens.map((screen, at) => (
-                  <div key={screen.tags[0].id} className="flex flex-col">
-                    {at > 0 && (
-                      <p aria-hidden="true" className="mt-3 border-t px-3 pt-3 pb-1 text-xs text-muted-foreground tabular-nums">
-                        {screen.range}
-                      </p>
-                    )}
-                    <ul
-                      aria-label={screens.length > 1 ? `Tags ${screen.range}` : "Tags"}
-                      // Down each column, then across to the next.
-                      className="grid grid-flow-col"
-                      style={{
-                        columnGap,
-                        gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-                        gridTemplateRows: `repeat(${screen.rows}, auto)`,
-                      }}
-                    >
-                      {screen.tags.map((tag) => rows.get(tag.id))}
-                    </ul>
-                  </div>
-                ))
-              : !adding && (
-                  <div className="flex flex-col items-start gap-2 px-3 py-8">
-                    <p className="text-sm text-pretty text-muted-foreground wrap-anywhere">No tag matches “{query.trim()}”.</p>
-                    {parseTagName(query) && (
-                      <Button variant="outline" size="sm" onClick={() => saveNew(query)}>
-                        <PlusIcon data-icon="inline-start" aria-hidden="true" />
-                        <span className="max-w-60 truncate">Create “{parseTagName(query)}”</span>
-                      </Button>
-                    )}
-                  </div>
-                )}
+            {visible.length > 0 ? (
+              <Rows
+                label="Tags"
+                now={0}
+                columns={columns}
+                sections={screens.map((screen, at) => ({
+                  id: screen.tags[0].id,
+                  // The first screenful needs no name; the ones after it say which tags they are.
+                  label: at > 0 ? screen.range : undefined,
+                  items: screen.tags.map(row),
+                }))}
+                onRemove={(item) => setDeleting(tagOf(item) ?? null)}
+                actions={(item) => {
+                  const tag = tagOf(item);
+                  if (!tag) return [];
+                  return [
+                    { id: "rename", label: "Rename", icon: <PencilIcon aria-hidden="true" />, keys: "E", onSelect: () => rename(tag) },
+                    { id: "merge", label: "Merge into…", icon: <MergeIcon aria-hidden="true" />, keys: "M", onSelect: () => startMerge(tag) },
+                  ];
+                }}
+              />
+            ) : (
+              !adding && (
+                <div className="flex flex-col items-start gap-step-2 py-step-6">
+                  <p className="text-ui text-pretty text-muted-foreground wrap-anywhere">No tag matches “{query.q}”.</p>
+                  {parseTagName(query.q ?? "") && (
+                    <Button variant="outline" size="sm" onClick={() => saveNew(query.q ?? "")}>
+                      <PlusIcon data-icon="inline-start" aria-hidden="true" />
+                      <span className="max-w-60 truncate">Create “{parseTagName(query.q ?? "")}”</span>
+                    </Button>
+                  )}
+                </div>
+              )
+            )}
           </div>
         )}
       </div>
@@ -467,84 +418,6 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
         }}
         onConfirm={merge}
       />
-    </div>
-  );
-}
-
-/** A column's heading, which sorts by it. `down` is its direction when the list is sorted by it. */
-function SortButton({ label, down, onClick }: { label: string; down: boolean | null; onClick: () => void }) {
-  const Arrow = down ? ArrowDownIcon : ArrowUpIcon;
-  return (
-    <Button
-      variant="muted"
-      size="xs"
-      aria-label={`Sort by ${label.toLowerCase()}${down === null ? "" : down ? ", descending now" : ", ascending now"}`}
-      aria-pressed={down !== null}
-      onClick={onClick}
-    >
-      {label}
-      {down !== null && <Arrow data-icon="inline-end" aria-hidden="true" />}
-    </Button>
-  );
-}
-
-/**
- * One tag: its name opens what carries it, and its menu shows when the row is
- * pointed at or holds the cursor. Renamed, the name becomes a field where it
- * stood and the rest of the row stays.
- */
-function TagRow({
-  tag,
-  editing,
-  describedBy,
-  note,
-  onKeyDown,
-  onSave,
-  onCancel,
-  onRename,
-  onMerge,
-  onDelete,
-}: {
-  tag: CountedTag;
-  /** What is in the field while the name is being changed, else null. */
-  editing: string | null;
-  describedBy: string | undefined;
-  /** What shows under the row while its name is being changed. */
-  note: React.ReactNode;
-  onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
-  onSave: (name: string) => void;
-  onCancel: () => void;
-  onRename: () => void;
-  onMerge: () => void;
-  onDelete: () => void;
-}) {
-  return (
-    <div className="group/row relative flex min-h-11 items-center gap-2 rounded-md ps-3 pe-1.5 hover:bg-accent has-[[aria-expanded=true]]:bg-accent has-[a:focus-visible]:bg-accent has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50 has-[form]:bg-transparent md:min-h-9 md:pe-3">
-      {editing === null ? (
-        <>
-          {/* The link covers the whole row, under its menu. */}
-          <Link
-            href={`/tags/${tag.id}`}
-            title={tag.name}
-            onKeyDown={onKeyDown}
-            className="min-w-0 flex-1 truncate text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-md"
-          >
-            {tag.name}
-          </Link>
-          <div className="relative flex shrink-0 items-center transition-opacity duration-100 max-md:order-last md:opacity-0 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100 md:group-has-[[aria-expanded=true]]/row:opacity-100">
-            <TagMenu name={tag.name} onRename={onRename} onMerge={onMerge} onDelete={onDelete} />
-          </div>
-        </>
-      ) : (
-        <>
-          <NameField label={`Rename ${tag.name}`} save="Save" value={editing} describedBy={describedBy} onSave={onSave} onCancel={onCancel} />
-          {note}
-        </>
-      )}
-      <span className="w-10 shrink-0 text-end text-sm text-muted-foreground tabular-nums max-md:group-has-[form]/row:hidden">
-        {number(tag.items)}
-        <span className="sr-only"> {tag.items === 1 ? "item" : "items"}</span>
-      </span>
-    </div>
+    </Page>
   );
 }

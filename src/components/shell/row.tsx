@@ -35,8 +35,8 @@ export type RowItem = {
   title: string;
   /** Said quietly in place of a title that is empty. */
   untitled?: string;
-  /** What it is, or how far along, drawn in the margin before its words. */
-  mark: MarkOf;
+  /** What it is, or how far along, drawn in the margin before its words. Left out where every row is the same thing. */
+  mark?: MarkOf;
   /** What it is, in a word, for a screen reader and for what is said when it is deleted. */
   kind: string;
   /** One quiet fact straight after the title: where it came from, how far along it is. Left out on a phone. */
@@ -46,6 +46,10 @@ export type RowItem = {
   tags?: RowTag[];
   /** When it was last changed. */
   at?: string;
+  /** In a list with no dates, the quiet fact at a row's right end, such as how many things carry a tag. */
+  end?: React.ReactNode;
+  /** Stands in for the row's words and its actions while it is being changed where it is, such as a field to rename it in. */
+  replace?: React.ReactNode;
   /** Whether Delete is offered. */
   removable?: boolean;
 };
@@ -57,6 +61,8 @@ export type RowAction = {
   id: string;
   label: string;
   icon: React.ReactNode;
+  /** The key that does it from the row, shown beside it. The list that passes it binds it. */
+  keys?: string;
   choices?: { value: string; label: string; mark?: MarkOf }[];
   /** The choice the row is on now, ticked. */
   value?: string;
@@ -107,8 +113,11 @@ export function Rows({
   actions,
   opening,
   margin = true,
+  columns = 1,
   className,
 }: {
+  /** How many columns each section runs in, read down one and then the next: for rows that are a name and a number. */
+  columns?: number;
   /** False for a list inside a document, whose margin on a phone has no room for the marks: there they are left out. */
   margin?: boolean;
   /** The list's name, for a screen reader. */
@@ -294,10 +303,25 @@ export function Rows({
               <span className="font-normal tabular-nums">{section.items.length}</span>
             </h2>
           )}
-          <ul aria-label={section.label ? undefined : label} aria-labelledby={section.label ? `rows-${section.id}` : undefined}>
+          <ul
+            aria-label={section.label ? undefined : label}
+            aria-labelledby={section.label ? `rows-${section.id}` : undefined}
+            className={cn(columns > 1 && "gap-x-step-5")}
+            style={columns > 1 ? { columnCount: columns } : undefined}
+          >
             {section.items.map((item) => {
               const tags = fitTags(item.tags ?? []);
               const menuOpen = open && menu?.item.id === item.id;
+              // In columns nothing hangs in a margin: the next column is there.
+              const inColumn = columns > 1 && "-ms-step-2 break-inside-avoid ps-step-2";
+              if (item.replace !== undefined) {
+                // What stands in for a row may hang below it, as a note under a field does, so nothing here is clipped.
+                return (
+                  <li key={item.id} data-row={item.id} className={cn("relative -ms-8 flex h-touch items-center gap-step-3 ps-8 md:h-row", inColumn)}>
+                    {item.replace}
+                  </li>
+                );
+              }
               return (
                 <li
                   key={item.id}
@@ -307,10 +331,11 @@ export function Rows({
                   className={cn(
                     "group/row relative -ms-8 flex h-touch items-center gap-step-3 rounded-md ps-8 [content-visibility:auto]",
                     !margin && "max-md:ms-0 max-md:ps-0",
+                    inColumn,
                     " pointer-coarse:[-webkit-touch-callout:none] pointer-coarse:select-none pointer-fine:-me-step-2 pointer-fine:pe-step-2 pointer-fine:hover:bg-accent has-[a:focus-visible]:bg-accent has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/60 has-[a:focus-visible]:ring-inset data-held:bg-accent md:h-row",
                   )}
                 >
-                  <Mark of={item.mark} className={cn("absolute start-step-2", !margin && "max-md:hidden")} />
+                  {item.mark && <Mark of={item.mark} className={cn("absolute start-step-2", !margin && "max-md:hidden")} />}
                   <span className="sr-only">{item.kind}:</span>
                   {/* Stretched over the row, so a click anywhere on it, or Enter, opens it. */}
                   <Link
@@ -343,6 +368,11 @@ export function Rows({
                           <span className="sr-only"> more tags</span>
                         </span>
                       )}
+                    </span>
+                  )}
+                  {!dated && item.end !== undefined && (
+                    <span className="shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums pointer-fine:group-focus-within/row:invisible pointer-fine:group-hover/row:invisible pointer-fine:group-data-held/row:invisible">
+                      {item.end}
                     </span>
                   )}
                   {dated && (
@@ -489,6 +519,11 @@ export function Rows({
                       >
                         {action.icon}
                         {action.label}
+                        {action.keys && (
+                          <DropdownMenuShortcut>
+                            <Keys keys={action.keys} joined />
+                          </DropdownMenuShortcut>
+                        )}
                       </DropdownMenuItem>
                     ),
                   )}

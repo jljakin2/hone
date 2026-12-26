@@ -17,7 +17,7 @@ function Command({
   className,
   variant = "default",
   ...props
-}: React.ComponentProps<typeof CommandPrimitive> & { variant?: "default" | "inline" }) {
+}: React.ComponentProps<typeof CommandPrimitive> & { variant?: "default" | "inline" | "finder" }) {
   return (
     <CommandPrimitive
       data-slot="command"
@@ -25,6 +25,8 @@ function Command({
         "flex size-full flex-col",
         // Inline, it is a field inside another bar and brings no surface of its own.
         variant === "default" && "overflow-hidden rounded-xl! bg-popover p-1 text-popover-foreground",
+        // The finder's field, list and foot run edge to edge, parted by lines.
+        variant === "finder" && "overflow-hidden bg-popover text-popover-foreground",
         className
       )}
       {...props}
@@ -39,21 +41,30 @@ function CommandDialog({
   description = "Search for a command to run...",
   children,
   className,
+  finder = false,
   ...props
 }: Omit<DialogPrimitive.Root.Props, "children"> & {
   title?: string
   description?: string
   className?: string
+  /**
+   * For the app's one finder: the page behind it is dimmed and not blurred, it
+   * opens and closes at once, since a key does both, and on a phone it is the
+   * whole screen, a sheet as tall as the page.
+   */
+  finder?: boolean
   children: React.ReactNode
 }) {
   return (
     <DialogPrimitive.Root {...props}>
       <DialogPortal>
-        <DialogOverlay />
+        <DialogOverlay clear={finder} className={cn(finder && "duration-0")} />
         <DialogPrimitive.Popup
           data-slot="dialog-content"
           className={cn(
             "fixed top-[max(1rem,12vh)] left-1/2 z-50 flex w-full max-w-[calc(100%-2rem)] -translate-x-1/2 flex-col overflow-hidden rounded-xl bg-popover text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none transition duration-100 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 motion-reduce:data-ending-style:scale-100 motion-reduce:data-starting-style:scale-100 data-starting-style:opacity-0 sm:max-w-xl",
+            finder &&
+              "shadow-lg duration-0 data-ending-style:scale-100 data-starting-style:scale-100 max-md:inset-0 max-md:top-0 max-md:left-0 max-md:h-dvh max-md:max-w-none max-md:translate-x-0 max-md:rounded-none max-md:ring-0",
             className
           )}
         >
@@ -152,12 +163,17 @@ function CommandSeparator({
 function CommandItem({
   className,
   children,
+  quiet = false,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Item>) {
+}: React.ComponentProps<typeof CommandPrimitive.Item> & {
+  /** For a row that is not a thing or a command, such as the way to the rest of a group. */
+  quiet?: boolean
+}) {
   return (
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
+        quiet && "text-muted-foreground",
         "group/command-item relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm max-md:min-h-11 outline-hidden select-none in-data-[slot=dialog-content]:rounded-lg! data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-muted data-[selected=true]:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[selected=true]:*:[svg]:text-foreground",
         className
       )}
@@ -171,13 +187,18 @@ function CommandItem({
 
 function CommandShortcut({
   className,
+  fact = false,
   ...props
-}: React.ComponentProps<"span">) {
+}: React.ComponentProps<"span"> & {
+  /** Words in place of keys: what the row's thing is, said quietly at its right end. */
+  fact?: boolean
+}) {
   return (
     <span
       data-slot="command-shortcut"
       className={cn(
-        "ms-auto text-xs tracking-widest text-muted-foreground group-data-[selected=true]/command-item:text-foreground",
+        "ms-auto text-xs text-muted-foreground",
+        fact ? "truncate leading-5" : "tracking-widest group-data-[selected=true]/command-item:text-foreground",
         className
       )}
       {...props}
