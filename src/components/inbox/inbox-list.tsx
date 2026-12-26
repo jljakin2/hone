@@ -3,7 +3,9 @@
 import { ImageIcon, LinkIcon } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
+import { ClearSearch } from "@/components/shell/list-controls";
 import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
+import { Kbd } from "@/components/ui/kbd";
 import { type RowAction, type RowItem, Rows, type RowSection } from "@/components/shell/row";
 import { urlsIn } from "@/lib/links/preview-text";
 import { firstLine } from "@/lib/notes/label";
@@ -28,7 +30,6 @@ export function InboxList({
   searched,
   onOpen,
   onAdd,
-  onClearSearch,
   onRemove,
   actions,
   opening,
@@ -46,7 +47,6 @@ export function InboxList({
   /** Opens a row in place of following its link, so a capture just made is saved first. */
   onOpen?: (id: string) => void;
   onAdd: () => void;
-  onClearSearch: () => void;
   /** The row being opened, held pressed until its page comes. */
   opening?: string | null;
   children?: React.ReactNode;
@@ -80,16 +80,21 @@ export function InboxList({
       {arrived &&
         !cards.length &&
         (searched ? (
-          <ListEmpty action={<EmptyAction onClick={onClearSearch}>Clear search</EmptyAction>}>Nothing matches “{searched}”.</ListEmpty>
+          <ListEmpty action={<ClearSearch />}>Nothing matches “{searched}”.</ListEmpty>
         ) : (
+          // The sidebar and the bar both offer New capture with its key, so here the key is only named; a phone shows neither, and gets the button.
           <ListEmpty
             action={
-              <EmptyAction keys="N" onClick={onAdd}>
-                New capture
-              </EmptyAction>
+              <span className="md:hidden">
+                <EmptyAction onClick={onAdd}>New capture</EmptyAction>
+              </span>
             }
           >
             Thoughts you catch wait here until you file them.
+            <span className="max-md:hidden">
+              {" "}
+              Press <Kbd>N</Kbd> to catch one.
+            </span>
           </ListEmpty>
         ))}
       {children}

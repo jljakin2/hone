@@ -18,6 +18,7 @@ import { isEditable } from "@/components/inbox/editable";
 import { BarStatus } from "@/components/shell/bar-status";
 import { Found } from "@/components/shell/count";
 import { Mark, type MarkOf } from "@/components/shell/mark";
+import { EmptyAction } from "@/components/shell/list-empty";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Combobox,
@@ -62,6 +63,18 @@ export type ListChoice = { key: string; label: string; choices: Choice[] };
 // in the document, hidden; React runs their effects' cleanup while they are
 // hidden, so only the list on screen holds this.
 let focusField: (() => void) | null = null;
+// The search field of the list on screen, emptied with its query.
+let emptyField: (() => void) | null = null;
+
+/**
+ * "Clear search", after a list's "Nothing matches" line: the field and the
+ * query are emptied together and the cursor is left in the field, as the
+ * field's own cross does.
+ */
+export function ClearSearch() {
+  return <EmptyAction onClick={() => emptyField?.()}>Clear search</EmptyAction>;
+}
+
 
 /** Puts the cursor in the search field of the list on screen. False when there is none. */
 export function focusListSearch() {
@@ -189,6 +202,18 @@ export function ListControls({
   }
 
   useEffect(() => () => clearTimeout(typed.current), []);
+
+  useEffect(() => {
+    if (!search) return;
+    const empty = () => {
+      type("");
+      focusField?.();
+    };
+    emptyField = empty;
+    return () => {
+      if (emptyField === empty) emptyField = null;
+    };
+  });
 
   // Runs again when a kept page comes back on screen, which autoFocus would not.
   useEffect(() => {

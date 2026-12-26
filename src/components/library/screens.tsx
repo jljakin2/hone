@@ -5,7 +5,7 @@ import { cache } from "react";
 
 import { NewPrimitive, NoPrimitives } from "@/components/library/new-primitive";
 import { type NoteRow, NoteRows, type NoteSection } from "@/components/library/note-rows";
-import { BarAction, type Choice, ListControls, type ListChoice, type ListFilter, ListViews } from "@/components/shell/list-controls";
+import { BarAction, type Choice, ClearSearch, ListControls, type ListChoice, type ListFilter, ListViews } from "@/components/shell/list-controls";
 import { ControlsSkeleton } from "@/components/shell/controls-skeleton";
 import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { markOf } from "@/components/shell/mark";
@@ -31,12 +31,20 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title);
 const lastChangedFirst = (a: { updatedAt: string }, b: { updatedAt: string }) => b.updatedAt.localeCompare(a.updatedAt);
 
-/** A search or a filter found nothing: say what was asked, and offer the way back. */
-function NothingMatches({ path, query, keep, what }: { path: string; query: ListQuery; keep: string[]; what: string }) {
+/** A search or a filter found nothing: say what was asked, filters by name, and offer the way back. */
+function NothingMatches({ path, query, keep, what, filters = [] }: { path: string; query: ListQuery; keep: string[]; what: string; filters?: string[] }) {
   const kept = Object.fromEntries(keep.map((key) => [key, query[key]]));
+  const named = new Intl.ListFormat("en-GB", { type: "conjunction" }).format(filters);
+  if (query.q) {
+    return (
+      <ListEmpty action={<ClearSearch />}>
+        Nothing matches “{query.q}”{named && ` in ${named}`}.
+      </ListEmpty>
+    );
+  }
   return (
-    <ListEmpty action={<EmptyAction href={listHref(path, kept)}>Clear {query.q ? "search" : "filters"}</EmptyAction>}>
-      {query.q ? `Nothing matches “${query.q}”.` : `No ${what} match these filters.`}
+    <ListEmpty action={<EmptyAction href={listHref(path, kept)}>Clear filters</EmptyAction>}>
+      No {what} match {named || "these filters"}.
     </ListEmpty>
   );
 }
@@ -173,7 +181,10 @@ export async function PrimitivesList({ searchParams }: { searchParams: SearchPar
 
   if (!notes.length) {
     if (query.q || query.kind || query.tag) {
-      return <NothingMatches path={primitivesPath} query={query} keep={["show", "sort"]} what={query.show ? "loose ends" : "primitives"} />;
+      const filters = [query.kind && kindLabels[query.kind as Kind], tags.find((tag) => tag.id === query.tag)?.name].flatMap((name) => (name ? [name] : []));
+      return (
+        <NothingMatches path={primitivesPath} query={query} keep={["show", "sort"]} what={query.show ? "loose ends" : "primitives"} filters={filters} />
+      );
     }
     return query.show ? (
       <ListEmpty action={<EmptyAction href={primitivesPath}>Show all primitives</EmptyAction>}>
@@ -273,7 +284,10 @@ export async function SourcesList({ searchParams }: { searchParams: SearchParams
       </ListEmpty>
     );
   }
-  if (!shown.length) return <NothingMatches path={sourcesPath} query={query} keep={["sort"]} what="sources" />;
+  if (!shown.length) {
+    const type = types.find((one) => one.value === query.type)?.label;
+    return <NothingMatches path={sourcesPath} query={query} keep={["sort"]} what="sources" filters={type ? [type] : []} />;
+  }
 
   const item = (source: (typeof shown)[number]): NoteRow => ({
     id: source.id,
@@ -401,7 +415,13 @@ export async function TagScreen({ params, searchParams }: { params: Promise<{ id
             Nothing has this tag yet. Add it from a primitive’s own page.
           </ListEmpty>
         ) : !shown.length ? (
-          <NothingMatches path={path} query={query} keep={["sort"]} what="things" />
+          <NothingMatches
+            path={path}
+            query={query}
+            keep={["sort"]}
+            what="things"
+            filters={shelves.flatMap((choice) => (choice.value === query.kind ? [choice.label] : []))}
+          />
         ) : (
           <NoteRows
             label={`Tagged ${tag.name}`}

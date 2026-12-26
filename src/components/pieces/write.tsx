@@ -10,6 +10,7 @@ import {
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
 
+import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { SidePanel } from "@/components/shell/side-panel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -213,7 +214,12 @@ export function Write({
         <ClaimField key={pieceId} pieceId={pieceId} claim={claim} />
 
         <div className="flex flex-col pt-step-5">
-          {!points.length && (
+          {!points.length && !apart.length && (
+            <ListEmpty action={<EmptyAction href={`/pieces/${pieceId}`}>Go to Ideas</EmptyAction>}>
+              There is nothing to write under yet. A paragraph starts from an idea or a gathered primitive.
+            </ListEmpty>
+          )}
+          {!points.length && apart.length > 0 && (
             <p className="pb-step-5 text-ui text-muted-foreground text-pretty">
               No order yet. Draw arrows between cards on{" "}
               <Link

@@ -7,7 +7,7 @@ import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from
 
 import { DeleteDialog } from "@/components/tags/delete-dialog";
 import { MergeDialog, type Merging } from "@/components/tags/merge-dialog";
-import { BarAction, type ListChoice, ListControls, type ListQuery } from "@/components/shell/list-controls";
+import { BarAction, ClearSearch, type ListChoice, ListControls, type ListQuery } from "@/components/shell/list-controls";
 import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { Page } from "@/components/shell/page";
 import { type RowItem, Rows } from "@/components/shell/row";
@@ -379,6 +379,7 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
                 <ListEmpty
                   action={
                     <>
+                      <ClearSearch />
                       {parseTagName(query.q ?? "") && (
                         <EmptyAction onClick={() => saveNew(query.q ?? "")}>
                           <PlusIcon aria-hidden="true" />

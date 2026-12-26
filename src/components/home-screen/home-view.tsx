@@ -186,7 +186,7 @@ export function HomeView({
 }
 
 const inlineLink =
-  "rounded-sm text-foreground underline underline-offset-4 outline-none hover:decoration-2 focus-visible:ring-3 focus-visible:ring-ring/50";
+  "rounded-sm text-foreground underline underline-offset-4 outline-none hover:decoration-2 focus-visible:ring-3 focus-visible:ring-ring/50 max-md:inline-flex max-md:h-touch max-md:items-center";
 
 /** Home for a writer with nothing yet: one first step, and the two others. */
 export function FirstSteps() {

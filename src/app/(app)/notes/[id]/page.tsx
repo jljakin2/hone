@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { NoteFrame } from "@/components/notes/note-frame";
@@ -11,9 +12,10 @@ import { tabTitle } from "@/lib/tab-title";
 /** The tab names the note. The tab is no reason to fail the page, so a note it cannot read is "Untitled". */
 export async function generateMetadata({ params }: PageProps<"/notes/[id]">): Promise<Metadata> {
   const raw = (await params).id;
-  const title = isUuid(raw)
-    ? await getNoteTitle(await createClient(), raw.toLowerCase()).catch(() => null)
-    : null;
+  if (!isUuid(raw)) notFound();
+  const title = await getNoteTitle(await createClient(), raw.toLowerCase()).catch(() => "");
+  // A note that is not there: the tab says so, as the page does.
+  if (title === null) notFound();
   return { title: tabTitle(title || "Untitled") };
 }
 

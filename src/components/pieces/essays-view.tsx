@@ -9,8 +9,8 @@ import { useDeleteUndo } from "@/components/library/delete-undo";
 import { showStatus } from "@/components/shell/bar-status";
 import { Count } from "@/components/shell/count";
 
-import { BarAction, type ListChoice, ListControls, type ListQuery, ListViews } from "@/components/shell/list-controls";
-import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
+import { BarAction, ClearSearch, type ListChoice, ListControls, type ListQuery, ListViews } from "@/components/shell/list-controls";
+import { ListEmpty } from "@/components/shell/list-empty";
 import { Page } from "@/components/shell/page";
 import type { RowAction, RowItem } from "@/components/shell/row";
 import type { FinishedEssay } from "@/lib/notes/queries";
@@ -121,7 +121,7 @@ export function EssaysViews({
       {!all ? (
         <NoEssays />
       ) : !shown ? (
-        <ListEmpty action={<EmptyAction onClick={() => change({ ...query, q: undefined })}>Clear search</EmptyAction>}>
+        <ListEmpty action={<ClearSearch />}>
           Nothing matches “{query.q}”.
         </ListEmpty>
       ) : board ? (

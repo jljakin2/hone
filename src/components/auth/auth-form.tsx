@@ -46,6 +46,8 @@ export function AuthForm({
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const [shown, setShown] = useState(false);
+  // A field left empty or an email that is not one, caught before anything is sent.
+  const [missing, setMissing] = useState<string | null>(null);
   const problemId = useId();
   const text = copy[mode];
 
@@ -65,7 +67,20 @@ export function AuthForm({
 
   return (
     <AuthFrame heading={text.heading} about={text.about}>
-      <form action={formAction} aria-busy={pending} className="flex w-full flex-col gap-step-4">
+      <form
+        action={formAction}
+        aria-busy={pending}
+        // The browser's own bubble is turned off: what is missing is said in the page's words, in the line under the fields.
+        noValidate
+        onSubmit={(event) => {
+          const wrong = [...event.currentTarget.querySelectorAll("input")].find((input) => !input.validity.valid);
+          setMissing(wrong ? missingWords(wrong) : null);
+          if (!wrong) return;
+          event.preventDefault();
+          wrong.focus();
+        }}
+        className="flex w-full flex-col gap-step-4"
+      >
         <FieldGroup className="gap-step-4">
           <Field>
             <FieldLabel htmlFor="email">Email</FieldLabel>
@@ -82,38 +97,38 @@ export function AuthForm({
               required
             />
           </Field>
-          <Field>
-            <div className="flex items-center justify-between">
+          <div className="relative">
+            <Field>
               <FieldLabel htmlFor="password">Password</FieldLabel>
-              {/* Beside the label, not in the field: a password manager puts its own button at the field's end. */}
-              <Button
-                type="button"
-                variant="muted"
-                size="line"
-                aria-pressed={shown}
-                aria-controls="password"
-                className="-my-1 -me-2 max-md:-my-3 max-md:-me-3"
-                onClick={() => setShown(!shown)}
-              >
-                {shown ? "Hide" : "Show"}
-              </Button>
-            </div>
-            <Input
-              id="password"
-              name="password"
-              type={shown ? "text" : "password"}
-              autoComplete={text.passwordAutoComplete}
-              autoCapitalize="none"
-              spellCheck={false}
-              aria-describedby={problemId}
-              className={fieldSize}
-              required
-            />
-          </Field>
+              <Input
+                id="password"
+                name="password"
+                type={shown ? "text" : "password"}
+                autoComplete={text.passwordAutoComplete}
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-describedby={problemId}
+                className={fieldSize}
+                required
+              />
+            </Field>
+            {/* Beside the label, not in the field, where a password manager puts its own button. After the field in the page, so Tab goes from Email to Password. */}
+            <Button
+              type="button"
+              variant="muted"
+              size="line"
+              aria-pressed={shown}
+              aria-controls="password"
+              className="absolute -end-2 -top-1 max-md:-end-3 max-md:-top-3"
+              onClick={() => setShown(!shown)}
+            >
+              {shown ? "Hide" : "Show"}
+            </Button>
+          </div>
         </FieldGroup>
         {/* The line is always there, so what went wrong is said without moving the button. */}
         <div id={problemId} className="-my-step-1 min-h-5">
-          {state.error ? <FormAlert>{state.error}</FormAlert> : notice}
+          {(missing ?? state.error) ? <FormAlert>{missing ?? state.error}</FormAlert> : notice}
         </div>
         <Button type="submit" size="tap" disabled={pending} className="w-full">
           {pending && <LoaderCircleIcon data-icon="inline-start" aria-hidden="true" className="animate-spin motion-reduce:hidden" />}
@@ -131,6 +146,11 @@ export function AuthForm({
       </p>
     </AuthFrame>
   );
+}
+
+function missingWords(input: HTMLInputElement) {
+  if (input.name === "password") return "Enter your password.";
+  return input.validity.valueMissing ? "Enter your email." : "Enter a whole email address, like name@example.com.";
 }
 
 // A thumb's height on a phone, where 16px type also keeps the page from zooming in on the field.

@@ -261,7 +261,6 @@ function InboxView({ children }: { children?: React.ReactNode }) {
         searched={query.q}
         onOpen={openItem}
         onAdd={openComposer}
-        onClearSearch={() => setQuery({})}
         onRemove={remove}
         actions={rowActions}
         opening={opening}

@@ -13,6 +13,7 @@ import { EssayPage } from "@/components/pieces/essay-page";
 import { StartEssay } from "@/components/pieces/essays-view";
 import { GatherSkeleton, IdeasSkeleton } from "@/components/pieces/screens";
 import { WriteSkeleton } from "@/components/pieces/write-step";
+import { Settings } from "@/components/settings/settings";
 import { ControlsSkeleton } from "@/components/shell/controls-skeleton";
 import { BarAction } from "@/components/shell/list-controls";
 import { Crumb } from "@/components/shell/crumb";
@@ -202,6 +203,17 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
         <EssayBarSkeleton />
         <WriteSkeleton />
       </>
+    ),
+  },
+  {
+    path: "/settings",
+    // The page itself, with the two things only the session knows left blank, and out of reach until they are there.
+    page: (
+      <Page type="document" title="Settings">
+        <div inert aria-busy="true">
+          <Settings email="" workspaceName="" />
+        </div>
+      </Page>
     ),
   },
   {
