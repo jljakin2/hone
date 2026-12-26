@@ -4,6 +4,7 @@ import { cache, Suspense } from "react";
 import { AppSidebar } from "@/components/app-frame/app-sidebar";
 import { PageSkeletonByPath } from "@/components/app-frame/page-skeleton-by-path";
 import { FrameProvider } from "@/components/app-frame/frame-provider";
+import { routeSkeletons } from "@/components/app-frame/route-skeletons";
 import { CommandMenu } from "@/components/command-menu/command-menu";
 import {
   FoldIfCollapsed,
@@ -60,7 +61,7 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
           fallback={
             // Which skeleton depends on the address, which a page built ahead of time does not know: it comes with the request, an instant after the frame.
             <Suspense fallback={null}>
-              <PageSkeletonByPath page={<PageSkeleton />} />
+              <PageSkeletonByPath pages={routeSkeletons} fallback={<PageSkeleton />} />
             </Suspense>
           }
         >

@@ -3,7 +3,6 @@
 import {
   CheckIcon,
   FootprintsIcon,
-  InboxIcon,
   PlusIcon,
   SearchIcon,
   XIcon,
@@ -12,7 +11,7 @@ import { useEffect, useId, useState } from "react";
 
 import { StoneMap } from "@/components/notes/stone-map";
 import { showStatus } from "@/components/shell/bar-status";
-import { ListEmpty } from "@/components/shell/list-empty";
+import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { markOf } from "@/components/shell/mark";
 import { Rows, type RowItem } from "@/components/shell/row";
 import { showPanel, usePanel } from "@/components/shell/side-panel";
@@ -219,17 +218,8 @@ export function Gather({
           }}
         />
       ) : (
-        <ListEmpty
-          icon={<InboxIcon />}
-          title="Nothing gathered yet"
-          action={
-            <Button type="button" onClick={() => showPanel(essayPanels.finder)}>
-              Add primitives
-            </Button>
-          }
-        >
-          Pick anything that could be useful: by title, under a tag, or by
-          walking the stones.
+        <ListEmpty action={<EmptyAction onClick={() => showPanel(essayPanels.finder)}>Add primitives</EmptyAction>}>
+          The primitives you gather for this essay are listed here.
         </ListEmpty>
       )}
       <Finder

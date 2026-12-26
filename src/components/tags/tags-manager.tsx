@@ -1,22 +1,20 @@
 "use client";
 
-import { MergeIcon, PencilIcon, PlusIcon, TagIcon } from "lucide-react";
+import { MergeIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { cn } from "cn";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
 
 import { DeleteDialog } from "@/components/tags/delete-dialog";
 import { MergeDialog, type Merging } from "@/components/tags/merge-dialog";
-import { BarAction, type ListChoice, ListControls, type ListQuery } from "@/components/shell/list-controls";
+import { BarAction, ClearSearch, type ListChoice, ListControls, type ListQuery } from "@/components/shell/list-controls";
+import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { Page } from "@/components/shell/page";
 import { type RowItem, Rows } from "@/components/shell/row";
 import { columnGap, columnsFor as columnsIn, longestOf, useRoom } from "@/components/tags/room";
 import { NameField, NameNote } from "@/components/tags/name-field";
 import { offerUndo, tellKept } from "@/components/tags/undo";
 import { items, number } from "@/components/tags/words";
-import { Button } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { parseTagName } from "@/lib/notes/note-input";
 import { createTag, deleteTag, type KeptNote, mergeTags, renameTag, restoreTag, undoMerge } from "@/lib/tags/actions";
 import { nameProblem } from "@/lib/tags/names";
@@ -334,17 +332,9 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
         )}
 
         {shown.length === 0 && !adding ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <TagIcon aria-hidden="true" />
-              </EmptyMedia>
-              <EmptyTitle>No tags yet</EmptyTitle>
-              <EmptyDescription>
-                Make one with New tag. Tags also come in with a vault: <Link href="/import">import your notes</Link>.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <ListEmpty action={<EmptyAction onClick={addNew}>New tag</EmptyAction>}>
+            Tags group what you collect, across sources and kinds.
+          </ListEmpty>
         ) : (
           <div ref={list} className="flex w-full flex-col" style={{ maxWidth: listWidth }} onKeyDown={onRowKey}>
             {adding && (
@@ -386,15 +376,21 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
               />
             ) : (
               !adding && (
-                <div className="flex flex-col items-start gap-step-2 py-step-6">
-                  <p className="text-ui text-pretty text-muted-foreground wrap-anywhere">No tag matches “{query.q}”.</p>
-                  {parseTagName(query.q ?? "") && (
-                    <Button variant="outline" size="sm" onClick={() => saveNew(query.q ?? "")}>
-                      <PlusIcon data-icon="inline-start" aria-hidden="true" />
-                      <span className="max-w-60 truncate">Create “{parseTagName(query.q ?? "")}”</span>
-                    </Button>
-                  )}
-                </div>
+                <ListEmpty
+                  action={
+                    <>
+                      <ClearSearch />
+                      {parseTagName(query.q ?? "") && (
+                        <EmptyAction onClick={() => saveNew(query.q ?? "")}>
+                          <PlusIcon aria-hidden="true" />
+                          <span className="max-w-60 truncate">Create “{parseTagName(query.q ?? "")}”</span>
+                        </EmptyAction>
+                      )}
+                    </>
+                  }
+                >
+                  No tag matches “{query.q}”.
+                </ListEmpty>
               )
             )}
           </div>

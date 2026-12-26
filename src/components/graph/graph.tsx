@@ -1,13 +1,9 @@
 "use client";
 
-import { WaypointsIcon } from "lucide-react";
-import Link from "next/link";
 import { useMemo } from "react";
 
-import { buttonVariants } from "@/components/ui/button";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { type Graph as GraphData, type Place, placeItems } from "@/lib/graph/graph";
-import { cn } from "@/lib/utils";
 
 import { GraphMap } from "./graph-map";
 
@@ -15,7 +11,12 @@ import { GraphMap } from "./graph-map";
 export function MapSkeleton({ children }: { children?: React.ReactNode }) {
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-graph-board p-6" aria-busy="true">
-      {children}
+      {children ?? (
+        // Said only if the graph is slow to come, so a quick one never blinks words.
+        <p role="status" className="text-ui text-muted-foreground motion-safe:animate-in motion-safe:fill-mode-backwards motion-safe:delay-700 motion-safe:fade-in">
+          Loading the graph
+        </p>
+      )}
     </div>
   );
 }
@@ -30,20 +31,9 @@ export function Graph({ graph, places }: { graph: GraphData; places: Place[] }) 
 
   if (!graph.items.length) {
     return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <WaypointsIcon aria-hidden="true" />
-          </EmptyMedia>
-          <EmptyTitle>Nothing on the graph yet</EmptyTitle>
-          <EmptyDescription>Your sources, primitives and atomic essays appear here, with a line for every link between them.</EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
-          <Link href="/import" className={cn(buttonVariants({ variant: "outline" }))}>
-            Import a vault
-          </Link>
-        </EmptyContent>
-      </Empty>
+      <ListEmpty centred action={<EmptyAction href="/import">Import a vault</EmptyAction>}>
+        Your sources, primitives and atomic essays appear here, with a line for every link between them.
+      </ListEmpty>
     );
   }
   return <GraphMap items={items} tags={graph.tags} />;

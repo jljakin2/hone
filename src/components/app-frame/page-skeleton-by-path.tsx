@@ -2,24 +2,21 @@
 
 import { usePathname } from "next/navigation";
 
-import { NoteFrame } from "@/components/notes/note-frame";
-import { NoteBarEnd } from "@/components/notes/note-bar-end";
-import { PageBar, PageBody } from "@/components/shell/page";
+const fits = (path: string, pathname: string) =>
+  new RegExp(`^${path.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]+")}/?$`).test(pathname);
 
 /**
- * The page while the writer's session is read: for a note the note's own
- * frame under its bar, where the note will be, and for every other page the
- * empty bar.
+ * The page while the writer's session is read: the skeleton of the page at
+ * this address, picked from `pages` (see route-skeletons.tsx), or `fallback`,
+ * the empty bar, for an address no page answers.
  */
-export function PageSkeletonByPath({ page }: { page: React.ReactNode }) {
+export function PageSkeletonByPath({
+  pages,
+  fallback,
+}: {
+  pages: { path: string; page: React.ReactNode }[];
+  fallback: React.ReactNode;
+}) {
   const pathname = usePathname();
-  if (!pathname.startsWith("/notes/")) return page;
-  return (
-    <>
-      <PageBar type="wide" heading={false} title="" end={<NoteBarEnd />} />
-      <PageBody type="canvas">
-        <NoteFrame />
-      </PageBody>
-    </>
-  );
+  return pages.find((one) => fits(one.path, pathname))?.page ?? fallback;
 }

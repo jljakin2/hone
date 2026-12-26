@@ -1,0 +1,235 @@
+import { PlusIcon } from "lucide-react";
+
+import { MapSkeleton } from "@/components/graph/graph";
+import { HomeSkeleton } from "@/components/home-screen/home";
+import { NewCapture } from "@/components/inbox/new-capture";
+import { NewPrimitive } from "@/components/library/new-primitive";
+import { ImportSources, TagSkeleton } from "@/components/library/screens";
+import { NoteBarEnd } from "@/components/notes/note-bar-end";
+import { NoteFrame } from "@/components/notes/note-frame";
+import { ArrangeSkeleton } from "@/components/pieces/arrange-step";
+import { EssayActionsSkeleton, EssaySteps } from "@/components/pieces/essay-bar";
+import { EssayPage } from "@/components/pieces/essay-page";
+import { StartEssay } from "@/components/pieces/essays-view";
+import { GatherSkeleton, IdeasSkeleton } from "@/components/pieces/screens";
+import { WriteSkeleton } from "@/components/pieces/write-step";
+import { Settings } from "@/components/settings/settings";
+import { ControlsSkeleton } from "@/components/shell/controls-skeleton";
+import { BarAction } from "@/components/shell/list-controls";
+import { Crumb } from "@/components/shell/crumb";
+import { Page, PageBar, PageBody } from "@/components/shell/page";
+import { RowsSkeleton } from "@/components/shell/row";
+
+/**
+ * Every page as it stands before any of its data has come: its bar with its
+ * name and its one action, and its body in the shape it will have. The frame
+ * shows the one for the address while the writer's session is read, and the
+ * pages whose whole fallback it is use the same one, so a page is drawn once
+ * and nothing in it moves or blinks as the session, then the data, arrive.
+ */
+
+/** Atomic Essays, list or board. */
+export function EssaysSkeleton() {
+  return (
+    <Page
+      type="list"
+      title="Atomic Essays"
+      list={
+        <ControlsSkeleton views>
+          <StartEssay />
+        </ControlsSkeleton>
+      }
+    >
+      <RowsSkeleton />
+    </Page>
+  );
+}
+
+/** The bar every step of an essay sits under, before the essay is read. */
+function EssayBarSkeleton() {
+  return (
+    <PageBar type="list" heading={false} spread title={<Crumb href="/essays">Atomic Essays</Crumb>} views={<EssaySteps />}>
+      <EssayActionsSkeleton />
+    </PageBar>
+  );
+}
+
+/** `path` is an address, with `*` for one part of it that varies. The first that fits is shown. */
+/** The Tags page before its tags have come. */
+export function TagsSkeleton() {
+  return (
+    <Page
+      type="list"
+      title="Tags"
+      list={
+        <ControlsSkeleton sort>
+          <BarAction label="New tag" icon={<PlusIcon aria-hidden="true" />} disabled />
+        </ControlsSkeleton>
+      }
+    >
+      <RowsSkeleton />
+    </Page>
+  );
+}
+
+export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
+  {
+    path: "/",
+    page: (
+      <Page type="document" title="Home">
+        <HomeSkeleton />
+      </Page>
+    ),
+  },
+  {
+    path: "/inbox",
+    page: (
+      <Page
+        type="list"
+        title="Inbox"
+        list={
+          <ControlsSkeleton>
+            <NewCapture icon={<PlusIcon aria-hidden="true" />} />
+          </ControlsSkeleton>
+        }
+      >
+        <RowsSkeleton />
+      </Page>
+    ),
+  },
+  {
+    path: "/sources",
+    page: (
+      <Page
+        type="list"
+        title="Sources"
+        list={
+          <ControlsSkeleton filters={["Type"]} sort>
+            <ImportSources />
+          </ControlsSkeleton>
+        }
+      >
+        <RowsSkeleton />
+      </Page>
+    ),
+  },
+  {
+    path: "/notecards",
+    page: (
+      <Page
+        type="list"
+        title="Primitives"
+        list={
+          <ControlsSkeleton filters={["Kind", "Tag"]} sort views>
+            <NewPrimitive />
+          </ControlsSkeleton>
+        }
+      >
+        <RowsSkeleton />
+      </Page>
+    ),
+  },
+  { path: "/essays", page: <EssaysSkeleton /> },
+  { path: "/tags", page: <TagsSkeleton /> },
+  { path: "/tags/*", page: <TagSkeleton /> },
+  {
+    path: "/graph",
+    page: (
+      <Page type="canvas" title="Graph">
+        <MapSkeleton />
+      </Page>
+    ),
+  },
+  {
+    path: "/notes/*",
+    page: (
+      <>
+        <PageBar type="wide" heading={false} title="" end={<NoteBarEnd />} />
+        <PageBody type="canvas">
+          <NoteFrame />
+        </PageBody>
+      </>
+    ),
+  },
+  {
+    path: "/pieces/new",
+    page: (
+      <Page type="document" heading={false} title={<Crumb href="/essays">Atomic Essays</Crumb>}>
+        <h1 className="text-title text-balance">Start an atomic essay</h1>
+      </Page>
+    ),
+  },
+  {
+    path: "/pieces/*",
+    page: (
+      <>
+        <EssayBarSkeleton />
+        <EssayPage className="gap-step-5">
+          <IdeasSkeleton />
+        </EssayPage>
+      </>
+    ),
+  },
+  {
+    path: "/pieces/*/gather",
+    page: (
+      <>
+        <EssayBarSkeleton />
+        <div className="@container/essay flex flex-1 flex-col">
+          <div className="essay-top flex flex-1 flex-col">
+            <PageBody type="list" className="gap-step-4 pt-0">
+              <GatherSkeleton />
+            </PageBody>
+          </div>
+        </div>
+      </>
+    ),
+  },
+  {
+    path: "/pieces/*/arrange",
+    page: (
+      <>
+        <EssayBarSkeleton />
+        <PageBody type="canvas">
+          <ArrangeSkeleton />
+        </PageBody>
+      </>
+    ),
+  },
+  {
+    path: "/pieces/*/write",
+    page: (
+      <>
+        <EssayBarSkeleton />
+        <WriteSkeleton />
+      </>
+    ),
+  },
+  {
+    path: "/settings",
+    // The page itself, with the two things only the session knows left blank, and out of reach until they are there.
+    page: (
+      <Page type="document" title="Settings">
+        <div inert aria-busy="true">
+          <Settings email="" workspaceName="" />
+        </div>
+      </Page>
+    ),
+  },
+  {
+    path: "/import",
+    page: (
+      <Page type="document" heading={false} title="Import">
+        <h1 className="text-xl font-semibold tracking-tight">Import a vault</h1>
+      </Page>
+    ),
+  },
+  {
+    path: "/export",
+    page: (
+      <Page type="document" heading={false} title="Export">
+        <h1 className="text-title">Export a vault</h1>
+      </Page>
+    ),
+  },
+];

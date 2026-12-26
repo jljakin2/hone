@@ -71,7 +71,7 @@ describe("Gather", () => {
     await waitFor(() => expect(said.status).toEqual({ message: "That didn't save. Try again.", tone: "error" }));
     expect(await finder.findByRole("button", { name: "Add Writing is thinking" })).toBeTruthy();
     expect(gathered()).toBeNull();
-    expect(screen.getByText("Nothing gathered yet")).toBeTruthy();
+    expect(screen.getByText("The primitives you gather for this essay are listed here.")).toBeTruthy();
   });
 
   it("keeps a note added while offline on screen, says it is retrying, and saves it once the network is back", async () => {

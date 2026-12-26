@@ -5,6 +5,8 @@ import { PlusIcon } from "lucide-react";
 import { appKeys } from "@/components/command-menu/app-keys";
 import { openCapture } from "@/components/inbox/editable";
 import { BarAction } from "@/components/shell/list-controls";
+import { Kbd } from "@/components/ui/kbd";
+import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 
 /**
  * The Primitives page's one action, named for what it opens: a primitive
@@ -13,5 +15,24 @@ import { BarAction } from "@/components/shell/list-controls";
 export function NewPrimitive() {
   return (
     <BarAction label="New capture" icon={<PlusIcon aria-hidden="true" />} keys={appKeys.newNote.keys[0]} type="button" onClick={() => openCapture()} />
+  );
+}
+
+/** The Primitives list with nothing in it: what it holds, and the key that starts one. The bar has the button; a phone, with no keys, gets one here. */
+export function NoPrimitives() {
+  return (
+    <ListEmpty
+      action={
+        <span className="md:hidden">
+          <EmptyAction onClick={() => openCapture()}>New primitive</EmptyAction>
+        </span>
+      }
+    >
+      The ideas, quotes, questions and stories you keep are listed here.
+      <span className="max-md:hidden">
+        {" "}
+        Press <Kbd>{appKeys.newNote.keys[0]}</Kbd> to start one.
+      </span>
+    </ListEmpty>
   );
 }

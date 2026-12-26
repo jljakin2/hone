@@ -1,20 +1,19 @@
-import { DownloadIcon, LibraryIcon, NotebookTextIcon, SearchXIcon, TagIcon } from "lucide-react";
+import { DownloadIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
-import { NewPrimitive } from "@/components/library/new-primitive";
+import { NewPrimitive, NoPrimitives } from "@/components/library/new-primitive";
 import { type NoteRow, NoteRows, type NoteSection } from "@/components/library/note-rows";
-import { BarAction, type Choice, ListControls, type ListChoice, type ListFilter, ListViews } from "@/components/shell/list-controls";
+import { BarAction, type Choice, ClearSearch, ListControls, type ListChoice, type ListFilter, ListViews } from "@/components/shell/list-controls";
 import { ControlsSkeleton } from "@/components/shell/controls-skeleton";
-import { ListEmpty } from "@/components/shell/list-empty";
+import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { markOf } from "@/components/shell/mark";
 import { Count } from "@/components/shell/count";
 import { Crumb } from "@/components/shell/crumb";
 import { Page } from "@/components/shell/page";
 import { RowsSkeleton } from "@/components/shell/row";
 import { TagActions, TagActionsMenu, TagRename } from "@/components/tags/tag-header";
-import { buttonVariants } from "@/components/ui/button";
 import { listHref, type ListQuery } from "@/lib/list-query";
 import { kindLabels, kindPlurals, kinds, primitiveKinds, sourceTypeLabels, sourceTypes, type Kind } from "@/lib/notes/kinds";
 import { isUuid, looseEndsParam, param } from "@/lib/notes/note-input";
@@ -32,19 +31,21 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title);
 const lastChangedFirst = (a: { updatedAt: string }, b: { updatedAt: string }) => b.updatedAt.localeCompare(a.updatedAt);
 
-/** A search or a filter found nothing: say what was asked, and offer the way back. */
-function NothingMatches({ path, query, keep, what }: { path: string; query: ListQuery; keep: string[]; what: string }) {
+/** A search or a filter found nothing: say what was asked, filters by name, and offer the way back. */
+function NothingMatches({ path, query, keep, what, filters = [] }: { path: string; query: ListQuery; keep: string[]; what: string; filters?: string[] }) {
   const kept = Object.fromEntries(keep.map((key) => [key, query[key]]));
+  const named = new Intl.ListFormat("en-GB", { type: "conjunction" }).format(filters);
+  if (query.q) {
+    return (
+      <ListEmpty action={<ClearSearch />}>
+        Nothing matches “{query.q}”{named && ` in ${named}`}.
+      </ListEmpty>
+    );
+  }
   return (
-    <ListEmpty
-      icon={<SearchXIcon />}
-      title={query.q ? `Nothing matches “${query.q}”` : `No ${what} match these filters`}
-      action={
-        <Link href={listHref(path, kept)} className={buttonVariants()}>
-          Clear {query.q ? "search" : "filters"}
-        </Link>
-      }
-    />
+    <ListEmpty action={<EmptyAction href={listHref(path, kept)}>Clear filters</EmptyAction>}>
+      No {what} match {named || "these filters"}.
+    </ListEmpty>
   );
 }
 
@@ -180,24 +181,17 @@ export async function PrimitivesList({ searchParams }: { searchParams: SearchPar
 
   if (!notes.length) {
     if (query.q || query.kind || query.tag) {
-      return <NothingMatches path={primitivesPath} query={query} keep={["show", "sort"]} what={query.show ? "loose ends" : "primitives"} />;
+      const filters = [query.kind && kindLabels[query.kind as Kind], tags.find((tag) => tag.id === query.tag)?.name].flatMap((name) => (name ? [name] : []));
+      return (
+        <NothingMatches path={primitivesPath} query={query} keep={["show", "sort"]} what={query.show ? "loose ends" : "primitives"} filters={filters} />
+      );
     }
     return query.show ? (
-      <ListEmpty icon={<NotebookTextIcon />} title="No loose ends">
-        Every primitive is tied to another or used in an atomic essay.
+      <ListEmpty action={<EmptyAction href={primitivesPath}>Show all primitives</EmptyAction>}>
+        No loose ends. Every primitive is tied to another or used in an atomic essay.
       </ListEmpty>
     ) : (
-      <ListEmpty
-        icon={<NotebookTextIcon />}
-        title="No primitives yet"
-        action={
-          <Link href="/inbox" className={buttonVariants()}>
-            Open the inbox
-          </Link>
-        }
-      >
-        A capture filed from the inbox becomes a primitive.
-      </ListEmpty>
+      <NoPrimitives />
     );
   }
 
@@ -285,20 +279,15 @@ export async function SourcesList({ searchParams }: { searchParams: SearchParams
 
   if (!all.length) {
     return (
-      <ListEmpty
-        icon={<LibraryIcon />}
-        title="No sources yet"
-        action={
-          <Link href="/import" className={buttonVariants()}>
-            Import a vault
-          </Link>
-        }
-      >
-        The files in your vault’s Source folder come in here.
+      <ListEmpty action={<EmptyAction href="/import">Import a vault</EmptyAction>}>
+        The books, articles and talks your primitives come from are listed here.
       </ListEmpty>
     );
   }
-  if (!shown.length) return <NothingMatches path={sourcesPath} query={query} keep={["sort"]} what="sources" />;
+  if (!shown.length) {
+    const type = types.find((one) => one.value === query.type)?.label;
+    return <NothingMatches path={sourcesPath} query={query} keep={["sort"]} what="sources" filters={type ? [type] : []} />;
+  }
 
   const item = (source: (typeof shown)[number]): NoteRow => ({
     id: source.id,
@@ -422,11 +411,17 @@ export async function TagScreen({ params, searchParams }: { params: Promise<{ id
       >
         <TagRename />
         {!notes.length ? (
-          <ListEmpty icon={<TagIcon />} title="Nothing has this tag yet">
-            Add it to a primitive from the primitive’s own page.
+          <ListEmpty action={<EmptyAction href={primitivesPath}>Open Primitives</EmptyAction>}>
+            Nothing has this tag yet. Add it from a primitive’s own page.
           </ListEmpty>
         ) : !shown.length ? (
-          <NothingMatches path={path} query={query} keep={["sort"]} what="things" />
+          <NothingMatches
+            path={path}
+            query={query}
+            keep={["sort"]}
+            what="things"
+            filters={shelves.flatMap((choice) => (choice.value === query.kind ? [choice.label] : []))}
+          />
         ) : (
           <NoteRows
             label={`Tagged ${tag.name}`}
