@@ -107,7 +107,7 @@ describe("what a model picks", () => {
 
   it("can be nothing, and then nothing is offered", async () => {
     modelSays('{"notes":[]}');
-    expect(await search(database().client)).toEqual({ notes: [], asking: false });
+    expect(await search(database().client)).toEqual({ notes: [], picked: true });
   });
 
   it("holds no note it was not sent, twice, already linked, or the open note, and at most six", async () => {
@@ -136,7 +136,7 @@ describe("anything a model writes", () => {
     const { client, calls, kept } = database();
     const found = await search(client);
     expect(ids(found)).toEqual([`note-${byWords}`]);
-    expect(found?.asking).toBe(true);
+    expect(found?.picked).toBe(false);
     expect(kept()).toEqual([]);
     expect(calls.map(([name]) => name)).not.toContain("save_link_picks");
     expect(JSON.stringify([found, calls, logged])).not.toContain("attention is a kind of love");
@@ -178,9 +178,11 @@ describe("with no answer", () => {
     expect(model.doGenerateCalls).toHaveLength(0);
   });
 
-  it("only says an ask is due until it may ask", async () => {
+  it("only reads what is kept when a note is opened", async () => {
     const model = modelSays('{"notes":[3]}');
-    expect(await search(database().client, { ask: "later" })).toEqual({ notes: [], asking: true });
+    const { client, calls } = database();
+    expect(await search(client, { ask: "kept" })).toEqual({ notes: [], picked: true });
+    expect(calls.map(([name]) => name)).toEqual(["kept_link_picks"]);
     expect(model.doGenerateCalls).toHaveLength(0);
   });
 
