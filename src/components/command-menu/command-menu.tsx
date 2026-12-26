@@ -1,10 +1,9 @@
 "use client";
 
 import {
+  DownloadIcon,
   CircleHelpIcon,
   CornerDownLeftIcon,
-  FolderInputIcon,
-  FolderOutputIcon,
   HouseIcon,
   InboxIcon,
   LibraryIcon,
@@ -14,10 +13,12 @@ import {
   PanelLeftIcon,
   PenLineIcon,
   PlusIcon,
+  SettingsIcon,
   SquarePenIcon,
   SunMoonIcon,
   TagIcon,
   TagsIcon,
+  UploadIcon,
   WaypointsIcon,
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
@@ -208,6 +209,7 @@ export function CommandMenu() {
         go("essays", "Atomic Essays", PenLineIcon, "/essays", "pieces writing"),
         go("tags", "Tags", TagsIcon, "/tags"),
         go("graph", "Graph", WaypointsIcon, "/graph", "map links"),
+        go("settings", "Settings", SettingsIcon, "/settings", "account preferences theme workspace"),
       ],
     },
     {
@@ -243,8 +245,8 @@ export function CommandMenu() {
                 run: () => later(() => openKeysPanel(before)),
               },
             ]),
-        go("import", "Import a vault", FolderInputIcon, "/import", "obsidian markdown files"),
-        go("export", "Export a vault", FolderOutputIcon, "/export", "obsidian markdown download backup"),
+        go("import", "Import a vault", DownloadIcon, "/import", "obsidian markdown files"),
+        go("export", "Export a vault", UploadIcon, "/export", "obsidian markdown download backup"),
         { id: "sign-out", label: "Sign out", also: "log out leave account", icon: LogOutIcon, run: () => void leave() },
       ],
     },
