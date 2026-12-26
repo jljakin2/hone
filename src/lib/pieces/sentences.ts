@@ -151,12 +151,17 @@ function withText(sentence: Sentence, text: string, gap: string): Sentence {
   };
 }
 
+// Ends as a sentence does: a full stop, a question or exclamation mark, then any closing marks.
+const finished = /[.!?…]["'”’)\]*_]*$/;
+
 /**
  * A sentence leaving the text: with more than one try it waits under the
- * paragraph to be put back; with only what was typed, it is simply gone.
+ * paragraph to be put back, and so does one deleted `whole`, in one stroke.
+ * One rubbed out letter by letter, with only what was typed, is simply gone:
+ * the writer watched it go.
  */
-function leave(taken: Sentence[], sentence: Sentence) {
-  return sentence.tries.length > 1 ? [...taken, sentence] : taken;
+function leave(taken: Sentence[], sentence: Sentence, whole = false) {
+  return sentence.tries.length > 1 || whole ? [...taken, sentence] : taken;
 }
 
 /** A sentence for new text: one taken out earlier with exactly this text comes back, history and all. */
@@ -233,7 +238,9 @@ export function reflow(paragraph: Paragraph, next: string, newId: () => string, 
     const anchor = starts[i] < p ? starts[i] : endOf(i) > oldEnd ? endOf(i) - 1 + delta : undefined;
     const piece = anchor === undefined ? -1 : pieceAt(anchor);
     if (piece >= 0 && !owner.has(piece)) owner.set(piece, old[i]);
-    else taken = leave(taken, old[i]);
+    // Deleted in one stroke: all of it lay in what the edit removed, and it was a finished sentence. One being
+    // rubbed out from its end has lost its full stop by then, however many letters a held key takes at once.
+    else taken = leave(taken, old[i], starts[i] >= p && endOf(i) <= oldEnd && finished.test(textOf(old[i]).trim()));
   }
 
   const middle = pieces.map((piece, i) => {

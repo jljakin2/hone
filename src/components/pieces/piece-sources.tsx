@@ -119,7 +119,7 @@ function NoteRow({ href, title, page }: { href: string; title: string; page: str
     <li>
       <Link
         href={href}
-        className="flex items-baseline gap-2 rounded-md px-2 py-1.5 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex min-h-touch items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-0 md:items-baseline"
       >
         <span className="min-w-0 flex-1 truncate">{title}</span>
         {page && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{pageLabel(page)}</span>}

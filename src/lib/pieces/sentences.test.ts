@@ -163,14 +163,15 @@ describe("reflow", () => {
     expect(texts(paragraph)).toEqual(["One.", "Three."]);
     expect(paragraph.taken.map((s) => s.id)).toEqual([two.id]);
 
-    // A sentence with only the one try is simply gone.
+    // A sentence with only the one try, deleted in one stroke, waits as well.
+    const one = paragraph.placed[0];
     paragraph = reflow(paragraph, "Three.", newId, 0);
-    expect(paragraph.taken.map((s) => s.id)).toEqual([two.id]);
+    expect(paragraph.taken.map((s) => s.id)).toEqual([two.id, one.id]);
 
     paragraph = reflow(paragraph, "Two. Three.", newId, 5);
     expect(paragraph.placed[0].id).toBe(two.id);
     expect(paragraph.placed[0].tries).toHaveLength(2);
-    expect(paragraph.taken).toEqual([]);
+    expect(paragraph.taken.map(textOf)).toEqual(["One."]);
   });
 
   it("gives back a sentence merged away by a deleted period once the period is typed again", () => {

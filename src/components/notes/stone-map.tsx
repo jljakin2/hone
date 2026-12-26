@@ -108,7 +108,8 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
     ...(side === "right" ? { left: box.x } : { right: placed.width - box.x - box.width }),
   });
 
-  const stone = (note: StoneNote, ring: "near" | "far" | "essay", side: Side) => {
+  // `row`: in the outline, where each stone is a row of its own and a finger's height on a touch screen.
+  const stone = (note: StoneNote, ring: "near" | "far" | "essay", side: Side, row = false) => {
     const toggle = ring === "essay" ? null : stoneProps(note.id, pick);
     // An essay opens the essay. It is not a note, so it cannot be picked.
     const action =
@@ -116,7 +117,13 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
     return (
       <Tooltip>
         <TooltipTrigger
-          render={<Stone ring={ring} className={side === "left" ? "flex-row-reverse" : undefined} {...action} />}
+          render={
+            <Stone
+              ring={ring}
+              className={cn(side === "left" && "flex-row-reverse", row && "pointer-coarse:min-h-touch pointer-coarse:items-center")}
+              {...action}
+            />
+          }
         >
           {ring === "far" ? (
             // Picked, the hollow stone fills and gains a ring.
@@ -248,7 +255,7 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
           return (
             <li key={note.id} className="group/reveal flex flex-col items-start gap-1.5">
               <div className="flex w-full items-center justify-between gap-2">
-                {stone(note, near ? "near" : "essay", "right")}
+                {stone(note, near ? "near" : "essay", "right", true)}
                 {near && links && !pick && (
                   <Button variant="muted" size="icon-xs" reveal aria-label={`Unlink ${note.title}`} onClick={() => links.unlink(note)} className="max-md:size-8">
                     <XIcon aria-hidden="true" />
@@ -259,7 +266,7 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
                 <ul aria-label={`One step further from ${note.title}`} className="ms-3 flex flex-col items-start gap-1 border-s border-dashed border-foreground/30 ps-3">
                   {beyond.map((far) => (
                     <li key={far.id} className="flex">
-                      {stone(far, "far", "right")}
+                      {stone(far, "far", "right", true)}
                     </li>
                   ))}
                 </ul>

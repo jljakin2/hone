@@ -615,12 +615,19 @@ export function BarAction({
   label,
   icon,
   keys,
+  tight = false,
   ...props
-}: { label: string; icon: React.ReactNode; keys?: string } & Omit<React.ComponentProps<typeof Button>, "children">) {
+}: {
+  label: string;
+  icon: React.ReactNode;
+  keys?: string;
+  /** In a bar that is short of room on a small computer screen too: the icon alone until the screen is wide. */
+  tight?: boolean;
+} & Omit<React.ComponentProps<typeof Button>, "children">) {
   return (
     <Button variant="action" size="bar-action" aria-label={label} aria-keyshortcuts={keys} className="md:ms-step-1" {...props}>
       {icon}
-      <span className="max-md:hidden">{label}</span>
+      <span className={tight ? "max-lg:hidden" : "max-md:hidden"}>{label}</span>
       {keys && (
         <Kbd aria-hidden="true" tone="primary" className="ms-step-1 max-md:hidden">
           {keys}

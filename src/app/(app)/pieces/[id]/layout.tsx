@@ -9,6 +9,7 @@ import {
   PieceCrumb,
   PieceSteps,
 } from "@/components/pieces/screens";
+import { EssayToasts } from "@/components/pieces/essay-toasts";
 import { Crumb } from "@/components/shell/crumb";
 import { PageBar } from "@/components/shell/page";
 
@@ -44,6 +45,7 @@ export default function PieceLayout({
         </Suspense>
       </PageBar>
       {children}
+      <EssayToasts />
     </>
   );
 }

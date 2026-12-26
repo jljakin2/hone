@@ -168,7 +168,7 @@ export function EssayActions({
       onClick={() => togglePanel(name)}
     >
       {icon}
-      <span className="max-md:hidden">{label}</span>
+      <span className="max-lg:hidden">{label}</span>
     </Button>
   );
 
@@ -186,6 +186,7 @@ export function EssayActions({
       )}
       {step === "Ideas" && (
         <BarAction
+          tight
           label="New idea"
           icon={<PlusIcon aria-hidden="true" />}
           onClick={() =>
@@ -195,6 +196,7 @@ export function EssayActions({
       )}
       {step === "Gather" && (
         <BarAction
+          tight
           label="Add primitives"
           icon={<PlusIcon aria-hidden="true" />}
           onClick={() => togglePanel(essayPanels.finder)}

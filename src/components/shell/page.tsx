@@ -76,7 +76,8 @@ export function PageBar({
   return (
     <header
       data-page-bar=""
-      className="sticky top-0 z-20 flex h-bar shrink-0 items-center border-b bg-background"
+      // A long title never widens the page: in a spread bar it is the first thing to give way.
+      className={cn("sticky top-0 z-20 flex h-bar shrink-0 items-center border-b bg-background", spread && "contain-inline-size")}
     >
       <div className="absolute inset-y-0 start-0 z-10 flex items-center md:start-step-2">
         <SidebarToggle />
@@ -92,7 +93,8 @@ export function PageBar({
           className={cn(
             "flex min-w-0 shrink items-baseline gap-step-2",
             count !== undefined && "md:shrink-0",
-            spread && "max-md:hidden md:flex-1 md:basis-0",
+            // Short of room it is cut where it ends, its first part too, and never runs under the views.
+            spread && "max-md:hidden md:flex-1 md:basis-0 md:overflow-hidden",
           )}
         >
           <Title data-page-title="" className="min-w-0 truncate text-ui font-medium">
@@ -107,10 +109,11 @@ export function PageBar({
         {views}
         {spread ? (
           // As wide as the title's side, so the views between them sit on the page's centre line.
-          <div className="flex min-w-0 flex-1 basis-0 items-center justify-end gap-step-2">
-            {status && <BarStatus />}
+          // What the list says, and offers to undo, is not in this bar: see `useStatus`. All is well is a mark here,
+          // and what the writer has to read about their words is a line under the bar.
+          <div className="flex min-w-0 flex-1 basis-0 items-center justify-end md:gap-step-1">
+            <SaveStatus compact />
             {children}
-            <SaveStatus />
           </div>
         ) : (
           <>

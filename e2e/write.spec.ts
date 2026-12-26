@@ -122,7 +122,7 @@ test("A14 a writer types under each point in the board's order, keeps every try 
   // The paragraph says what was taken out, and the bar offers it back at once.
   const marker = point(page, "Show the draft").getByRole("button", { name: "1 taken out" });
   await expect(marker).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: "Sentence taken out" })).toBeVisible();
+  await expect(page.getByText("Sentence taken out")).toBeVisible();
   await saved(page, "Show the draft");
   await page.reload();
   await marker.click();

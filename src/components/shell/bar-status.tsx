@@ -29,6 +29,11 @@ export function showStatus(status: Status | null | ((said: Status | null) => Sta
   for (const listener of listeners) listener();
 }
 
+/** What the bar would say now, for a page that says it somewhere else: an essay's bar has no room for it. */
+export function useStatus() {
+  return useSyncExternalStore(subscribe, () => current, () => null);
+}
+
 /** Puts the cursor on the bar's Undo, if one is offered. False when none is. */
 export function focusUndo() {
   const undo = document.querySelector<HTMLElement>("[data-page-bar] [data-undo]");

@@ -73,6 +73,8 @@ const handleClass =
   "nodrag flex items-center justify-center opacity-0 transition-opacity [--handle:1.75rem] group-hover/card:opacity-100 group-data-picked/card:opacity-100 focus-visible:opacity-100 pointer-coarse:[--handle:2.75rem] after:size-2 after:rounded-full after:bg-foreground after:ring-2 after:ring-background [&.connectingto]:opacity-100 motion-reduce:transition-none";
 // The room a card's actions need over it, below the bar.
 const toolbarRoom = 64;
+// Half the width of those actions, with a little to spare: two for a note, one for an idea.
+const toolbarReach = { note: 180, idea: 100 };
 
 /**
  * A card on the board. An idea is a plain card with a light bulb; a note has a
@@ -82,9 +84,16 @@ const toolbarRoom = 64;
  * where there is no room over it, at a size that does not shrink with the
  * board.
  */
-export function BoardCard({ id, data, selected, positionAbsoluteY = 0 }: NodeProps<CardNode>) {
+export function BoardCard({ id, data, selected, width, positionAbsoluteX = 0, positionAbsoluteY = 0 }: NodeProps<CardNode>) {
   const board = use(BoardContext);
   const cramped = useViewportStore((flow) => positionAbsoluteY * flow.transform[2] + flow.transform[1] < toolbarRoom);
+  // And held inside the board at its sides: over a card by an edge it lines up with that edge of the card.
+  const reach = data.item.kind === "note" ? toolbarReach.note : toolbarReach.idea;
+  const align = useViewportStore((flow) => {
+    const zoom = flow.transform[2];
+    const centre = (positionAbsoluteX + (width ?? 224) / 2) * zoom + flow.transform[0];
+    return centre - reach < 0 ? "start" : centre + reach > flow.width ? "end" : "center";
+  });
   const { item } = data;
   const Icon = item.kind === "idea" ? LightbulbIcon : FileTextIcon;
   const number = board?.numbers?.get(id);
@@ -153,6 +162,7 @@ export function BoardCard({ id, data, selected, positionAbsoluteY = 0 }: NodePro
         <NodeToolbar
           isVisible={selected}
           position={cramped ? Position.Bottom : Position.Top}
+          align={align}
           offset={8}
           className="flex items-center gap-step-1 rounded-lg border bg-popover p-step-1 shadow-md"
         >

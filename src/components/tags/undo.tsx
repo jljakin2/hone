@@ -13,7 +13,7 @@ export const undoFor = 8000;
 let offer: { toastId: string; run: () => void } | null = null;
 
 /** Says what was done in a toast, with an Undo that Mod-Z also presses. */
-export function offerUndo({ title, description, undo }: { title: string; description?: string; undo: () => void }) {
+export function offerUndo({ title, description, undo }: { title: React.ReactNode; description?: string; undo: () => void }) {
   const run = () => {
     toast.close(toastId);
     if (offer?.toastId === toastId) offer = null;
@@ -37,6 +37,7 @@ export function offerUndo({ title, description, undo }: { title: string; descrip
     },
   });
   offer = { toastId, run };
+  return toastId;
 }
 
 /** Mod-Z takes back the last delete or merge while its toast is up. */
