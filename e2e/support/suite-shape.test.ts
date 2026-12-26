@@ -20,7 +20,7 @@ function filesUnder(folder: string, pattern: RegExp): string[] {
 const specs = filesUnder(e2e, /\.spec\.ts$/);
 const source = (name: string) => readFileSync(path.join(e2e, name), "utf8");
 
-// One entry per test, as `playwright test --list` counts them: 17 that drive
+// One entry per test, as `playwright test --list` counts them: 18 that drive
 // the app and 19 database-only ones. A new test means changing this on purpose.
 const testsPerSpec: Record<string, number> = {
   "auth.spec.ts": 1,
@@ -28,6 +28,7 @@ const testsPerSpec: Record<string, number> = {
   "import.spec.ts": 1,
   "inbox.spec.ts": 3,
   "notes.spec.ts": 1,
+  "offline.spec.ts": 1,
   "pieces.spec.ts": 2,
   "readability.spec.ts": 1,
   "rls.spec.ts": 19,
@@ -36,17 +37,18 @@ const testsPerSpec: Record<string, number> = {
 };
 
 describe("the browser suite", () => {
-  it("is the 36 tests it was cut to, in these files", () => {
+  it("is the 37 tests it was cut to, and added to on purpose, in these files", () => {
     const counts = Object.fromEntries(
       specs.map((name) => [name, source(name).match(/^\s*(test|signedInTest)\(/gm)?.length ?? 0]),
     );
     expect(counts).toEqual(testsPerSpec);
-    expect(Object.values(counts).reduce((sum, count) => sum + count, 0)).toBe(36);
+    expect(Object.values(counts).reduce((sum, count) => sum + count, 0)).toBe(37);
   });
 
-  // A test makes no account of its own: browser tests share the worker's, and
-  // only these two files need a second person.
-  it.each(specs.filter((name) => !["rls.spec.ts", "shared-browser.spec.ts"].includes(name)))(
+  // A test makes no account of its own: browser tests share the worker's. Only
+  // these files do: two need a second person, and the offline test signs its
+  // writer out, which would end the worker account's session for the tests after it.
+  it.each(specs.filter((name) => !["rls.spec.ts", "shared-browser.spec.ts", "offline.spec.ts"].includes(name)))(
     "%s makes no account of its own",
     (name) => {
       expect(source(name)).not.toMatch(/\bcreateAccount\(/);

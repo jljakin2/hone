@@ -11,7 +11,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "test:e2e:blocking": "playwright test --project=chromium --workers=1 e2e/rls.spec.ts e2e/import.spec.ts e2e/export.spec.ts",
+    "test:e2e:blocking": "playwright test --project=chromium --workers=1 e2e/rls.spec.ts e2e/import.spec.ts e2e/export.spec.ts e2e/offline.spec.ts",
     "scan": "node scripts/scan-secrets.mjs",
     "scan:staged": "node scripts/scan-secrets.mjs --staged",
     "test:desktop": "pnpm desktop:compile && playwright test --config desktop/playwright.config.ts",

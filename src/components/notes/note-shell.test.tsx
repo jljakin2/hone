@@ -98,7 +98,7 @@ describe("deleting a note", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^Undo/ }));
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body).fields).toEqual(unsaved);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).fields).toMatchObject(unsaved);
     expect(push).toHaveBeenCalledWith(`/notes/${id}`);
   });
 

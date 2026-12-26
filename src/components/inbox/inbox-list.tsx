@@ -10,7 +10,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { urlsIn } from "@/lib/links/preview-text";
 import { firstLine } from "@/lib/notes/label";
 
-import { isRetrying, onRetrying, refusalOf } from "./capture-store";
+import { hasAside, isRetrying, onRetrying, refusalOf } from "./capture-store";
 import type { Card } from "./pile-context";
 
 /** What a capture is called in the list: the writer's own title, or else their first line. */
@@ -114,16 +114,17 @@ export function InboxList({
 }
 
 /**
- * The row's one quiet fact: a save that has not gone through yet, or never
- * can, said where the eye already is; otherwise small marks for what the
- * capture holds.
+ * The row's one quiet fact: a save that never can go through, or words set
+ * aside for a copy changed elsewhere, said where the eye already is;
+ * otherwise small marks for what the capture holds. A save still on its way
+ * is said once for the page, in the bar.
  */
 function CaptureState({ card, opening }: { card: Card; opening: boolean }) {
-  const retrying = useSyncExternalStore(onRetrying, () => isRetrying(card.id), () => false);
   const refusal = useSyncExternalStore(onRetrying, () => refusalOf(card.id), () => undefined);
+  const aside = useSyncExternalStore(onRetrying, () => hasAside(card.id), () => false);
   if (opening) return "Opening…";
   if (refusal) return <span className="text-destructive">{refusal}</span>;
-  if (retrying) return "Not saved yet. Retrying.";
+  if (aside) return "Changed in two places. Both are kept. Open it to choose.";
   const links = urlsIn(card.body).length;
   const images = card.images.length;
   if (!links && !images) return null;

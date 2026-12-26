@@ -401,6 +401,8 @@ export function MarkdownField({
   useLayoutEffect(() => {
     if (!editor || value === sent.current || value === heard.current) return;
     sent.current = value;
+    // The editor now holds these words, not the last it told the page: those can be put back later.
+    heard.current = value;
     editor.setDoc(value);
   }, [editor, value]);
 

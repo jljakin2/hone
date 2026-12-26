@@ -16,9 +16,7 @@ export function PageSkeletonByPath({ page }: { page: React.ReactNode }) {
   if (!pathname.startsWith("/notes/")) return page;
   return (
     <>
-      <PageBar type="wide" heading={false} title="">
-        <NoteBarEnd />
-      </PageBar>
+      <PageBar type="wide" heading={false} title="" end={<NoteBarEnd />} />
       <PageBody type="canvas">
         <NoteFrame />
       </PageBody>

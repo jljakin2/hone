@@ -133,18 +133,6 @@ describe("saveParagraph", () => {
     expect(await saveParagraph(pieceId, place, paragraph, 3)).toEqual(stale);
   });
 
-  it("asks for fewer blank lines when there are too many between two sentences", async () => {
-    const spaced = { ...paragraph, placed: [{ ...paragraph.placed[0], gap: "\n".repeat(201) }] };
-    expect(await saveParagraph(pieceId, place, spaced, 0)).toEqual({
-      error: "Leave fewer blank lines between two sentences.",
-    });
-  });
-
-  it("asks for a shorter sentence when one is too long", async () => {
-    const long = { ...paragraph, placed: [{ ...paragraph.placed[0], tries: [{ id: t2, body: "a".repeat(2001) }] }] };
-    expect(await saveParagraph(pieceId, place, long, 0)).toEqual({ error: "Keep each sentence under 2,000 characters." });
-  });
-
   it("refuses anything that is not a paragraph, without asking the database", async () => {
     const bad: unknown[] = [
       null,

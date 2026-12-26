@@ -137,7 +137,7 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   await openNote(page, id);
   await page.route("**/note-save", (route) => route.abort());
   await page.getByLabel("Body").fill("Reloaded before it reached the server");
-  await expect(page.getByText("Not saved yet. Retrying.")).toBeVisible();
+  await expect(page.getByText("Not saved yet. Will retry.")).toBeVisible();
   await page.unrouteAll({ behavior: "wait" });
   await page.reload();
   await expect.poll(() => markdownOf(page.getByLabel("Body"))).toBe("Reloaded before it reached the server");
@@ -157,11 +157,11 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   await expect.poll(() => markdownOf(page.getByLabel("Body"))).toBe("Written just before closing the tab");
   await context.setOffline(true);
   await page.getByLabel("Body").fill(body);
-  await expect(page.getByText("Not saved yet. Retrying.")).toBeVisible();
+  await expect(page.getByText("Offline. Your words are kept on this device.")).toBeVisible();
   expect(await bodyOf(id)).toBe("Written just before closing the tab");
   await context.setOffline(false);
   await expect.poll(() => bodyOf(id), { timeout: 15_000 }).toBe(body);
-  await expect(page.getByText("Not saved yet. Retrying.")).toHaveCount(0);
+  await expect(page.getByText("Offline. Your words are kept on this device.")).toHaveCount(0);
   await page.reload();
   await expect(page.getByLabel("Title")).toHaveValue("Why my drafts stall");
   await expect(page.getByRole("button", { name: "Kind: Idea" })).toBeVisible();

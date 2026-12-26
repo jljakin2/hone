@@ -149,8 +149,7 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
   // before it is moved or sent back, and an arrow is gone before it is drawn
   // again. One that does not reach the server stays on the board and is sent
   // again on its own, holding the ones after it.
-  const [retrying, setRetrying] = useState(false);
-  const [send] = useState(() => saveInOrder(setRetrying));
+  const [send] = useState(() => saveInOrder());
 
   function failed(result: { error?: string }) {
     if (result.error) setError(result.error);
@@ -388,13 +387,6 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
           onShow={show}
         />
       </div>
-      {/* Held at the foot of the window, so it is seen wherever the writer has scrolled. */}
-      <p
-        role="status"
-        className="fixed inset-x-4 bottom-4 z-50 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-lg border bg-background px-3 py-1.5 text-sm text-muted-foreground shadow-md text-pretty empty:hidden"
-      >
-        {retrying && !error ? "Not saved yet. Retrying." : ""}
-      </p>
       {error && (
         <div
           role="alert"

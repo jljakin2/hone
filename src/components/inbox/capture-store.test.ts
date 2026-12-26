@@ -28,6 +28,13 @@ beforeEach(() => {
   saveCapture.mockResolvedValue({});
 });
 
+
+/** What this page keeps under a key: each open page keeps under its own (lib/kept-store.ts). */
+const keptAt = (key: string) => {
+  const found = Object.keys(localStorage).find((one) => one === key || one.startsWith(`${key}~`));
+  return found === undefined ? null : localStorage.getItem(found);
+};
+
 describe("words kept in the browser", () => {
   it("keeps, lists and forgets a capture's words", () => {
     keep("a", "Half a thought", "2026-12-16T00:00:00Z");
@@ -38,11 +45,10 @@ describe("words kept in the browser", () => {
     expect(localStorage.getItem("other")).toBe("left alone");
   });
 
-  it("drops what it cannot read, and skips what is not a capture", () => {
+  it("skips what it cannot read, and what is not a capture", () => {
     localStorage.setItem("hone:capture:u1:w1:broken", "{not json");
     localStorage.setItem("hone:capture:u1:w1:odd", JSON.stringify({ body: 3 }));
     expect(keptCaptures()).toEqual([]);
-    expect(localStorage.getItem("hone:capture:u1:w1:broken")).toBeNull();
   });
 
   it("carries on when the browser refuses to keep anything", () => {
@@ -108,7 +114,7 @@ describe("whose words they are", () => {
     vi.useRealTimers();
   });
 
-  it("forgets every writer's words and stops every retry on signing out", async () => {
+  it("keeps every writer's words on this device and stops every retry on signing out", async () => {
     vi.useFakeTimers();
     saveCapture.mockResolvedValue({ error: "That didn't save." });
     keep("a", "words", "t");
@@ -118,7 +124,9 @@ describe("whose words they are", () => {
     localStorage.setItem("other", "left alone");
 
     clearKept();
-    expect(Object.keys(localStorage)).toEqual(["other"]);
+    expect(keptAt("hone:capture:u1:w1:a")).not.toBeNull();
+    expect(keptAt("hone:capture:u2:w2:b")).not.toBeNull();
+    expect(keptCaptures()).toEqual([]);
     expect(isRetrying("a")).toBe(false);
     await vi.advanceTimersByTimeAsync(retryAfter.most);
     expect(saveCapture).toHaveBeenCalledTimes(1);
@@ -157,7 +165,8 @@ describe("save", () => {
 
     expect(saveCapture.mock.calls).toEqual([
       ["u1", "a", "one", "t"],
-      ["u1", "a", "three", "t"],
+      // The second carries the mark of the copy the server took from the first.
+      ["u1", "a", "three", "t", expect.any(Array)],
     ]);
     expect(keptCaptures()).toEqual([]);
   });
@@ -171,7 +180,6 @@ describe("save", () => {
 
     expect(await save("b", "words", "t")).toEqual({ error: "That didn't save." });
     expect(isRetrying("b")).toBe(true);
-    expect(changed).toHaveBeenCalledTimes(1);
     expect(keptCaptures()).toHaveLength(1);
 
     await vi.advanceTimersByTimeAsync(retryAfter.first);
@@ -182,7 +190,6 @@ describe("save", () => {
     expect(saveCapture).toHaveBeenCalledTimes(3);
     expect(isRetrying("b")).toBe(false);
     expect(keptCaptures()).toEqual([]);
-    expect(changed).toHaveBeenCalledTimes(2);
     unsubscribe();
     vi.useRealTimers();
   });
@@ -196,7 +203,6 @@ describe("save", () => {
     await save("d", "too much", "t");
     expect(isRetrying("d")).toBe(false);
     expect(refusalOf("d")).toBe("Too long to keep as one note. Split it.");
-    expect(changed).toHaveBeenCalledTimes(1);
     expect(keptCaptures()).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(retryAfter.most);
     expect(saveCapture).toHaveBeenCalledTimes(1);

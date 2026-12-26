@@ -1,7 +1,7 @@
 "use client";
 
 import { XIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { addTry, chooseTry, type Sentence } from "@/lib/pieces/sentences";
+import { useDraft } from "@/lib/use-draft";
 
 const newId = () => crypto.randomUUID();
 
@@ -25,7 +26,8 @@ type TriesProps = {
  * writes nothing here.
  */
 export function TriesBox({ sentence, onAdd, onChoose, onClose }: TriesProps) {
-  const [draft, setDraft] = useState("");
+  // Another try being typed is kept on this device until it is added.
+  const [draft, setDraft] = useDraft(`try:${sentence.id}`);
   const headingId = useId();
   const fieldId = useId();
 

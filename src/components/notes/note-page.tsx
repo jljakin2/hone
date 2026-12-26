@@ -22,7 +22,6 @@ import { capital, type Thing } from "@/lib/notes/kinds";
 import { cn } from "@/lib/utils";
 
 import { useDeleteNote } from "./note-shell";
-import { noteStore } from "./note-store";
 
 // Whether the writer left the details open, on this device.
 const storageKey = "hone:note-details";
@@ -207,7 +206,6 @@ export function NotePage({
   return (
     <DetailsContext value={{ open: phone ? sheet : leftOpen, count, toggle, editor, setEditor }}>
       <BarEnd>
-        {noteId && <SaveStatus id={noteId} />}
         <DetailsToggle />
         {noteId && <NoteMenu />}
       </BarEnd>
@@ -304,23 +302,6 @@ function DetailsToggle() {
         <Keys keys={appKeys.details.keys[0]} />
       </TooltipContent>
     </Tooltip>
-  );
-}
-
-const retrying = "Not saved yet. Retrying.";
-
-/** Said only when a save is failing: why it was refused for good, or that it is being tried again. The words stay on the page and in this browser. */
-function SaveStatus({ id }: { id: string }) {
-  const status = useSyncExternalStore(
-    noteStore.onRetrying,
-    () => noteStore.refusalOf(id) ?? (noteStore.isRetrying(id) ? retrying : null),
-    () => null,
-  );
-  if (!status) return null;
-  return (
-    <p role="status" className={cn("max-w-72 px-1.5 text-end text-xs text-pretty text-muted-foreground", status !== retrying && "text-destructive")}>
-      {status}
-    </p>
   );
 }
 

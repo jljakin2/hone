@@ -20,7 +20,8 @@ export function PieceDone({ pieceId, done }: { pieceId: string; done: boolean })
     setError(undefined);
     startTransition(async () => {
       setShown(next);
-      const result = await markPieceDone(pieceId, next);
+      // One that never reached the server (offline, a dropped connection) is said like any other that failed.
+      const result = await markPieceDone(pieceId, next).catch(() => ({ error: "That didn't save. Try again." }));
       if (result.error) setError(result.error);
     });
   }

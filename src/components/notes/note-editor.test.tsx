@@ -51,15 +51,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+
+/** What this page keeps under a key: each open page keeps under its own (lib/kept-store.ts). */
+const keptAt = (key: string) => {
+  const found = Object.keys(localStorage).find((one) => one === key || one.startsWith(`${key}~`));
+  return found === undefined ? null : localStorage.getItem(found);
+};
+
 describe("NoteEditor", () => {
   it("keeps every change in the browser at once and sends it a moment after the last key", async () => {
     renderEditor();
     fireEvent.change(screen.getByLabelText("Body"), { target: { value: "New words" } });
-    expect(JSON.parse(localStorage.getItem(key)!).body).toBe("New words");
+    expect(JSON.parse(keptAt(key)!).body).toBe("New words");
     expect(fetchMock).not.toHaveBeenCalled();
 
     await act(() => vi.advanceTimersByTimeAsync(300));
-    expect(sent()).toEqual([{ title: note.title, kind: "quote", source: "A talk", sourcePage: "", body: "New words", setHere: [] }]);
+    expect(sent()).toMatchObject([{ title: note.title, kind: "quote", source: "A talk", sourcePage: "", body: "New words", setHere: [] }]);
   });
 
   it("refreshes the pages kept for Back once the writer leaves and the saves have landed", async () => {
@@ -112,10 +119,10 @@ describe("NoteEditor", () => {
     await act(() => vi.advanceTimersByTimeAsync(300));
     expect(screen.getByRole("status").textContent).toBe("This was deleted, so these words were not kept.");
     expect((screen.getByLabelText("Body") as HTMLTextAreaElement).value).toBe("Typed as it went");
-    expect(localStorage.getItem(key)).not.toBeNull();
+    expect(keptAt(key)).not.toBeNull();
 
     unmount();
-    expect(localStorage.getItem(key)).toBeNull();
+    expect(keptAt(key)).toBeNull();
     expect(localStorage.getItem(`hone:refused:note:u1:w1:${note.id}`)).toBeNull();
   });
 
@@ -137,15 +144,5 @@ describe("NoteEditor", () => {
     expect(screen.getByText("Needs a title")).toBeTruthy();
     fireEvent.change(title, { target: { value: "Back" } });
     expect(screen.queryByText("Needs a title")).toBeNull();
-  });
-
-  it("says nothing about saving unless a save is failing", async () => {
-    fetchMock.mockRejectedValue(new TypeError("offline"));
-    // A note of its own, so no save left over from another test is counted.
-    renderEditor({ ...note, id: "5a1d2e3f-4b5c-4d6e-8f70-8192a3b4c5d6" });
-    expect(screen.queryByRole("status")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Body"), { target: { value: "No signal" } });
-    await act(() => vi.advanceTimersByTimeAsync(300));
-    expect(screen.getByRole("status").textContent).toBe("Not saved yet. Retrying.");
   });
 });

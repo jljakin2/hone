@@ -48,8 +48,7 @@ export function Gather({ pieceId, tags, ticked: tickedAtLoad, tagged, gathered, 
     if (!saving) setShown(gathered);
   }
   const [error, setError] = useState<string>();
-  const [retrying, setRetrying] = useState(false);
-  const [send] = useState(() => saveInOrder(setRetrying));
+  const [send] = useState(() => saveInOrder());
 
   const gatheredIds = new Set(shown.map((note) => note.id));
   // The stones follow the list at once; the one gathered last sits first.
@@ -124,7 +123,6 @@ export function Gather({ pieceId, tags, ticked: tickedAtLoad, tagged, gathered, 
           ticked={ticked}
           notes={shown}
           error={error}
-          retrying={retrying}
           onRemove={remove}
         />
         <GatherStones pieceId={pieceId} ticked={ticked} stones={stones} />
@@ -255,14 +253,12 @@ function GatheredList({
   ticked,
   notes,
   error,
-  retrying,
   onRemove,
 }: {
   pieceId: string;
   ticked: string[];
   notes: GatheredNote[];
   error?: string;
-  retrying: boolean;
   onRemove: (note: GatheredNote) => void;
 }) {
   const headingId = useId();
@@ -277,9 +273,6 @@ function GatheredList({
           {error}
         </p>
       )}
-      <p role="status" className="text-sm text-muted-foreground text-pretty empty:hidden">
-        {retrying ? "Not saved yet. Retrying." : ""}
-      </p>
       {notes.length ? (
         <ul aria-label="Gathered" className="flex flex-col gap-px">
           {notes.map((note) => (

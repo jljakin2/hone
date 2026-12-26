@@ -1,11 +1,18 @@
 import { unstable_rethrow } from "next/navigation";
 
 import { saveRetrying } from "@/lib/save-before-leaving";
+import { addSaveSource, saveChanged } from "@/lib/save-state";
 
 const failed = "That didn't save. Try again.";
 
 // How many things are not saved yet. While any is, leaving the page asks first.
 let unsaved = 0;
+
+// What the app says about saving (lib/save-state.ts) counts these actions too:
+// the ones on their way, and the ones being sent again.
+let sending = 0;
+let waiting = 0;
+addSaveSource(() => ({ sending: sending - waiting, waiting, unkept: 0, refused: [], aside: [], drafts: 0 }));
 
 function askFirst(event: BeforeUnloadEvent) {
   event.preventDefault();
@@ -55,11 +62,15 @@ export async function persist<T extends { error?: string }>(
 ): Promise<T | { error: string }> {
   const release = holdLeaving();
   let stopRetrying: (() => void) | null = null;
+  let landed = false;
+  sending++;
+  saveChanged();
   try {
     for (let wait = retryAfter.first; ; wait = Math.min(wait * 2, retryAfter.most)) {
       try {
         const result = await action();
         onRetrying?.(false);
+        landed = !result.error;
         return result;
       } catch (error) {
         // A redirect the server answered with is Next.js's to follow.
@@ -69,13 +80,29 @@ export async function persist<T extends { error?: string }>(
           return { error: failed };
         }
         onRetrying?.(true);
-        stopRetrying ??= saveRetrying();
-        await new Promise((resolve) => setTimeout(resolve, wait));
+        if (!stopRetrying) {
+          stopRetrying = saveRetrying();
+          waiting++;
+          saveChanged();
+        }
+        // The connection coming back tries again at once.
+        await new Promise<void>((resolve) => {
+          const again = () => {
+            clearTimeout(timer);
+            window.removeEventListener("online", again);
+            resolve();
+          };
+          const timer = setTimeout(again, wait);
+          window.addEventListener("online", again);
+        });
       }
     }
   } finally {
+    if (stopRetrying) waiting--;
+    sending--;
     stopRetrying?.();
     release();
+    saveChanged(landed);
   }
 }
 

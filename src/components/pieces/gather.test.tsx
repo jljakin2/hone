@@ -82,7 +82,6 @@ describe("Gather", () => {
       render(<Gather pieceId="p1" tags={tags} ticked={["t1"]} tagged={[writing]} gathered={[]} {...piece} />);
       fireEvent.click(screen.getByRole("button", { name: "Add Writing is thinking" }));
       await act(async () => vi.advanceTimersByTimeAsync(0));
-      expect(region("Gathered").getByRole("status").textContent).toBe("Not saved yet. Retrying.");
       expect(screen.getByText("Added")).toBeTruthy();
       expect(region("Gathered").getByRole("link", { name: /Writing is thinking/ })).toBeTruthy();
       expect(screen.queryByRole("alert")).toBeNull();
@@ -90,7 +89,6 @@ describe("Gather", () => {
       await act(async () => vi.advanceTimersByTimeAsync(2000));
       expect(gatherNote).toHaveBeenCalledTimes(2);
       expect(gatherNote).toHaveBeenLastCalledWith("p1", "n1");
-      expect(region("Gathered").getByRole("status").textContent).toBe("");
       expect(screen.queryByRole("alert")).toBeNull();
     } finally {
       vi.useRealTimers();

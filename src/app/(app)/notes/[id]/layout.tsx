@@ -20,9 +20,8 @@ export default function NoteLayout({ children, params }: LayoutProps<"/notes/[id
             <NoteCrumb params={params} />
           </Suspense>
         }
-      >
-        <NoteBarEnd />
-      </PageBar>
+        end={<NoteBarEnd />}
+      />
       <PageBody type="canvas">{children}</PageBody>
     </>
   );

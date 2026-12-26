@@ -199,15 +199,15 @@ describe("Pile, the inbox's table and capture", () => {
     expect(labels()).toEqual(["Three", "Two", "One"]);
   });
 
-  it("says quietly on the row when a save has not gone through, and keeps the words", async () => {
+  it("keeps the words when a save has not gone through", async () => {
     saveCapture.mockResolvedValue({ error: "That didn't save." });
     render(inbox());
     await add();
     fireEvent.change(composer(), { target: { value: "Offline thought" } });
-    await screen.findByText("Not saved yet. Retrying.");
+    await waitFor(() => expect(saveCapture).toHaveBeenCalled());
     expect(composer().value).toBe("Offline thought");
     await close();
-    expect(within(rows()[0]).getByText("Not saved yet. Retrying.")).toBeTruthy();
+    expect(labels()).toEqual(["Offline thought"]);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -219,7 +219,7 @@ describe("Pile, the inbox's table and capture", () => {
     saveCapture.mockResolvedValue({ error: "That didn't save." });
     await add();
     fireEvent.change(composer(), { target: { value: "Offline thought" } });
-    await screen.findByText("Not saved yet. Retrying.");
+    await waitFor(() => expect(saveCapture).toHaveBeenCalled());
     await close();
     router.push.mockClear();
     fireEvent.click(within(rows()[0]).getByRole("link"));
@@ -783,7 +783,6 @@ describe("Pile, one capture alone on its note's page", () => {
     fireEvent.focus(text);
     fireEvent.change(text, { target: { value: "Far too long" } });
     expect(await within(cardItems()[0]).findByText(refused)).toBeTruthy();
-    expect(screen.queryByText("Not saved yet. Retrying.")).toBeNull();
     expect(text.value).toBe("Far too long");
 
     fireEvent.click(screen.getByRole("button", { name: "Idea" }));
@@ -803,7 +802,7 @@ describe("Pile, one capture alone on its note's page", () => {
     await waitFor(() => expect(removeCapture).toHaveBeenCalledWith("a"));
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(cardText(cardItems()[0]).value).toBe("Keep me");
-    await waitFor(() => expect(saveCapture).toHaveBeenCalledWith("u1", "a", "Keep me", "2026-12-15T00:00:00Z"));
+    await waitFor(() => expect(saveCapture).toHaveBeenCalledWith("u1", "a", "Keep me", "2026-12-15T00:00:00Z", expect.any(Array)));
   });
 
   it("keeps a note caught with a title and no words, and offers that title when it is filed", () => {
@@ -830,7 +829,7 @@ describe("Pile, one capture alone on its note's page", () => {
     await Promise.resolve();
     expect(saveCapture).not.toHaveBeenCalled();
     deleted();
-    await waitFor(() => expect(saveCapture).toHaveBeenCalledWith("u1", "a", "", "2026-12-15T00:00:00Z"));
+    await waitFor(() => expect(saveCapture).toHaveBeenCalledWith("u1", "a", "", "2026-12-15T00:00:00Z", expect.any(Array)));
   });
 
   it("does not file words that have not been saved, and says so", async () => {

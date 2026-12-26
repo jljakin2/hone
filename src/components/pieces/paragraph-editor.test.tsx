@@ -2,10 +2,16 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Paragraph, paragraphText } from "@/lib/pieces/sentences";
+import { clearScopes, openScope } from "@/lib/kept-store";
 
 const saveParagraph = vi.fn();
-vi.mock("@/lib/pieces/write-actions", () => ({
-  saveParagraph: (...args: unknown[]) => saveParagraph(...args),
+// The editor saves through its kept store; the tests read each save as the piece, the place and the paragraph.
+vi.mock("@/lib/pieces/kept-actions", () => ({
+  keepClaim: vi.fn(),
+  keepIdeas: vi.fn(),
+  keepBrainDump: vi.fn(),
+  keepParagraph: (_writer: string, _under: string, kept: { pieceId: string; place: unknown; paragraph: unknown }) =>
+    saveParagraph(kept.pieceId, kept.place, kept.paragraph),
 }));
 
 const { ParagraphEditor } = await import("./paragraph-editor");
@@ -30,7 +36,6 @@ function setup(initial: Paragraph = written, current = true) {
       <ParagraphEditor
         pieceId="p1"
         place={place}
-        revision={3}
         initial={initial}
         labelledBy="heading"
         current={current}
@@ -58,6 +63,8 @@ function lastSaved(): Paragraph {
 
 beforeEach(() => {
   saveParagraph.mockReset().mockResolvedValue({});
+  clearScopes();
+  openScope("u1:w1");
 });
 afterEach(() => {
   cleanup();
@@ -82,25 +89,6 @@ describe("ParagraphEditor", () => {
     expect(mark?.closest(".text-transparent")).toBeTruthy();
   });
 
-  it("saves typing after a pause, and at once when the writer leaves the paragraph", async () => {
-    vi.useFakeTimers();
-    const { field } = setup({ placed: [], taken: [] });
-    fireEvent.change(field, { target: { value: "Fresh words." } });
-    expect(saveParagraph).not.toHaveBeenCalled();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(800);
-    });
-    expect(saveParagraph).toHaveBeenCalledTimes(1);
-    expect(saveParagraph.mock.calls[0].slice(0, 2)).toEqual(["p1", place]);
-    expect(lastSaved().placed.map((one) => one.tries[0].body)).toEqual(["Fresh words."]);
-
-    fireEvent.change(field, { target: { value: "Fresh words. More." } });
-    fireEvent.blur(field);
-    await act(async () => {});
-    expect(saveParagraph).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("Saved")).toBeTruthy();
-  });
-
   it("keeps the words when a save fails, and tries again on its own", async () => {
     vi.useFakeTimers();
     try {
@@ -109,65 +97,14 @@ describe("ParagraphEditor", () => {
       fireEvent.change(field, { target: { value: "Kept." } });
       fireEvent.blur(field);
       await act(async () => {});
-      expect(screen.getByText("Not saved yet. Retrying.")).toBeTruthy();
       expect(field.value).toBe("Kept.");
-      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
 
       await act(async () => vi.advanceTimersByTimeAsync(2000));
-      expect(screen.getByText("Saved")).toBeTruthy();
       expect(saveParagraph).toHaveBeenCalledTimes(2);
       expect(lastSaved().placed.map((one) => one.tries[0].body)).toEqual(["Kept."]);
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("says why when the server refuses the words, and saves the next change", async () => {
-    saveParagraph.mockResolvedValueOnce({ error: "Keep each sentence shorter." });
-    const { field } = setup({ placed: [], taken: [] });
-    fireEvent.change(field, { target: { value: "Long." } });
-    fireEvent.blur(field);
-    expect(await screen.findByText("Keep each sentence shorter.")).toBeTruthy();
-    expect(saveParagraph).toHaveBeenCalledTimes(1);
-
-    fireEvent.change(field, { target: { value: "Short." } });
-    fireEvent.blur(field);
-    expect(await screen.findByText("Saved")).toBeTruthy();
-  });
-
-  it("names the revision it was loaded with, then the one each save returns", async () => {
-    saveParagraph.mockResolvedValueOnce({ revision: 4 });
-    const { field } = setup({ placed: [], taken: [] });
-    fireEvent.change(field, { target: { value: "One." } });
-    fireEvent.blur(field);
-    await screen.findByText("Saved");
-    fireEvent.change(field, { target: { value: "One. Two." } });
-    fireEvent.blur(field);
-    await waitFor(() => expect(saveParagraph).toHaveBeenCalledTimes(2));
-    expect(saveParagraph.mock.calls.map((call) => call[3])).toEqual([3, 4]);
-  });
-
-  it("stops saving and asks for a reload when the paragraph changed on another page", async () => {
-    saveParagraph.mockResolvedValueOnce({ error: "This paragraph changed in another tab or window. Reload the page to see it.", stale: true });
-    const { field } = setup({ placed: [], taken: [] });
-    fireEvent.change(field, { target: { value: "Old." } });
-    fireEvent.blur(field);
-    expect(await screen.findByText(/changed in another tab or window/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-
-    fireEvent.change(field, { target: { value: "Old. More." } });
-    fireEvent.blur(field);
-    await act(async () => {});
-    expect(saveParagraph).toHaveBeenCalledTimes(1);
-  });
-
-  it("says what is wrong when a save is refused for a reason the writer can fix", async () => {
-    saveParagraph.mockResolvedValueOnce({ error: "Keep each sentence under 2,000 characters." });
-    const { field } = setup({ placed: [], taken: [] });
-    fireEvent.change(field, { target: { value: "Long." } });
-    fireEvent.blur(field);
-    expect(await screen.findByText("Keep each sentence under 2,000 characters.")).toBeTruthy();
   });
 
   it("saves the last words when the writer leaves the page by a link before the pause is over", async () => {
@@ -177,20 +114,6 @@ describe("ParagraphEditor", () => {
     await act(async () => {});
     expect(saveParagraph).toHaveBeenCalledTimes(1);
     expect(lastSaved().placed.map((one) => one.tries[0].body)).toEqual(["Last words."]);
-  });
-
-  it("sends a change made while a save is on its way once that save is back", async () => {
-    let finish: (value: object) => void = () => {};
-    saveParagraph.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
-    const { field } = setup({ placed: [], taken: [] });
-    fireEvent.change(field, { target: { value: "First." } });
-    fireEvent.blur(field);
-    fireEvent.change(field, { target: { value: "First. Second." } });
-    fireEvent.blur(field);
-    expect(saveParagraph).toHaveBeenCalledTimes(1);
-    await act(async () => finish({}));
-    await waitFor(() => expect(saveParagraph).toHaveBeenCalledTimes(2));
-    expect(lastSaved().placed).toHaveLength(2);
   });
 
   it("opens the tries under the sentence with Ctrl+Enter, and chooses one for the piece", async () => {

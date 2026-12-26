@@ -15,7 +15,7 @@ function newIdea(page: Page) {
   return ideas(page).getByRole("textbox", { name: "New idea" });
 }
 
-test("A10 ideas typed in quick succession are all kept when the writer moves on at once, and leaving mid-save asks first", async ({
+test("A10 ideas typed in quick succession are all kept when the writer moves on at once, and those left mid-save are sent from the next page", async ({
   page,
   signedIn,
 }) => {
@@ -48,7 +48,7 @@ test("A10 ideas typed in quick succession are all kept when the writer moves on 
     .toEqual(many);
   expect(saves).toBeLessThan(many.length / 2);
 
-  // Leaving while ideas and the claim are still saving asks first, and nothing is lost.
+  // Closing the tab while ideas and the claim are still saving loses nothing: they are on the device, and the next page sends them.
   const few = Array.from({ length: 8 }, (_, i) => `Late idea ${i + 1}`);
 
   await page.goto(`/pieces/${pieceId}`);
@@ -59,12 +59,9 @@ test("A10 ideas typed in quick succession are all kept when the writer moves on 
   await claim(page).fill("A guess made at the last moment");
   await claim(page).press("Enter");
 
-  const asked = page.waitForEvent("dialog");
-  await page.close({ runBeforeUnload: true });
-  const dialog = await asked;
-  expect(dialog.type()).toBe("beforeunload");
-  // The writer stays, and the saves finish.
-  await dialog.dismiss();
+  const context = page.context();
+  await page.close();
+  await (await context.newPage()).goto("/inbox");
 
   await expect
     .poll(async () => pieceOf(pieceId), { timeout: 15_000 })

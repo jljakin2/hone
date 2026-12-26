@@ -67,7 +67,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Second-account and vault round-trip tests
+      - name: Second-account, vault round-trip and offline words tests
         if: github.event_name == 'pull_request'
         run: pnpm test:e2e:blocking
 

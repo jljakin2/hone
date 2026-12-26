@@ -4,5 +4,5 @@
  * before it reaches them.
  */
 export function NoteBarEnd() {
-  return <div aria-hidden="true" className="ms-auto w-28 shrink-0" />;
+  return <div aria-hidden="true" className="w-28 shrink-0" />;
 }

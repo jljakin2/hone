@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { MarkdownField, type MarkdownFieldHandle } from "@/components/editor/markdown-field";
+import { KeptAside } from "@/components/saving/kept-aside";
 import { vaultImages } from "@/components/editor/vault-images";
 import { LayerMark } from "@/components/graph/shape";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,11 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
+/** Said here only when the server refused the words for good, and why. Whether they are saved is said in one place for the whole app. */
+function saveStatus(id: string): string | null {
+  return noteStore.refusalOf(id) ?? null;
+}
+
 /**
  * A filed note, set as a page: its title, one quiet line saying what kind of
  * thing it is, where it came from and when, its tags as small chips, then the
@@ -49,7 +55,10 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
  *
  * There is no save step (decision 0016). Every change is kept in this browser
  * at once and sent behind it; leaving, reloading or losing the connection
- * loses nothing. Nothing is said about saving unless a save is failing.
+ * loses nothing. If the note changed somewhere else while words waited on
+ * this device, that copy is shown and this device's words wait beside it:
+ * neither is overwritten. Whether the words are saved is said in the page's
+ * bar; only a save refused for good is said here, with why.
  */
 export function NoteEditor({
   note,
@@ -96,6 +105,9 @@ export function NoteEditor({
     setHere: [],
     ...(shape === undefined ? {} : { scaffold: shape }),
   });
+  const status = useSyncExternalStore(noteStore.onRetrying, () => saveStatus(id), () => null);
+  // Words set aside on this device because the note changed somewhere else meanwhile.
+  const [aside, setAside] = useState<NoteFields[]>([]);
   // The text cut into the vault's own lines and the writer's words. The words are what the page edits.
   const [cut, setCut] = useState<Scaffold>(() => splitScaffold(note.body, { title: note.title, source: note.source, fromVault, shape }));
   const [linked, setLinked] = useState<SourceNote | null>(note.sourceNote ?? null);
@@ -171,8 +183,9 @@ export function NoteEditor({
     const close = openNote(id);
     // Words this browser kept that may not have reached the server: shown, and
     // sent unless the server refused them for good. Those wait for an edit.
-    const kept = noteStore.kept().find((entry) => entry.id === id);
-    const restore = (words: NoteFields) => {
+    // If the note changed somewhere else meanwhile, they are set aside instead.
+    const opened = noteStore.open(id, latest.current);
+    const show = (words: NoteFields) => {
       // Words kept before notes had a page leave the page as the server has it.
       const value = { sourcePage: note.sourcePage ?? "", ...(shape === undefined ? {} : { scaffold: shape }), ...words };
       latest.current = value;
@@ -181,9 +194,19 @@ export function NoteEditor({
       latestCut.current = kept;
       setCut(kept);
       headTitle.current = value.title;
-      if (!noteStore.refusalOf(id)) void noteStore.save(id, value);
+      return value;
     };
-    if (kept) restore(kept.value);
+    if (opened.kept) {
+      const value = show(opened.kept);
+      if (!noteStore.refusalOf(id)) void noteStore.save(id, value);
+    }
+    setAside(opened.aside);
+    const stopAside = noteStore.onAside(id, (current) => {
+      clearTimeout(timer.current);
+      timer.current = undefined;
+      if (current) show(current);
+      setAside(noteStore.asideOf(id));
+    });
 
     // A change still waiting goes now if the page is left, hidden or closed.
     // Words for a note that has gone stay on its page to be copied out, and
@@ -208,6 +231,7 @@ export function NoteEditor({
       window.removeEventListener("pagehide", leave);
       document.removeEventListener("visibilitychange", onHidden);
       stopSaving();
+      stopAside();
       leave();
       close();
     };
@@ -297,6 +321,36 @@ export function NoteEditor({
           </>
         )}
       </div>
+
+      {status && (
+        <p role="status" className="mt-2 text-sm text-pretty text-destructive">
+          {status}
+        </p>
+      )}
+
+      {aside.map((words, i) => (
+        <KeptAside
+          key={i}
+          what={`This ${thing}`}
+          onUse={() => {
+            noteStore.dropAside(id, words);
+            setAside(noteStore.asideOf(id));
+            // The words chosen, cut as the page shows them, kept and sent at once.
+            headTitle.current = words.title;
+            recut(
+              splitScaffold(words.body, { title: words.title, source: latest.current.source, fromVault, shape: latest.current.scaffold }),
+              { title: words.title, body: words.body },
+              true,
+            );
+          }}
+          onDrop={() => {
+            noteStore.dropAside(id, words);
+            setAside(noteStore.asideOf(id));
+          }}
+        >
+          {`${words.title}\n\n${words.body}`}
+        </KeptAside>
+      ))}
 
       <div className="mt-2.5">
         <TagPicker
