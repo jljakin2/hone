@@ -24,7 +24,7 @@ export async function NoteCrumb({ params }: { params: Promise<{ id: string }> })
       : lists.primitive;
   return (
     // A capture has no title of its own until it is filed: its first line stands for one.
-    <Crumb href={list.href} title={data.in_inbox ? noteLabel(data) : data.title} follow={data.in_inbox ? undefined : '[data-page-body] [aria-label="Title"]'}>
+    <Crumb onPage href={list.href} title={data.in_inbox ? noteLabel(data) : data.title} follow={data.in_inbox ? undefined : '[data-page-body] [aria-label="Title"]'}>
       {list.label}
     </Crumb>
   );

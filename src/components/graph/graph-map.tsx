@@ -880,7 +880,7 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
           )}
         </div>
         {narrow && (
-          <div data-map-cover className={cn("absolute end-3 bottom-[max(1.5rem,env(safe-area-inset-bottom))]", pickedShown && "hidden")}>
+          <div data-map-cover className={cn("absolute end-3 bottom-[calc(max(1.5rem,var(--safe-bottom))+var(--foot-room))]", pickedShown && "hidden")}>
             {zoomPill}
           </div>
         )}

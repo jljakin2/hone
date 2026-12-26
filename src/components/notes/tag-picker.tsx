@@ -231,7 +231,7 @@ function AddButton({ className, ...props }: React.ComponentProps<"button">) {
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button variant="muted" size="icon-xs" aria-label="Add a tag" {...props} className={cn("max-md:size-8", className)} />
+          <Button variant="muted" size="icon-xs" thumb aria-label="Add a tag" {...props} className={cn("relative max-md:size-8", className)} />
         }
       >
         <PlusIcon aria-hidden="true" />

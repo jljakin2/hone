@@ -234,7 +234,7 @@ function ChangeButton(props: React.ComponentProps<"button">) {
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button variant="muted" size="icon-sm" reveal aria-label="Change source" className="ms-1.5 max-md:size-9" {...props} />
+          <Button variant="muted" size="icon-sm" reveal thumb aria-label="Change source" className="relative ms-1.5 max-md:size-9" {...props} />
         }
       >
         <ChevronDownIcon aria-hidden="true" className="opacity-60" />

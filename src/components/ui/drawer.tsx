@@ -105,7 +105,7 @@ const OuterDrawerPortal = React.createContext<HTMLElement | null | undefined>(un
 // Clipped, not hidden: a hidden box can still be scrolled, and moving the
 // cursor to a button that bleeds past the padding scrolled the sheet sideways.
 const contentClass =
-  "flex min-h-0 flex-1 flex-col overflow-clip overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 group-data-swiping/drawer-popup:select-none"
+  "flex min-h-0 min-w-0 flex-1 flex-col overflow-clip overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 group-data-swiping/drawer-popup:select-none"
 
 function DrawerContent({
   className,
@@ -136,7 +136,8 @@ function DrawerContent({
       {/* A drawer opened from inside another goes beside it, in its portal: in
           the portal of a menu in it, it would fade out with the drawer it covers. */}
       <DrawerPortal data-slot="drawer-portal" ref={setPortal} container={outer}>
-        {modal === true && (
+        {/* A drawer opened from another shares its dim: the page is not dimmed twice. */}
+        {modal === true && outer === undefined && (
           <DrawerOverlay data-snap-points={hasSnapPoints ? "" : undefined} />
         )}
         <DrawerPrimitive.Viewport
@@ -151,14 +152,18 @@ function DrawerContent({
             className={cn(
               // Base.
               "group/drawer-popup pointer-events-auto fixed z-50 m-(--drawer-inset,0px) flex h-(--drawer-content-height) max-h-(--drawer-content-max-height,none) min-h-0 w-(--drawer-content-width,auto) transform-[translate3d(var(--translate-x,0px),var(--translate-y,0px),0)_scale(var(--stack-scale))] flex-col bg-popover text-sm text-popover-foreground transition-[transform,height,opacity,filter] duration-450 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform outline-none select-none [interpolate-size:allow-keywords] data-[swipe-direction=down]:rounded-t-xl data-[swipe-direction=down]:border-t data-[swipe-direction=left]:rounded-r-xl data-[swipe-direction=left]:border-r data-[swipe-direction=right]:rounded-l-xl data-[swipe-direction=right]:border-l data-[swipe-direction=up]:rounded-b-xl data-[swipe-direction=up]:border-b",
-              // Nested.
-              "data-nested-drawer-open:overflow-hidden data-nested-drawer-open:brightness-95",
+              // Nested. A drawer from the side steps off the screen for one that opens from it at the foot.
+              "data-nested-drawer-open:overflow-hidden data-[swipe-axis=x]:data-nested-drawer-open:transform-(--closed-transform)",
               // Bleed.
               "after:pointer-events-none after:absolute after:bg-(--drawer-bleed-background,var(--color-popover)) data-[swipe-axis=x]:after:inset-y-0 data-[swipe-axis=x]:after:w-(--bleed) data-[swipe-axis=y]:after:inset-x-0 data-[swipe-axis=y]:after:h-(--bleed) data-[swipe-direction=down]:after:top-full data-[swipe-direction=left]:after:right-full data-[swipe-direction=right]:after:left-full data-[swipe-direction=up]:after:bottom-full",
               // Sizing.
               "[--drawer-content-height:var(--drawer-height,auto)] data-[swipe-axis=x]:[--drawer-content-width:75%] data-[swipe-axis=y]:[--drawer-content-max-height:calc(100dvh-6rem)] data-[swipe-axis=y]:data-snap-points:[--drawer-content-height:100dvh] data-[swipe-axis=x]:sm:[--drawer-content-width:24rem]",
-              // Stack.
-              "[--bleed:3rem] [--peek:1rem] [--stack-height:var(--drawer-frontmost-height,var(--drawer-height,0px))] [--stack-peek-offset:max(0px,calc((var(--nested-drawers)-var(--stack-progress))*var(--peek)))] [--stack-progress:clamp(0,var(--drawer-swipe-progress),1)] [--stack-scale-base:max(0,calc(1-(var(--nested-drawers)*var(--stack-step))))] [--stack-scale:clamp(0,calc(var(--stack-scale-base)+(var(--stack-step)*var(--stack-progress))),1)] [--stack-shrink:calc(1-var(--stack-scale))] [--stack-step:0.05]",
+              // Stack. There is never a sheet on a sheet: a drawer opened from
+              // another takes its place. The one behind keeps no edge showing
+              // (no peek, no step back) and takes the front one's height, so
+              // the eye sees one sheet whose inside changed, and the first is
+              // there again when the second is swiped away.
+              "[--bleed:3rem] [--peek:0rem] [--stack-height:var(--drawer-frontmost-height,var(--drawer-height,0px))] [--stack-peek-offset:max(0px,calc((var(--nested-drawers)-var(--stack-progress))*var(--peek)))] [--stack-progress:clamp(0,var(--drawer-swipe-progress),1)] [--stack-scale-base:max(0,calc(1-(var(--nested-drawers)*var(--stack-step))))] [--stack-scale:clamp(0,calc(var(--stack-scale-base)+(var(--stack-step)*var(--stack-progress))),1)] [--stack-shrink:calc(1-var(--stack-scale))] [--stack-step:0]",
               // Transitions.
               "data-ending-style:transform-(--closed-transform) data-ending-style:opacity-[0.9999] data-ending-style:duration-[calc(var(--drawer-swipe-strength)*400ms)] data-nested-drawer-swiping:duration-0 data-ending-style:data-nested-drawer-swiping:duration-[calc(var(--drawer-swipe-strength)*400ms)] data-starting-style:transform-(--closed-transform) data-swiping:duration-0 data-ending-style:data-swiping:duration-[calc(var(--drawer-swipe-strength)*400ms)]",
               "motion-reduce:transition-none",

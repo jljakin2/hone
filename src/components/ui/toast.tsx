@@ -15,13 +15,15 @@ const toast = ToastPrimitive.createToastManager()
 
 // The stack sits where it is put: at the foot of the column it belongs to,
 // held at the bottom of the screen while the page scrolls under it, and over
-// a sheet or drawer open on the page, so its Undo can always be pressed.
+// a sheet or drawer open on the page, so its Undo can always be pressed. On a
+// phone it stands clear of the home indicator, of the dock and of the
+// keyboard (`--foot-room`, in globals.css): an Undo is never under any of them.
 function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
   return (
     <ToastPrimitive.Viewport
       data-slot="toast-viewport"
       className={cn(
-        "pointer-events-none sticky bottom-[max(--spacing(4),env(safe-area-inset-bottom))] z-60 mt-auto h-0 w-full max-w-sm outline-none",
+        "pointer-events-none sticky bottom-[calc(max(--spacing(4),var(--safe-bottom))+var(--foot-room))] z-60 mt-auto h-0 w-full max-w-sm outline-none",
         className
       )}
       {...props}

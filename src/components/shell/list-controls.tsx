@@ -329,12 +329,13 @@ export function ListControls({
                 type="button"
                 variant="muted"
                 size="icon-xs"
+                thumb
                 aria-label="Clear search"
                 onClick={() => {
                   type("");
                   field.current?.focus();
                 }}
-                className="absolute end-step-1 top-1/2 -translate-y-1/2 max-md:static max-md:translate-y-0"
+                className="absolute end-step-1 top-1/2 -translate-y-1/2 max-md:relative max-md:end-0 max-md:top-0 max-md:translate-y-0"
               >
                 <XIcon aria-hidden="true" strokeWidth={1.5} className="size-4" />
               </Button>

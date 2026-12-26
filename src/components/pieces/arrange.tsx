@@ -491,7 +491,8 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
             zoomOnPinch
           >
             <Background variant={BackgroundVariant.Dots} gap={20} size={1.5} />
-            <Panel position="bottom-center" className="flex flex-col items-center gap-step-2">
+            {/* Clear of a phone's home indicator and its dock; 15px, the board's own margin, on a computer. */}
+            <Panel position="bottom-center" className="flex flex-col items-center gap-step-2 pb-[calc(max(0px,var(--safe-bottom)-15px)+var(--foot-room))]">
               {/* On a phone a picked card's actions stand here, where a thumb is and the screen always has room. */}
               {phone && picked.length === 1 && (
                 <div

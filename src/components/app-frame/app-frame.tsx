@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { cache, Suspense } from "react";
 
 import { AppSidebar } from "@/components/app-frame/app-sidebar";
+import { PhoneDock } from "@/components/app-frame/phone-dock";
 import { PageSkeletonByPath } from "@/components/app-frame/page-skeleton-by-path";
 import { FrameProvider } from "@/components/app-frame/frame-provider";
 import { routeSkeletons } from "@/components/app-frame/route-skeletons";
@@ -55,7 +56,7 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
       >
         <FrameSidebar />
       </Suspense>
-      {/* SidebarInset is the page's <main>. */}
+      {/* SidebarInset is the page's <main>. On a phone it stays clear of the screen's rounded sides and of the dock. */}
       <SidebarInset>
         <Suspense
           fallback={
@@ -71,6 +72,7 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
         <NoteToasts />
       </SidebarInset>
       <CommandMenu />
+      <PhoneDock />
     </FrameProvider>
   );
 }

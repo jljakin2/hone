@@ -28,6 +28,9 @@ export const barEndId = "frame-bar-end";
 
 const listColumn = "mx-auto w-full max-w-list";
 
+/** For a board that fills the screen: it runs on under a phone's dock, and its own tools stand clear of it by `--foot-room`. */
+export const underDock = "-mb-(--dock-room)";
+
 // Where words start: clear of the sidebar's toggle while the column reaches it.
 const wordsInset = "ps-11 xl:ps-step-5";
 
@@ -78,18 +81,22 @@ export function PageBar({
       data-page-bar=""
       // A long title never widens the page: in a spread bar it is the first thing to give way.
       className={cn(
-        "sticky top-0 z-20 flex shrink-0 border-b bg-background",
-        spread ? "flex-col contain-inline-size" : "h-bar items-center",
+        // Under a phone's notch the bar's ground runs to the top of the screen and its row starts below it.
+        "sticky top-0 z-20 flex shrink-0 border-b bg-background pt-(--safe-top)",
+        // A phone's bar has no room for a sentence about the save on any page: it grows by a row for one, as an essay's does.
+        spread
+          ? "flex-col contain-inline-size"
+          : "h-[calc(var(--spacing-bar)+var(--safe-top))] items-center max-md:h-auto max-md:flex-col max-md:items-stretch",
       )}
     >
-      <div className="absolute start-0 top-0 z-10 flex h-bar items-center md:start-step-2">
+      <div className="absolute start-0 top-(--safe-top) z-10 flex h-bar items-center md:start-step-2">
         <SidebarToggle />
       </div>
       <div
         className={cn(
           "relative flex min-w-0 items-center gap-step-2 pe-step-2",
           // The bar is 3rem with its line on every page: here the line is the header's, under this row.
-          spread ? "-mb-px h-bar w-full shrink-0 ps-11 md:pe-step-3" : "h-full",
+          spread ? "-mb-px h-bar w-full shrink-0 ps-11 md:pe-step-3" : "h-full max-md:-mb-px max-md:h-bar max-md:shrink-0",
           spread ? "" : type === "canvas" ? "w-full ps-11" : cn(listColumn, wordsInset, "md:pe-step-5"),
         )}
       >
@@ -135,11 +142,14 @@ export function PageBar({
         )}
       </div>
       {/* Where SaveStatus puts what has to be read. The bar grows by it and the page moves down, so it covers nothing. */}
-      {spread && (
-        <div className="grid grid-rows-[0fr] transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none has-[[data-line]]:grid-rows-[1fr]">
-          <div data-save-line="" className="min-h-0 overflow-hidden" />
-        </div>
-      )}
+      <div
+        className={cn(
+          "grid grid-rows-[0fr] transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none has-[[data-line]]:grid-rows-[1fr]",
+          !spread && "md:hidden",
+        )}
+      >
+        <div data-save-line="" className="min-h-0 overflow-hidden" />
+      </div>
     </header>
   );
 }

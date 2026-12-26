@@ -8,6 +8,7 @@ import { CheckIcon } from "lucide-react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { idleSnapshot, onSaveChange, retrySaves, saveSnapshot } from "@/lib/save-state";
 import { cn } from "@/lib/utils";
 
@@ -45,7 +46,9 @@ export function SaveStatus({ compact = false }: { compact?: boolean }) {
   return onScreen ? <Status compact={compact} /> : null;
 }
 
-function Status({ compact }: { compact: boolean }) {
+function Status({ compact: asked }: { compact: boolean }) {
+  // A phone's bar is short of room on every page: the mark, and a row of the bar for what has to be read.
+  const compact = useIsMobile() || asked;
   const save = useSyncExternalStore(onSaveChange, saveSnapshot, idleSnapshot);
   const online = useSyncExternalStore(
     onConnection,

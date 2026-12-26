@@ -2,7 +2,7 @@
 
 import { ChevronRightIcon, LayersIcon, MinusIcon, PlusIcon, ScanIcon, XIcon } from "lucide-react";
 import Link from "next/link";
-import { useId } from "react";
+import { useId, useRef } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -192,6 +192,62 @@ function rowsOf(item: PlacedItem): Row[] {
  * links. Those are counts of the writer's own links; the card says nothing of
  * what one means.
  */
+/**
+ * The handle of the card when it is a phone's sheet: the same mark as every
+ * other sheet's, and it is dragged the same way. The sheet follows the finger
+ * down; let go past two fifths of its height, or flicked, it leaves, and
+ * otherwise it comes back. It is not the shell's drawer, which is modal, and
+ * the graph behind this one stays live (decision 0052).
+ */
+function SheetGrip({ onClose }: { onClose: () => void }) {
+  const drag = useRef<{ from: number; at: number; when: number; speed: number } | null>(null);
+  const sheet = (grip: HTMLElement) => grip.closest<HTMLElement>("[data-map-card]");
+  const settle = (card: HTMLElement, to: string, then?: () => void) => {
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    card.style.transition = still ? "none" : "transform 220ms cubic-bezier(0.32, 0.72, 0, 1)";
+    card.style.transform = to;
+    if (then) window.setTimeout(then, still ? 0 : 220);
+  };
+  return (
+    <div
+      aria-hidden="true"
+      className="relative -mt-2 mb-1 flex h-3 shrink-0 cursor-grab touch-none justify-center select-none after:h-1 after:w-24 after:rounded-full after:bg-muted before:absolute before:-start-3.5 before:end-9 before:-top-3 before:h-11 active:cursor-grabbing"
+      onPointerDown={(event) => {
+        const card = sheet(event.currentTarget);
+        if (!card) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        card.style.transition = "none";
+        drag.current = { from: event.clientY, at: event.clientY, when: event.timeStamp, speed: 0 };
+      }}
+      onPointerMove={(event) => {
+        const card = sheet(event.currentTarget);
+        if (!drag.current || !card) return;
+        const { at, when } = drag.current;
+        if (event.timeStamp > when) drag.current.speed = (event.clientY - at) / (event.timeStamp - when);
+        drag.current.at = event.clientY;
+        drag.current.when = event.timeStamp;
+        const moved = event.clientY - drag.current.from;
+        // Down, it is the finger; up, there is nowhere to go, and it says so by giving a little.
+        card.style.transform = `translateY(${moved > 0 ? moved : moved * 0.15}px)`;
+      }}
+      onPointerUp={(event) => {
+        const card = sheet(event.currentTarget);
+        const held = drag.current;
+        drag.current = null;
+        if (!held || !card) return;
+        const moved = event.clientY - held.from;
+        if (moved > card.offsetHeight * 0.4 || (moved > 8 && held.speed > 0.5)) settle(card, "translateY(100%)", onClose);
+        else settle(card, "translateY(0)");
+      }}
+      onPointerCancel={(event) => {
+        const card = sheet(event.currentTarget);
+        drag.current = null;
+        if (card) settle(card, "translateY(0)");
+      }}
+    />
+  );
+}
+
 export function ItemCard({
   item,
   tags,
@@ -233,8 +289,11 @@ export function ItemCard({
       aria-labelledby="map-card-title"
       data-map-card
       data-map-cover={floats ? "" : undefined}
+      // It has the foot of a phone's screen: the dock steps away for it.
+      data-hides-dock={floats ? "" : undefined}
       className={cn("flex flex-col text-sm outline-none", floats && cn(panelClass, "overflow-hidden p-3.5 shadow-lg"), className)}
     >
+      {onClose && <SheetGrip onClose={onClose} />}
       <div className="flex shrink-0 items-center justify-between">
         <KindLine item={item} />
         {onClose && (

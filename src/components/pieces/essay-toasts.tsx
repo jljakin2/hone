@@ -35,7 +35,7 @@ export function EssayToasts() {
   return (
     <Toaster>
       {path.endsWith("/write") && <CaretClear />}
-      <ToastStack apart className={cn("self-center", board && "bottom-36 md:bottom-20")} />
+      <ToastStack apart className={cn("self-center", board && "bottom-[calc(9rem+var(--foot-room))] md:bottom-20")} />
     </Toaster>
   );
 }

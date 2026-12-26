@@ -1,3 +1,4 @@
+import { ChevronLeftIcon } from "lucide-react";
 import Link from "next/link";
 
 import { BarTitle } from "@/components/shell/bar-title";
@@ -15,6 +16,7 @@ export function Crumb({
   untitled,
   follow,
   cut,
+  onPage = false,
 }: {
   href: string;
   /** The list's name. */
@@ -27,23 +29,30 @@ export function Crumb({
   follow?: string;
   /** Where a long title gives way: its middle, or its end. */
   cut?: "middle" | "end";
+  /**
+   * The page under the bar opens with this title in full, as a note's does. A
+   * phone's bar is then the way back alone, as in Apple Notes and Obsidian:
+   * it has no room to say the title whole, and half a word says nothing.
+   */
+  onPage?: boolean;
 }) {
   return (
     <span className="flex max-w-full min-w-0 items-center gap-step-1">
       <Link
         href={href}
-        className={cn("-mx-step-1 inline-flex h-control items-center", cut === "end" ? "min-w-0" : "shrink-0", " rounded-md px-step-1 font-normal text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50")}
+        className={cn("-mx-step-1 inline-flex h-control items-center max-md:h-touch", cut === "end" ? "min-w-0" : "shrink-0", " rounded-md px-step-1 font-normal text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50")}
       >
+        {onPage && <ChevronLeftIcon aria-hidden="true" strokeWidth={1.5} className="-ms-step-1 size-4 shrink-0 md:hidden" />}
         {/* In a bar short of room (an essay's, with its steps) the list's name gives way too. */}
         <span className="truncate">{children}</span>
       </Link>
       {title !== undefined && (
-        <>
+        <span className={cn("contents", onPage && "max-md:hidden")}>
           <span aria-hidden="true" className="shrink-0 px-step-1 font-normal text-muted-foreground/60">
             /
           </span>
           <BarTitle title={title} untitled={untitled} follow={follow} cut={cut} />
-        </>
+        </span>
       )}
     </span>
   );

@@ -542,7 +542,7 @@ function CardView({ item, pieceId, noteBody }: { item: WriteItem; pieceId: strin
       {item.kind === "note" && (
         <>
           {words && (
-            <div className="max-h-[40vh] overflow-y-auto text-ui leading-relaxed whitespace-pre-wrap">
+            <div className="max-h-[40dvh] overflow-y-auto text-ui leading-relaxed whitespace-pre-wrap">
               {words}
             </div>
           )}
