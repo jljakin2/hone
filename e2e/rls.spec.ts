@@ -29,6 +29,7 @@ const tables = [
   "tags",
   "note_tags",
   "note_links",
+  "link_dismissals",
   "note_images",
   "link_previews",
   "vault_files",
@@ -173,6 +174,12 @@ test.describe("row-level security and the database's rules", () => {
     const link = await asFirst.from("note_links").insert({ ...pair(firstNotes[0], firstNotes[1]), workspace_id: firstWorkspaceId });
     if (link.error) throw link.error;
 
+    // A suggested link the first account dismissed.
+    const dismissal = await asFirst
+      .from("link_dismissals")
+      .insert({ note_id: firstNotes[0], dismissed_id: firstNotes[2], workspace_id: firstWorkspaceId });
+    if (dismissal.error) throw dismissal.error;
+
     // A capture: an untitled note, a photo in it, and a preview of a link it holds.
     const capture = await asFirst
       .from("notes")
@@ -307,6 +314,8 @@ test.describe("row-level security and the database's rules", () => {
     expect(notes.data).toEqual([{ id: noteId, note_tags: [{ tag_id: tagId }] }]);
     const links = await asFirst.from("note_links").select("note_a, note_b");
     expect(links.data).toEqual([pair(firstNotes[0], firstNotes[1])]);
+    const dismissals = await asFirst.from("link_dismissals").select("note_id, dismissed_id");
+    expect(dismissals.data).toEqual([{ note_id: firstNotes[0], dismissed_id: firstNotes[2] }]);
 
     const capture = await asFirst.from("notes").select("id, title").eq("id", captureId);
     expect(capture.data).toEqual([{ id: captureId, title: "" }]);
@@ -405,6 +414,7 @@ test.describe("row-level security and the database's rules", () => {
       client.rpc("reorder_piece_ideas", { piece: pieceId, idea_ids: [ideaId] }),
       client.rpc("save_paragraph", written.save([], 1)),
       client.rpc("save_map_places", { p_workspace_id: firstWorkspaceId, p_places: [{ note_id: noteId, x: 1, y: 1 }] }),
+      client.rpc("suggest_links", { p_note: noteId }),
       client.rpc("delete_note", { note: noteId }),
       client.rpc("restore_note", { snapshot: { note: { id: randomUUID(), workspace_id: firstWorkspaceId, title: "Planted" } } }),
     ];
@@ -603,6 +613,60 @@ test.describe("row-level security and the database's rules", () => {
 
     const after = await adminClient().from("note_links").select("note_a, note_b").eq("workspace_id", firstWorkspaceId);
     expect(after.data).toEqual([pair(firstNotes[0], firstNotes[1])]);
+  });
+
+  test("R21 a second account cannot read, add, change or take back the first account's dismissed links, nor be suggested its notes", async () => {
+    const read = await asSecond.from("link_dismissals").select("note_id");
+    expect(read.data).toEqual([]);
+
+    const remove = await asSecond.from("link_dismissals").delete().eq("workspace_id", firstWorkspaceId).select();
+    expect(remove.data ?? []).toEqual([]);
+    const change = await asSecond
+      .from("link_dismissals")
+      .update({ dismissed_id: firstNotes[1] })
+      .eq("workspace_id", firstWorkspaceId)
+      .select();
+    expect(change.data ?? []).toEqual([]);
+    const add = await asSecond
+      .from("link_dismissals")
+      .insert({ note_id: firstNotes[1], dismissed_id: firstNotes[2], workspace_id: firstWorkspaceId });
+    expect(add.error).not.toBeNull();
+    // Its own note with one of the first account's, either way round, from either workspace.
+    for (const workspace_id of [firstWorkspaceId, secondWorkspaceId]) {
+      for (const [note_id, dismissed_id] of [
+        [secondNotes[0], firstNotes[0]],
+        [firstNotes[0], secondNotes[0]],
+      ]) {
+        const cross = await asSecond.from("link_dismissals").insert({ note_id, dismissed_id, workspace_id });
+        expect(cross.error).not.toBeNull();
+      }
+    }
+
+    // The first account is suggested its own note two links away; the second is suggested nothing by the same call.
+    const admin = adminClient();
+    const far = await admin.from("note_links").insert({ ...pair(firstNotes[1], firstNotes[2]), workspace_id: firstWorkspaceId });
+    expect(far.error).toBeNull();
+    const undone = await asFirst.from("link_dismissals").delete().eq("note_id", firstNotes[0]);
+    expect(undone.error).toBeNull();
+    const ids = async (client: SupabaseClient) => {
+      const { data, error } = await client.rpc("suggest_links", { p_note: firstNotes[0] });
+      if (error) throw error;
+      return (data as { id: string }[]).map((note) => note.id);
+    };
+    expect(await ids(asFirst)).toContain(firstNotes[2]);
+    expect(await ids(asSecond)).toEqual([]);
+
+    // Dismissed again, it is suggested no more.
+    const again = await asFirst
+      .from("link_dismissals")
+      .insert({ note_id: firstNotes[0], dismissed_id: firstNotes[2], workspace_id: firstWorkspaceId });
+    expect(again.error).toBeNull();
+    expect(await ids(asFirst)).not.toContain(firstNotes[2]);
+    const { note_a, note_b } = pair(firstNotes[1], firstNotes[2]);
+    await admin.from("note_links").delete().eq("note_a", note_a).eq("note_b", note_b);
+
+    const after = await admin.from("link_dismissals").select("note_id, dismissed_id").eq("workspace_id", firstWorkspaceId);
+    expect(after.data).toEqual([{ note_id: firstNotes[0], dismissed_id: firstNotes[2] }]);
   });
 
   test("R6 another account cannot see, open, add to, change or delete the capture, its image or its preview", async () => {

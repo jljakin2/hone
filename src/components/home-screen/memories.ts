@@ -1,7 +1,7 @@
 import { type MarkOf, markOf } from "@/components/shell/mark";
 import { type DatedNote, listDatedNotes } from "@/lib/notes/queries";
 import { isKind, isSourceType, noteLine } from "@/lib/notes/kinds";
-import { noteLabel } from "@/lib/notes/label";
+import { noteLabel, opening } from "@/lib/notes/label";
 import { noteTextColumns, noteWords } from "@/lib/pieces/queries";
 import type { Client } from "@/lib/supabase/signed-in";
 
@@ -10,25 +10,8 @@ import { isDay } from "./days";
 /** Something the writer wrote, with how it starts, to come across again. */
 export type Memory = { id: string; title: string; kind: string; mark: MarkOf; source: string | null; words: string };
 
-// More than the lines shown hold at any width.
-const wordsMax = 400;
-
 // Ids travel in the address of the request, which can only be so long.
 const idsAtOnce = 100;
-
-/** How a note's words start, as plain running text: no headings, embeds or marks of Markdown. */
-function opening(words: string): string {
-  const plain = words
-    .replace(/^```.*$/gm, "")
-    .replace(/^[^\S\n]*#{1,6}[^\S\n].*$/gm, "")
-    .replace(/^[^\S\n]*(?:>[^\S\n]*)*(?:[-*+][^\S\n]+(?:\[[ xX]\][^\S\n]+)?|\d+[.)][^\S\n]+)?/gm, "")
-    .replace(/^[-*_][-*_\s]{2,}$/gm, "")
-    .replace(/(\*\*|__|~~|==|`)(?=\S)(.+?)(?<=\S)\1/g, "$2")
-    .replace(/(?<![\p{L}\p{N}*_])([*_])(?=\S)([^*_\n]+?)(?<=\S)\1(?![\p{L}\p{N}*_])/gu, "$2")
-    .replace(/\s+/g, " ")
-    .trim();
-  return plain.length > wordsMax ? plain.slice(0, wordsMax) : plain;
-}
 
 /** These notes with how each starts, in the order asked for. */
 export async function readMemories(supabase: Client, ids: string[]): Promise<Memory[]> {

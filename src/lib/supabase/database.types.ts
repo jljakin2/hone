@@ -115,6 +115,43 @@ export type Database = {
           },
         ];
       };
+      link_dismissals: {
+        Row: {
+          created_at: string;
+          dismissed_id: string;
+          note_id: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          dismissed_id: string;
+          note_id: string;
+          workspace_id: string;
+        };
+        Update: {
+          created_at?: string;
+          dismissed_id?: string;
+          note_id?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "link_dismissals_dismissed_id_workspace_id_fkey";
+            columns: ["dismissed_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "notes";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "link_dismissals_note_id_workspace_id_fkey";
+            columns: ["note_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "notes";
+            referencedColumns: ["id", "workspace_id"];
+          },
+        ];
+      };
       link_previews: {
         Row: {
           fetched_at: string;
@@ -904,6 +941,20 @@ export type Database = {
         Returns: Json;
       };
       start_piece_from_notes: { Args: { note_ids: string[] }; Returns: string };
+      suggest_links: {
+        Args: { p_limit?: number; p_note: string };
+        Returns: {
+          body: string;
+          cut: boolean;
+          id: string;
+          in_inbox: boolean;
+          kind: string | null;
+          scaffold: string | null;
+          source: string | null;
+          source_path: string | null;
+          title: string;
+        }[];
+      };
       tags_in_common: { Args: { p_source: string; p_target: string }; Returns: number };
       tags_with_counts: {
         Args: Record<PropertyKey, never>;

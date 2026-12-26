@@ -11,6 +11,7 @@ import { firstLine, noteLabel } from "./label";
 import { isUuid, parseTagName, titleMax, titlePattern } from "./note-input";
 import { getLinkedNotes, resolveNoteLinks } from "./queries";
 import type { StoneNote } from "./stones";
+import { findSuggestedLinks, type SuggestedLink } from "./suggested-links";
 
 const unexpected = "That didn't save. Try again.";
 
@@ -257,4 +258,34 @@ export async function findNotesToLink(rawNoteId: string, rawQuery: string): Prom
     .sort((a, b) => a.title.localeCompare(b.title))
     .slice(0, findMax);
   return { notes };
+}
+
+/** Notes of the writer's own that this one might link to, the likeliest first. Null when they could not be read. */
+export async function suggestLinks(noteId: string): Promise<SuggestedLink[] | null> {
+  if (!isUuid(noteId)) return null;
+  return findSuggestedLinks(await signedInClient(), noteId.toLowerCase());
+}
+
+/** Never offers one note on another's page again. */
+export async function dismissLink(noteId: string, otherId: string): Promise<LinkResult> {
+  if (!isUuid(noteId) || !isUuid(otherId)) return { error: unexpected };
+
+  const supabase = await signedInClient();
+  const note = await supabase.from("notes").select("workspace_id").eq("id", noteId).single();
+  if (note.error) return { error: unexpected };
+
+  const { error } = await supabase
+    .from("link_dismissals")
+    .insert({ note_id: noteId, dismissed_id: otherId, workspace_id: note.data.workspace_id });
+  // 23505: it is dismissed already, as in another tab.
+  return error && error.code !== "23505" ? { error: unexpected } : {};
+}
+
+/** Takes back a dismissal. */
+export async function undoDismissLink(noteId: string, otherId: string): Promise<LinkResult> {
+  if (!isUuid(noteId) || !isUuid(otherId)) return { error: unexpected };
+
+  const supabase = await signedInClient();
+  const { error } = await supabase.from("link_dismissals").delete().eq("note_id", noteId).eq("dismissed_id", otherId);
+  return error ? { error: unexpected } : {};
 }
