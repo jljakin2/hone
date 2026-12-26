@@ -168,10 +168,16 @@ WHAT IS LEFT FOR ME GOES IN TICKTICK
   will expire. Medium: the default. Low: a move you suggested. Due on
   the real deadline when there is one, otherwise within three days; a
   suggested move, within a week.
-- One task per finished card. Do not search TickTick first: the
-  search returns my whole list. You know what this session created.
-- Only create. Never edit, complete, move or delete a task, and read
-  nothing in my TickTick.
+- One task per finished card. Do not search TickTick before you
+  create: the search returns my whole list. You know what this session
+  created.
+- When I have merged a pull request, or finished the thing a task
+  asked for, mark that task complete in TickTick. Complete it, never
+  delete it. Check for this every time you read a pull request's
+  state. Find the task by the id you kept when you made it, or by its
+  title in the list named Personal.
+- Apart from that, only create. Never edit, move or delete a task,
+  and read nothing else in my TickTick.
 - If the TickTick connector is not in the session, say so in your
   report and carry on. Do not put the task anywhere else.
 
