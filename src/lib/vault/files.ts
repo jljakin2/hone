@@ -264,18 +264,12 @@ const notReadable: Record<Family, string> = {
 };
 
 /**
- * Sends one file as its own bytes, and a HEIC photo's JPEG copy beside it. A
- * file that cannot be read, is too large, is not the kind its name says, or
- * that Storage turns away for its size or kind is skipped with a reason; any
- * other failure is tried again, then reported as failed. A HEIC photo the
- * browser cannot draw still comes in, with no copy.
+ * What a file is by its own bytes, or why it cannot come in: one that cannot
+ * be read, is empty, is too large or is not the kind its name says. Checking a
+ * folder and sending its files both read a file through this, so nothing is
+ * promised that the sending would leave out.
  */
-export async function sendFile(
-  bucket: Bucket,
-  workspaceId: string,
-  file: PlannedFile,
-  loadDecoder: () => Promise<HeicDecoder> = loadHeicDecoder,
-): Promise<Sent> {
+export async function readFile(file: PlannedFile): Promise<{ blob: Blob; type: FileType } | { skipped: string }> {
   let blob: Blob;
   let head: Uint8Array;
   try {
@@ -297,6 +291,25 @@ export async function sendFile(
   // A file is what its bytes say, as long as that is the family its name says.
   if (!type || familyOf(type) !== family) return { skipped: notReadable[family] };
   if (blob.size > limitFor(type)) return { skipped: tooLarge(blob.size, type) };
+  return { blob, type };
+}
+
+/**
+ * Sends one file as its own bytes, and a HEIC photo's JPEG copy beside it. A
+ * file that cannot be read, is too large, is not the kind its name says, or
+ * that Storage turns away for its size or kind is skipped with a reason; any
+ * other failure is tried again, then reported as failed. A HEIC photo the
+ * browser cannot draw still comes in, with no copy.
+ */
+export async function sendFile(
+  bucket: Bucket,
+  workspaceId: string,
+  file: PlannedFile,
+  loadDecoder: () => Promise<HeicDecoder> = loadHeicDecoder,
+): Promise<Sent> {
+  const read = await readFile(file);
+  if ("skipped" in read) return read;
+  const { blob, type } = read;
 
   const storagePath = await storagePathFor(workspaceId, file.path, type);
   const sent = await put(bucket, storagePath, blob, type);

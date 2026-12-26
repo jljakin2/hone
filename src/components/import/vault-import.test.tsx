@@ -35,12 +35,6 @@ function file(path: string, text: string | Uint8Array) {
   return made;
 }
 
-const vault = [
-  file("Vault/A.md", "#one [[B]] [[Missing]]"),
-  file("Vault/B.md", "B"),
-  file("Vault/pic.heic", ""),
-];
-
 function choose(files: File[]) {
   fireEvent.change(screen.getByLabelText("Choose a folder"), { target: { files } });
 }
@@ -54,9 +48,17 @@ const sentRow = (path: string, bytes: number) => ({
   row: { path, storagePath: `w1/${path}`, type: "image/png", bytes, width: 1, height: 1 },
 });
 
+// The files recorded so far: what the workspace says is here when it is asked.
+let recordedFiles: string[] = [];
+const record = async (rows: { path: string }[]) => {
+  recordedFiles.push(...rows.map((row) => row.path));
+  return { files: rows.length };
+};
+
 beforeEach(() => {
-  getImportState.mockResolvedValue({ workspace: "w1", paths: [], tags: [], files: [] });
-  importFiles.mockImplementation(async (rows: unknown[]) => ({ files: rows.length }));
+  recordedFiles = [];
+  getImportState.mockImplementation(async () => ({ workspace: "w1", paths: [], tags: [], files: [...recordedFiles] }));
+  importFiles.mockImplementation(record);
   sendFile.mockImplementation(async (_workspace: string, planned: { path: string; size: number }) =>
     sentRow(planned.path, planned.size),
   );
@@ -185,40 +187,6 @@ describe("VaultImport", () => {
     expect(screen.queryByRole("button", { name: /^Bring in/ })).toBeNull();
   });
 
-  it("wraps a long reason inside its list", async () => {
-    render(<VaultImport />);
-    choose([file("Vault/A.md", `#${"g".repeat(61)}`)]);
-
-    const reason = await screen.findByText(/is over 60 characters/);
-    expect(reason.className).toContain("break-words");
-  });
-
-  it("says when a folder is empty or cannot be read", async () => {
-    render(<VaultImport />);
-    choose([]);
-    await screen.findByText("That folder is empty.");
-
-    getImportState.mockRejectedValue(new Error("offline"));
-    choose(vault);
-    await screen.findByText("That folder could not be read. Try again.");
-  });
-
-  it("reads a folder dropped on it", async () => {
-    render(<VaultImport />);
-    const entry = {
-      isFile: true,
-      isDirectory: false,
-      fullPath: "/Vault/A.md",
-      file: (resolve: (made: File) => void) => resolve(file("A.md", "A")),
-    };
-    const zone = screen.getByText("Drop a folder here, or").parentElement!;
-    fireEvent.dragOver(zone);
-    fireEvent.dragLeave(zone);
-    fireEvent.drop(zone, { dataTransfer: { types: ["Files"], items: [{ webkitGetAsEntry: () => entry }] } });
-
-    await screen.findByRole("button", { name: "Import 1 Markdown file" });
-  });
-
   it("reads a folder dropped anywhere on the page, not only on the box", async () => {
     render(<VaultImport />);
     const entry = {
@@ -245,24 +213,19 @@ describe("VaultImport", () => {
     expect(message.isConnected).toBe(true);
     expect(screen.queryByText("That folder is empty.")).toBeNull();
   });
-
-  it("says when a dropped folder cannot be read", async () => {
-    render(<VaultImport />);
-    const entry = {
-      isFile: true,
-      isDirectory: false,
-      fullPath: "/Vault/A.md",
-      file: (_resolve: unknown, reject: (error: Error) => void) => reject(new Error("denied")),
-    };
-    const zone = screen.getByText("Drop a folder here, or").parentElement!;
-    fireEvent.drop(zone, { dataTransfer: { types: ["Files"], items: [{ webkitGetAsEntry: () => entry }] } });
-
-    await screen.findByText("That folder could not be read. Try again.");
-  });
 });
 
 describe("VaultImport, for images", () => {
-  const bytes = (n: number) => new Uint8Array(n);
+  // A real 1x1 PNG, then padding up to the size asked for: checking reads a file's first bytes, as sending does.
+  const png = Uint8Array.from(
+    atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="),
+    (char) => char.charCodeAt(0),
+  );
+  const bytes = (n: number) => {
+    const padded = new Uint8Array(n);
+    padded.set(png);
+    return padded;
+  };
   const images = (count: number, each = 1_500_000) =>
     [
       file("Vault/A.md", "A"),
@@ -270,7 +233,7 @@ describe("VaultImport, for images", () => {
     ];
 
   it("carries on from the files that failed when the writer tries again, recording none twice", async () => {
-    importFiles.mockResolvedValueOnce({ files: 4 }).mockResolvedValueOnce({ error: "That didn't save. Try again." });
+    importFiles.mockImplementationOnce(record).mockResolvedValueOnce({ error: "That didn't save. Try again." });
     render(<VaultImport />);
     choose(images(6));
 

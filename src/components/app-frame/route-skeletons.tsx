@@ -2,6 +2,7 @@ import { PlusIcon } from "lucide-react";
 
 import { MapSkeleton } from "@/components/graph/graph";
 import { HomeSkeleton } from "@/components/home-screen/home";
+import { exportLine, exportTitle, importLine, importTitle, PageHead } from "@/components/import/page-head";
 import { NewCapture } from "@/components/inbox/new-capture";
 import { NewPrimitive } from "@/components/library/new-primitive";
 import { ImportSources, TagSkeleton } from "@/components/library/screens";
@@ -220,7 +221,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     path: "/import",
     page: (
       <Page type="document" heading={false} title="Import">
-        <h1 className="text-xl font-semibold tracking-tight">Import a vault</h1>
+        <PageHead title={importTitle}>{importLine}</PageHead>
       </Page>
     ),
   },
@@ -228,7 +229,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     path: "/export",
     page: (
       <Page type="document" heading={false} title="Export">
-        <h1 className="text-title">Export a vault</h1>
+        <PageHead title={exportTitle}>{exportLine}</PageHead>
       </Page>
     ),
   },
