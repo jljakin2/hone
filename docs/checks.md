@@ -108,10 +108,11 @@ Playwright, with tests in `e2e/`, in Chromium. Each run builds the app and start
 
 ### What the suite holds
 
-38 tests: 19 that drive the app and 19 that talk only to the database. A browser test is kept only for what a unit test cannot show: real row-level security and Storage, words that must survive reloads, tabs and sign-outs, and the Write step against the production build. Everything else is a unit test beside its code.
+39 tests: 20 that drive the app and 19 that talk only to the database. A browser test is kept only for what a unit test cannot show: real row-level security and Storage, words that must survive reloads, tabs and sign-outs, and the Write step against the production build. Everything else is a unit test beside its code.
 
 - `e2e/rls.spec.ts` holds the 19 database tests, R1 to R19: what a second account and a signed-out visitor cannot read or change, and the database's own rules. It runs in order in one worker with one pair of accounts, seeded once with a row of every kind, and checks at the end that none of their rows or files are left. It also holds R20, the one test there that opens the app: the second account, at the address of the first account's note, essay and tag, is shown the same not-found page as at an address that never was.
 - `e2e/offline.spec.ts` holds one test, O1: words typed on Write with the network cut at the route are still on the device after signing out (which asks first, and says so when it cannot reach the server), and reach the database and the page once their writer signs in again with the connection back. It signs in with links for a writer of its own, so it uses none of the sign-in budget. It blocks a merge, because those words were lost twice.
+- `e2e/import.spec.ts` holds A16, a vault brought in and brought in again, and A23: an import cut off part way (an answer lost after its files were saved and then Stop here, a tab closed before the links were made, links missing between files already here) ends with every link once the same folder is imported again. A23 blocks a merge, because a stopped import lost the writer's links for good.
 - `e2e/shared-browser.spec.ts` holds the two tests with two writers on one browser. Its second writer is made once for the file.
 - Every other test uses the worker's signed-in account, and `e2e/auth.spec.ts` makes the one account that signs up through the page.
 

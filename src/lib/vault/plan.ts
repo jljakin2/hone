@@ -9,7 +9,8 @@ import { sortVault, type SortedNote, type VaultText } from "./sort";
 // which files are left out.
 
 export type VaultFile = { path: string; size: number; text: () => Promise<string>; blob: () => Promise<Blob> };
-export type Skipped = { path: string; reason: string };
+/** `cameIn` is a file that was brought in with something of it left off, such as a tag too long to be one. */
+export type Skipped = { path: string; reason: string; cameIn?: true };
 export type Vault = { notes: SortedNote[]; texts: VaultText[]; files: PlannedFile[]; skipped: Skipped[] };
 
 /** What is in the workspace already: imported paths, of notes and of the tag files and templates kept beside them, tag names and vault file paths. */
@@ -19,7 +20,16 @@ export type AlreadyHere = {
   files: string[];
   /** Notes here with a source that is not tied to one of the workspace's own: path and source. */
   unmatched?: [string, string][];
+  /**
+   * Pairs of vault paths linked here. Given these, a link the folder plans between two files already
+   * here is made if it is missing, so an import cut off before its links is put right by the next one.
+   * Without them such a pair is left alone.
+   */
+  links?: [string, string][];
 };
+
+/** One link, whichever way round its two paths are given. */
+export const pairKey = (pair: readonly [string, string]) => [...pair].sort(byPath).join("\n");
 
 export type Unresolved = { path: string; title: string; target: string };
 
@@ -91,7 +101,7 @@ export async function readVault(files: VaultFile[]): Promise<Vault> {
       if (!parsed.ok) return skipped.push({ path, reason: parsed.reason });
       parsedFiles.push(parsed.note);
       for (const tag of parsed.droppedTags ?? []) {
-        skipped.push({ path, reason: `Tag #${tag} is over 60 characters, so it was left off.` });
+        skipped.push({ path, reason: `Tag #${tag} is over 60 characters, so it was left off.`, cameIn: true });
       }
     }),
   );
@@ -126,6 +136,7 @@ export function planImport(vault: Vault, here: AlreadyHere): ImportPlan {
 
   const resolve = resolver([...vault.notes, ...vault.texts]);
   const textPaths = new Set(vault.texts.map((text) => text.path));
+  const linked = here.links && new Set(here.links.map(pairKey));
   const links = new Map<string, [string, string]>();
   const unresolved = new Map<string, Unresolved>();
   for (const note of vault.notes) {
@@ -140,10 +151,11 @@ export function planImport(vault: Vault, here: AlreadyHere): ImportPlan {
         continue;
       }
       if (found === note.path) continue;
-      // Two notes already here keep the links the writer left them.
-      if (herePaths.has(note.path) && herePaths.has(found)) continue;
       const pair = [note.path, found].sort(byPath) as [string, string];
-      links.set(pair.join("\n"), pair);
+      const key = pairKey(pair);
+      // Two notes already here: a link they have is left alone, and one they lack is made only where what is linked here is known.
+      if (herePaths.has(note.path) && herePaths.has(found) && (!linked || linked.has(key))) continue;
+      links.set(key, pair);
     }
   }
 

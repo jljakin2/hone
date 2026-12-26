@@ -44,7 +44,7 @@ export async function getImportState(): Promise<ImportState> {
   const notes = await everyPage((from, to) =>
     supabase
       .from("notes")
-      .select("source_path, source, source_id")
+      .select("id, source_path, source, source_id")
       .eq("workspace_id", workspace)
       .not("source_path", "is", null)
       .order("id")
@@ -58,9 +58,18 @@ export async function getImportState(): Promise<ImportState> {
     supabase.from("vault_files").select("source_path").eq("workspace_id", workspace).order("id").range(from, to),
   );
   const texts = await textPaths(supabase, workspace);
+  const linked = await everyPage((from, to) =>
+    supabase.from("note_links").select("note_a, note_b").eq("workspace_id", workspace).order("note_a").order("note_b").range(from, to),
+  );
+  const pathOf = new Map(notes.map((note) => [note.id, note.source_path]));
 
   return {
     workspace,
+    // Links between two files of a vault, by their paths: a link to a note made in Hone is not the vault's.
+    links: linked.flatMap(({ note_a, note_b }): [string, string][] => {
+      const [a, b] = [pathOf.get(note_a), pathOf.get(note_b)];
+      return a && b ? [[a, b]] : [];
+    }),
     paths: [...notes.flatMap((note) => (note.source_path ? [note.source_path] : [])), ...texts],
     tags: tags.map((tag) => tag.name),
     files: files.map((file) => file.source_path),
