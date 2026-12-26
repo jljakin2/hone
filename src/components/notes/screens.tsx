@@ -4,6 +4,7 @@ import { io } from "next/cache";
 import { notFound } from "next/navigation";
 
 import { MarkPlace } from "@/components/app-frame/place";
+import { ReadView } from "@/components/editor/formatted";
 import { InboxCard } from "@/components/inbox/screens";
 import { NoteEditor } from "@/components/notes/note-editor";
 import { NoteShell } from "@/components/notes/note-shell";
@@ -12,26 +13,28 @@ import { ChipLinks } from "@/components/notes/chip-links";
 import { FromSource } from "@/components/notes/from-source";
 import { NoteFilters } from "@/components/notes/note-filters";
 import { NoteList } from "@/components/notes/note-list";
-import { nearbyColumn, nearbyGrid } from "@/components/notes/nearby-layout";
 import { SourceGroup } from "@/components/notes/source-group";
 import { SteppingStones } from "@/components/notes/stepping-stones";
-import { TagPicker } from "@/components/notes/tag-picker";
-import { TieItBack } from "@/components/notes/tie-it-back";
+import { Links } from "@/components/notes/links";
+import { NotePage } from "@/components/notes/note-page";
 import { UsedIn } from "@/components/notes/used-in";
 import { gatherHref } from "@/components/pieces/gathered-notes";
 import { kindPlurals, kinds, primitiveKinds, sourceTypeLabels, sourceTypes, thingOf, type Kind } from "@/lib/notes/kinds";
 import { noteLabel } from "@/lib/notes/label";
+import { linkKeysIn } from "@/lib/notes/wikilinks";
+import { splitScaffold } from "@/lib/vault/scaffold";
 import { isUuid, looseEndsParam, param } from "@/lib/notes/note-input";
 import {
   getLinkedNotes,
   getLinksFrom,
   getNote,
+  resolveNoteLinks,
   getTagged,
   listFromSource,
   listNotes,
-  listSourceNames,
   listSources,
   listTags,
+  listTagsWithCounts,
 } from "@/lib/notes/queries";
 import { layoutStones, nearMax } from "@/lib/notes/stones";
 import { untouchedFor } from "@/lib/notes/untouched";
@@ -39,7 +42,6 @@ import { getPieceClaim, listEssaysUsing } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceId } from "@/lib/supabase/signed-in";
 import { embedsOnOpen, embedTargetsIn } from "@/lib/vault/embeds";
-import { cn } from "@/lib/utils";
 
 // The data-reading parts of the note screens. Each page wraps one in Suspense.
 
@@ -184,7 +186,7 @@ export async function BackToPiece({
   const piece = await getPieceClaim(supabase, fromPiece.toLowerCase());
   if (!piece) return null;
   return (
-    <p className="mb-6 flex min-w-0 items-center gap-2 text-sm text-pretty">
+    <p className="flex min-h-11 min-w-0 items-center gap-2 border-b px-4 text-sm text-pretty">
       <Link
         href={
           param(query.step) === "gather"
@@ -220,10 +222,10 @@ export async function NoteScreen({
   const supabase = await createClient();
   const [note, tags, linked, essays, sources] = await Promise.all([
     getNote(supabase, id),
-    listTags(supabase),
+    listTagsWithCounts(supabase),
     getLinkedNotes(supabase, id),
     listEssaysUsing(supabase, id),
-    listSourceNames(supabase),
+    listSources(supabase),
   ]);
   if (!note) notFound();
   const [farLinks, fromSource, opened] = await Promise.all([
@@ -239,91 +241,81 @@ export async function NoteScreen({
           .catch(() => null)
       : null,
   ]);
+  // Its source is named under its title, and a source's primitives have their own list: neither is said twice, in the list or on the map.
+  const listed = linked.filter((other) => other.id !== note.sourceId && !fromSource?.some((one) => one.id === other.id));
   const stones = layoutStones(
     { id: note.id, title: noteLabel(note) },
-    linked,
+    listed,
     farLinks,
     essays.map((essay) => ({ id: essay.id, title: essay.claim || "No claim yet" })),
   );
 
   const thing = thingOf(note.kind, note.inInbox);
-  const tie = (
-    <div className="flex flex-col gap-6">
-      <TieItBack key={note.id} noteId={note.id} linked={linked} />
+  // What the page shows only when asked: what this is tied to. A source's primitives come first, being what a source is for.
+  const details = (
+    <>
+      {fromSource && <FromSource notes={fromSource} />}
+      <Links key={note.id} noteId={note.id} linked={listed} thing={thing}>
+        {(listed.length > 0 || essays.length > 0) && <SteppingStones stones={stones} thing={thing} bare />}
+      </Links>
       <UsedIn essays={essays} />
-    </div>
+    </>
   );
+  const count = listed.length + essays.length + (fromSource?.length ?? 0);
   const marked = <MarkPlace place={places[thing]} />;
 
   // A capture keeps the inbox's way of writing until it is filed.
   if (note.inInbox) {
     return (
-      <div className="@container">
-        <div className={nearbyGrid}>
-          <div className="flex min-w-0 flex-col gap-6">
-            {marked}
-            <h1 className="sr-only">{noteLabel(note)}</h1>
-            <InboxCard id={note.id} />
-            {tie}
-          </div>
-          <div className={nearbyColumn}>
-            <SteppingStones stones={stones} thing={thing} />
-          </div>
-        </div>
-      </div>
+      <NotePage count={count} details={details}>
+        {marked}
+        <h1 className="sr-only">{noteLabel(note)}</h1>
+        <InboxCard id={note.id} />
+      </NotePage>
     );
   }
 
-  // The words first, at reading width; what is nearby beside them where the
-  // whole map fits there too, and after them where it does not.
+  const source = note.sourceId ? (sources.find((one) => one.id === note.sourceId) ?? null) : null;
+  // The words the page shows, as its editor will cut them, to draw them read before the editor loads and to know what they link to.
+  const words = splitScaffold(note.body, {
+    title: note.title,
+    source: note.source ?? "",
+    fromVault: note.sourcePath !== null,
+    shape: note.scaffold,
+  }).visible;
+  const links = await resolveNoteLinks(supabase, linkKeysIn(words));
+
+  // The words, alone in the middle of the page.
   return (
     <NoteShell key={note.id} noteId={note.id}>
-      <div className="@container">
-        <div className={nearbyGrid}>
-          <div className="flex min-w-0 max-w-measure flex-col gap-10 text-reading">
-            {marked}
-            <h1 className="sr-only">{noteLabel(note)}</h1>
-            <NoteEditor
-              key={note.id}
-              note={{
-                id: note.id,
-                title: note.title,
-                // A filed note always has a kind; the database checks it.
-                kind: note.kind ?? kinds[0],
-                source: note.source ?? "",
-                sourcePage: note.sourcePage ?? "",
-                body: note.body,
-                createdAt: note.createdAt,
-                sourcePath: note.sourcePath,
-                sourceId: note.sourceId,
-                sourceType: note.sourceType,
-              }}
-              opened={opened}
-              sources={sources}
-            >
-              {fromSource && <FromSource notes={fromSource} />}
-            </NoteEditor>
-            {tie}
-          </div>
-          <aside aria-label="Nearby" className={cn("gap-8", nearbyColumn)}>
-            <SteppingStones stones={stones} thing={thing} />
-            <section
-              aria-labelledby="note-tags-label"
-              className="flex flex-col gap-2"
-            >
-              <h2 id="note-tags-label" className="text-sm font-medium">
-                Tags
-              </h2>
-              <TagPicker
-                noteId={note.id}
-                noteTags={note.tags}
-                allTags={tags}
-                labelledBy="note-tags-label"
-              />
-            </section>
-          </aside>
-        </div>
-      </div>
+      <NotePage noteId={note.id} count={count} details={details}>
+        {marked}
+        <h1 className="sr-only">{noteLabel(note)}</h1>
+        <NoteEditor
+          key={note.id}
+          note={{
+            id: note.id,
+            title: note.title,
+            // A filed note always has a kind; the database checks it.
+            kind: note.kind ?? kinds[0],
+            source: note.source ?? "",
+            sourcePage: note.sourcePage ?? "",
+            body: note.body,
+            scaffold: note.scaffold ?? undefined,
+            createdAt: note.createdAt,
+            sourcePath: note.sourcePath,
+            sourceNote: source && { id: source.id, title: source.title, type: source.type },
+            sourceType: note.sourceType,
+            tags: note.tags,
+          }}
+          opened={opened}
+          sources={sources.filter((one) => one.id !== note.id)}
+          tags={tags}
+          primitives={fromSource ? fromSource.length : null}
+          links={links}
+          preview={<ReadView text={words} links={links} />}
+        />
+      </NotePage>
     </NoteShell>
   );
 }

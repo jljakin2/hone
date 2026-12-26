@@ -332,6 +332,8 @@ export type Database = {
           id: string;
           in_inbox: boolean;
           kind: string | null;
+          scaffold: string | null;
+          source_read_at: string | null;
           search: unknown;
           sorted_at: string | null;
           source: string | null;
@@ -353,6 +355,8 @@ export type Database = {
           in_inbox?: boolean;
           kind?: string | null;
           search?: never;
+          scaffold?: string | null;
+          source_read_at?: string | null;
           sorted_at?: string | null;
           source?: string | null;
           source_id?: string | null;
@@ -372,6 +376,8 @@ export type Database = {
           in_inbox?: boolean;
           kind?: string | null;
           search?: never;
+          scaffold?: string | null;
+          source_read_at?: string | null;
           sorted_at?: string | null;
           source?: string | null;
           source_id?: string | null;
@@ -879,6 +885,14 @@ export type Database = {
         Args: { p_places: Json; p_workspace_id: string };
         Returns: undefined;
       };
+      read_vault_sources: {
+        Args: { p_sources: Json; p_workspace_id: string };
+        Returns: number;
+      };
+      record_vault_shapes: {
+        Args: { p_shapes: Json; p_workspace_id: string };
+        Returns: undefined;
+      };
       sort_vault_notes: {
         Args: { p_sort: Json; p_workspace_id: string };
         Returns: Json;
@@ -891,6 +905,10 @@ export type Database = {
         Returns: { file_has_text: boolean; file_path: string | null; id: string; items: number; name: string }[];
       };
       undo_merge: { Args: { p_undo: string }; Returns: Json };
+      vault_notes_without_shape: {
+        Args: { p_workspace_id?: string };
+        Returns: { id: string; title: string; source: string | null; body: string }[];
+      };
     };
     Enums: {
       [_ in never]: never;
