@@ -76,7 +76,15 @@ export function MapSearch({ items, tags, onPick, onTag }: { items: PlacedItem[];
   };
   const searching = open && (!empty || used.length > 0);
   return (
-    <div className={cn(panelClass, "relative min-w-0 flex-1 p-1 max-sm:p-2.5 sm:w-72 sm:flex-none")}>
+    <div
+      // The whole pill takes the press, so a thumb need not find the line of type inside it.
+      onPointerDown={(event) => {
+        if (event.target instanceof Element && event.target.closest("input, [role=option], [role=listbox]")) return;
+        event.preventDefault();
+        input.current?.focus();
+      }}
+      className={cn(panelClass, "relative min-w-0 flex-1 p-1 max-sm:p-2.5 sm:w-72 sm:flex-none")}
+    >
       <Command
         variant="inline"
         shouldFilter={false}

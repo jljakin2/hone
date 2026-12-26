@@ -1,16 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { isEditable } from "@/components/inbox/editable";
+import { showPanel, SidePanel, usePanel } from "@/components/shell/side-panel";
 import { saveMapPlaces } from "@/lib/graph/actions";
 import { type Filter, filterLabels, type GraphTag, type Layer, layerOf, passes, type PlacedItem } from "@/lib/graph/graph";
 import { grab, isWarm, makeSim, release, rest, settle, type Sim, stir, tick } from "@/lib/graph/sim";
 import { type Depth, depths, sharedFrom, stepsFrom } from "@/lib/graph/steps";
-import { type Box, breakTitle, fitTitles, type Spot, titleFrom, titleSize, type Wanted, type Words } from "@/lib/graph/titles";
+import { type Box, breakTitle, fitTitles, type Spot, titleFade, titleFrom, titleSize, type Wanted, type Words } from "@/lib/graph/titles";
+import { isPhone } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
-import { type Camera, draw, type DrawnTitle, type Links, type Paint, reachOf, readPaint, stepsIn, titleScaleOf } from "./draw";
+import { type Camera, draw, type DrawnTitle, type Links, type Paint, reachOf, readPaint, smooth, stepsIn, titleScaleOf } from "./draw";
 import { FocusView } from "./focus-view";
 import { type Display, FilterPill, ItemCard, LayersMenu, stride, usual, ZoomPill } from "./map-panels";
 import { MapSearch } from "./map-search";
@@ -22,6 +24,8 @@ import { MapSearch } from "./map-search";
 const flight = 520;
 const step = 220;
 const fadeTime = 150;
+/** What is pointed at is lit, and the rest dimmed, in this long: quicker than a title comes, since it answers the hand. */
+const lightTime = 80;
 /** The wheel's zoom closes on where it was sent by this share each 70ms: soft, and never behind the hand. */
 const glide = 70;
 const easeInOut = (t: number) => (t < 0.5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2);
@@ -30,8 +34,6 @@ export const isStill = () => window.matchMedia("(prefers-reduced-motion: reduce)
 
 /** As far in as the graph goes: linked nodes, 30 apart on the graph, are 360px apart on the screen. */
 const closest = 12;
-/** From this share of the closest zoom on, no node in view is left without its title. */
-const everyFrom = 0.5;
 /** The furthest out, as a share of the zoom that shows the whole graph. */
 const furthest = 0.6;
 /** The whole graph is never shown larger than this: a few items are not blown up to fill a screen. */
@@ -46,7 +48,12 @@ const holdTime = 300;
 const slop = { mouse: 3, touch: 8 };
 
 const phone = 640;
-const cardWidth = 288;
+/** Too narrow for a panel beside the graph: what is picked comes up as a sheet at the foot. */
+const docks = (width: number) => width < phone || isPhone();
+/** The shell's details panel, which holds what is picked on anything wider than a phone. */
+const panelName = "graph";
+/** How much of the graph's right side the details panel stands over, whether or not it is open yet. */
+const panelWidth = () => document.querySelector<HTMLElement>("[data-side-panel]")?.offsetWidth ?? 0;
 // The most of a phone's screen the sheet at its foot may take: what room it is given before it has been measured.
 const sheetShare = 0.5;
 
@@ -209,11 +216,12 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
     scene.current.request ||= requestAnimationFrame((now) => painter.current(now));
   }, []);
 
-  /** The camera that shows the whole graph between the panels. */
-  const whole = useCallback((): Camera => {
-    const { width, height } = size.current;
+  /** The camera that shows the whole graph between the panels, clear of so much of the right side. */
+  const whole = useCallback((clear = 0): Camera => {
+    const { height } = size.current;
+    const width = size.current.width - clear;
     const { left, top, right, bottom } = scene.current.extent;
-    const room = width < phone ? { x: 20, top: 76, bottom: 84 } : { x: 36, top: 64, bottom: 40 };
+    const room = size.current.width < phone ? { x: 20, top: 76, bottom: 84 } : { x: 36, top: 64, bottom: 40 };
     const zoom = Math.min(largest, (width - 2 * room.x) / (right - left), (height - room.top - room.bottom) / (bottom - top));
     return {
       zoom,
@@ -299,7 +307,7 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
       const wanted = state.light ? 1 : 0;
       if (state.light) state.shownLight = state.light;
       if (state.dim !== wanted) {
-        state.dim = still ? wanted : wanted ? Math.min(1, state.dim + passed / fadeTime) : Math.max(0, state.dim - passed / fadeTime);
+        state.dim = still ? wanted : wanted ? Math.min(1, state.dim + passed / lightTime) : Math.max(0, state.dim - passed / lightTime);
         again ||= state.dim !== wanted;
       }
       if (!state.dim) state.shownLight = null;
@@ -311,41 +319,43 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
         [state.refit, state.fitted] = [false, view];
         const inward = stepsIn(view.zoom, state.whole);
         const lit = state.light?.lit;
-        const [spots, asked] = [[] as Spot[], [] as (Wanted & { order: number })[]];
-        // Close in, every node in view is named, as in Obsidian; one with no room for its whole title has it cut short.
-        const every = !lit && !bright && view.zoom >= closest * everyFrom;
+        const [spots, asked] = [[] as Spot[], [] as (Wanted & { order: number; fade: number })[]];
         for (const item of items) {
           if (hidden[item.index]) continue;
           const [x, y] = [item.x * view.zoom + view.x, item.y * view.zoom + view.y];
-          if (x < -90 || x > width + 90 || y < -40 || y > height + 20) continue;
+          if (x < -110 || x > width + 110 || y < -60 || y > height + 20) continue;
           const spot = { item, x, y, reach: reachOf(item, view.zoom, display.size) };
-          // What is pointed at, held or picked is always named. Under a light, all it lights is offered, the nearest step first; otherwise titles come by weight as the zoom grows.
+          // What is pointed at, held or picked is always named. Under a light, all it lights is offered, the nearest step first; otherwise titles come by weight as the zoom grows, each fading in as the graph nears it.
           const forced = item === state.hovered || item === picked || item === grip;
           const far = lit ? lit[item.index] : bright ? bright[item.index] : 1;
           // What has faded is in no title's way.
           if (far || forced) spots.push(spot);
-          let order = item.rank - (state.titles.get(item.id)?.on ? items.length / 4 : 0);
+          const from = titleFrom(item.rank, items.length);
+          let [order, fade] = [item.rank - (state.titles.get(item.id)?.on ? items.length / 4 : 0), 1];
           if (forced) order = -Infinity;
-          else if (!far || (!lit && !every && inward < titleFrom(item.rank, items.length))) continue;
+          else if (!far || (!lit && inward <= from)) continue;
           else if (lit) order += (far - 3) * items.length;
+          else fade = smooth((inward - from) / titleFade);
           let words = state.words.get(item.id);
           if (!words) {
-            pen.font = `500 ${titleSize}px ${paint.family}`;
+            pen.font = `600 ${titleSize}px ${paint.family}`;
             state.words.set(item.id, (words = breakTitle(item.title, (text) => pen.measureText(text).width)));
           }
-          asked.push({ ...spot, words, order, forced });
+          const shown = state.titles.get(item.id);
+          asked.push({ ...spot, words, order, forced, fade, was: shown?.on ? shown.side : undefined });
         }
         asked.sort((a, b) => (a.order === b.order ? 0 : a.order - b.order));
+        const fades = new Map(asked.map((one) => [one.item.id, one.fade]));
         for (const title of state.titles.values()) title.on = false;
-        pen.font = `500 ${titleSize}px ${paint.family}`;
-        const measure = every ? (text: string) => pen.measureText(text).width : undefined;
-        for (const { item, words, dy } of fitTitles(asked, spots, state.covers, width, height, titleScaleOf(view.zoom), measure)) {
+        for (const { item, words, side, dx, dy } of fitTitles(asked, spots, state.covers, width, height, titleScaleOf(view.zoom))) {
           const strong = item === state.hovered || item === picked || item === grip || Boolean(lit?.[item.index]);
-          state.titles.set(item.id, { item, words, alpha: state.titles.get(item.id)?.alpha ?? 0, on: true, strong, dy });
+          state.titles.set(item.id, { item, words, alpha: state.titles.get(item.id)?.alpha ?? 0, fade: fades.get(item.id) ?? 1, on: true, strong, side, dx, dy });
         }
       }
       for (const [key, title] of state.titles) {
-        title.alpha = still ? Number(title.on) : title.on ? Math.min(1, title.alpha + passed / fadeTime) : Math.max(0, title.alpha - passed / (fadeTime * 0.7));
+        // The title of what is pointed at or lit comes as quickly as its light does.
+        const over = title.strong ? lightTime : fadeTime;
+        title.alpha = still ? Number(title.on) : title.on ? Math.min(1, title.alpha + passed / over) : Math.max(0, title.alpha - passed / (over * 0.7));
         if (!title.on && title.alpha <= 0) state.titles.delete(key);
         else again ||= title.alpha !== Number(title.on);
       }
@@ -483,7 +493,7 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
       size.current = { width, height };
       const ratio = Math.min(2, window.devicePixelRatio || 1);
       Object.assign(canvas.current!, { width: Math.round(width * ratio), height: Math.round(height * ratio) });
-      setNarrow(width < phone);
+      setNarrow(docks(width));
       scene.current.whole = whole().zoom;
       if (scene.current.untouched || !camera.current) camera.current = whole();
       scene.current.refit = true;
@@ -497,7 +507,7 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
   // Where the panels float, so no title is drawn under one. They come and go with what is picked and shown.
   useEffect(() => {
     const box = frame.current!.getBoundingClientRect();
-    scene.current.covers = [...panels.current!.querySelectorAll("[data-map-cover], [data-map-covers] > *")].map((panel) => {
+    scene.current.covers = [...panels.current!.querySelectorAll("[data-map-cover], [data-map-covers] > *"), ...(detailsOpen ? document.querySelectorAll("[data-side-panel]") : [])].map((panel) => {
       const { left, top, right, bottom } = panel.getBoundingClientRect();
       return [left - box.left - 4, top - box.top - 4, right - box.left + 4, bottom - box.top + 4];
     });
@@ -534,9 +544,9 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
   const show = useCallback(
     (item: PlacedItem, to: Camera = camera.current!, duration = step, deep: number = depth) => {
       const { width, height } = size.current;
-      const docked = width < phone;
+      const docked = docks(width);
       // The room left by the panels, less what a title takes beside a node.
-      const room = { left: 70, top: 92, right: (docked ? 12 : cardWidth + 24) + 70, bottom: (docked ? (card.current?.offsetHeight ?? height * sheetShare) : 36) + 36 };
+      const room = { left: 70, top: 92, right: (docked ? 12 : panelWidth() + 24) + 70, bottom: (docked ? (card.current?.offsetHeight ?? height * sheetShare) : 36) + 36 };
       const [wide, tall] = [width - room.left - room.right, height - room.top - room.bottom];
       const boxOf = (around: PlacedItem[]) => {
         const [left, top] = [Math.min(...around.map((one) => one.x - one.r)), Math.min(...around.map((one) => one.y - one.r))];
@@ -573,10 +583,20 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
         if (at >= 0) return was.slice(0, at + 1);
         return byId.get(was[was.length - 1] ?? "")?.near.includes(item) ? [...was, item.id] : [item.id];
       });
+      // Beside the graph on a computer; a phone has its own sheet at the foot, which leaves the graph in use.
+      if (!docks(size.current.width)) showPanel(panelName);
       show(item, to, duration);
     },
     [byId, show],
   );
+  /** Lets go of what is picked, and puts its details away. */
+  const drop = useCallback(() => {
+    setTrail([]);
+    showPanel(null);
+  }, []);
+  // Leaving the graph puts the details away, so they are not standing open and empty on the way back.
+  useLayoutEffect(() => () => showPanel(null), []);
+  const detailsOpen = usePanel() === panelName;
   function choose(deep: Depth) {
     setDepth(deep);
     keep(depthKey, String(deep));
@@ -745,7 +765,7 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
     else if (gesture.kind === "node") {
       // A finger that took hold and let go without moving has done nothing.
       if (event.pointerType === "mouse") pick(gesture.item);
-    } else setTrail([]);
+    } else drop();
   }
 
   // Escape goes back one step: out of the focus view, then off the item picked, then off the tag, then off the filter.
@@ -764,6 +784,7 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
         const back = byId.get(trail[trail.length - 2] ?? "");
         setTrail(trail.slice(0, -1));
         if (back) show(back);
+        else showPanel(null);
       } else if (tagId) setTag(null);
       else if (filter) setFilter(null);
       else return;
@@ -785,6 +806,31 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
   }
 
   const control = narrow ? "tap" : "sm";
+  const zoomPill = (
+    <ZoomPill
+      percent={percent}
+      onZoom={zoomBy}
+      onFit={() => {
+        go(whole(detailsOpen ? panelWidth() : 0));
+        scene.current.untouched = !detailsOpen;
+      }}
+      size={control}
+    />
+  );
+  const cardProps = (item: PlacedItem) => ({
+    ref: card,
+    item,
+    tags: tags.filter((one) => item.tagIds.includes(one.id)).sort((a, b) => a.name.localeCompare(b.name)),
+    size: control,
+    onTag: (one: GraphTag) => setTag(one.id),
+    onFocus: () => setFocused(item.id),
+    depth,
+    onDepth: choose,
+    shared,
+    trail: walked,
+    onPick: (other: PlacedItem) => pick(other),
+    onEndTrail: () => setTrail([item.id]),
+  } as const);
   return (
     <div
       ref={frame}
@@ -809,9 +855,11 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
       </div>
 
       <div ref={panels} inert={focused !== null} className={cn("pointer-events-none absolute inset-0 transition-opacity duration-200", focused && "opacity-0")}>
+        {/* The graph's one cluster of controls: find, layers, and on a computer the zoom, which a phone keeps by the thumb. */}
         <div data-map-covers className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-2">
           <MapSearch items={items} tags={tags} onPick={fly} onTag={(one) => setTag(one.id)} />
           <LayersMenu items={items} off={off} onOff={setOff} filter={filter} onFilter={setFilter} display={display} onDisplay={set} size={control} />
+          {!narrow && zoomPill}
           {tag && (
             <FilterPill name={`#${tag.name}`} count={items.filter((item) => item.tagIds.includes(tag.id)).length} clear={`Stop showing ${tag.name}`} onClear={() => setTag(null)} size={control} />
           )}
@@ -825,37 +873,21 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
             />
           )}
         </div>
-        <div data-map-cover className={cn("absolute end-3", narrow ? "bottom-6" : "bottom-3", narrow && pickedShown && "hidden")}>
-          <ZoomPill
-            percent={percent}
-            onZoom={zoomBy}
-            onFit={() => {
-              go(whole());
-              scene.current.untouched = true;
-            }}
-            size={control}
-          />
-        </div>
-        {pickedShown && (
-          <ItemCard
-            ref={card}
-            item={pickedShown}
-            tags={tags.filter((one) => pickedShown.tagIds.includes(one.id)).sort((a, b) => a.name.localeCompare(b.name))}
-            size={control}
-            onTag={(one) => setTag(one.id)}
-            onFocus={() => setFocused(pickedShown.id)}
-            onClose={() => setTrail([])}
-            depth={depth}
-            onDepth={choose}
-            shared={shared}
-            trail={walked}
-            onPick={(item) => pick(item)}
-            onEndTrail={() => setTrail([pickedShown.id])}
-            // On a phone it is a sheet at the foot of the screen, by the thumb.
-            className={narrow ? "absolute inset-x-0 bottom-0 z-10 max-h-1/2 rounded-t-2xl rounded-b-none pb-[max(0.875rem,env(safe-area-inset-bottom))]" : "absolute end-3 top-3 z-10 max-h-[calc(100%-1.5rem)] w-72"}
-          />
+        {narrow && (
+          <div data-map-cover className={cn("absolute end-3 bottom-[max(1.5rem,env(safe-area-inset-bottom))]", pickedShown && "hidden")}>
+            {zoomPill}
+          </div>
+        )}
+        {narrow && pickedShown && (
+          // On a phone it is a sheet at the foot of the screen, by the thumb.
+          <ItemCard {...cardProps(pickedShown)} onClose={drop} className="absolute inset-x-0 bottom-0 z-10 max-h-1/2 rounded-t-2xl rounded-b-none pb-[max(0.875rem,env(safe-area-inset-bottom))]" />
         )}
       </div>
+      {!narrow && (
+        <SidePanel name={panelName} title="Details">
+          {pickedShown ? <ItemCard {...cardProps(pickedShown)} /> : <p className="text-ui text-pretty text-muted-foreground">Pick an item on the graph to see what it is tied to.</p>}
+        </SidePanel>
+      )}
 
       {focused && (
         <FocusView

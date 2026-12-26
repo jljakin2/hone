@@ -146,7 +146,7 @@ export function FilterPill({ name, count, clear, onClear, size }: { name: string
 
 /** Out, how far in the graph is, in, and all of it. The number is written by the graph as it moves. */
 export function ZoomPill({ percent, onZoom, onFit, size }: { percent: React.Ref<HTMLSpanElement>; onZoom: (by: number) => void; onFit: () => void; size: Size }) {
-  const icon = size === "tap" ? "icon-tap" : "icon-sm";
+  const icon = size === "tap" ? "icon-tap" : "icon";
   return (
     <div role="group" aria-label="Zoom" className={cn(panelClass, "flex items-center gap-0.5 p-1")}>
       <Button size={icon} variant="muted" aria-label="Zoom out" onClick={() => onZoom(1 / stride)}>
@@ -219,18 +219,29 @@ export function ItemCard({
   onEndTrail: () => void;
   onTag: (tag: GraphTag) => void;
   onFocus: () => void;
-  onClose: () => void;
+  /** Given where the card floats over the graph, as a phone's sheet does; in the shell's details panel the panel closes itself. */
+  onClose?: () => void;
   ref: React.Ref<HTMLElement>;
   className?: string;
 }) {
   const id = useId();
+  const floats = Boolean(onClose);
   return (
-    <section ref={ref} tabIndex={-1} aria-labelledby="map-card-title" data-map-card data-map-cover className={cn(panelClass, "flex flex-col overflow-hidden p-3.5 text-sm shadow-lg outline-none", className)}>
+    <section
+      ref={ref}
+      tabIndex={-1}
+      aria-labelledby="map-card-title"
+      data-map-card
+      data-map-cover={floats ? "" : undefined}
+      className={cn("flex flex-col text-sm outline-none", floats && cn(panelClass, "overflow-hidden p-3.5 shadow-lg"), className)}
+    >
       <div className="flex shrink-0 items-center justify-between">
         <KindLine item={item} />
-        <Button size="icon-xs" variant="muted" aria-label="Close" onClick={onClose} className="-me-1.5 -mt-1">
-          <XIcon aria-hidden="true" />
-        </Button>
+        {onClose && (
+          <Button size="icon-tap" variant="muted" aria-label="Close" onClick={onClose} className="-me-2.5 -mt-2.5">
+            <XIcon aria-hidden="true" />
+          </Button>
+        )}
       </div>
       {trail.length > 1 && (
         <nav aria-label="Path walked" className="mt-2 flex flex-col items-start gap-1.5 border-b pb-2.5 text-xs">
@@ -259,7 +270,7 @@ export function ItemCard({
         {item.title}
       </h2>
       {/* What it is and the ways on from it scroll between its title and the two actions, which are always in reach. */}
-      <div className="-mx-3.5 mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain border-t px-3.5 pb-3">
+      <div className={cn("mt-3 flex flex-col border-t pb-3", floats && "-mx-3.5 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5")}>
         <dl className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 pt-3">
           {item.shape !== "source" && (
             <div className="col-span-2 grid grid-cols-subgrid">
@@ -269,7 +280,7 @@ export function ItemCard({
                   ? item.sources.map((source) => (
                       <span key={source.id} className="flex flex-col items-start gap-1">
                         <span className="line-clamp-2 wrap-anywhere">{source.title}</span>
-                        <Button size="xs" variant="outline" aria-label={`Go to source: ${source.title}`} onClick={() => onPick(source)}>
+                        <Button size={size === "tap" ? "tap" : "xs"} variant="outline" aria-label={`Go to source: ${source.title}`} onClick={() => onPick(source)}>
                           Go to source
                         </Button>
                       </span>
@@ -286,10 +297,15 @@ export function ItemCard({
           ))}
         </dl>
         {tags.length > 0 && (
-          <ul aria-label="Tags" className="mt-3 flex shrink-0 flex-wrap gap-1">
+          <ul aria-label="Tags" className={cn("mt-3 flex shrink-0 flex-wrap gap-1", size === "tap" && "gap-y-6 py-3")}>
             {tags.map((tag) => (
               <li key={tag.id}>
-                <Badge variant="secondary" render={<button type="button" aria-label={`Show everything tagged ${tag.name}`} onClick={() => onTag(tag)} />}>
+                <Badge
+                  variant="secondary"
+                  // A thumb's height to press on a phone, without making the chip any taller.
+                  className={cn(size === "tap" && "relative after:absolute after:inset-x-0 after:-inset-y-3")}
+                  render={<button type="button" aria-label={`Show everything tagged ${tag.name}`} onClick={() => onTag(tag)} />}
+                >
                   #{tag.name}
                 </Badge>
               </li>
@@ -302,7 +318,7 @@ export function ItemCard({
           </span>
           <div role="group" aria-labelledby={`${id}-depth`} className="flex gap-0.5 rounded-lg bg-muted p-0.5">
             {depths.map((one) => (
-              <Button key={one} size={size === "tap" ? "icon" : "icon-xs"} variant="segment" aria-pressed={one === depth} onClick={() => onDepth(one)}>
+              <Button key={one} size={size === "tap" ? "icon-tap" : "icon-xs"} variant="segment" aria-pressed={one === depth} onClick={() => onDepth(one)}>
                 <span className="tabular-nums">{one}</span>
               </Button>
             ))}
@@ -313,7 +329,7 @@ export function ItemCard({
             <h3 id={`${id}-shared`} className="text-xs font-medium text-pretty text-muted-foreground">
               Two steps away, through two or more of its links
             </h3>
-            <ul aria-labelledby={`${id}-shared`} className="-mx-2 mt-1 max-h-36 overflow-y-auto">
+            <ul aria-labelledby={`${id}-shared`} className={cn("-mx-2 mt-1", floats && "max-h-36 overflow-y-auto")}>
               {shared.map(({ item: other, through }) => (
                 <li key={other.id}>
                   <Button size={size === "tap" ? "tap" : "sm"} variant="ghost" onClick={() => onPick(other)} className="w-full min-w-0 justify-start">
@@ -327,7 +343,7 @@ export function ItemCard({
           </div>
         )}
       </div>
-      <div className="-mx-3.5 flex shrink-0 gap-1.5 border-t px-3.5 pt-3">
+      <div className={cn("flex shrink-0 gap-1.5 border-t pt-3", floats && "-mx-3.5 px-3.5")}>
         <Button size={size} onClick={onFocus} className="flex-1">
           Focus
         </Button>
