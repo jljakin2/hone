@@ -43,6 +43,9 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
+        // Afloat over the page at the foot of a phone's screen (the dock): a pill on the surface of things that float.
+        float:
+          "rounded-full border-border bg-popover font-normal text-muted-foreground shadow-md hover:text-foreground",
         // One choice of a segmented switch on a muted track; the pressed one is raised.
         segment:
           "text-muted-foreground hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-xs",
@@ -58,7 +61,7 @@ const buttonVariants = cva(
         // Big enough for a thumb on a phone (44px); the large size on a computer.
         tap: "h-11 gap-1.5 px-3.5 text-base has-data-[icon=inline-start]:ps-3 md:h-9 md:px-2.5 md:text-sm md:has-data-[icon=inline-start]:ps-2",
         // Words on a quiet line under a title that are also a button: the line's own type, and a thumb's height on a phone.
-        inline: "h-7 gap-1.5 rounded-md px-1.5 text-sm font-normal max-md:h-9",
+        inline: "thumb relative h-7 gap-1.5 rounded-md px-1.5 text-sm font-normal max-md:h-9",
         // In the page's bar: the control height, the UI type role.
         bar: "h-control gap-step-1 px-step-2 text-ui [&_svg:not([class*='size-'])]:size-3.5",
         // A choice in a list: as tall as its words, a thumb's height on a phone, a row's on a computer.
@@ -89,11 +92,17 @@ const buttonVariants = cva(
         true: "opacity-0 group-focus-within/reveal:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:hover)]:group-hover/reveal:opacity-100 [@media(hover:none)]:opacity-100",
         false: "",
       },
+      // Drawn smaller than a thumb, a thumb's target all the same (`thumb`, in globals.css). Its place must be positioned.
+      thumb: {
+        true: "thumb",
+        false: "",
+      },
     },
     defaultVariants: {
       variant: "default",
       size: "default",
       reveal: false,
+      thumb: false,
     },
   }
 )
@@ -103,12 +112,13 @@ function Button({
   variant = "default",
   size = "default",
   reveal = false,
+  thumb = false,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
   return (
     <ButtonPrimitive
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, reveal, className }))}
+      className={cn(buttonVariants({ variant, size, reveal, thumb, className }))}
       {...props}
     />
   )

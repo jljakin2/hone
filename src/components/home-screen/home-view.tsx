@@ -13,7 +13,7 @@ import { when } from "@/lib/when";
 const stepMarks = ["step-1", "step-2", "step-3", "step-4"] as const;
 
 const moreClass =
-  "rounded-sm text-caption text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50";
+  "thumb relative rounded-sm text-caption text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50";
 
 /** A piece's claim, or a quiet note that it has none, as the essays list shows it. */
 function Claim({ claim }: { claim: string }) {
@@ -62,7 +62,7 @@ function Continue({ piece, now }: { piece: PieceSummary | undefined; now: number
               {piece.step} · edited <time dateTime={piece.updatedAt}>{when(piece.updatedAt, now)}</time>
             </p>
           </div>
-          <Link href={stepHref(piece.id, piece.step)} className={buttonVariants({ className: "w-full sm:w-auto sm:self-start" })}>
+          <Link href={stepHref(piece.id, piece.step)} className={buttonVariants({ className: "thumb relative w-full sm:w-auto sm:self-start" })}>
             Continue at {piece.step}
             <ArrowRightIcon aria-hidden="true" data-icon="inline-end" />
           </Link>
@@ -72,7 +72,7 @@ function Continue({ piece, now }: { piece: PieceSummary | undefined; now: number
           <p className="text-ui text-muted-foreground text-pretty">
             No atomic essay in progress. Start one from a first guess at what it says.
           </p>
-          <Link href="/pieces/new" className={buttonVariants({ className: "w-full sm:w-auto sm:self-start" })}>
+          <Link href="/pieces/new" className={buttonVariants({ className: "thumb relative w-full sm:w-auto sm:self-start" })}>
             Start an atomic essay
           </Link>
         </>

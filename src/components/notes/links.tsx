@@ -127,9 +127,10 @@ export function Links({
                 variant="muted"
                 size="icon-xs"
                 reveal
+                thumb
                 aria-label={`Unlink ${note.title}`}
                 onClick={() => unlink(note)}
-                className="absolute end-1.5 max-md:size-8 max-md:after:absolute max-md:after:-inset-1.5"
+                className="absolute end-1.5 max-md:size-8"
               >
                 <XIcon />
               </Button>

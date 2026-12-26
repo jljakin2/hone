@@ -251,7 +251,7 @@ function InboxView({ children }: { children?: React.ReactNode }) {
           found={{ shown: found.length, all: shown.length }}
           onChange={setQuery}
         >
-          <BarAction label="New capture" icon={<PlusIcon aria-hidden="true" />} keys="N" type="button" onClick={openComposer} />
+          <BarAction docked label="New capture" icon={<PlusIcon aria-hidden="true" />} keys="N" type="button" onClick={openComposer} />
         </ListControls>
       }
     >

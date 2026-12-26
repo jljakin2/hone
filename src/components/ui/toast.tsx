@@ -15,13 +15,15 @@ const toast = ToastPrimitive.createToastManager()
 
 // The stack sits where it is put: at the foot of the column it belongs to,
 // held at the bottom of the screen while the page scrolls under it, and over
-// a sheet or drawer open on the page, so its Undo can always be pressed.
+// a sheet or drawer open on the page, so its Undo can always be pressed. On a
+// phone it stands clear of the home indicator, of the dock and of the
+// keyboard (`--foot-room`, in globals.css): an Undo is never under any of them.
 function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
   return (
     <ToastPrimitive.Viewport
       data-slot="toast-viewport"
       className={cn(
-        "pointer-events-none sticky bottom-[max(--spacing(4),env(safe-area-inset-bottom))] z-60 mt-auto h-0 w-full max-w-sm outline-none",
+        "pointer-events-none sticky bottom-[calc(max(--spacing(4),var(--safe-bottom))+var(--foot-room))] z-60 mt-auto h-0 w-full max-w-sm outline-none",
         className
       )}
       {...props}
@@ -85,6 +87,11 @@ function ToastDescription({ className, ...props }: ToastPrimitive.Description.Pr
   )
 }
 
+// A toast's buttons are pressed without taking the cursor out of the field the
+// writer is in: a phone's keyboard stays up, and Undo leaves the caret where
+// the restored words put it. The press is refused; the click still acts.
+const keepFocus = (event: React.SyntheticEvent) => event.preventDefault()
+
 function ToastAction({
   className,
   render = <Button variant="outline" size="sm" />,
@@ -92,7 +99,7 @@ function ToastAction({
 }: ToastPrimitive.Action.Props) {
   // On a phone the action is a full touch target.
   return (
-    <ToastPrimitive.Action data-slot="toast-action" render={render} className={cn("shrink-0 max-md:h-11 max-md:px-4", className)} {...props} />
+    <ToastPrimitive.Action data-slot="toast-action" render={render} className={cn("shrink-0 max-md:h-11 max-md:px-4", className)} onPointerDown={keepFocus} onMouseDown={keepFocus} {...props} />
   )
 }
 
@@ -106,6 +113,8 @@ function ToastClose({
       data-slot="toast-close"
       render={render}
       className={cn("relative shrink-0 after:absolute after:-inset-2 after:content-[''] max-md:size-11", className)}
+      onPointerDown={keepFocus}
+      onMouseDown={keepFocus}
       {...props}
     >
       <XIcon aria-hidden="true" />

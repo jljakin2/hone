@@ -31,11 +31,16 @@ export const metadata: Metadata = {
 };
 
 // On a phone the page shrinks above the keyboard, so what sits at the foot of
-// the screen, such as the inbox's capture, stays in sight while typing.
+// the screen, such as the inbox's capture, stays in sight while typing. It
+// runs to the screen's edges, and what is pinned to an edge pads itself clear
+// of the notch and the home indicator (the safe-area insets in globals.css).
+// No theme-color: the browser takes the page's own, which follows the theme
+// the writer picked on this device, not only the device's.
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   interactiveWidget: "resizes-content",
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

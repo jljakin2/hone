@@ -132,11 +132,11 @@ const baseKeys: KeyBinding[] = [
 
 /**
  * How far to scroll the page so the cursor sits inside the room left to it,
- * 5px clear of either edge. With no room for it between the two, staying
+ * 5px clear of either edge (`foot` asks for more at the bottom). With no room for it between the two, staying
  * above the bottom (the keyboard and its bar) wins.
  */
-export function caretScroll(caret: { top: number; bottom: number }, room: { top: number; bottom: number }, margin = 5): number {
-  if (caret.bottom > room.bottom - margin) return caret.bottom - room.bottom + margin;
+export function caretScroll(caret: { top: number; bottom: number }, room: { top: number; bottom: number }, margin = 5, foot = margin): number {
+  if (caret.bottom > room.bottom - foot) return caret.bottom - room.bottom + foot;
   if (caret.top < room.top + margin) return caret.top - room.top - margin;
   return 0;
 }
@@ -162,7 +162,9 @@ const pageScroll = EditorView.scrollHandler.of((view, range) => {
     top: Math.max(top, pinnedFoot(view.dom.ownerDocument)),
     bottom: Math.min(top + (visible?.height ?? window.innerHeight), bar?.getBoundingClientRect().top ?? Infinity),
   };
-  window.scrollBy(0, caretScroll(caret, room));
+  // Under a finger, with nothing of the editor's riding the keyboard, the line being typed keeps a line and a half clear of it.
+  const foot = !bar && window.matchMedia("(pointer: coarse)").matches ? 44 : 5;
+  window.scrollBy(0, caretScroll(caret, room, 5, foot));
   return true;
 });
 

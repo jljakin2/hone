@@ -121,7 +121,7 @@
   --spacing-bar: 3rem;
   /* Where the page starts under the bar: an essay's bar grows by a row when
      there is something to read about the save (components/saving). */
-  --spacing-under-bar: calc(var(--spacing-bar) + var(--bar-line, 0px));
+  --spacing-under-bar: calc(var(--spacing-bar) + var(--bar-line, 0px) + var(--safe-top));
   --spacing-row: 2.25rem;
   --spacing-control: 2rem;
   --spacing-touch: 2.75rem;
@@ -130,6 +130,18 @@
 }
 
 :root {
+  /* A phone's edges: the notch, the rounded corners and the home indicator.
+     All 0 on a computer. What is pinned to an edge pads itself by these. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-start: env(safe-area-inset-left, 0px);
+  --safe-end: env(safe-area-inset-right, 0px);
+  /* What stands at the foot of a phone's screen, which toasts and a canvas's
+     tools stay clear of: the keyboard, where the browser draws it over the
+     page (components/app-frame/phone-dock.tsx measures it), and the dock. */
+  --keyboard-inset: 0px;
+  --dock-room: 0px;
+  --foot-room: calc(var(--keyboard-inset) + var(--dock-room));
   /* The type of text a writer reads or writes at length: text-reading, below. */
   --reading-size: 1.0625rem;
   --reading-leading: 1.75;
@@ -268,6 +280,54 @@
   ::selection {
     background-color: color-mix(in oklab, var(--foreground) 16%, transparent);
   }
+  /* Under a thumb. No grey flash on a tap: every control has its own pressed
+     state. No larger type when the phone is turned on its side. */
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  @media (pointer: coarse) {
+    /* A tap is a tap at once, never the start of a double-tap zoom. */
+    a,
+    button,
+    summary,
+    [role="button"],
+    [role="tab"],
+    [role^="menuitem"],
+    [role="option"] {
+      touch-action: manipulation;
+    }
+    /* A held control is not a selection: its words are not the writer's. */
+    button,
+    summary,
+    [role="button"],
+    [role="tab"],
+    [role^="menuitem"],
+    [role="option"] {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+  }
+  /* While a sheet is open the page behind it neither scrolls on nor pulls to
+     refresh: a drag in the sheet is the sheet's. */
+  html:has([data-slot="drawer-viewport"]) {
+    overscroll-behavior: none;
+  }
+}
+
+/* The dock at the foot of a phone's screen (components/app-frame/phone-dock.tsx)
+   and the room it takes. None while the writer types, or where something of
+   the page's own stands at the foot of the screen. */
+@media (width < 48rem) {
+  html:has([data-phone-dock]) {
+    --dock-room: calc(var(--spacing-touch) + max(var(--spacing-step-3), var(--safe-bottom)));
+  }
+  html:has([data-phone-dock][data-away]),
+  html:has([data-hides-dock]) {
+    --dock-room: 0px;
+  }
 }
 
 /* An essay's page, on Ideas and on Write: one centred column at the measure a
@@ -311,6 +371,25 @@
 @utility beside-panel {
   @variant md {
     translate: max(calc((100% - 100cqw) / 2), min(0px, calc((100cqw - 100%) / 2 - var(--container-details)))) 0;
+  }
+}
+
+/* A control drawn smaller than a thumb is still a thumb's target: under a
+   finger its hit area is 44px, centred on it, and nothing on the page moves.
+   The control must be positioned (`relative` where it is not already). */
+@utility thumb {
+  @media (pointer: coarse) {
+    /* Over the plain page around it, whose later parts would otherwise take the press. */
+    z-index: 1;
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, var(--spacing-touch));
+      height: max(100%, var(--spacing-touch));
+      translate: -50% -50%;
+    }
   }
 }
 

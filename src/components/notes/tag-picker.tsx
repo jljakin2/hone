@@ -133,7 +133,8 @@ export function TagPicker({
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex flex-wrap items-center gap-1.5">
+      {/* On a phone the chips' rows stand a thumb apart (28px and 16px). */}
+      <div className="flex flex-wrap items-center gap-1.5 max-md:gap-y-4">
         {selected.length > 0 && (
           <ul ref={chips} aria-label="Tags" className="contents">
             {selected.map((tag, at) => (
@@ -231,7 +232,7 @@ function AddButton({ className, ...props }: React.ComponentProps<"button">) {
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button variant="muted" size="icon-xs" aria-label="Add a tag" {...props} className={cn("max-md:size-8", className)} />
+          <Button variant="muted" size="icon-xs" thumb aria-label="Add a tag" {...props} className={cn("relative max-md:size-8", className)} />
         }
       >
         <PlusIcon aria-hidden="true" />
