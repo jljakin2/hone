@@ -14,6 +14,7 @@ import {
   NotebookTextIcon,
   PanelLeftIcon,
   PenLineIcon,
+  SettingsIcon,
   SquarePenIcon,
   SunMoonIcon,
   TagsIcon,
@@ -148,6 +149,7 @@ export function CommandMenu() {
       heading: "Go to",
       items: [
         { id: "home", label: "Home", icon: HouseIcon, run: () => router.push("/") },
+        { id: "settings", label: "Settings", icon: SettingsIcon, run: () => router.push("/settings") },
       ],
     },
     {
