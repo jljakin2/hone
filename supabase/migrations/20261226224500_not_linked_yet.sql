@@ -1,7 +1,8 @@
 -- The order of the page of primitives with no links (decision 0057): the ones
 -- Hone has the strongest candidates for first.
 
--- `suggest_links` for every such note at once, by the same weights: shared tags,
+-- `suggest_links` for every such note at once, by the same weights
+-- and the same bar (20261226224426_model_link_picks.sql): shared tags,
 -- uncommon words shared, and what is two links away, which for these notes is
 -- only what else is linked to their own source. One pass over the workspace
 -- rather than a call for each note. A change to the weights there is made here
@@ -44,16 +45,18 @@ as $$
     join every_note n on n.id = t.note_id
   ),
   -- A tag on more than half the notes weighs next to nothing, and is on too many pairs to look at.
+  -- A rare one is enough by itself. A common one only counts beside something else, and one on over a fifth not at all.
   tag_uses as materialized (
     select tagged.tag_id, 2 * power(ln(size.notes / count(*)) / ln(size.notes), 2) as weight,
-      count(*) <= greatest(5, size.notes / 5) as enough
+      count(*) <= greatest(3, size.notes / 50) as enough, count(*) <= greatest(5, size.notes / 5) as counts
     from tagged
     cross join size
     group by tagged.tag_id, size.notes
-    having count(*) between 2 and size.notes / 2
+    having count(*) between 2 and greatest(5, size.notes / 2)
   ),
   by_tag as (
-    select mine.at, other.at as found, sum(tag_uses.weight) as score, bool_or(tag_uses.enough) as enough
+    select mine.at, other.at as found, sum(tag_uses.weight) as score, bool_or(tag_uses.enough) as enough,
+      bool_or(tag_uses.counts) as counts
     from tagged mine
     join unlinked on unlinked.at = mine.at
     join tag_uses on tag_uses.tag_id = mine.tag_id
@@ -94,7 +97,7 @@ as $$
     ) as word
   ),
   by_word as (
-    select mine.at, other.at as found, sum(uncommon.weight) as score, count(*) >= 2 as enough
+    select mine.at, other.at as found, sum(uncommon.weight) as score, count(*) >= 2 as counts
     from uncommon
     cross join lateral unnest(uncommon.used_in) as mine (at)
     cross join lateral unnest(uncommon.used_in) as other (at)
@@ -106,12 +109,12 @@ as $$
   pairs as (
     select found.at, found.found, sum(found.score) as score, sum(found.word_score) as word_score
     from (
-      select by_tag.at, by_tag.found, by_tag.score, 0 as word_score, by_tag.enough from by_tag
-      union all select by_link.at, by_link.found, by_link.score, 0, true from by_link
-      union all select by_word.at, by_word.found, 0, by_word.score, by_word.enough from by_word
+      select by_tag.at, by_tag.found, by_tag.score, 0 as word_score, by_tag.enough, by_tag.counts from by_tag
+      union all select by_link.at, by_link.found, by_link.score, 0, true, true from by_link
+      union all select by_word.at, by_word.found, 0, by_word.score, false, by_word.counts from by_word
     ) as found
     group by found.at, found.found
-    having bool_or(found.enough)
+    having bool_or(found.enough) or count(*) filter (where found.counts) >= 2
   ),
   best as (
     select unlinked.id, unlinked.updated_at,
