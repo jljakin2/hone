@@ -1,53 +1,47 @@
 "use client";
 
-import { defaultFilter } from "cmdk";
 import {
   DownloadIcon,
   CircleHelpIcon,
-  FileTextIcon,
+  CornerDownLeftIcon,
   HouseIcon,
   InboxIcon,
+  LibraryIcon,
   LogOutIcon,
   type LucideIcon,
-  LibraryIcon,
   NotebookTextIcon,
   PanelLeftIcon,
   PenLineIcon,
+  PlusIcon,
   SettingsIcon,
   SquarePenIcon,
   SunMoonIcon,
+  TagIcon,
   TagsIcon,
   UploadIcon,
   WaypointsIcon,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { cn } from "cn";
+import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import { appKeys } from "@/components/command-menu/app-keys";
+import { noteVisit, readFindIndex, recentKeys, useFindIndex } from "@/components/command-menu/find-store";
 import { Keys, withMod } from "@/components/command-menu/keys";
 import { openKeysPanel, touchOnly } from "@/components/command-menu/keys-panel";
-import { isEditable, openCapture } from "@/components/inbox/editable";
+import { holdKeys, isEditable, openCapture } from "@/components/inbox/editable";
+import { Mark } from "@/components/shell/mark";
+import { Button } from "@/components/ui/button";
+import { Command, CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command";
 import { Kbd } from "@/components/ui/kbd";
-import {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandShortcut,
-} from "@/components/ui/command";
 import { useSidebar } from "@/components/ui/sidebar";
+import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { leave } from "@/lib/auth/leave";
-import { thingOf } from "@/lib/notes/kinds";
-import { type FoundNote, type FoundPiece, recentNotes, searchMenu } from "@/lib/search/menu-search";
+import { noteTextColumns, noteWords } from "@/lib/pieces/queries";
+import { excerpt, find, type FoundKind, type Indexed, matchedParts, nameScore, prefixQuery, wordsOf } from "@/lib/search/find";
 import { savedBeforeLeaving } from "@/lib/save-before-leaving";
 import { createClient } from "@/lib/supabase/client";
-
-// How long typing rests before the notes are searched.
-const searchAfter = 150;
 
 let opener: (() => void) | null = null;
 
@@ -63,18 +57,46 @@ export function openCommandMenu() {
   opener?.();
 }
 
-const sections = { capture: "Inbox", source: "Sources", primitive: "Primitives", "atomic essay": "Atomic Essays" } as const;
+/** A kind's heading, as the sidebar names where it is kept. */
+const headings: Record<FoundKind, string> = {
+  primitive: "Primitives",
+  source: "Sources",
+  essay: "Atomic Essays",
+  capture: "Inbox",
+  tag: "Tags",
+};
+const plurals: Record<FoundKind, string> = {
+  primitive: "primitives",
+  source: "sources",
+  essay: "atomic essays",
+  capture: "captures",
+  tag: "tags",
+};
 
-/** The section of the app a result is kept in. */
-const sectionOf = (note: FoundNote) => sections[thingOf(note.kind, note.inInbox)];
+// How many of a kind show before the rest are asked for, and how many then.
+const shownOfEach = 5;
+const shownAlone = 8;
+const shownAtMost = 50;
+const recentShown = 5;
+// A search inside the words waits for typing to rest, and for enough letters to mean something.
+const wordsAfter = 250;
+const wordsFrom = 3;
+const wordsShown = 5;
 
 type Action = {
   id: string;
   label: string;
+  /** Other words it answers to. */
+  also?: string;
   icon: LucideIcon;
   keys?: string;
+  /** Where it goes, for one that is a page: it can open in a new tab. */
+  href?: string;
   run: () => void;
 };
+
+/** Letters and digits in lower case with a space before each word, as the index keeps a name. */
+const asKept = (text: string) => ` ${wordsOf(text).join(" ")}`;
 
 // Whether back or forward is waiting on a save, so a key held down goes once.
 let going = false;
@@ -114,68 +136,92 @@ function overlayOpen() {
   return document.querySelector('[role="dialog"]:not([data-capture-dialog]), [role="alertdialog"], [role="menu"]') !== null;
 }
 
+type Row =
+  | { is: "found"; value: string; one: Indexed; line?: string; marked?: string[] }
+  | { is: "action"; value: string; action: Action }
+  | { is: "more"; value: string; kind: FoundKind; count: number };
+
+type Section = { id: string; heading?: string; rows: Row[]; note?: string };
+
 /**
- * Notion's command menu (decision 0030): Cmd or Ctrl+P or K, from anywhere,
- * even mid-sentence, opens one field that finds notes and essays and runs
- * commands. Escape puts the cursor back where it was. Here too are the app's
- * other keys: the sidebar, the theme, and back and forward.
+ * The command menu (decisions 0030 and 0051): Cmd or Ctrl+K or P, from
+ * anywhere, even mid-sentence, opens one field that finds every primitive,
+ * source, atomic essay, capture and tag by its name or its first line, and
+ * runs commands. What it searches is already in the browser, so each key
+ * narrows the list at once. Empty, it shows what was open last, then what can
+ * be done and every page. Escape puts the cursor back where it was. Here too
+ * are the app's other keys: the sidebar, the theme, and back and forward.
  */
 export function CommandMenu() {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [recent, setRecent] = useState<FoundNote[]>([]);
-  const [found, setFound] = useState<{ search: string; notes: FoundNote[]; pieces: FoundPiece[] } | null>(null);
-  const [failed, setFailed] = useState(false);
-  // The row the arrows are on.
+  // The row the arrows are on; none of the rows shown, it is the first.
   const [selected, setSelected] = useState("");
-  // Whether the writer has moved with the arrows since they last typed:
-  // results arriving late do not take the row they chose.
-  const chosen = useRef(false);
-  // Whether a command has the very name typed, so it stays the one Enter runs when the search comes back.
-  const named = useRef(false);
-  // Whether there is a search, so the recent notes, arriving late, are not what is shown.
-  const searching = useRef(false);
+  // The kind whose every match is shown.
+  const [more, setMore] = useState<FoundKind | null>(null);
+  // What was open last, read each time the menu opens.
+  const [recent, setRecent] = useState<string[]>([]);
+  // Notes that hold the search inside their words, asked for once typing rests.
+  const [inWords, setInWords] = useState<{ search: string; notes: { key: string; line?: string; marked?: string[] }[] } | null>(null);
   // What runs once the menu has closed and given the cursor back, so a capture it opens keeps it.
   const [afterClose, setAfterClose] = useState<(() => void) | null>(null);
   const later = (run: () => void) => setAfterClose(() => run);
+  const list = useRef<HTMLDivElement>(null);
+  const isOpen = useRef(false);
   const router = useRouter();
+  const { index, failed } = useFindIndex();
+  const keyboard = useKeyboardInset();
   const { resolvedTheme, setTheme } = useTheme();
   const { toggleSidebar, state, isMobile, openMobile } = useSidebar();
   const sidebarShown = isMobile ? openMobile : state === "expanded";
   const nextTheme = resolvedTheme === "dark" ? "light" : "dark";
 
-  const commands: { heading: string; items: Action[] }[] = [
+  const go = (id: string, label: string, icon: LucideIcon, href: string, also?: string): Action => ({
+    id,
+    label,
+    icon,
+    href,
+    also,
+    run: () => router.push(href),
+  });
+  const commands: { id: string; heading: string; items: Action[] }[] = [
     {
+      id: "actions",
+      heading: "Actions",
+      items: [
+        {
+          id: "new-note",
+          label: "New capture",
+          also: "add note inbox",
+          icon: SquarePenIcon,
+          keys: appKeys.newNote.keys[0],
+          run: () => later(openCapture),
+        },
+        go("new-piece", "New essay", PenLineIcon, "/pieces/new", "start atomic write"),
+      ],
+    },
+    {
+      id: "go",
       heading: "Go to",
       items: [
-        { id: "home", label: "Home", icon: HouseIcon, run: () => router.push("/") },
-        { id: "settings", label: "Settings", icon: SettingsIcon, run: () => router.push("/settings") },
+        go("home", "Home", HouseIcon, "/", "start"),
+        go("inbox", "Inbox", InboxIcon, "/inbox", "captures"),
+        go("sources", "Sources", LibraryIcon, "/sources", "books articles podcasts"),
+        go("notecards", "Primitives", NotebookTextIcon, "/notecards", "notes ideas quotes questions stories experiments"),
+        go("essays", "Atomic Essays", PenLineIcon, "/essays", "pieces writing"),
+        go("tags", "Tags", TagsIcon, "/tags"),
+        go("graph", "Graph", WaypointsIcon, "/graph", "map links"),
+        go("settings", "Settings", SettingsIcon, "/settings", "account preferences theme workspace"),
       ],
     },
     {
-      heading: "Library",
+      id: "app",
+      heading: "App",
       items: [
-        { id: "inbox", label: "Inbox", icon: InboxIcon, run: () => router.push("/inbox") },
-        { id: "sources", label: "Sources", icon: LibraryIcon, run: () => router.push("/sources") },
-        { id: "notecards", label: "Primitives", icon: NotebookTextIcon, run: () => router.push("/notecards") },
-        { id: "essays", label: "Atomic Essays", icon: PenLineIcon, run: () => router.push("/essays") },
-        { id: "tags", label: "Tags", icon: TagsIcon, run: () => router.push("/tags") },
-      ],
-    },
-    {
-      heading: "Views",
-      items: [{ id: "graph", label: "Graph", icon: WaypointsIcon, run: () => router.push("/graph") }],
-    },
-    {
-      heading: "Commands",
-      items: [
-        { id: "new-note", label: "New capture", icon: SquarePenIcon, keys: appKeys.newNote.keys[0], run: () => later(openCapture) },
-        { id: "new-piece", label: "Start an atomic essay", icon: PenLineIcon, run: () => router.push("/pieces/new") },
-        { id: "import", label: "Import a vault", icon: DownloadIcon, run: () => router.push("/import") },
-        { id: "export", label: "Export a vault", icon: UploadIcon, run: () => router.push("/export") },
         {
           id: "theme",
           label: nextTheme === "dark" ? "Switch to dark theme" : "Switch to light theme",
+          also: "appearance colour color mode",
           icon: SunMoonIcon,
           keys: appKeys.theme.keys[0],
           run: () => later(() => setTheme(nextTheme)),
@@ -183,23 +229,27 @@ export function CommandMenu() {
         {
           id: "sidebar",
           label: sidebarShown ? "Hide sidebar" : "Show sidebar",
+          also: "toggle collapse",
           icon: PanelLeftIcon,
           keys: appKeys.sidebar.keys[0],
           run: () => later(toggleSidebar),
         },
-        // The keys panel hangs under the "?" in the top bar, which a phone does not show.
+        // The keys panel hangs beside the workspace menu, which a phone does not show.
         ...(touchOnly()
           ? []
           : [
               {
                 id: "shortcuts",
                 label: "Keyboard shortcuts",
+                also: "keys help",
                 icon: CircleHelpIcon,
                 keys: appKeys.shortcuts.keys[0],
                 run: () => later(() => openKeysPanel(before)),
               },
             ]),
-        { id: "sign-out", label: "Sign out", icon: LogOutIcon, run: () => void leave() },
+        go("import", "Import a vault", DownloadIcon, "/import", "obsidian markdown files"),
+        go("export", "Export a vault", UploadIcon, "/export", "obsidian markdown download backup"),
+        { id: "sign-out", label: "Sign out", also: "log out leave account", icon: LogOutIcon, run: () => void leave() },
       ],
     },
   ];
@@ -208,12 +258,17 @@ export function CommandMenu() {
   const keys = useRef({ toggleSidebar, setTheme, nextTheme, router });
   useEffect(() => {
     keys.current = { toggleSidebar, setTheme, nextTheme, router };
+    isOpen.current = open;
   });
   useEffect(() => {
-    opener = () => {
+    const show = () => {
       remember();
+      // What changed since the last time is read while the writer looks at what is already here.
+      readFindIndex();
+      setRecent(recentKeys());
       setOpen(true);
     };
+    opener = show;
     const press = (event: KeyboardEvent) => {
       // Mid-word in another language's input, the keys are the writer's.
       if (event.isComposing || event.keyCode === 229) return;
@@ -222,8 +277,8 @@ export function CommandMenu() {
         // Cmd or Ctrl+K on selected words is a link, which the editor has made.
         if (event.defaultPrevented) return;
         event.preventDefault();
-        if (!document.activeElement?.closest("[cmdk-root]")) remember();
-        setOpen((now) => !now);
+        if (isOpen.current) setOpen(false);
+        else show();
       } else if (withMod(event) && (event.code === "Backslash" || key === "\\")) {
         event.preventDefault();
         keys.current.toggleSidebar();
@@ -237,171 +292,360 @@ export function CommandMenu() {
       }
     };
     window.addEventListener("keydown", press);
+    // Read once the page has had the network to itself, so the first search waits for nothing.
+    const first = setTimeout(readFindIndex, 1500);
     return () => {
       opener = null;
+      clearTimeout(first);
       window.removeEventListener("keydown", press);
     };
   }, []);
 
-  // The notes changed last, read each time the menu opens.
-  useEffect(() => {
-    if (!open) return;
-    const stop = new AbortController();
-    recentNotes(createClient(), stop.signal).then((notes) => {
-      setRecent(notes);
-      // The note changed last is the one Enter opens, as in Todoist.
-      if (notes[0] && !chosen.current && !searching.current) setSelected(`note-${notes[0].id}`);
-    }, () => {});
-    return () => stop.abort();
-  }, [open]);
-
-  // The search, once typing rests. Commands are matched at once and never wait for it.
   const query = search.trim();
+  const words = useMemo(() => wordsOf(query), [query]);
+  const searching = words.length > 0;
+  const deep = open && words.join("").length >= wordsFrom;
   useEffect(() => {
-    if (!query) return;
+    if (!deep) return;
     const stop = new AbortController();
     const timer = setTimeout(() => {
-      searchMenu(createClient(), query, stop.signal).then(
-        (result) => {
-          setFound({ search: query, ...result });
-          setFailed(false);
-          // The best match is the one Enter opens, as soon as it is there, unless a command has the very name typed.
-          const first = result.notes[0] ? `note-${result.notes[0].id}` : result.pieces[0] && `piece-${result.pieces[0].id}`;
-          if (first && !chosen.current && !named.current) setSelected(first);
-        },
-        () => {
-          if (!stop.signal.aborted) setFailed(true);
-        },
-      );
-    }, searchAfter);
+      void createClient()
+        .from("notes")
+        .select(`id, ${noteTextColumns}`)
+        .textSearch("search", prefixQuery(query), { config: "english" })
+        .order("updated_at", { ascending: false })
+        .limit(wordsShown * 4)
+        .abortSignal(stop.signal)
+        .then(({ data }) => {
+          if (stop.signal.aborted) return;
+          // The sentence that holds the word, so the row says why it is here.
+          const notes = (data ?? []).map((note) => {
+            const held = excerpt(noteWords(note), wordsOf(query));
+            // Found in no sentence, the word is in the source, which the row names at its end.
+            return { key: `note-${note.id}`, line: held?.text, marked: held?.words ?? wordsOf(query) };
+          });
+          setInWords({ search: query, notes });
+        });
+    }, wordsAfter);
     return () => {
       clearTimeout(timer);
       stop.abort();
     };
-  }, [query]);
+  }, [deep, query]);
+
+  const found = useMemo(() => (index && searching ? find(index, query) : []), [index, searching, query]);
+  const byKey = useMemo(() => new Map(index?.map((one) => [one.key, one])), [index]);
+
+  const sections: Section[] = [];
+  if (searching) {
+    const alone = found.length === 1;
+    for (const group of found) {
+      const all = more === group.kind;
+      const shown = group.items.slice(0, all ? shownAtMost : alone ? shownAlone : shownOfEach);
+      // Found by its first line and not its name, the row shows the part of the line that holds the word.
+      const rows: Row[] = shown.map((one) => ({
+        is: "found",
+        value: one.key,
+        one,
+        line: (one.line && !nameScore(one.inTitle, words) && excerpt(one.line, words)?.text) || one.line,
+      }));
+      if (!all && group.items.length > shown.length) rows.push({ is: "more", value: `more-${group.kind}`, kind: group.kind, count: group.items.length });
+      sections.push({
+        id: group.kind,
+        heading: headings[group.kind],
+        rows,
+        note: all && group.items.length > shownAtMost ? `The first ${shownAtMost} of ${group.items.length.toLocaleString("en-GB")}. Type more to narrow them.` : undefined,
+      });
+    }
+    // Notes that hold the words inside them, under everything found by name.
+    const named = new Set(found.flatMap((group) => group.items.map((one) => one.key)));
+    const inside: Row[] = (inWords?.search === query ? inWords.notes : [])
+      .filter((note) => !named.has(note.key))
+      .flatMap((note) => {
+        const one = byKey.get(note.key);
+        return one ? [{ is: "found" as const, value: `in-${one.key}`, one, line: note.line ?? one.line, marked: note.marked }] : [];
+      })
+      .slice(0, wordsShown);
+    if (inside.length) sections.push({ id: "words", heading: "In the words", rows: inside });
+
+    // Then what can be done, in the order the empty menu has it. No search moves a group.
+    for (const group of commands) {
+      const hits = group.items
+        .map((action) => {
+          const named = nameScore(asKept(action.label), words);
+          const also = asKept(`${action.label} ${action.also ?? ""}`);
+          return { action, score: named || (words.every((word) => also.includes(` ${word}`)) ? 1 : 0) };
+        })
+        .filter((hit) => hit.score > 0)
+        .sort((a, b) => b.score - a.score);
+      if (hits.length) sections.push({ id: group.id, heading: group.heading, rows: hits.map(({ action }) => ({ is: "action", value: action.id, action })) });
+    }
+  } else {
+    // What was open last; a writer who has opened nothing yet sees what changed last.
+    const opened = recent.flatMap((key) => byKey.get(key) ?? []);
+    const changed = (index ?? [])
+      .filter((one) => one.at && !opened.includes(one))
+      .sort((a, b) => b.at!.localeCompare(a.at!))
+      .slice(0, recentShown);
+    const rows = [...opened, ...changed].slice(0, recentShown);
+    if (rows.length) sections.push({ id: "recent", heading: "Recent", rows: rows.map((one) => ({ is: "found", value: one.key, one })) });
+    for (const group of commands) {
+      sections.push({ id: group.id, heading: group.heading, rows: group.items.map((action) => ({ is: "action", value: action.id, action })) });
+    }
+  }
+
+  if (searching) {
+    // What was plainly asked for goes above the groups, so Enter goes there: a page or a command whose name starts with
+    // what was typed ("gra" is the Graph), or else a thing whose name is exactly it. It is not shown again lower down.
+    const typed = ` ${words.join(" ")}`;
+    const all = sections.flatMap((section) => section.rows);
+    const top =
+      all.find((row) => row.is === "action" && asKept(row.action.label).startsWith(typed)) ??
+      all.find((row) => row.is === "found" && row.one.inTitle === typed);
+    if (top) {
+      for (const section of sections) section.rows = section.rows.filter((row) => row !== top);
+      sections.splice(0, sections.length, { id: "top", heading: "Top hit", rows: [top] }, ...sections.filter((section) => section.rows.length));
+    }
+  }
+
+  const nothing = searching && sections.length === 0;
+  // Until the library and the search inside the words have answered, nothing is said to be missing.
+  const settled = index !== null && (!deep || inWords?.search === query);
+  if (searching) {
+    sections.push({
+      id: "new",
+      rows: [
+        {
+          is: "action",
+          value: "capture-words",
+          action: {
+            id: "capture-words",
+            label: "New capture with these words",
+            icon: PlusIcon,
+            run: () =>
+              later(() => {
+                // Typed into the capture as it opens, as words typed after N are.
+                holdKeys([...query].map((key) => ({ key })));
+                openCapture();
+              }),
+          },
+        },
+      ],
+    });
+  }
+
+  const rows = sections.flatMap((section) => section.rows);
+  const value = rows.some((row) => row.value === selected) ? selected : (rows[0]?.value ?? "");
+  const total = found.reduce((sum, group) => sum + group.items.length, 0);
 
   const choose = (run: () => void) => {
     run();
     setOpen(false);
   };
-  const goTo = (href: string) => choose(() => router.push(href));
+  const hrefOf = (row: Row) => (row.is === "found" ? row.one.href : row.is === "action" ? row.action.href : undefined);
+  // The foot names only what the keys do on the row they are on.
+  const current = rows.find((row) => row.value === value);
+  const enterDoes = (row: Row) =>
+    row.is === "more" ? "Show all" : row.value === "capture-words" ? "New capture" : hrefOf(row) ? "Open" : "Run";
 
-  // A command whose name is exactly what was typed, such as "tags", is what was asked for: it goes first.
-  const exact = commands.flatMap(({ items }) => items).find((item) => query && item.label.toLowerCase() === query.toLowerCase());
-  const matching = commands
-    .map(({ heading, items }) => ({
-      heading,
-      items: query ? items.filter((item) => item !== exact && defaultFilter(item.label, query) > 0) : items,
-    }))
-    .filter(({ items }) => items.length > 0);
-  const commandItem = (item: (typeof commands)[number]["items"][number]) => (
-    <CommandItem key={item.id} value={item.id} onSelect={() => choose(item.run)}>
-      <item.icon aria-hidden="true" strokeWidth={1.5} />
-      <span className="truncate">{item.label}</span>
-      {item.keys && (
-        <CommandShortcut>
-          <Keys keys={item.keys} />
+  function pick(row: Row) {
+    if (row.is === "more") {
+      setMore(row.kind);
+      // The cursor goes on to the first of the rows that were hidden.
+      const next = found.find((group) => group.kind === row.kind)?.items[shownOfEach];
+      if (next) setSelected(next.key);
+    } else if (row.is === "found") choose(() => router.push(row.one.href));
+    else choose(row.action.run);
+  }
+
+  return (
+    <>
+      <Suspense fallback={null}>
+        <Visits />
+      </Suspense>
+      <CommandDialog
+        finder
+        open={open}
+        onOpenChange={setOpen}
+        onOpenChangeComplete={(now) => {
+          if (now) return;
+          // Each time it opens, it starts empty.
+          setSearch("");
+          setSelected("");
+          setMore(null);
+          setInWords(null);
+          setAfterClose(null);
+          afterClose?.();
+        }}
+        title="Search and commands"
+        description="Find a primitive, a source, an atomic essay, a capture or a tag, or run a command."
+        className="sm:max-w-2xl"
+      >
+        <Command
+          shouldFilter={false}
+          vimBindings={false}
+          loop
+          value={value}
+          onValueChange={setSelected}
+          variant="finder"
+          style={{ paddingBottom: keyboard || undefined }}
+          onKeyDown={(event) => {
+            // Cmd or Ctrl+Enter opens a page in a new tab and leaves this one as it is.
+            if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            const href = current && hrefOf(current);
+            if (href) window.open(href, "_blank", "noopener");
+            else if (current) pick(current);
+          }}
+        >
+          <div className="flex h-bar shrink-0 items-center gap-step-1 border-b ps-step-2 pe-step-3 max-md:h-14 max-md:pe-step-1">
+            <div className="min-w-0 flex-1">
+              <CommandInput
+                variant="inline"
+                value={search}
+                onValueChange={(next) => {
+                  setSelected("");
+                  setMore(null);
+                  setSearch(next);
+                  if (list.current) list.current.scrollTop = 0;
+                }}
+                placeholder="Find anything, or type a command"
+                aria-label="Find a primitive, a source, an atomic essay, a capture or a tag, or type a command"
+              />
+            </div>
+            <Kbd aria-hidden="true" className="max-md:hidden pointer-coarse:hidden">
+              esc
+            </Kbd>
+            <Button type="button" variant="ghost" size="tap" className="md:hidden" onClick={() => setOpen(false)}>
+              Close
+            </Button>
+          </div>
+          <CommandList ref={list} className="max-h-none min-h-0 flex-1 md:h-[min(30rem,calc(100dvh-24vh-5.25rem))] md:flex-none">
+            {nothing && settled && (
+              <div className="flex flex-col gap-0.5 px-3 pt-step-2 pb-step-1">
+                <p className="text-ui font-medium text-pretty wrap-anywhere">Nothing matches “{query}”</p>
+                <p className="text-caption text-pretty text-muted-foreground">Search reads names and first lines, then the words inside.</p>
+              </div>
+            )}
+            {sections.map((section) => (
+              <CommandGroup key={section.id} heading={section.heading}>
+                {section.rows.map((row) =>
+                  row.is === "found" ? (
+                    <FoundRow key={row.value} row={row} words={words} onSelect={() => pick(row)} />
+                  ) : row.is === "more" ? (
+                    <CommandItem key={row.value} value={row.value} onSelect={() => pick(row)} quiet>
+                      <span aria-hidden="true" className="size-4 shrink-0" />
+                      All {row.count.toLocaleString("en-GB")} {plurals[row.kind]}
+                    </CommandItem>
+                  ) : (
+                    <CommandItem key={row.value} value={row.value} onSelect={() => pick(row)}>
+                      <row.action.icon aria-hidden="true" strokeWidth={1.5} className="text-muted-foreground" />
+                      <span className="truncate">{row.action.label}</span>
+                      {row.value === "capture-words" && <span className="min-w-0 flex-1 truncate text-muted-foreground">“{query}”</span>}
+                      {row.action.keys && (
+                        <CommandShortcut className="pointer-coarse:hidden">
+                          <Keys keys={row.action.keys} />
+                        </CommandShortcut>
+                      )}
+                    </CommandItem>
+                  ),
+                )}
+                {section.note && <p className="px-2 py-1.5 text-caption text-pretty text-muted-foreground">{section.note}</p>}
+              </CommandGroup>
+            ))}
+            {failed && (
+              <p role="alert" className="px-2 py-1.5 text-ui text-pretty text-muted-foreground">
+                Your library could not be read, so only commands are here. Close this and open it again to retry.
+              </p>
+            )}
+            {searching && !index && !failed && <p className="px-2 py-1.5 text-ui text-muted-foreground">Reading your library…</p>}
+          </CommandList>
+          <p role="status" className="sr-only">
+            {searching && settled ? (nothing ? `Nothing matches ${query}` : `${total.toLocaleString("en-GB")} found`) : ""}
+          </p>
+          <div aria-hidden="true" className="flex h-9 shrink-0 items-center gap-step-4 border-t px-step-3 text-caption text-muted-foreground max-md:hidden pointer-coarse:hidden">
+            {rows.length > 1 && (
+              <span className="flex items-center gap-1.5">
+                <Kbd>↑</Kbd>
+                <Kbd>↓</Kbd>
+                Move
+              </span>
+            )}
+            {current && (
+              <span className="flex items-center gap-1.5">
+                <Kbd>
+                  <CornerDownLeftIcon />
+                </Kbd>
+                {enterDoes(current)}
+              </span>
+            )}
+            {current && hrefOf(current) && (
+              <span className="flex items-center gap-1.5">
+                <Keys keys="Mod-↵" />
+                New tab
+              </span>
+            )}
+            {total > 0 && <span className="ms-auto tabular-nums">{total.toLocaleString("en-GB")} found</span>}
+          </div>
+        </Command>
+      </CommandDialog>
+    </>
+  );
+}
+
+/** Keeps what was opened last, for the menu's Recent. The address comes with the request, so this waits in a boundary of its own. */
+function Visits() {
+  const pathname = usePathname();
+  useEffect(() => noteVisit(pathname), [pathname]);
+  return null;
+}
+
+/** One thing found: its mark, its name with the letters typed a little stronger, its first line under it, and what it is at the right. */
+function FoundRow({ row, words, onSelect }: { row: Extract<Row, { is: "found" }>; words: string[]; onSelect: () => void }) {
+  const { one, line } = row;
+  const strong = (text: string, marked: string[]) =>
+    matchedParts(text, marked).map((part, at) =>
+      part.hit ? (
+        <span key={at} className="font-semibold">
+          {part.text}
+        </span>
+      ) : (
+        part.text
+      ),
+    );
+  return (
+    <CommandItem value={row.value} onSelect={onSelect} className={line ? "items-start" : one.fact ? "max-md:items-start" : undefined}>
+      <span className="flex h-5 w-4 shrink-0 items-center justify-center">
+        {one.mark === "tag" ? (
+          <TagIcon aria-hidden="true" strokeWidth={1.5} className="size-3.5 text-muted-foreground" />
+        ) : (
+          <Mark of={one.mark} />
+        )}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        {one.title ? (
+          <span className="truncate">{strong(one.title, words)}</span>
+        ) : (
+          <span className="truncate text-muted-foreground italic">No claim yet</span>
+        )}
+        {(line || one.fact) && (
+          <span className={cn("flex min-w-0 gap-1 text-caption text-muted-foreground", !line && "md:hidden")}>
+            {/* A phone has no room at the right, so what it is leads the second line, and leaves the line most of it. */}
+            {one.fact && <span className={cn("shrink-0 truncate md:hidden", line && "max-w-2/5")}>{row.marked ? strong(one.fact, row.marked) : one.fact}</span>}
+            {one.fact && line && (
+              <span aria-hidden="true" className="md:hidden">
+                ·
+              </span>
+            )}
+            {line && <span className="min-w-0 truncate">{strong(line, row.marked ?? words)}</span>}
+          </span>
+        )}
+      </span>
+      {one.fact && (
+        <CommandShortcut fact className="max-w-56 max-md:hidden">
+          {row.marked ? strong(one.fact, row.marked) : one.fact}
         </CommandShortcut>
       )}
     </CommandItem>
-  );
-  // Results for an earlier search stay until the new ones come, so the list does not jump.
-  const notes = query ? (found?.notes ?? []) : recent;
-  const pieces = query ? (found?.pieces ?? []) : [];
-  const headingOf = (note: FoundNote) => (query ? sectionOf(note) : "Recent");
-  // In the order the results came, so the best match, which Enter opens, stays on top.
-  const headings = [...new Set([...notes.map(headingOf), ...(pieces.length ? ["Atomic Essays"] : [])])];
-
-  return (
-    <CommandDialog
-      open={open}
-      onOpenChange={setOpen}
-      onOpenChangeComplete={(now) => {
-        if (now) return;
-        // Each time it opens, it starts empty.
-        chosen.current = false;
-        named.current = false;
-        searching.current = false;
-        setSearch("");
-        setSelected("");
-        setFound(null);
-        setFailed(false);
-        setAfterClose(null);
-        afterClose?.();
-      }}
-      title="Search and commands"
-      description="Find a source, a primitive or an atomic essay, or run a command."
-    >
-      <Command
-        shouldFilter={false}
-        vimBindings={false}
-        loop
-        value={selected}
-        onValueChange={setSelected}
-        onKeyDown={(event) => {
-          if (["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) chosen.current = true;
-        }}
-      >
-        <CommandInput
-          value={search}
-          onValueChange={(next) => {
-            chosen.current = false;
-            searching.current = next.trim() !== "";
-            const name = next.trim().toLowerCase();
-            const hit = commands.flatMap(({ items }) => items).find((item) => name && item.label.toLowerCase() === name);
-            named.current = Boolean(hit);
-            if (hit) setSelected(hit.id);
-            setSearch(next);
-          }}
-          placeholder="Search or type a command"
-          aria-label="Search sources, primitives and atomic essays, or type a command"
-        />
-        <CommandList className="max-h-[min(24rem,50dvh)]">
-        <CommandEmpty>{query && found?.search === query ? `Nothing found for “${query}”` : null}</CommandEmpty>
-        {exact && <CommandGroup heading="Best match">{commandItem(exact)}</CommandGroup>}
-        {headings.map((heading) => (
-          <CommandGroup key={heading} heading={heading}>
-            {notes.filter((note) => headingOf(note) === heading).map((note) => (
-              <CommandItem key={note.id} value={`note-${note.id}`} onSelect={() => goTo(`/notes/${note.id}`)}>
-                <FileTextIcon aria-hidden="true" strokeWidth={1.5} />
-                <span className="truncate">{note.label}</span>
-              </CommandItem>
-            ))}
-            {heading === "Atomic Essays" && pieces.map((piece) => (
-              <CommandItem key={piece.id} value={`piece-${piece.id}`} onSelect={() => goTo(`/pieces/${piece.id}`)}>
-                <PenLineIcon aria-hidden="true" strokeWidth={1.5} />
-                {piece.claim ? (
-                  <span className="truncate">{piece.claim}</span>
-                ) : (
-                  <span className="truncate italic">No claim yet</span>
-                )}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        ))}
-        {failed && query && <p className="px-3 py-2 text-sm text-pretty text-muted-foreground">The search didn&apos;t work. Try again.</p>}
-        {matching.map(({ heading, items }) => (
-          <CommandGroup key={heading} heading={heading}>
-            {items.map(commandItem)}
-          </CommandGroup>
-        ))}
-        </CommandList>
-        <div aria-hidden="true" className="flex items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground max-md:hidden">
-          <span className="flex items-center gap-1.5">
-            <Kbd>↑</Kbd>
-            <Kbd>↓</Kbd>
-            Move
-          </span>
-          <span className="flex items-center gap-1.5">
-            <Kbd>↵</Kbd>
-            Open
-          </span>
-          <span className="flex items-center gap-1.5">
-            <Kbd>esc</Kbd>
-            Close
-          </span>
-        </div>
-      </Command>
-    </CommandDialog>
   );
 }

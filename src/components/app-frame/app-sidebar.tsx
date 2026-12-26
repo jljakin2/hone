@@ -156,6 +156,8 @@ export function AppSidebar({
                     render={
                       <Link
                         href={`/pieces/${piece.id}`}
+                        // The whole claim, which the sidebar cuts short.
+                        title={piece.claim || undefined}
                         aria-current={open ? "page" : undefined}
                         onClick={closeSheet}
                       />
