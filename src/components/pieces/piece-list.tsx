@@ -1,9 +1,5 @@
-import { PenLineIcon } from "lucide-react";
-import Link from "next/link";
-
-import { ListEmpty } from "@/components/shell/list-empty";
+import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { type RowAction, type RowItem, Rows, type RowSection } from "@/components/shell/row";
-import { buttonVariants } from "@/components/ui/button";
 import type { FinishedEssay } from "@/lib/notes/queries";
 import type { PieceSummary } from "@/lib/pieces/queries";
 import { stepHref, steps } from "@/lib/pieces/step";
@@ -54,16 +50,8 @@ const finishedRow = (essay: FinishedEssay): RowItem => ({
 /** The list with no atomic essay in it. */
 export function NoEssays() {
   return (
-    <ListEmpty
-      icon={<PenLineIcon />}
-      title="No atomic essays yet"
-      action={
-        <Link href="/pieces/new" className={buttonVariants()}>
-          Start an atomic essay
-        </Link>
-      }
-    >
-      One starts from a first guess at what it says.
+    <ListEmpty action={<EmptyAction href="/pieces/new">Start an atomic essay</EmptyAction>}>
+      The atomic essays you write are listed here.
     </ListEmpty>
   );
 }

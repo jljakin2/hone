@@ -1,0 +1,9 @@
+# 0050 Quiet states
+
+- **Empty.** A list with nothing in it says so where its first row would be: one grey line naming what goes there and one outline action (or its key). Home keeps a heading because it is the first screen a new writer sees. Graph and Arrange say it in the middle of the board. Tags gives the line alone, since New tag sits beside the title.
+- **No matches** is a different line: it names what was searched or filtered and offers Clear.
+- **References (Mobbin).** Taken: Fabric's empty note (one grey line, quiet starters) and Programa's empty To-Do (the list's first row is the empty state). Not taken: ClickUp Notepad and Going's "No flights being monitored" (icon, heading, sentence and button in a box): too loud for a screen seen once. `ui/empty.tsx` is deleted.
+- **Loading.** The frame waits for the session before it draws a page, so every route showed an empty bar. It now draws the route's own skeleton, picked by address (`app-frame/route-skeletons.tsx`). Tags remembers its width in the browser so its title holds still. Import drew a longer line on the server than in the browser; a script now picks the one name before paint.
+- **Not here.** A missing primitive, essay, tag or address gets one page in the shell: "This primitive is not here", why, and a way back. Another writer's address gets the same page word for word; `e2e/rls.spec.ts` R20 holds that.
+- **Sign-in.** Flodesk's calm column without Spellbook's card; Square's coloured buttons not taken. Logo, labelled fields, Show beside Password, the error in words in a line that is always reserved, and a button that says it is working. No auth logic changed.
+- **Rejected.** A password-length hint (the hosted minimum is not ours to state); a skeleton for the Arrange board (a blank board is closer to the board than grey boxes).

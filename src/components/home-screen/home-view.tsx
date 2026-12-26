@@ -1,17 +1,9 @@
-import { ArrowRightIcon, PenLineIcon } from "lucide-react";
+import { ArrowRightIcon } from "lucide-react";
 import Link from "next/link";
 
 import { markOf } from "@/components/shell/mark";
 import { Rows } from "@/components/shell/row";
 import { buttonVariants } from "@/components/ui/button";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import { kindLabels } from "@/lib/notes/kinds";
 import type { NoteSummary, RecentNote } from "@/lib/notes/queries";
 import type { PieceSummary } from "@/lib/pieces/queries";
@@ -193,30 +185,26 @@ export function HomeView({
   );
 }
 
+const inlineLink =
+  "rounded-sm text-foreground underline underline-offset-4 outline-none hover:decoration-2 focus-visible:ring-3 focus-visible:ring-ring/50";
+
 /** Home for a writer with nothing yet: one first step, and the two others. */
 export function FirstSteps() {
   return (
-    <Empty>
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <PenLineIcon aria-hidden="true" strokeWidth={1.5} />
-        </EmptyMedia>
-        <EmptyTitle>Start with a thought</EmptyTitle>
-        <EmptyDescription>Catch what is on your mind. Filed, it becomes a primitive, and atomic essays grow from those.</EmptyDescription>
-      </EmptyHeader>
-      <EmptyContent>
-        <div className="flex flex-wrap justify-center gap-2">
-          <Link href="/inbox?new" className={buttonVariants()}>
-            New capture
-          </Link>
-          <Link href="/pieces/new" className={buttonVariants({ variant: "outline" })}>
-            Start an atomic essay
-          </Link>
-        </div>
-        <EmptyDescription>
-          Already collecting elsewhere? <Link href="/import">Import an Obsidian vault</Link>
-        </EmptyDescription>
-      </EmptyContent>
-    </Empty>
+    <div className="flex flex-col items-start gap-step-3">
+      <div className="flex flex-col gap-step-1">
+        <h2 className="text-title text-balance">Start with a thought</h2>
+        <p className="text-body text-pretty text-muted-foreground">
+          Catch what is on your mind. Filed, it becomes a primitive, and atomic essays grow from those.
+        </p>
+      </div>
+      <Link href="/inbox?new" className={buttonVariants({ size: "tap" })}>
+        New capture
+      </Link>
+      <p className="text-ui text-pretty text-muted-foreground">
+        Or <Link href="/pieces/new" className={inlineLink}>start an atomic essay</Link>, or{" "}
+        <Link href="/import" className={inlineLink}>import an Obsidian vault</Link>.
+      </p>
+    </div>
   );
 }

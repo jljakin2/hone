@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, SearchIcon, TagIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { cn } from "cn";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,10 +11,11 @@ import { MergeDialog, type Merging } from "@/components/tags/merge-dialog";
 import { blockWidth, columnGap, columnsFor as columnsIn, longestOf, useRoom } from "@/components/tags/room";
 import { NameField, NameNote } from "@/components/tags/name-field";
 import { TagMenu } from "@/components/tags/tag-menu";
+import { tagsWidthKey } from "@/components/tags/tags-skeleton";
 import { offerUndo, tellKept } from "@/components/tags/undo";
 import { items, number } from "@/components/tags/words";
 import { Button } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { ListEmpty } from "@/components/shell/list-empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { parseTagName } from "@/lib/notes/note-input";
 import { createTag, deleteTag, type KeptNote, mergeTags, renameTag, restoreTag, undoMerge } from "@/lib/tags/actions";
@@ -100,6 +101,14 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
   // The page's head is as wide as the whole list, so it stays put while a search narrows what is under it.
   const allColumns = columnsFor(shown.length);
   const headWidth = room ? blockWidth(room, allColumns) : undefined;
+  // Kept for the skeleton, which is drawn before the tags are known (tags-skeleton.tsx).
+  useEffect(() => {
+    try {
+      if (headWidth) localStorage.setItem(tagsWidthKey, String(headWidth));
+    } catch {
+      // A browser that keeps nothing draws the skeleton at one column's width.
+    }
+  }, [headWidth]);
   // What a search leaves stays in the list's own first columns, under the title, so typing moves nothing sideways.
   const listWidth = room && allColumns > 1 ? columns * room.column + (columns - 1) * columnGap : headWidth;
 
@@ -380,17 +389,8 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
         </p>
 
         {shown.length === 0 && !adding ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <TagIcon aria-hidden="true" />
-              </EmptyMedia>
-              <EmptyTitle>No tags yet</EmptyTitle>
-              <EmptyDescription>
-                Make one with New tag. Tags also come in with a vault: <Link href="/import">import your notes</Link>.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          // New tag is the button beside the title, a line above: it is not said twice.
+          <ListEmpty className="-mt-5">Tags group what you collect, across sources and kinds.</ListEmpty>
         ) : (
           <div ref={list} className="-mt-5 flex w-full flex-col" style={{ maxWidth: listWidth }}>
             {adding && (

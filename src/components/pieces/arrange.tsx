@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { SidePanel, usePanel } from "@/components/shell/side-panel";
 import { Button } from "@/components/ui/button";
 import {
@@ -510,6 +511,24 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
             </Panel>
           </ReactFlow>
         </BoardContext>
+        {/* An empty board says what it holds, in its middle, and lets the board under it be moved. */}
+        {nodes.length === 0 && (
+          <ListEmpty
+            centred
+            className="pointer-events-none z-10 *:pointer-events-auto"
+            action={
+              tray.length ? (
+                <EmptyAction onClick={() => void place(tray[0])}>Add the first card</EmptyAction>
+              ) : (
+                <EmptyAction href={`/pieces/${pieceId}`}>Write an idea</EmptyAction>
+              )
+            }
+          >
+            {tray.length
+              ? "Nothing is on the board yet. Its cards are your ideas and gathered primitives."
+              : "The board holds a card for each idea and gathered primitive. This essay has none yet."}
+          </ListEmpty>
+        )}
       </section>
       <SidePanel name={essayPanels.order} title="Order">
         <ArrangeOrder

@@ -8,6 +8,7 @@ import {
   createAccount,
   deleteAccount,
   expect,
+  linkCookiesOf,
   signInAs,
   test,
   type Account,
@@ -431,6 +432,23 @@ test.describe("row-level security and the database's rules", () => {
       .eq("id", firstWorkspaceId)
       .single();
     expect(after.data).toEqual({ name: "My workspace", workspace_members: [{ user_id: first.id }] });
+  });
+
+  test("R20 in the app, the first account's note, essay and tag are not found for a second account, word for word as an address that never was", async ({ page, baseURL }) => {
+    await page.context().addCookies(await linkCookiesOf(second, baseURL!));
+    const never = randomUUID();
+    // What the page says, in its body, its bar and its tab.
+    const shown = async (path: string) => {
+      await page.goto(path);
+      const gone = page.locator('[data-slot="not-here"]');
+      await expect(gone).toBeVisible();
+      return { words: await gone.innerText(), bar: await page.locator("[data-page-bar]").innerText(), tab: await page.title() };
+    };
+    for (const [place, id] of [["notes", noteId], ["pieces", pieceId], ["tags", tagId]]) {
+      const theirs = await shown(`/${place}/${id}`);
+      expect(theirs.words, place).toContain("is not here");
+      expect(theirs, place).toEqual(await shown(`/${place}/${never}`));
+    }
   });
 
   test("R17 a second account cannot read, add, delete or sort the first account's tag files, nor point a note at its sources", async () => {

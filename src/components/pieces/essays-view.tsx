@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheckIcon, CircleDashedIcon, PlusIcon, SearchXIcon } from "lucide-react";
+import { CircleCheckIcon, CircleDashedIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -10,10 +10,9 @@ import { showStatus } from "@/components/shell/bar-status";
 import { Count } from "@/components/shell/count";
 
 import { BarAction, type ListChoice, ListControls, type ListQuery, ListViews } from "@/components/shell/list-controls";
-import { ListEmpty } from "@/components/shell/list-empty";
+import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { Page } from "@/components/shell/page";
 import type { RowAction, RowItem } from "@/components/shell/row";
-import { Button } from "@/components/ui/button";
 import type { FinishedEssay } from "@/lib/notes/queries";
 import { markPieceDone } from "@/lib/pieces/actions";
 import type { PieceSummary } from "@/lib/pieces/queries";
@@ -122,15 +121,9 @@ export function EssaysViews({
       {!all ? (
         <NoEssays />
       ) : !shown ? (
-        <ListEmpty
-          icon={<SearchXIcon />}
-          title={`Nothing matches “${query.q}”`}
-          action={
-            <Button type="button" onClick={() => change({ ...query, q: undefined })}>
-              Clear search
-            </Button>
-          }
-        />
+        <ListEmpty action={<EmptyAction onClick={() => change({ ...query, q: undefined })}>Clear search</EmptyAction>}>
+          Nothing matches “{query.q}”.
+        </ListEmpty>
       ) : board ? (
         <PieceBoard pieces={shownPieces} finished={shownFinished} />
       ) : (

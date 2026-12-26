@@ -20,7 +20,7 @@ export async function pickPhoto(page: Page) {
 /** The inbox, once its captures have arrived: a row, or the empty inbox's line, in place of the placeholders. */
 export async function openInbox(page: Page) {
   await page.goto("/inbox");
-  await expect(rows(page).or(page.getByText("Nothing in the inbox")).first()).toBeVisible();
+  await expect(rows(page).or(page.locator('[data-slot="list-empty"]')).first()).toBeVisible();
 }
 
 /** N, and the capture is open with the cursor in it: the moment a writer starts typing. */

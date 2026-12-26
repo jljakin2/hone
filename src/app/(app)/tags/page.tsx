@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { ListSkeleton } from "@/components/notes/list-skeleton";
 import { Page } from "@/components/shell/page";
 import { TagsScreen } from "@/components/tags/tags-screen";
+import { TagsBodySkeleton } from "@/components/tags/tags-skeleton";
 
 export const metadata: Metadata = { title: "Tags · Hone" };
 
@@ -11,14 +11,7 @@ export const metadata: Metadata = { title: "Tags · Hone" };
 export default function TagsPage() {
   return (
     <Page type="wide" className="md:max-w-none" heading={false} title="Tags">
-      <Suspense
-        fallback={
-          <>
-            <h1 className="text-xl font-semibold tracking-tight text-balance">Tags</h1>
-            <ListSkeleton />
-          </>
-        }
-      >
+      <Suspense fallback={<TagsBodySkeleton />}>
         <TagsScreen />
       </Suspense>
     </Page>

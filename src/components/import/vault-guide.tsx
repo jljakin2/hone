@@ -29,14 +29,32 @@ function Keys({ keys }: { keys: string[] }) {
   );
 }
 
+// The server cannot see the writer's computer, so it draws both names of the
+// menu item; this, run as the page is parsed, leaves the one for this computer
+// before anything is painted. The line is then as long as it will stay, and
+// does not rewrap when the page wakes up. It reads the computer as osOf does.
+const keepOwnName = `(function (both) {
+  var mac = /Macintosh/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1);
+  both.querySelector(mac ? "[data-os=other]" : "[data-os=mac]").hidden = true;
+  both.querySelector("[data-os=or]").hidden = true;
+})(document.currentScript.parentElement);`;
+
 function revealItem(os: Device["os"] | undefined) {
   if (os === "mac") return <strong className="font-medium">Reveal in Finder</strong>;
   if (os) return <strong className="font-medium">Show in system explorer</strong>;
   return (
-    <>
-      <strong className="font-medium">Reveal in Finder</strong> (
-      <strong className="font-medium">Show in system explorer</strong> on Windows)
-    </>
+    <span>
+      <strong data-os="mac" suppressHydrationWarning className="font-medium">
+        Reveal in Finder
+      </strong>
+      <span data-os="or" suppressHydrationWarning>
+        {" or "}
+      </span>
+      <strong data-os="other" suppressHydrationWarning className="font-medium">
+        Show in system explorer
+      </strong>
+      <script dangerouslySetInnerHTML={{ __html: keepOwnName }} />
+    </span>
   );
 }
 

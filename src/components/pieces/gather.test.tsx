@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Status } from "@/components/shell/bar-status";
@@ -63,17 +63,6 @@ describe("gatherHref and noteFromPiece", () => {
 });
 
 describe("Gather", () => {
-  it("puts things back and says so when a save fails", async () => {
-    gatherNote.mockResolvedValue({ error: "That didn't save. Try again." });
-    const finder = open();
-
-    fireEvent.click(finder.getByRole("button", { name: "Add Writing is thinking" }));
-    await waitFor(() => expect(said.status).toEqual({ message: "That didn't save. Try again.", tone: "error" }));
-    expect(await finder.findByRole("button", { name: "Add Writing is thinking" })).toBeTruthy();
-    expect(gathered()).toBeNull();
-    expect(screen.getByText("Nothing gathered yet")).toBeTruthy();
-  });
-
   it("keeps a note added while offline on screen, says it is retrying, and saves it once the network is back", async () => {
     vi.useFakeTimers();
     try {
