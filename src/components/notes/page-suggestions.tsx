@@ -31,11 +31,10 @@ export function PageSuggestions({ noteId, thing, linked }: { noteId: string; thi
     <div className="mt-step-6 border-t pt-step-4">
       <SuggestedLinks
         inPage
-        arrived
+        asked
         noteId={noteId}
         thing={thing}
         linked={linked}
-        savedLinks={linked.length}
         onAdd={({ id }) => add(id)}
       />
       {error && (

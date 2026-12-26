@@ -30,6 +30,9 @@ const tables = [
   "note_tags",
   "note_links",
   "link_dismissals",
+  "link_asks",
+  "link_picks",
+  "link_ask_days",
   "note_images",
   "link_previews",
   "vault_files",
@@ -119,6 +122,7 @@ test.describe("row-level security and the database's rules", () => {
   let tagId: string;
   let firstNotes: string[];
   let secondNotes: string[];
+  const seenAt = "2126-01-01T00:00:00+00:00";
   let captureId: string;
   let imagePath: string;
   let vaultImagePath: string;
@@ -179,6 +183,13 @@ test.describe("row-level security and the database's rules", () => {
       .from("link_dismissals")
       .insert({ note_id: firstNotes[0], dismissed_id: firstNotes[2], workspace_id: firstWorkspaceId });
     if (dismissal.error) throw dismissal.error;
+
+    // What a model picked for one of its notes, and the count of asks.
+    const counted = await asFirst.rpc("take_link_ask", { p_note: noteId });
+    if (counted.error) throw counted.error;
+    expect(counted.data).toBe(true);
+    const picked = await asFirst.rpc("save_link_picks", { p_note: noteId, p_hash: "first", p_seen_at: seenAt, p_picks: [firstNotes[1]] });
+    if (picked.error) throw picked.error;
 
     // A capture: an untitled note, a photo in it, and a preview of a link it holds.
     const capture = await asFirst
@@ -316,6 +327,10 @@ test.describe("row-level security and the database's rules", () => {
     expect(links.data).toEqual([pair(firstNotes[0], firstNotes[1])]);
     const dismissals = await asFirst.from("link_dismissals").select("note_id, dismissed_id");
     expect(dismissals.data).toEqual([{ note_id: firstNotes[0], dismissed_id: firstNotes[2] }]);
+    const picks = await asFirst.from("link_picks").select("note_id, picked_id");
+    expect(picks.data).toEqual([{ note_id: noteId, picked_id: firstNotes[1] }]);
+    const days = await asFirst.from("link_ask_days").select("asks");
+    expect(days.data).toEqual([{ asks: 1 }]);
 
     const capture = await asFirst.from("notes").select("id, title").eq("id", captureId);
     expect(capture.data).toEqual([{ id: captureId, title: "" }]);
@@ -416,6 +431,10 @@ test.describe("row-level security and the database's rules", () => {
       client.rpc("save_map_places", { p_workspace_id: firstWorkspaceId, p_places: [{ note_id: noteId, x: 1, y: 1 }] }),
       client.rpc("suggest_links", { p_note: noteId }),
       client.rpc("order_unlinked_notes", { p_workspace_id: firstWorkspaceId }),
+      client.rpc("kept_link_picks", { p_note: noteId }),
+      client.rpc("link_candidates", { p_note: noteId }),
+      client.rpc("take_link_ask", { p_note: noteId }),
+      client.rpc("save_link_picks", { p_note: noteId, p_hash: "x", p_seen_at: seenAt, p_picks: [] }),
       client.rpc("delete_note", { note: noteId }),
       client.rpc("restore_note", { snapshot: { note: { id: randomUUID(), workspace_id: firstWorkspaceId, title: "Planted" } } }),
     ];
@@ -668,6 +687,67 @@ test.describe("row-level security and the database's rules", () => {
 
     const after = await admin.from("link_dismissals").select("note_id, dismissed_id").eq("workspace_id", firstWorkspaceId);
     expect(after.data).toEqual([{ note_id: firstNotes[0], dismissed_id: firstNotes[2] }]);
+  });
+
+  test("R22 a second account cannot read, add, change or remove what was picked for the first account's notes, nor spend or reset its asks", async () => {
+    const admin = adminClient();
+    const state = async () => {
+      const [asks, picks, days] = await Promise.all([
+        admin.from("link_asks").select("note_id, words_hash").eq("workspace_id", firstWorkspaceId),
+        admin.from("link_picks").select("note_id, picked_id").eq("workspace_id", firstWorkspaceId),
+        admin.from("link_ask_days").select("asks").eq("workspace_id", firstWorkspaceId),
+      ]);
+      return { asks: asks.data, picks: picks.data, days: days.data };
+    };
+    const before = await state();
+    expect(before).toEqual({
+      asks: [{ note_id: noteId, words_hash: "first" }],
+      picks: [{ note_id: noteId, picked_id: firstNotes[1] }],
+      days: [{ asks: 1 }],
+    });
+
+    for (const table of ["link_asks", "link_picks", "link_ask_days"]) {
+      expect((await asSecond.from(table).select("*")).data, table).toEqual([]);
+      expect((await asSecond.from(table).delete().eq("workspace_id", firstWorkspaceId).select()).data ?? [], table).toEqual([]);
+    }
+    const change = await asSecond.from("link_asks").update({ words_hash: "second" }).eq("workspace_id", firstWorkspaceId).select();
+    expect(change.data ?? []).toEqual([]);
+    for (const workspace_id of [firstWorkspaceId, secondWorkspaceId]) {
+      const asked = await asSecond.from("link_asks").insert({ note_id: firstNotes[0], workspace_id, words_hash: "x", seen_at: seenAt });
+      expect(asked.error).not.toBeNull();
+      for (const [note_id, picked_id] of [
+        [secondNotes[0], firstNotes[0]],
+        [firstNotes[0], secondNotes[0]],
+      ]) {
+        const cross = await asSecond.from("link_picks").insert({ note_id, picked_id, workspace_id, rank: 1, seen_at: seenAt });
+        expect(cross.error).not.toBeNull();
+      }
+    }
+    // By the functions, which reach only the caller's own notes.
+    expect((await asSecond.rpc("kept_link_picks", { p_note: noteId })).data).toEqual([]);
+    expect((await asSecond.rpc("link_candidates", { p_note: noteId })).data).toEqual([]);
+    expect((await asSecond.rpc("take_link_ask", { p_note: noteId })).data).toBe(false);
+    await asSecond.rpc("save_link_picks", { p_note: noteId, p_hash: "second", p_seen_at: seenAt, p_picks: [firstNotes[2]] });
+    await asSecond.rpc("save_link_picks", { p_note: secondNotes[0], p_hash: "own", p_seen_at: seenAt, p_picks: [firstNotes[2]] });
+    expect((await admin.from("link_picks").select("note_id").eq("note_id", secondNotes[0])).data).toEqual([]);
+    expect(await state()).toEqual(before);
+
+    // No one sets the count by hand, their own included, and the hundredth ask of a day is the last.
+    for (const client of [asFirst, asSecond]) {
+      expect((await client.from("link_ask_days").update({ asks: 0 }).eq("workspace_id", firstWorkspaceId)).error).not.toBeNull();
+    }
+    await admin.from("link_ask_days").update({ asks: 99 }).eq("workspace_id", firstWorkspaceId).throwOnError();
+    expect((await asFirst.rpc("take_link_ask", { p_note: noteId })).data).toBe(true);
+    expect((await asFirst.rpc("take_link_ask", { p_note: noteId })).data).toBe(false);
+
+    // A pick shows on both notes.
+    for (const [one, other] of [
+      [noteId, firstNotes[1]],
+      [firstNotes[1], noteId],
+    ]) {
+      const { data } = await asFirst.rpc("kept_link_picks", { p_note: one });
+      expect((data as { id: string }[]).map((note) => note.id)).toEqual([other]);
+    }
   });
 
   test("R6 another account cannot see, open, add to, change or delete the capture, its image or its preview", async () => {

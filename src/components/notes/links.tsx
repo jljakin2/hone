@@ -199,8 +199,7 @@ export function Links({
           noteId={noteId}
           thing={thing}
           linked={shown}
-          savedLinks={linked.length}
-          arrived={arrived}
+          asked={arrived}
           onAdd={({ id, title }) => save({ add: { id, title } }, () => linkNotes(noteId, id))}
         />
         {error && (

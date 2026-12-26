@@ -11,7 +11,6 @@ import { firstLine, noteLabel } from "./label";
 import { isUuid, parseTagName, titleMax, titlePattern } from "./note-input";
 import { getLinkedNotes, resolveNoteLinks } from "./queries";
 import type { StoneNote } from "./stones";
-import { findSuggestedLinks, type SuggestedLink } from "./suggested-links";
 
 const unexpected = "That didn't save. Try again.";
 
@@ -258,12 +257,6 @@ export async function findNotesToLink(rawNoteId: string, rawQuery: string): Prom
     .sort((a, b) => a.title.localeCompare(b.title))
     .slice(0, findMax);
   return { notes };
-}
-
-/** Notes of the writer's own that this one might link to, the likeliest first. Null when they could not be read. */
-export async function suggestLinks(noteId: string): Promise<SuggestedLink[] | null> {
-  if (!isUuid(noteId)) return null;
-  return findSuggestedLinks(await signedInClient(), noteId.toLowerCase());
 }
 
 /** Never offers one note on another's page again. */
