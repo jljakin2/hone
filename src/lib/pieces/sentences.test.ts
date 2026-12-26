@@ -7,6 +7,7 @@ import {
   joinWithNext,
   paragraphText,
   putBack,
+  takeBack,
   recut,
   reflow,
   segment,
@@ -172,6 +173,66 @@ describe("reflow", () => {
     expect(paragraph.placed[0].id).toBe(two.id);
     expect(paragraph.placed[0].tries).toHaveLength(2);
     expect(paragraph.taken.map(textOf)).toEqual(["One."]);
+  });
+
+  it("keeps a finished sentence deleted in one stroke wherever it stood and however its spaces were selected", () => {
+    const text = "Effort feels like virtue. Refusing feels like loss. But what I refuse is honest.";
+    const start = text.indexOf("Refusing");
+    const end = start + "Refusing feels like loss.".length;
+    // The words alone, the words with the space after, the words with the space before, and the first and last sentence.
+    const strokes: [number, number, string][] = [
+      [start, end, "Refusing feels like loss."],
+      [start, end + 1, "Refusing feels like loss."],
+      [start - 1, end, "Refusing feels like loss."],
+      [0, "Effort feels like virtue.".length, "Effort feels like virtue."],
+      [end, text.length, "But what I refuse is honest."],
+      [end + 1, text.length, "But what I refuse is honest."],
+    ];
+    for (const [from, to, gone] of strokes) {
+      const newId = ids();
+      const before = typed(text, newId);
+      const after = reflow(before, text.slice(0, from) + text.slice(to), newId, from);
+      const out = before.placed.find((one) => textOf(one) === gone);
+      expect(after.taken, `${from}..${to}`).toEqual([out]);
+      // The others keep who they are, and what was taken goes back where it was with its tries.
+      const others = before.placed.filter((one) => one !== out).map((one) => one.id);
+      expect(after.placed.map((one) => one.id)).toEqual(others);
+      const back = putBack(after, out!.id, before.placed.indexOf(out!) - 1);
+      expect(back.placed.map((one) => one.id)).toEqual(before.placed.map((one) => one.id));
+      expect(back.placed.find((one) => one.id === out!.id)?.tries).toEqual(out!.tries);
+      expect(paragraphText(back.placed).trim().replace(/ +/g, " ")).toBe(text);
+      expect(back.taken).toEqual([]);
+    }
+    // Two in a row, in one paragraph: both wait.
+    const newId = ids();
+    let paragraph = typed(text, newId);
+    const [first, second] = paragraph.placed;
+    paragraph = reflow(paragraph, text.slice(0, start) + text.slice(end), newId, start);
+    paragraph = reflow(paragraph, paragraphText(paragraph.placed).slice("Effort feels like virtue.".length), newId, 0);
+    expect(paragraph.taken.map((one) => one.id)).toEqual([second.id, first.id]);
+  });
+
+  it("takes back two deletes of one paragraph in either order, each sentence to its old place with its tries", () => {
+    const text = "Effort feels like virtue. Refusing feels like loss. But what I refuse is honest.";
+    const start = text.indexOf("Refusing");
+    for (const order of [[0, 1], [1, 0]]) {
+      const newId = ids();
+      const whole = typed(text, newId);
+      const stood = whole.placed.map((one) => one.id);
+      // "Refusing feels like loss." by its words alone, then the last sentence.
+      const less = reflow(whole, text.slice(0, start) + text.slice(start + 25), newId, start);
+      const least = reflow(less, "Effort feels like virtue.", newId, 25);
+      expect(least.taken.map((one) => one.id)).toEqual([stood[1], stood[2]]);
+      const deletes = [
+        { before: whole, ids: [stood[1]] },
+        { before: less, ids: [stood[2]] },
+      ];
+      let back = least;
+      for (const which of order) back = takeBack(back, deletes[which].before, deletes[which].ids, stood);
+      expect(back.taken).toEqual([]);
+      expect(back.placed.map((one) => [one.id, one.tries])).toEqual(whole.placed.map((one) => [one.id, one.tries]));
+      expect(paragraphText(back.placed)).toBe(text);
+    }
   });
 
   it("gives back a sentence merged away by a deleted period once the period is typed again", () => {

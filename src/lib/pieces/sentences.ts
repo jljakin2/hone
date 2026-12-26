@@ -235,12 +235,15 @@ export function reflow(paragraph: Paragraph, next: string, newId: () => string, 
   const owner = new Map<number, Sentence>();
   let taken = paragraph.taken;
   for (let i = first; i <= last && old.length; i++) {
-    const anchor = starts[i] < p ? starts[i] : endOf(i) > oldEnd ? endOf(i) - 1 + delta : undefined;
+    // Its words, not the space after them: a sentence whose words all went is gone, whatever is left of its space.
+    const wordsEnd = starts[i] + textOf(old[i]).length;
+    const anchor = starts[i] < p ? starts[i] : wordsEnd > oldEnd ? wordsEnd - 1 + delta : undefined;
     const piece = anchor === undefined ? -1 : pieceAt(anchor);
     if (piece >= 0 && !owner.has(piece)) owner.set(piece, old[i]);
-    // Deleted in one stroke: all of it lay in what the edit removed, and it was a finished sentence. One being
-    // rubbed out from its end has lost its full stop by then, however many letters a held key takes at once.
-    else taken = leave(taken, old[i], starts[i] >= p && endOf(i) <= oldEnd && finished.test(textOf(old[i]).trim()));
+    // Deleted in one stroke: all its words lay in what the edit removed, with or without the space after them,
+    // and it was a finished sentence. One being rubbed out from its end has lost its full stop by then, however
+    // many letters a held key takes at once.
+    else taken = leave(taken, old[i], starts[i] >= p && wordsEnd <= oldEnd && finished.test(textOf(old[i]).trim()));
   }
 
   const middle = pieces.map((piece, i) => {
@@ -340,4 +343,31 @@ export function putBack(paragraph: Paragraph, sentenceId: string, after?: number
   if (last && placed.length && !placed[at - 1].gap) placed[at - 1] = { ...placed[at - 1], gap: " " };
   placed.splice(at, 0, { ...sentence, gap: last ? "" : sentence.gap || " " });
   return { placed, taken: paragraph.taken.filter((one) => one !== sentence) };
+}
+
+/**
+ * The paragraph with what one delete took out back where it stood, for an
+ * Undo pressed after the paragraph has changed since: `before` is the
+ * paragraph as that delete found it, `order` the sentences as they stood
+ * before any delete still on offer, so two taken back in either order end
+ * in their old order. Each goes after the nearest sentence that stood before
+ * it and is in the text now, and the spaces between two that were neighbours
+ * then and are again are the spaces of then.
+ */
+export function takeBack(now: Paragraph, before: Paragraph, ids: string[], order = before.placed.map((one) => one.id)): Paragraph {
+  let all = now;
+  for (const id of order) {
+    if (!ids.includes(id) || !all.taken.some((one) => one.id === id)) continue;
+    const placed = all.placed.map((one) => one.id);
+    let after = -1;
+    for (let i = order.indexOf(id) - 1; i >= 0 && after < 0; i--) after = placed.indexOf(order[i]);
+    all = putBack(all, id, after);
+  }
+  if (all === now) return now;
+  const placed = all.placed.map((one, i) => {
+    const was = before.placed.findIndex((old) => old.id === one.id);
+    if (was < 0 || before.placed[was + 1]?.id !== all.placed[i + 1]?.id || before.placed[was].gap === one.gap) return one;
+    return { ...one, gap: before.placed[was].gap };
+  });
+  return { placed, taken: all.taken };
 }

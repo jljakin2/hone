@@ -123,7 +123,12 @@ function dismissLabel(data: unknown) {
 // out on hover: for a stack whose toasts each hold an Undo.
 function ToastList({ apart }: { apart: boolean }) {
   const { toasts } = ToastPrimitive.useToastManager()
-  return toasts.map((item) => (
+  // Past the provider's limit the oldest are kept but not shown: laid apart, the stack says how many.
+  const shown = toasts.filter((item) => !item.limited && item.transitionStatus !== "ending")
+  const more = toasts.filter((item) => item.limited).length
+  // The same as the toasts' own `--gap`.
+  const gap = 12
+  const list = toasts.map((item) => (
     <Toast
       key={item.id}
       toast={item}
@@ -142,6 +147,19 @@ function ToastList({ apart }: { apart: boolean }) {
       </ToastContent>
     </Toast>
   ))
+  if (!apart || more === 0) return list
+  return (
+    <>
+      {list}
+      <p
+        data-slot="toast-more"
+        className="pointer-events-none absolute inset-s-1/2 w-fit -translate-x-1/2 rounded-full bg-popover px-2.5 py-1 text-xs text-muted-foreground tabular-nums shadow-lg ring-1 ring-foreground/10 rtl:translate-x-1/2"
+        style={{ bottom: shown.reduce((sum, item) => sum + (item.height ?? 0) + gap, 0) }}
+      >
+        +{more} more
+      </p>
+    </>
+  )
 }
 
 /** Around the part of the app that raises toasts with `toast.add()`. Put a `ToastStack` inside it, where they should show. */

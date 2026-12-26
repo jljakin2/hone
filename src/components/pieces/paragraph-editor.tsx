@@ -26,6 +26,7 @@ import {
   type Paragraph,
   paragraphText,
   putBack,
+  takeBack,
   recut,
   reflow,
   type Sentence,
@@ -150,14 +151,30 @@ export function ParagraphEditor({
     },
     [],
   );
-  function offerBack(out: { id: string; after: number }[]) {
+  // The sentences as they stood before the deletes still on offer, so each Undo finds its place whatever the order.
+  const stood = useRef<string[]>([]);
+  // One offer per delete, each with its own toast. The toast is never the only way back: what it offers is
+  // already under the paragraph as taken out, and stays there when the toast goes.
+  function offerBack(before: Paragraph, after: Paragraph, out: Sentence[]) {
+    const here = before.placed.map((one) => one.id);
+    const known = stood.current.filter((id) => here.includes(id));
+    if (known.length !== here.length || known.some((id, i) => id !== here[i])) stood.current = here;
+    const ids = out.map((one) => one.id);
     offered.current.push(
       offerUndo({
         title: out.length === 1 ? "Sentence taken out" : `${out.length} sentences taken out`,
         undo: () => {
           const here = now.current;
-          here?.change(
-            out.reduce((all, { id, after }) => putBack(all, id, after), here.paragraph),
+          if (!here || !here.paragraph.taken.some((one) => ids.includes(one.id))) return;
+          // Nothing changed since: the paragraph exactly as it was, spaces and all. Otherwise each goes back to its old place.
+          const untouched =
+            ids.every((id) => here.paragraph.taken.some((one) => one.id === id)) &&
+            here.paragraph.placed.length === after.placed.length &&
+            here.paragraph.placed.every((one, i) => one.id === after.placed[i].id && textOf(one) === textOf(after.placed[i]) && one.gap === after.placed[i].gap);
+          here.change(
+            untouched
+              ? { placed: before.placed, taken: here.paragraph.taken.filter((one) => !ids.includes(one.id)) }
+              : takeBack(here.paragraph, before, ids, stood.current),
             true,
           );
         },
@@ -171,7 +188,10 @@ export function ParagraphEditor({
     if (written !== paragraph.placed.length > 0) onWritten?.(written);
     const had = new Set(paragraph.taken.map((one) => one.id));
     const out = next.taken.filter((one) => !had.has(one.id));
-    if (out.length) offerBack(out.map(({ id }) => ({ id, after: paragraph.placed.findIndex((one) => one.id === id) - 1 })));
+    // Only what left the text just now: a sentence leaving the list by Put back or by a choice of try is not a delete.
+    const placed = new Set(paragraph.placed.map((one) => one.id));
+    const left = out.filter((one) => placed.has(one.id));
+    if (left.length) offerBack(paragraph, next, left);
   }
 
   useEffect(() => {

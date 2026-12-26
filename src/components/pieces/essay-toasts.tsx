@@ -57,7 +57,9 @@ function CaretClear() {
       const field = document.activeElement;
       const range = document.getSelection()?.rangeCount ? document.getSelection()?.getRangeAt(0) : null;
       if (!(field instanceof HTMLElement) || !field.matches("[contenteditable], textarea") || !range) return;
-      const toasts = [...document.querySelectorAll("[data-slot=toast]")].map((one) => one.getBoundingClientRect()).filter((box) => box.height > 0);
+      const toasts = [...document.querySelectorAll("[data-slot=toast]:not([data-limited]), [data-slot=toast-more]")]
+        .map((one) => one.getBoundingClientRect())
+        .filter((box) => box.height > 0);
       if (!toasts.length) return;
       const limit = Math.min(...toasts.map((box) => box.top)) - clear;
       const caret = range.getClientRects()[0] ?? field.getBoundingClientRect();
