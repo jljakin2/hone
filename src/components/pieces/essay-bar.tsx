@@ -15,6 +15,8 @@ import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
 
+import { appKeys } from "@/components/command-menu/app-keys";
+import { Keys } from "@/components/command-menu/keys";
 import { showStatus } from "@/components/shell/bar-status";
 import { BarAction } from "@/components/shell/list-controls";
 import { togglePanel, usePanel } from "@/components/shell/side-panel";
@@ -28,6 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { markPieceDone } from "@/lib/pieces/actions";
 import type { SourcedNote } from "@/lib/pieces/queries";
 import type { SourceGroup } from "@/lib/pieces/sources";
@@ -158,18 +161,31 @@ export function EssayActions({
     });
   }
 
+  // The step's panel: the one details button, said by what it holds, with the key every such panel answers to.
   const toggle = (name: string, label: string, icon: React.ReactNode) => (
-    <Button
-      type="button"
-      variant="bar"
-      size="bar-panel"
-      aria-label={label}
-      aria-expanded={panel === name}
-      onClick={() => togglePanel(name)}
-    >
-      {icon}
-      <span className="max-lg:hidden">{label}</span>
-    </Button>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            type="button"
+            data-details-toggle=""
+            variant="bar"
+            size="bar-panel"
+            aria-label={label}
+            aria-expanded={panel === name}
+            aria-keyshortcuts="Meta+Shift+Backslash Control+Shift+Backslash"
+            onClick={() => togglePanel(name)}
+          />
+        }
+      >
+        {icon}
+        <span className="max-lg:hidden">{label}</span>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">
+        {panel === name ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+        <Keys keys={appKeys.details.keys[0]} />
+      </TooltipContent>
+    </Tooltip>
   );
 
   return (

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import type { Thing } from "@/lib/notes/kinds";
 import type { Stones } from "@/lib/notes/stones";
 import { startPieceFromNotes } from "@/lib/pieces/actions";
+import { cn } from "@/lib/utils";
 
 import { pickCount, type Picking, StoneMap } from "./stone-map";
 
@@ -91,7 +92,10 @@ export function SteppingStones({
           Stepping stones
         </h2>
         {near.length > 0 && !picking && (
-          <Button ref={pickButton} variant="muted" size="xs" onClick={() => setPicking(true)} className={bare ? "-ms-2" : undefined}>
+          <Button ref={pickButton} variant="muted" size="xs" onClick={() => setPicking(true)}
+            // A thumb's height on a phone, without moving the lines around it.
+            className={cn("relative max-md:after:absolute max-md:after:-inset-y-2.5 max-md:after:inset-x-0", bare && "-ms-2")}
+          >
             Pick two to start an atomic essay
           </Button>
         )}

@@ -14,13 +14,14 @@ import { Button } from "@/components/ui/button"
 const toast = ToastPrimitive.createToastManager()
 
 // The stack sits where it is put: at the foot of the column it belongs to,
-// held at the bottom of the screen while the page scrolls under it.
+// held at the bottom of the screen while the page scrolls under it, and over
+// a sheet or drawer open on the page, so its Undo can always be pressed.
 function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
   return (
     <ToastPrimitive.Viewport
       data-slot="toast-viewport"
       className={cn(
-        "pointer-events-none sticky bottom-[max(--spacing(4),env(safe-area-inset-bottom))] z-40 mt-auto h-0 w-full max-w-sm outline-none",
+        "pointer-events-none sticky bottom-[max(--spacing(4),env(safe-area-inset-bottom))] z-60 mt-auto h-0 w-full max-w-sm outline-none",
         className
       )}
       {...props}

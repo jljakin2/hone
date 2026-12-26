@@ -88,7 +88,8 @@ export function PageBar({
       <div
         className={cn(
           "relative flex min-w-0 items-center gap-step-2 pe-step-2",
-          spread ? "h-bar w-full shrink-0 ps-11 md:pe-step-3" : "h-full",
+          // The bar is 3rem with its line on every page: here the line is the header's, under this row.
+          spread ? "-mb-px h-bar w-full shrink-0 ps-11 md:pe-step-3" : "h-full",
           spread ? "" : type === "canvas" ? "w-full ps-11" : cn(listColumn, wordsInset, "md:pe-step-5"),
         )}
       >

@@ -1,10 +1,11 @@
 "use client";
 
 import { CopyIcon, EllipsisIcon, LinkIcon, PanelRightIcon, Trash2Icon } from "lucide-react";
-import { createContext, use, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, use, useCallback, useEffect, useState } from "react";
 
 import { appKeys } from "@/components/command-menu/app-keys";
-import { Keys, withMod } from "@/components/command-menu/keys";
+import { Keys } from "@/components/command-menu/keys";
+import { PanelPlace, SidePanel, togglePanel, usePanel } from "@/components/shell/side-panel";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -15,69 +16,18 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { isPhone, useIsMobile } from "@/hooks/use-mobile";
 import { capital, type Thing } from "@/lib/notes/kinds";
 import { cn } from "@/lib/utils";
 
 import { useDeleteNote } from "./note-shell";
 
-// Whether the writer left the details open, on this device.
-const storageKey = "hone:note-details";
-const listeners = new Set<() => void>();
-
-function isLeftOpen() {
-  try {
-    return window.localStorage.getItem(storageKey) === "open";
-  } catch {
-    return false;
-  }
-}
-
-function leaveOpen(open: boolean) {
-  try {
-    if (open) window.localStorage.setItem(storageKey, "open");
-    else window.localStorage.removeItem(storageKey);
-  } catch {
-    // Private browsing: it is remembered for this page only.
-  }
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  window.addEventListener("storage", listener);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener("storage", listener);
-  };
-}
-
-// The server draws the page closed, without knowing. This runs as the page is
-// parsed, before it is painted, and opens the details if that is how the
-// writer left them, so nothing slides or jumps on arrival.
-const openIfLeftOpen = `(function (page) {
-  try {
-    if (page && localStorage.getItem("${storageKey}") === "open") page.dataset.details = "open";
-  } catch (e) {}
-})(document.currentScript.parentElement);`;
-
-const never = () => () => {};
-
-/**
- * The script, in the page the server sent and nowhere else. A page drawn in the
- * browser already knows how the details were left, and a script React makes there never runs.
- */
-function OpenIfLeftOpen() {
-  const fromServer = !useSyncExternalStore(never, () => true, () => false);
-  return fromServer ? <script dangerouslySetInnerHTML={{ __html: openIfLeftOpen }} /> : null;
-}
-
+// The panel's name in the shell's store, and so where this device keeps whether it was left open.
+const panelName = "note";
 /** What the note's editor lends its page's controls: its words as they are now, and a way to send them at once. */
 export type NoteHandle = { flush: () => void; text: () => string; thing: Thing };
 
-const pageClass = "group/note @container/note relative flex min-h-full flex-1 flex-col overflow-x-clip";
+const pageClass = "@container/note relative flex min-h-full flex-1 flex-col overflow-x-clip";
 const columnClass = cn(
   // The words' line holds 65 to 75 characters at every size: 580px of 17px type, then 620px of 18px, and on a
   // large screen 700px of 20px. The title grows with them. A margin either side that a phone keeps.
@@ -85,13 +35,13 @@ const columnClass = cn(
   "@min-[64rem]/note:max-w-165 @min-[64rem]/note:[--reading-size:1.125rem] @min-[64rem]/note:[--title-size:2.125rem] @min-[64rem]/note:[--reading-leading:1.7]",
   "@min-[90rem]/note:max-w-185 @min-[90rem]/note:pt-16 @min-[90rem]/note:[--reading-size:1.25rem] @min-[90rem]/note:[--title-size:2.5rem] @min-[90rem]/note:[--reading-leading:1.65]",
   // Where there is room for both, the column moves to the middle of what the panel leaves.
-  "transition-[translate] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] group-data-instant/note:transition-none motion-reduce:transition-none",
-  "@min-[64rem]/note:group-data-[details=open]/note:-translate-x-48 @min-[84rem]/note:group-data-[details=open]/note:-translate-x-75",
+  "transition-[translate] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] details-instant:transition-none motion-reduce:transition-none",
+  // By half the panel's width, whatever the screen makes it.
+  "@min-[64rem]/note:details-open:-translate-x-[calc(var(--container-details)/2)]",
 );
 
 /** The page before its note arrives: the column where it will be, moved over already if the details were left open. */
 export function NotePageFrame({ children }: { children: React.ReactNode }) {
-  const leftOpen = useSyncExternalStore(subscribe, isLeftOpen, () => false);
   return (
     <>
       {/* The controls' places, so they do not arrive after the note. */}
@@ -103,9 +53,9 @@ export function NotePageFrame({ children }: { children: React.ReactNode }) {
           <EllipsisIcon />
         </Button>
       </BarEnd>
-      <div data-note-frame="" data-details={leftOpen ? "open" : undefined} suppressHydrationWarning className={pageClass}>
-        <OpenIfLeftOpen />
+      <div data-note-frame="" className={pageClass}>
         <div className={columnClass}>{children}</div>
+        <PanelPlace name={panelName} />
       </div>
     </>
   );
@@ -143,11 +93,9 @@ export function useNoteHandle(handle: NoteHandle) {
  * The page of one primitive, source or capture: its title and words in one
  * reading column in the middle of the page, and nothing beside them. What it
  * is tied to (its links, the atomic essays that use it, a source's
- * primitives) is one press away, in a panel on the right that the column
- * makes room for by moving over, never by changing width, so no line of the
- * words breaks anew. Left open, it is open on the next note too. On a phone
- * the details are a sheet from the bottom. Cmd or Ctrl+Shift+\ does the
- * same from the keyboard, at once and without the slide.
+ * primitives) is one press away, in the shell's details panel, which the
+ * column makes room for by moving over, never by changing width, so no line
+ * of the words breaks anew. Left open, it is open on the next note too.
  */
 export function NotePage({
   noteId,
@@ -163,91 +111,23 @@ export function NotePage({
   /** The reading column. */
   children: React.ReactNode;
 }) {
-  const leftOpen = useSyncExternalStore(subscribe, isLeftOpen, () => false);
-  const [sheet, setSheet] = useState(false);
-  // A phone has the sheet and no panel: what was left open on a computer is not open here.
-  const phone = useIsMobile();
-  // A press slides the panel; the key, used many times a day, does not.
-  const [instant, setInstant] = useState(false);
+  const open = usePanel() === panelName;
   const [editor, setEditor] = useState<NoteHandle | null>(null);
-  const page = useRef<HTMLDivElement>(null);
-  const panel = useRef<HTMLElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
-
-  const toggle = useCallback((how: "pointer" | "key" = "pointer") => {
-    if (isPhone()) {
-      setSheet((now) => !now);
-      return;
-    }
-    const next = !isLeftOpen();
-    const active = document.activeElement;
-    // Closing with the cursor inside the panel hands it back to the button that opened it.
-    if (!next && active instanceof HTMLElement && panel.current?.contains(active)) {
-      (opener.current ?? document.querySelector<HTMLElement>("[data-details-toggle]"))?.focus();
-    }
-    if (next && active instanceof HTMLElement) opener.current = active;
-    setInstant(how === "key");
-    leaveOpen(next);
-  }, []);
-
-  useEffect(() => {
-    const press = (event: KeyboardEvent) => {
-      if (event.isComposing || event.keyCode === 229 || event.repeat) return;
-      if (!withMod(event, { shift: true }) || (event.code !== "Backslash" && event.key !== "\\" && event.key !== "|")) return;
-      // Pages the router keeps for Back are still in the document, hidden: only the one on screen answers.
-      if (!page.current?.checkVisibility()) return;
-      event.preventDefault();
-      toggle("key");
-    };
-    window.addEventListener("keydown", press);
-    return () => window.removeEventListener("keydown", press);
-  }, [toggle]);
+  const toggle = useCallback((how: "pointer" | "key" = "pointer") => togglePanel(panelName, how), []);
 
   return (
-    <DetailsContext value={{ open: phone ? sheet : leftOpen, count, toggle, editor, setEditor }}>
+    <DetailsContext value={{ open, count, toggle, editor, setEditor }}>
       <BarEnd>
         <DetailsToggle />
         {noteId && <NoteMenu />}
       </BarEnd>
-      <div
-        ref={page}
-        data-note-page=""
-        data-details={leftOpen ? "open" : undefined}
-        data-instant={instant ? "" : undefined}
-        // The script below may have opened it before React arrived.
-        suppressHydrationWarning
-        className={pageClass}
-      >
-        <OpenIfLeftOpen />
+      <div data-note-page="" className={pageClass}>
         <div data-note-column="" className={columnClass}>
           {children}
         </div>
-        <aside
-          ref={panel}
-          aria-label="Details"
-          inert={!leftOpen}
-          className={cn(
-            "absolute inset-y-0 end-0 z-10 w-96 border-s bg-background max-md:hidden @min-[84rem]/note:w-150",
-            // Over the words where there is not room for both.
-            "@max-[64rem]/note:shadow-xl",
-            "invisible translate-x-full opacity-0 transition-[translate,opacity,visibility] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] group-data-instant/note:transition-none motion-reduce:translate-x-0 motion-reduce:transition-[opacity,visibility] motion-reduce:duration-150 rtl:-translate-x-full",
-            "group-data-[details=open]/note:visible group-data-[details=open]/note:translate-x-0 group-data-[details=open]/note:opacity-100",
-          )}
-        >
-          {/* Under the page's bar, which stays while the page scrolls. */}
-          <div className="sticky top-bar flex max-h-[calc(100dvh-var(--spacing-bar))] flex-col">
-            <h2 className="sr-only">Details</h2>
-            <div className="flex min-h-0 flex-col gap-8 overflow-y-auto overscroll-contain px-5 pt-6 pb-10">{details}</div>
-          </div>
-        </aside>
-        <Drawer open={sheet} onOpenChange={setSheet}>
-          <DrawerContent>
-            <DrawerTitle className="sr-only">Details</DrawerTitle>
-            <div className="flex min-h-0 flex-col gap-8 overflow-y-auto overscroll-contain px-4 pt-2 pb-[max(--spacing(6),env(safe-area-inset-bottom))]">
-              {sheet && details}
-            </div>
-          </DrawerContent>
-        </Drawer>
+        <SidePanel name={panelName} title="Details">
+          {details}
+        </SidePanel>
       </div>
     </DetailsContext>
   );

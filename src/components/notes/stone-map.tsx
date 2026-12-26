@@ -257,7 +257,7 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
               <div className="flex w-full items-center justify-between gap-2">
                 {stone(note, near ? "near" : "essay", "right", true)}
                 {near && links && !pick && (
-                  <Button variant="muted" size="icon-xs" reveal aria-label={`Unlink ${note.title}`} onClick={() => links.unlink(note)} className="max-md:size-8">
+                  <Button variant="muted" size="icon-xs" reveal aria-label={`Unlink ${note.title}`} onClick={() => links.unlink(note)} className="relative max-md:size-8 max-md:after:absolute max-md:after:-inset-1.5">
                     <XIcon aria-hidden="true" />
                   </Button>
                 )}
