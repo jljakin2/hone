@@ -1,38 +1,63 @@
-import { RowsSkeleton } from "@/components/shell/row";
-import { Skeleton } from "@/components/ui/skeleton";
-import { countInbox, listNotes, listRecentNotes } from "@/lib/notes/queries";
-import { hasPieces, listPieces } from "@/lib/pieces/queries";
+import { headers } from "next/headers";
+
+import { listDatedNotes, listLinkTimes } from "@/lib/notes/queries";
+import { listDoneTimes, listPieces } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
 import { visitTime } from "@/lib/visit";
 
+import { type Days, dayTeller, type Measure, nothing, onThisDay } from "./days";
 import { FirstSteps, HomeView } from "./home-view";
+import { dayWritten, drawnAtOnce, drawPrimitives, isPrimitive, readMemories } from "./memories";
 
 /** Home's data, read in one go. A writer with nothing at all gets a first step instead. */
 export async function Home() {
   const supabase = await createClient();
-  const [pieces, inboxCount, inboxNotes, recent] = await Promise.all([
-    listPieces(supabase, { limit: 6, inProgress: true }),
-    countInbox(supabase),
-    listNotes(supabase, { section: "inbox", limit: 3 }),
-    listRecentNotes(supabase, 5),
+  const [notes, links, done, [piece], sent, now] = await Promise.all([
+    listDatedNotes(supabase),
+    listLinkTimes(supabase),
+    listDoneTimes(supabase),
+    listPieces(supabase, { limit: 1, inProgress: true }),
+    headers(),
+    visitTime(),
   ]);
+  if (!notes.length && !done.length) return <FirstSteps />;
 
-  // A writer whose pieces are all done is not new.
-  if (!pieces.length && !inboxCount && !recent.length && !(await hasPieces(supabase))) return <FirstSteps />;
-  return <HomeView pieces={pieces} inbox={{ count: inboxCount, notes: inboxNotes }} recent={recent} now={await visitTime()} />;
-}
+  // The day is the writer's own, not the server's: Vercel says where the request came from.
+  const dayOf = dayTeller(sent.get("x-vercel-ip-timezone"));
+  const today = dayOf(now);
 
-export function HomeSkeleton() {
+  const days: Days = {};
+  const count = (measure: Measure, day: string) => {
+    (days[day] ??= { ...nothing })[measure] += 1;
+  };
+  // A capture is counted once it is filed, on the day it was caught.
+  const written = notes.flatMap((note) => {
+    const day = note.inInbox ? null : dayWritten(note, dayOf);
+    return day && day <= today ? [{ id: note.id, day, note }] : [];
+  });
+  for (const { day, note } of written) count(isPrimitive(note) ? "primitives" : note.kind === "source" ? "sources" : "essays", day);
+  for (const at of links) count("links", dayOf(at));
+  for (const at of done) if (at) count("essays", dayOf(at));
+
+  const { exact, found } = onThisDay(written, today);
+  const [read, first] = await Promise.all([
+    readMemories(supabase, found.map(({ id }) => id)),
+    drawPrimitives(supabase, [], notes),
+  ]);
+  const memories = new Map(read.map((memory) => [memory.id, memory]));
+  const past = found.flatMap(({ id, day, yearsAgo }) => {
+    const memory = memories.get(id);
+    return memory ? [{ ...memory, day, yearsAgo }] : [];
+  });
+
   return (
-    <div aria-hidden="true" className="flex flex-col gap-step-6">
-      <div className="flex flex-col gap-step-4 rounded-xl border p-step-5">
-        <div className="flex flex-col gap-step-1">
-          <Skeleton className="my-1 h-5 w-2/3" />
-          <Skeleton className="my-1 h-3 w-40" />
-        </div>
-        <Skeleton className="h-8 w-44" />
-      </div>
-      <RowsSkeleton rows={4} heading />
-    </div>
+    <HomeView
+      days={days}
+      today={today}
+      piece={piece}
+      past={{ exact, found: past }}
+      drawn={{ first, more: notes.filter(isPrimitive).length > drawnAtOnce }}
+      now={now}
+    />
   );
 }

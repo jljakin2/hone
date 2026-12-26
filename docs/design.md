@@ -8,6 +8,16 @@ Not two tabs across the top. The owner wants what Linear does: a sharp, simple f
 
 Undesigned beyond that. The first card settles it. Expect a left sidebar with the workspace, the main sections, and search or a command menu.
 
+## Home
+
+Whether the writer is getting on, then their own old thinking (decision 0055, which replaces the home of 0014).
+
+- **A year of days** first: a count of the primitives written, and a grid of the days, each filled in the terracotta by how much was done on it. It opens on the year up to today; each earlier year is one press away. Pointing at a day or tapping it says what was done, in the line under the grid. On a phone the year is two halves, one under the other, so all of it is seen at once.
+- **The numbers:** primitives written, links made, sources added and essays finished, this week, this month and this year, each beside the whole of the one before. A row with nothing in two years says so in words, not in six zeros.
+- **One quiet row** back to the essay in progress, only when there is one.
+- **On this day,** what was written on it in earlier years under how long ago that was, or the nearest within three days. Beside it, three primitives at random, and Shuffle for three others in the same places.
+- **A day is the day the writing was done.** A vault file's own date line, or for what is made in Hone the day it was made. What an import did is never a day's work: a file with no date line, and a link the import made, count on no day.
+
 ## The note screen
 
 The words first, and alone (decision 0046, which replaces the three columns this section used to describe).

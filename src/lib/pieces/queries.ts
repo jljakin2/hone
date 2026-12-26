@@ -1,4 +1,5 @@
 import { isKind, type Kind } from "@/lib/notes/kinds";
+import { everyPage } from "@/lib/supabase/every-page";
 import type { createClient } from "@/lib/supabase/server";
 import { withoutLinks } from "@/lib/vault/parse";
 import { splitScaffold } from "@/lib/vault/scaffold";
@@ -96,11 +97,10 @@ export async function getPieceStep(supabase: Client, id: string): Promise<Step |
   return stepOf({ noteCount: countOf(data.notes), cardCount: countOf(data.cards), paragraphCount: countOf(data.paragraphs) });
 }
 
-/** Whether the writer has any piece at all, done or not. */
-export async function hasPieces(supabase: Client): Promise<boolean> {
-  const { count, error } = await supabase.from("pieces").select("id", { count: "exact", head: true });
-  if (error) throw error;
-  return Boolean(count);
+/** When each of the writer's pieces was marked done; null for one in progress. */
+export async function listDoneTimes(supabase: Client): Promise<(string | null)[]> {
+  const rows = await everyPage((from, to) => supabase.from("pieces").select("done_at").order("id").range(from, to));
+  return rows.map((row) => row.done_at);
 }
 
 /** A piece with its ideas in the writer's order and the notes gathered for it. */

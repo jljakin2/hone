@@ -252,6 +252,7 @@ export type Database = {
       note_links: {
         Row: {
           created_at: string;
+          imported: boolean;
           note_a: string;
           note_b: string;
           workspace_id: string;
@@ -259,12 +260,14 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          imported?: boolean;
           note_a: string;
           note_b: string;
           workspace_id: string;
         };
         Update: {
           created_at?: string;
+          imported?: boolean;
           note_a?: string;
           note_b?: string;
           workspace_id?: string;
@@ -344,6 +347,7 @@ export type Database = {
           title: string;
           updated_at: string;
           workspace_id: string;
+          written_day: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -366,6 +370,7 @@ export type Database = {
           title?: string;
           updated_at?: string;
           workspace_id: string;
+          written_day?: never;
         };
         Update: {
           body?: string;
@@ -387,6 +392,7 @@ export type Database = {
           title?: string;
           updated_at?: string;
           workspace_id?: string;
+          written_day?: never;
         };
         Relationships: [
           {

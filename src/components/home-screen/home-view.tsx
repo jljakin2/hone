@@ -1,186 +1,205 @@
-import { ArrowRightIcon } from "lucide-react";
 import Link from "next/link";
 
-import { markOf } from "@/components/shell/mark";
 import { Rows } from "@/components/shell/row";
-import { buttonVariants } from "@/components/ui/button";
-import { kindLabels } from "@/lib/notes/kinds";
-import type { NoteSummary, RecentNote } from "@/lib/notes/queries";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { cn } from "@/lib/utils";
 import type { PieceSummary } from "@/lib/pieces/queries";
 import { stepHref, steps } from "@/lib/pieces/step";
-import { when } from "@/lib/when";
+
+import { dayInWords, type Days, measures, type Period, periodsOf } from "./days";
+import { Drawn } from "./drawn";
+import type { Memory } from "./memories";
+import { MemoryCard, MemoryCardSkeleton } from "./memory-card";
+import { Section } from "./section";
+import { YearGrid, YearGridSkeleton } from "./year-grid";
 
 const stepMarks = ["step-1", "step-2", "step-3", "step-4"] as const;
 
-const moreClass =
-  "thumb relative rounded-sm text-caption text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50";
+/** Home's parts, down the page. On a phone its words start at the page's edge, with no marks to hang before them. */
+export const homeClass = "gap-step-7 max-md:ps-step-4 max-md:pe-step-4 max-md:pt-step-4 md:pt-step-6";
 
-/** A piece's claim, or a quiet note that it has none, as the essays list shows it. */
-function Claim({ claim }: { claim: string }) {
-  return claim ? <>{claim}</> : <span className="text-muted-foreground italic">No claim yet</span>;
-}
+const periodNames = [
+  { id: "week", name: "This week" },
+  { id: "month", name: "This month" },
+  { id: "year", name: "This year" },
+] as const;
 
-function Section({
-  id,
-  title,
-  more,
-  children,
-}: {
-  id: string;
-  title: string;
-  more?: { href: string; label: string };
-  children: React.ReactNode;
-}) {
+/** Each measure this week, month and year so far, beside the whole of the one before. Without periods, its place while they are read. */
+function Progress({ periods }: { periods?: Period[] }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col">
-      <div className="flex h-heading items-center justify-between gap-step-4">
-        <h2 id={id} className="text-caption font-medium text-muted-foreground">
-          {title}
-        </h2>
-        {more && (
-          <Link href={more.href} className={moreClass}>
-            {more.label}
-          </Link>
-        )}
-      </div>
-      {children}
-    </section>
+    <table className="w-full table-fixed border-collapse">
+      <caption className="sr-only">What you did this week, this month and this year, beside the ones before</caption>
+      <thead>
+        <tr className="text-caption text-muted-foreground">
+          <td className="w-1/4 md:w-2/5" />
+          {periodNames.map(({ id, name }) => (
+            <th key={id} scope="col" className="pb-step-2 text-start font-normal">
+              {name}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {measures.map(({ id, label }) => {
+          const none = periods?.every(({ now, before }) => !now[id] && !before[id]);
+          return (
+            <tr key={id} className="h-16 border-t md:h-12">
+              <th scope="row" className="pe-step-2 text-start text-ui font-normal text-pretty">
+                {label}
+              </th>
+              {none ? (
+                <td colSpan={3} className="text-ui text-muted-foreground">
+                  None this year or last
+                </td>
+              ) : (
+                periods?.map((period) => (
+                  <td key={period.id}>
+                    <span className="flex flex-col md:flex-row md:items-baseline md:gap-step-2">
+                      <span className={cn("text-title tabular-nums", !period.now[id] && "text-muted-foreground")}>
+                        {period.now[id].toLocaleString("en-GB")}
+                      </span>
+                      <span className="text-caption text-muted-foreground tabular-nums">
+                        {period.before[id].toLocaleString("en-GB")} {period.last}
+                      </span>
+                    </span>
+                  </td>
+                ))
+              )}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 
-/** The essay last worked on, large, with the one button that goes back to it. */
-function Continue({ piece, now }: { piece: PieceSummary | undefined; now: number }) {
+/** Something written around today in an earlier year. */
+export type Past = Memory & { day: string; yearsAgo: number };
+
+/** How many from one day stand open. */
+const atFirst = 3;
+
+function PastDays({ exact, past }: { exact: boolean; past: Past[] }) {
+  const days = [...new Set(past.map(({ day }) => day))];
   return (
-    <section aria-label="Continue" className="flex flex-col gap-step-4 rounded-xl border bg-card p-step-5 text-card-foreground">
-      {piece ? (
-        <>
-          <div className="flex flex-col gap-step-1">
-            <h2 className="line-clamp-3 text-title text-balance">
-              <Claim claim={piece.claim} />
-            </h2>
-            <p className="text-ui text-muted-foreground text-pretty">
-              {piece.step} · edited <time dateTime={piece.updatedAt}>{when(piece.updatedAt, now)}</time>
-            </p>
-          </div>
-          <Link href={stepHref(piece.id, piece.step)} className={buttonVariants({ className: "thumb relative w-full sm:w-auto sm:self-start" })}>
-            Continue at {piece.step}
-            <ArrowRightIcon aria-hidden="true" data-icon="inline-end" />
-          </Link>
-        </>
-      ) : (
-        <>
-          <p className="text-ui text-muted-foreground text-pretty">
-            No atomic essay in progress. Start one from a first guess at what it says.
-          </p>
-          <Link href="/pieces/new" className={buttonVariants({ className: "thumb relative w-full sm:w-auto sm:self-start" })}>
-            Start an atomic essay
-          </Link>
-        </>
+    <Section id="home-past" title={exact || !past.length ? "On this day" : "Around this day"}>
+      {!past.length && (
+        <p className="text-ui text-pretty text-muted-foreground">Nothing written this week in an earlier year.</p>
       )}
-    </section>
+      <div className="flex flex-col gap-step-4">
+        {days.map((day) => {
+          const written = past.filter((item) => item.day === day);
+          const [{ yearsAgo }] = written;
+          return (
+            <div key={day} className="flex flex-col">
+              <p className="flex gap-step-2 text-caption text-muted-foreground">
+                <span className="font-medium text-foreground">
+                  {yearsAgo} {yearsAgo === 1 ? "year" : "years"} ago
+                </span>
+                <time dateTime={day}>{dayInWords(day)}</time>
+              </p>
+              {written.slice(0, atFirst).map((item) => (
+                <MemoryCard key={item.id} memory={item} />
+              ))}
+              {written.length > atFirst && (
+                <Collapsible>
+                  <CollapsibleTrigger render={<Button type="button" variant="muted" size="line" className="-ms-step-2" />}>
+                    {written.length - atFirst} more from this day
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    {written.slice(atFirst).map((item) => (
+                      <MemoryCard key={item.id} memory={item} />
+                    ))}
+                  </CollapsibleContent>
+                </Collapsible>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </Section>
   );
 }
+
+const pairClass = "grid gap-x-step-7 gap-y-step-6 md:grid-cols-2";
 
 /**
- * Home: where the writer starts work. The essay to continue comes first and
- * loudest, then the other essays in progress, what waits in the inbox, and
- * the notes touched last. Everything else stays in the sidebar.
+ * Home: what the writer has done, then what they once wrote. The year of days
+ * comes first, then the numbers, then a way back to the essay in progress, if
+ * there is one, and old notes to come across again.
  */
 export function HomeView({
-  pieces,
-  inbox,
-  recent,
+  days,
+  today,
+  piece,
+  past,
+  drawn,
   now,
 }: {
-  /** The essays in progress, the last changed first. */
-  pieces: PieceSummary[];
-  inbox: { count: number; notes: NoteSummary[] };
-  recent: RecentNote[];
-  /** The moment the dates are told from. */
+  days: Days;
+  today: string;
+  /** The essay in progress that was changed last. */
+  piece: PieceSummary | undefined;
+  past: { exact: boolean; found: Past[] };
+  drawn: { first: Memory[]; more: boolean };
+  /** The moment the essay's date is told from. */
   now: number;
 }) {
-  const [latest, ...others] = pieces;
-
   return (
-    <div className="flex flex-col gap-step-6">
-      <Continue piece={latest} now={now} />
-
-      {others.length > 0 && (
-        <Section id="home-essays" title="Atomic essays in progress" more={{ href: "/essays", label: "All atomic essays" }}>
-          <Rows
-            label="Atomic essays in progress"
-            now={now}
-            margin={false}
-            sections={[
-              {
-                id: "home-essays-rows",
-                items: others.map((piece) => ({
+    <>
+      <YearGrid days={days} today={today} />
+      <Progress periods={periodsOf(days, today)} />
+      {piece && (
+        <Rows
+          label="Atomic essay in progress"
+          now={now}
+          margin={false}
+          sections={[
+            {
+              id: "home-essay",
+              items: [
+                {
                   id: piece.id,
                   href: stepHref(piece.id, piece.step),
                   title: piece.claim,
                   untitled: "No claim yet",
                   mark: stepMarks[steps.indexOf(piece.step)],
-                  kind: "Atomic essay",
-                  meta: piece.step,
+                  kind: "Atomic essay in progress",
+                  note: `Continue at ${piece.step}`,
                   at: piece.updatedAt,
-                })),
-              },
-            ]}
-          />
-        </Section>
+                },
+              ],
+            },
+          ]}
+        />
       )}
-
-      <Section
-        id="home-inbox"
-        title={inbox.count ? `Inbox · ${inbox.count} waiting` : "Inbox"}
-        more={{ href: "/inbox", label: "Open inbox" }}
-      >
-        {inbox.notes.length ? (
-          <Rows
-            label="Inbox"
-            now={now}
-            margin={false}
-            sections={[
-              {
-                id: "home-inbox-rows",
-                items: inbox.notes.map((note) => ({
-                  id: note.id,
-                  href: `/notes/${note.id}`,
-                  title: note.title,
-                  mark: "capture",
-                  kind: "Capture",
-                  at: note.createdAt,
-                })),
-              },
-            ]}
-          />
-        ) : (
-          <p className="flex h-row items-center text-ui text-muted-foreground">Nothing waiting.</p>
+      <div className={pairClass}>
+        <PastDays exact={past.exact} past={past.found} />
+        {drawn.first.length > 0 && (
+          // Read again, the page has drawn again: what was shuffled to before may be gone or renamed by now.
+          <Drawn key={drawn.first.map(({ id, title }) => `${id} ${title}`).join()} first={drawn.first} more={drawn.more} />
         )}
-      </Section>
+      </div>
+    </>
+  );
+}
 
-      {recent.length > 0 && (
-        <Section id="home-recent" title="Recently touched" more={{ href: "/notecards", label: "All primitives" }}>
-          <Rows
-            label="Recently touched"
-            now={now}
-            margin={false}
-            sections={[
-              {
-                id: "home-recent-rows",
-                items: recent.map((note) => ({
-                  id: note.id,
-                  href: `/notes/${note.id}`,
-                  title: note.title,
-                  mark: markOf({ kind: note.kind }),
-                  kind: note.kind ? kindLabels[note.kind] : "Primitive",
-                  at: note.updatedAt,
-                })),
-              },
-            ]}
-          />
-        </Section>
-      )}
+/** Home's place while it is read: the grid with its days empty, the numbers with none in them, and the old notes' lines. */
+export function HomeSkeleton() {
+  return (
+    <div aria-hidden="true" className="contents">
+      <YearGridSkeleton />
+      <Progress />
+      <div className={pairClass}>
+        {["On this day", "From your primitives"].map((title) => (
+          <Section key={title} id={title} title={title}>
+            <MemoryCardSkeleton />
+            <MemoryCardSkeleton />
+            <MemoryCardSkeleton />
+          </Section>
+        ))}
+      </div>
     </div>
   );
 }
