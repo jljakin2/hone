@@ -30,7 +30,7 @@ export default function NotePage({
       </Suspense>
       {/* The frame is in the page's prerendered shell, so it shows the moment the page is opened. */}
       <Suspense fallback={<NoteFrame />}>
-        <NoteScreen params={params} />
+        <NoteScreen params={params} searchParams={searchParams} />
       </Suspense>
     </>
   );

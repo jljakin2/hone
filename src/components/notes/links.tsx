@@ -44,11 +44,14 @@ export function Links({
   noteId,
   linked,
   thing,
+  arrived,
   children,
 }: {
   noteId: string;
   linked: StoneNote[];
   thing: Thing;
+  /** Opened from "Not linked yet": its suggestions are there without being asked for. */
+  arrived?: boolean;
   /** The map, when there is something to draw. */
   children?: React.ReactNode;
 }) {
@@ -197,6 +200,7 @@ export function Links({
           thing={thing}
           linked={shown}
           savedLinks={linked.length}
+          arrived={arrived}
           onAdd={({ id, title }) => save({ add: { id, title } }, () => linkNotes(noteId, id))}
         />
         {error && (

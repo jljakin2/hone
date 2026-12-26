@@ -22,6 +22,11 @@ export function param(value: string | string[] | undefined): string | undefined 
 /** The value of `show` in the Notecards URL for the notes tied to nothing. */
 export const looseEndsParam = "loose-ends";
 
+/** The page of primitives with no links, and what the address of a note opened from it says. */
+export const notLinked = { href: "/not-linked", label: "Not linked yet", from: "not-linked" };
+
+export const fromNotLinked = (noteId: string) => `/notes/${noteId}?from=${notLinked.from}`;
+
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isUuid(value: unknown): value is string {

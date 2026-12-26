@@ -18,6 +18,7 @@ import {
   SunMoonIcon,
   TagIcon,
   TagsIcon,
+  UnlinkIcon,
   UploadIcon,
   WaypointsIcon,
 } from "lucide-react";
@@ -38,6 +39,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { leave } from "@/lib/auth/leave";
+import { notLinked } from "@/lib/notes/note-input";
 import { noteTextColumns, noteWords } from "@/lib/pieces/queries";
 import { excerpt, find, type FoundKind, type Indexed, matchedParts, nameScore, prefixQuery, wordsOf } from "@/lib/search/find";
 import { savedBeforeLeaving } from "@/lib/save-before-leaving";
@@ -211,6 +213,7 @@ export function CommandMenu() {
         go("essays", "Atomic Essays", PenLineIcon, "/essays", "pieces writing"),
         go("tags", "Tags", TagsIcon, "/tags"),
         go("graph", "Graph", WaypointsIcon, "/graph", "map links"),
+        go("not-linked", notLinked.label, UnlinkIcon, notLinked.href, "primitives without links suggested unlinked"),
         go("settings", "Settings", SettingsIcon, "/settings", "account preferences theme workspace"),
       ],
     },

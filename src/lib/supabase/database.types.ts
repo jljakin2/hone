@@ -924,6 +924,7 @@ export type Database = {
         Args: { idea: string | null; note: string | null; paragraph: string; piece: string; seen: number; sentences: Json };
         Returns: number;
       };
+      order_unlinked_notes: { Args: { p_workspace_id: string }; Returns: string[] };
       save_map_places: {
         Args: { p_places: Json; p_workspace_id: string };
         Returns: undefined;

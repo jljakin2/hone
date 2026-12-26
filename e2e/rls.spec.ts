@@ -415,6 +415,7 @@ test.describe("row-level security and the database's rules", () => {
       client.rpc("save_paragraph", written.save([], 1)),
       client.rpc("save_map_places", { p_workspace_id: firstWorkspaceId, p_places: [{ note_id: noteId, x: 1, y: 1 }] }),
       client.rpc("suggest_links", { p_note: noteId }),
+      client.rpc("order_unlinked_notes", { p_workspace_id: firstWorkspaceId }),
       client.rpc("delete_note", { note: noteId }),
       client.rpc("restore_note", { snapshot: { note: { id: randomUUID(), workspace_id: firstWorkspaceId, title: "Planted" } } }),
     ];

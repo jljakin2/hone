@@ -50,6 +50,8 @@ export function SuggestedLinks({
   thing,
   linked,
   savedLinks,
+  arrived = false,
+  inPage = false,
   onAdd,
 }: {
   noteId: string;
@@ -58,12 +60,16 @@ export function SuggestedLinks({
   linked: StoneNote[];
   /** How many links the server has. Each new one can bring notes two links away. */
   savedLinks: number;
+  /** Opened from "Not linked yet", which is asking for them. */
+  arrived?: boolean;
+  /** Under a note's words, not in the details. */
+  inPage?: boolean;
   /** Links the note, and says whether it was saved. */
   onAdd: (note: SuggestedLink) => Promise<boolean>;
 }) {
-  const [asked, setAsked] = useState(false);
+  const [asked, setAsked] = useState(arrived);
   const [state, setState] = useState<"ready" | "failed">();
-  const [open, setOpen] = useState(() => !folded);
+  const [open, setOpen] = useState(() => arrived || !folded);
   // The ones on offer, the rest waiting behind them.
   const [found, setFound] = useState<SuggestedLink[]>([]);
   // Whether the writer has added or dismissed one here, so an empty list is the end of them.
@@ -80,7 +86,7 @@ export function SuggestedLinks({
   const panelOpen = usePanel() !== null;
   const offered = found.filter((note) => !linked.some((one) => one.id === note.id));
   const shown = offered.slice(0, shownAtOnce);
-  const wanted = panelOpen && (asked || savedLinks > 0);
+  const wanted = (inPage || panelOpen) && (asked || savedLinks > 0);
   const short = offered.length <= shownAtOnce;
 
   /** Finds them afresh, or finds more to wait behind the ones on offer, which stay as they are. */
@@ -176,6 +182,8 @@ export function SuggestedLinks({
     setFound((now) => takeOut(now, note.id));
   }
 
+  const Heading = inPage ? "h2" : "h4";
+
   if (!asked && !acted && !shown.length) {
     // They come by themselves once the note has a link. Until then, or where that failed, they are asked for.
     const toAsk = state === "failed" || (state === undefined && savedLinks === 0);
@@ -196,7 +204,7 @@ export function SuggestedLinks({
             setOpen(next);
           }}
         >
-          <h4 className="flex text-balance">
+          <Heading className="flex text-balance">
             <CollapsibleTrigger render={<Button variant="link" size="sm" className="group/fold -ms-1.5 max-md:h-11" />}>
               <ChevronRightIcon
                 data-icon="inline-start"
@@ -205,7 +213,7 @@ export function SuggestedLinks({
               />
               Suggested by Hone
             </CollapsibleTrigger>
-          </h4>
+          </Heading>
           <CollapsibleContent>
             <ul aria-label="Suggested links" className="-mx-2 flex flex-col">
               {shown.map((note, at) => (

@@ -10,6 +10,7 @@ import {
   SearchIcon,
   SquarePenIcon,
   TagsIcon,
+  UnlinkIcon,
   WaypointsIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -44,6 +45,7 @@ import {
   SidebarSeparator,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { notLinked } from "@/lib/notes/note-input";
 
 export type SidebarPiece = { id: string; claim: string };
 
@@ -65,7 +67,10 @@ const groups: { label: string; places: PlaceLink[] }[] = [
   },
   {
     label: "Views",
-    places: [{ place: "graph", href: "/graph", label: "Graph", icon: WaypointsIcon }],
+    places: [
+      { place: "graph", href: "/graph", label: "Graph", icon: WaypointsIcon },
+      { place: "not-linked", href: notLinked.href, label: notLinked.label, icon: UnlinkIcon },
+    ],
   },
 ];
 

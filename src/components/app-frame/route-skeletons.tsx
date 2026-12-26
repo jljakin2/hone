@@ -20,6 +20,7 @@ import { BarAction } from "@/components/shell/list-controls";
 import { Crumb } from "@/components/shell/crumb";
 import { Page, PageBar, PageBody } from "@/components/shell/page";
 import { RowsSkeleton } from "@/components/shell/row";
+import { notLinked } from "@/lib/notes/note-input";
 
 /**
  * Every page as it stands before any of its data has come: its bar with its
@@ -138,6 +139,14 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     page: (
       <Page type="canvas" title="Graph">
         <MapSkeleton />
+      </Page>
+    ),
+  },
+  {
+    path: notLinked.href,
+    page: (
+      <Page type="list" title={notLinked.label}>
+        <RowsSkeleton />
       </Page>
     ),
   },

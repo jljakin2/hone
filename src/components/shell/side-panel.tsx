@@ -24,6 +24,8 @@ const listeners = new Set<() => void>();
 const mounted = new Map<string, number>();
 // The field on this page that last had the caret, to give it back when the panel closes.
 let field: HTMLElement | null = null;
+// The panel opened by the way the writer came to this page, not by them: what they do with it here is not remembered.
+let visiting = false;
 
 function noteField(event: FocusEvent) {
   const target = event.target;
@@ -92,7 +94,7 @@ function change(name: string | null, how: "pointer" | "key" = "pointer") {
   // Closing with the cursor inside the panel hands it back to the page.
   if (name === null && active?.closest("[data-side-panel]")) giveBack();
   // A phone's sheet is opened each time it is wanted; only a panel beside the page is remembered.
-  if (!isPhone()) {
+  if (!isPhone() && !visiting) {
     if (current !== null && mounted.has(current)) remember(current, false);
     if (name !== null && mounted.has(name)) remember(name, true);
   }
@@ -127,17 +129,35 @@ function useFromServer() {
   return useSyncExternalStore(never, () => false, () => true);
 }
 
+// The width at which a note's words have room beside the panel with the sidebar open too.
+const roomQuery = "(min-width: 80rem)";
+
+const hasRoom = () => typeof window.matchMedia !== "function" || window.matchMedia(roomQuery).matches;
+
+function subscribeRoom(listener: () => void) {
+  if (typeof window.matchMedia !== "function") return () => {};
+  const media = window.matchMedia(roomQuery);
+  media.addEventListener("change", listener);
+  return () => media.removeEventListener("change", listener);
+}
+
+/** Whether a panel that opens on arrival does so here, or would cover the page's words. */
+export function useRoomBeside() {
+  return useSyncExternalStore(subscribeRoom, hasRoom, () => true);
+}
+
 /**
  * The server draws every panel closed, without knowing. This runs as the page
  * is parsed, before it is painted, and says a panel left open is open, so
- * nothing slides or jumps on arrival. Only in the page the server sent: a
+ * nothing slides or jumps on arrival. With `from`, an address that says it
+ * comes from there opens the panel too, where there is room for it. Only in the page the server sent: a
  * script React makes in the browser never runs, and there the panel already knows.
  */
-function OpenIfLeftOpen({ name }: { name: string }) {
+function OpenIfLeftOpen({ name, from }: { name: string; from?: string }) {
   if (!useFromServer()) return null;
   const script = `(function () {
   try {
-    if (matchMedia("(min-width: 48rem)").matches && localStorage.getItem(${JSON.stringify(memory(name))}) === "open")
+    if (${from ? `(matchMedia(${JSON.stringify(roomQuery)}).matches && new URLSearchParams(location.search).get("from") === ${JSON.stringify(from)}) || ` : ""}(matchMedia("(min-width: 48rem)").matches && localStorage.getItem(${JSON.stringify(memory(name))}) === "open"))
       document.documentElement.dataset.details = ${JSON.stringify(name)};
   } catch (e) {}
 })();`;
@@ -149,11 +169,12 @@ function OpenIfLeftOpen({ name }: { name: string }) {
  * one the key and the bar open, and it opens as it was left. Before the first
  * paint in the browser, so a page reached by a link has its column in place.
  */
-function usePanelPlace(name: string) {
+function usePanelPlace(name: string, from?: string) {
   useLayoutEffect(() => {
     mounted.set(name, (mounted.get(name) ?? 0) + 1);
     document.addEventListener("focusin", noteField);
-    if (current === null && !isPhone() && leftOpen(name)) {
+    visiting = from !== undefined && hasRoom() && new URLSearchParams(window.location.search).get("from") === from;
+    if (current === null && !isPhone() && (visiting || leftOpen(name))) {
       current = name;
       tell();
     }
@@ -163,6 +184,7 @@ function usePanelPlace(name: string) {
       if (others > 0) mounted.set(name, others);
       else mounted.delete(name);
       if (mounted.size === 0) {
+        visiting = false;
         document.removeEventListener("focusin", noteField);
         field = null;
       }
@@ -171,15 +193,16 @@ function usePanelPlace(name: string) {
         current = null;
         tell();
       }
-      paint();
+      // Once the page that takes this one's place is there: closed for a moment between them, its column would slide.
+      queueMicrotask(paint);
     };
-  }, [name]);
+  }, [name, from]);
 }
 
 /** A panel's place before its page arrives: the column already stands where it will, and nothing moves when the panel comes. */
-export function PanelPlace({ name }: { name: string }) {
-  usePanelPlace(name);
-  return <OpenIfLeftOpen name={name} />;
+export function PanelPlace({ name, from }: { name: string; /** What `from` in the address opens it on arrival. */ from?: string }) {
+  usePanelPlace(name, from);
+  return <OpenIfLeftOpen name={name} from={from} />;
 }
 
 /**
@@ -196,11 +219,14 @@ export function PanelPlace({ name }: { name: string }) {
 export function SidePanel({
   name,
   title,
+  from,
   className,
   children,
 }: {
   name: string;
   title: string;
+  /** What `from` in the address opens it on arrival. */
+  from?: string;
   /** A wider panel, where what it holds needs the room and the page has it. */
   className?: string;
   children?: React.ReactNode;
@@ -208,7 +234,7 @@ export function SidePanel({
   const open = usePanel() === name;
   const phone = usePhoneWhileOpen(open);
 
-  usePanelPlace(name);
+  usePanelPlace(name, from);
   // What it holds is drawn once it has been opened, and in the page the server sent, where it may have been left open.
   const fromServer = useFromServer();
   const [opened, setOpened] = useState(false);
@@ -264,7 +290,7 @@ export function SidePanel({
         className,
       )}
     >
-      <OpenIfLeftOpen name={name} />
+      <OpenIfLeftOpen name={name} from={from} />
       <div className="flex h-bar shrink-0 items-center justify-between ps-step-4 pe-step-2">
         <h2 className="text-ui font-medium text-balance">{title}</h2>
         <Tooltip>
