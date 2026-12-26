@@ -14,10 +14,10 @@ import { StartEssay } from "@/components/pieces/essays-view";
 import { GatherSkeleton, IdeasSkeleton } from "@/components/pieces/screens";
 import { WriteSkeleton } from "@/components/pieces/write-step";
 import { ControlsSkeleton } from "@/components/shell/controls-skeleton";
+import { BarAction } from "@/components/shell/list-controls";
 import { Crumb } from "@/components/shell/crumb";
 import { Page, PageBar, PageBody } from "@/components/shell/page";
 import { RowsSkeleton } from "@/components/shell/row";
-import { TagsSkeleton } from "@/components/tags/tags-skeleton";
 
 /**
  * Every page as it stands before any of its data has come: its bar with its
@@ -54,6 +54,23 @@ function EssayBarSkeleton() {
 }
 
 /** `path` is an address, with `*` for one part of it that varies. The first that fits is shown. */
+/** The Tags page before its tags have come. */
+export function TagsSkeleton() {
+  return (
+    <Page
+      type="list"
+      title="Tags"
+      list={
+        <ControlsSkeleton sort>
+          <BarAction label="New tag" icon={<PlusIcon aria-hidden="true" />} disabled />
+        </ControlsSkeleton>
+      }
+    >
+      <RowsSkeleton />
+    </Page>
+  );
+}
+
 export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
   {
     path: "/",
