@@ -115,6 +115,63 @@ export type Database = {
           },
         ];
       };
+      link_ask_days: {
+        Row: {
+          asks: number;
+          day: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          asks: number;
+          day: string;
+          workspace_id: string;
+        };
+        Update: {
+          asks?: number;
+          day?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "link_ask_days_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: true;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      link_asks: {
+        Row: {
+          note_id: string;
+          seen_at: string;
+          words_hash: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          note_id: string;
+          seen_at: string;
+          words_hash: string;
+          workspace_id: string;
+        };
+        Update: {
+          note_id?: string;
+          seen_at?: string;
+          words_hash?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "link_asks_note_id_workspace_id_fkey";
+            columns: ["note_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "notes";
+            referencedColumns: ["id", "workspace_id"];
+          },
+        ];
+      };
       link_dismissals: {
         Row: {
           created_at: string;
@@ -146,6 +203,46 @@ export type Database = {
           {
             foreignKeyName: "link_dismissals_note_id_workspace_id_fkey";
             columns: ["note_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "notes";
+            referencedColumns: ["id", "workspace_id"];
+          },
+        ];
+      };
+      link_picks: {
+        Row: {
+          note_id: string;
+          picked_id: string;
+          rank: number;
+          seen_at: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          note_id: string;
+          picked_id: string;
+          rank: number;
+          seen_at: string;
+          workspace_id: string;
+        };
+        Update: {
+          note_id?: string;
+          picked_id?: string;
+          rank?: number;
+          seen_at?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "link_picks_note_id_workspace_id_fkey";
+            columns: ["note_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "notes";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "link_picks_picked_id_workspace_id_fkey";
+            columns: ["picked_id", "workspace_id"];
             isOneToOne: false;
             referencedRelation: "notes";
             referencedColumns: ["id", "workspace_id"];
@@ -365,6 +462,7 @@ export type Database = {
       };
       notes: {
         Row: {
+          arrived_at: string;
           body: string;
           created_at: string;
           created_by: string;
@@ -388,6 +486,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          arrived_at?: string;
           body?: string;
           created_at?: string;
           created_by?: string;
@@ -410,6 +509,7 @@ export type Database = {
           written_day?: never;
         };
         Update: {
+          arrived_at?: string;
           body?: string;
           created_at?: string;
           created_by?: string;
@@ -911,6 +1011,35 @@ export type Database = {
         Args: { p_texts: Json; p_workspace_id: string };
         Returns: Json;
       };
+      kept_link_picks: {
+        Args: { p_note: string };
+        Returns: {
+          body: string;
+          cut: boolean;
+          id: string;
+          in_inbox: boolean;
+          kind: string | null;
+          scaffold: string | null;
+          source: string | null;
+          source_path: string | null;
+          title: string;
+        }[];
+      };
+      link_candidates: {
+        Args: { p_limit?: number; p_note: string; p_since?: string };
+        Returns: {
+          body: string;
+          created_at: string;
+          id: string;
+          kind: string | null;
+          passed_over: boolean;
+          scaffold: string | null;
+          seen_at: string;
+          source: string | null;
+          source_path: string | null;
+          title: string;
+        }[];
+      };
       merge_tags: { Args: { p_source: string; p_target: string }; Returns: Json };
       rename_tag: { Args: { p_name: string; p_tag: string }; Returns: Json };
       reorder_piece_ideas: {
@@ -919,6 +1048,10 @@ export type Database = {
       };
       restore_note: { Args: { snapshot: Json }; Returns: undefined };
       restore_tag: { Args: { snapshot: Json }; Returns: undefined };
+      save_link_picks: {
+        Args: { p_among?: string[]; p_hash: string; p_note: string; p_picks: string[]; p_seen_at: string };
+        Returns: undefined;
+      };
       save_paragraph: {
         // Generated as string; the function takes null for a paragraph under an idea, or under a note.
         Args: { idea: string | null; note: string | null; paragraph: string; piece: string; seen: number; sentences: Json };
@@ -961,6 +1094,7 @@ export type Database = {
         // Generated as string; a tag that came from no vault file has no path.
         Returns: { file_has_text: boolean; file_path: string | null; id: string; items: number; name: string }[];
       };
+      take_link_ask: { Args: { p_note: string }; Returns: boolean };
       undo_merge: { Args: { p_undo: string }; Returns: Json };
       vault_notes_without_shape: {
         Args: { p_workspace_id?: string };

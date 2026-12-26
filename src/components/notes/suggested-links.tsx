@@ -9,16 +9,48 @@ import { usePanel } from "@/components/shell/side-panel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { dismissLink, suggestLinks, undoDismissLink, type LinkResult } from "@/lib/notes/actions";
+import { dismissLink, undoDismissLink, type LinkResult } from "@/lib/notes/actions";
 import type { Thing } from "@/lib/notes/kinds";
 import type { StoneNote } from "@/lib/notes/stones";
-import type { SuggestedLink } from "@/lib/notes/suggested-links";
+import type { Ask, SuggestedLink, SuggestedLinks as Found } from "@/lib/notes/suggested-links";
 import { cn } from "@/lib/utils";
 
 const shownAtOnce = 3;
 
 // Folded away on one note, it stays so on the next.
 let folded = false;
+
+async function find(noteId: string, ask: Ask): Promise<Found | null> {
+  const response = await fetch("/suggested-links", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ note: noteId, ask }),
+    // The server answers an ask within about 20 seconds, whatever the model does.
+    signal: AbortSignal.timeout(ask === "now" ? 30_000 : 10_000),
+  }).catch(() => null);
+  return response?.ok ? ((await response.json().catch(() => null)) as Found | null) : null;
+}
+
+// Asks still on their way. Leaving a note and coming back waits for the same one, which is paid for once.
+const asks = new Map<string, Promise<Found | null>>();
+
+// Notes the model gave no answer for, and when: it is not waited for again at once.
+const unanswered = new Map<string, number>();
+const restFor = 10 * 60_000;
+const resting = (noteId: string) => Date.now() - (unanswered.get(noteId) ?? 0) < restFor;
+
+function askNow(noteId: string): Promise<Found | null> {
+  const going =
+    asks.get(noteId) ??
+    find(noteId, "now")
+      .then((found) => {
+        if (!found || found.asking) unanswered.set(noteId, Date.now());
+        return found;
+      })
+      .finally(() => asks.delete(noteId));
+  asks.set(noteId, going);
+  return going;
+}
 
 /** Takes one out and puts the first one waiting in its place, so the others stay where they are. */
 function takeOut(notes: SuggestedLink[], id: string): SuggestedLink[] {
@@ -29,6 +61,9 @@ function takeOut(notes: SuggestedLink[], id: string): SuggestedLink[] {
   if (filler) next.splice(at, 0, filler);
   return next;
 }
+
+/** What is on offer with these waiting under it. */
+const withMore = (had: SuggestedLink[], notes: SuggestedLink[]) => [...had, ...notes.filter((note) => !had.some((one) => one.id === note.id))];
 
 /** `takeOut`, taken back. */
 function putBack(notes: SuggestedLink[], note: SuggestedLink, at: number): SuggestedLink[] {
@@ -63,6 +98,8 @@ export function SuggestedLinks({
 }) {
   const [asked, setAsked] = useState(false);
   const [state, setState] = useState<"ready" | "failed">();
+  // Whether the model has yet to answer.
+  const [waiting, setWaiting] = useState(false);
   const [open, setOpen] = useState(() => !folded);
   // The ones on offer, the rest waiting behind them.
   const [found, setFound] = useState<SuggestedLink[]>([]);
@@ -83,19 +120,33 @@ export function SuggestedLinks({
   const wanted = panelOpen && (asked || savedLinks > 0);
   const short = offered.length <= shownAtOnce;
 
-  /** Finds them afresh, or finds more to wait behind the ones on offer, which stay as they are. */
+  /**
+   * Finds them afresh, or finds more to wait behind the ones on offer, which stay as they are. Afresh, what
+   * is kept shows at once, and what the model then picks goes under it. Finding more never asks the model.
+   */
   const load = useCallback(
     async (more = false) => {
       if (search.current.loading) return;
       const mine = search.current.latest + 1;
       search.current = { latest: mine, loading: true };
-      const notes = await suggestLinks(noteId).catch(() => null);
+      const ask = !more && !resting(noteId) ? "later" : "never";
+      const first = await find(noteId, ask);
       if (search.current.latest !== mine) return;
+      const kept = (first?.notes ?? []).filter((note) => !decided.current.has(note.id));
+      const asking = ask === "later" && first?.asking === true;
+      if (first) setFound((had) => (more ? withMore(had, kept) : kept));
+      setWaiting(asking);
+      if (!asking || kept.length) setState(first ? "ready" : "failed");
+
+      if (asking) {
+        const answered = await askNow(noteId);
+        if (search.current.latest !== mine) return;
+        const picked = (answered?.notes ?? []).filter((note) => !decided.current.has(note.id));
+        setFound((had) => withMore(had, picked));
+        setWaiting(false);
+        setState(answered || kept.length ? "ready" : "failed");
+      }
       search.current.loading = false;
-      setState(notes ? "ready" : "failed");
-      if (!notes) return;
-      const open = notes.filter((note) => !decided.current.has(note.id));
-      setFound((had) => (more ? [...had, ...open.filter((note) => !had.some((one) => one.id === note.id))] : open));
     },
     [noteId],
   );
@@ -116,15 +167,16 @@ export function SuggestedLinks({
   // The button that was pressed is gone, so the cursor goes to the row in its place, or to what is said
   // instead, unless the writer has gone on to something else.
   useEffect(() => {
-    if (focusAt.current === undefined || state === undefined || !root.current) return;
+    if (focusAt.current === undefined || !root.current) return;
     const rows = root.current.querySelectorAll<HTMLElement>("[data-suggestion]");
     const next = rows[Math.min(focusAt.current, rows.length - 1)] ?? root.current;
-    focusAt.current = undefined;
+    // While they are searched for it waits on what is said, then goes to the first of them.
+    if (state !== undefined) focusAt.current = undefined;
     const active = document.activeElement;
     if (!active || active.contains(root.current) || root.current.contains(active)) next.focus({ preventScroll: true });
-  }, [found, state]);
+  }, [found, state, asked]);
 
-  function ask() {
+  function askFor() {
     setAsked(true);
     setOpen(true);
     setState(undefined);
@@ -176,11 +228,11 @@ export function SuggestedLinks({
     setFound((now) => takeOut(now, note.id));
   }
 
-  if (!asked && !acted && !shown.length) {
+  if (!asked && !acted && !shown.length && !(waiting && wanted)) {
     // They come by themselves once the note has a link. Until then, or where that failed, they are asked for.
     const toAsk = state === "failed" || (state === undefined && savedLinks === 0);
     return toAsk ? (
-      <Button variant="muted" size="sm" onClick={ask} className="max-md:h-11">
+      <Button variant="muted" size="sm" onClick={askFor} className="max-md:h-11">
         Suggest links
       </Button>
     ) : null;
@@ -219,13 +271,13 @@ export function SuggestedLinks({
           <p role="alert" className="text-sm text-pretty text-muted-foreground">
             Suggestions didn&apos;t load.
           </p>
-          <Button variant="outline" size="sm" onClick={ask} className="max-md:h-11">
+          <Button variant="outline" size="sm" onClick={askFor} className="max-md:h-11">
             Try again
           </Button>
         </div>
       ) : (
         <p role="status" className="text-sm text-pretty text-muted-foreground">
-          {state === undefined ? "Searching…" : acted ? "No more suggestions." : `No suggestions for this ${thing}.`}
+          {state === undefined || waiting ? "Searching…" : acted ? "No more suggestions." : `No suggestions for this ${thing}.`}
         </p>
       )}
       {dismissed && (

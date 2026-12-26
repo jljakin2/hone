@@ -10,15 +10,19 @@ import { type Deadline, timedFetch } from "./timed-fetch";
 // One per page being drawn: React keeps it for the length of the request.
 const pageDeadline = cache((): Deadline => ({ at: 0 }));
 
-// For Server Components, Server Actions and Route Handlers. One per request.
-export async function createClient() {
+/**
+ * For Server Components, Server Actions and Route Handlers. One per request.
+ * `eachAlone` is for a route that waits on something else between its reads,
+ * so they are not all held to one deadline.
+ */
+export async function createClient({ eachAlone = false } = {}) {
   const cookieStore = await cookies();
   // Supabase reads the clock while loading the session. This keeps that read
   // at request time when a page is prerendered.
   await io();
   const { url, key } = supabaseEnv();
   // A server action may read after long work of its own, so its reads are each timed alone.
-  const drawing = !(await headers()).has("next-action");
+  const drawing = !eachAlone && !(await headers()).has("next-action");
 
   return createServerClient<Database>(url, key, {
     // No request waits for ever: a page that cannot load says so.
