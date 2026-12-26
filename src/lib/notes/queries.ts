@@ -52,8 +52,6 @@ export type NoteFilters = {
   limit?: number;
 };
 
-export type RecentNote = { id: string; title: string; kind: Kind | null; updatedAt: string };
-
 type TagRows = { tags: Tag | null }[];
 
 function tagsOf(rows: TagRows): Tag[] {
@@ -157,16 +155,34 @@ export async function countInbox(supabase: Client): Promise<number> {
   return count ?? 0;
 }
 
-/** The filed notes the writer changed last. */
-export async function listRecentNotes(supabase: Client, limit: number): Promise<RecentNote[]> {
-  const { data, error } = await supabase
-    .from("notes")
-    .select("id, title, kind, updated_at")
-    .eq("in_inbox", false)
-    .order("updated_at", { ascending: false })
-    .limit(limit);
-  if (error) throw error;
-  return data.map((row) => ({ id: row.id, title: row.title, kind: isKind(row.kind) ? row.kind : null, updatedAt: row.updated_at }));
+/** A note, with where its day comes from: the file it was brought in from, or the moment it was made in Hone. */
+export type DatedNote = { id: string; kind: Kind | null; inInbox: boolean; fromVault: boolean; writtenDay: string | null; createdAt: string };
+
+/** Every note, with when it was written and without its words. */
+export async function listDatedNotes(supabase: Client): Promise<DatedNote[]> {
+  const rows = await everyPage((from, to) =>
+    supabase
+      .from("notes")
+      .select("id, kind, in_inbox, source_path, written_day, created_at")
+      .order("id")
+      .range(from, to),
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    kind: isKind(row.kind) ? row.kind : null,
+    inInbox: row.in_inbox,
+    fromVault: row.source_path !== null,
+    writtenDay: row.written_day,
+    createdAt: row.created_at,
+  }));
+}
+
+/** When the writer made each link. The ones an import made are not theirs to count. */
+export async function listLinkTimes(supabase: Client): Promise<string[]> {
+  const rows = await everyPage((from, to) =>
+    supabase.from("note_links").select("created_at").eq("imported", false).order("note_a").order("note_b").range(from, to),
+  );
+  return rows.map((row) => row.created_at);
 }
 
 /** Just what a note is called, for the tab: its title, or an untitled capture's first line. */

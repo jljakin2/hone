@@ -1,7 +1,7 @@
 import { PlusIcon } from "lucide-react";
 
 import { MapSkeleton } from "@/components/graph/graph";
-import { HomeSkeleton } from "@/components/home-screen/home";
+import { homeClass, HomeSkeleton } from "@/components/home-screen/home-view";
 import { exportLine, exportTitle, importLine, importTitle, PageHead } from "@/components/import/page-head";
 import { NewCapture } from "@/components/inbox/new-capture";
 import { NewPrimitive } from "@/components/library/new-primitive";
@@ -77,7 +77,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
   {
     path: "/",
     page: (
-      <Page type="document" title="Home">
+      <Page type="list" title="Home" className={homeClass}>
         <HomeSkeleton />
       </Page>
     ),
