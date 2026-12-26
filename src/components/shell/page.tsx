@@ -1,0 +1,148 @@
+import { cn } from "@/lib/utils";
+
+import { SidebarToggle } from "@/components/app-frame/sidebar-toggle";
+import { BarStatus } from "@/components/shell/bar-status";
+
+/**
+ * The page shell (decision 0045). Every page is a bar and a body, on one
+ * centre line:
+ *
+ * - `list`: 60rem, centred. Inbox, Sources, Primitives, Atomic Essays, a tag.
+ * - `document`: the reading measure, 40rem, centred. Home, import, export,
+ *   starting an essay; a note, once it is rebuilt.
+ * - `canvas`: edge to edge. The graph, the essays' board.
+ *
+ * The bar's own content sits in the list's column on every page but the
+ * graph, so the title in the bar is at one x whatever is under it, and on a
+ * list the first row's words start on that x too.
+ *
+ * `wide` is not a fourth type. It holds a screen whose inside still has side
+ * columns (Gather, Write, a note) at the width it had before the shell, until
+ * that screen is rebuilt as a document or a canvas.
+ */
+export type PageType = "list" | "document" | "canvas" | "wide";
+
+/** Where the page under the bar puts what it adds to the bar's right end, such as a note's details and its menu. */
+export const barEndId = "frame-bar-end";
+
+const listColumn = "mx-auto w-full max-w-list";
+
+// Where words start: clear of the sidebar's toggle while the column reaches it.
+const wordsInset = "ps-11 xl:ps-step-5";
+
+/**
+ * The one top bar. Left to right: the sidebar's toggle, the page's title with
+ * its count, the page's views, then at the right its search, filters and sort,
+ * one primary action, and a menu for the rest. It stays put while the page
+ * scrolls, and nothing else on a page holds page-level actions.
+ */
+export function PageBar({
+  type,
+  title,
+  count,
+  views,
+  children,
+  heading = true,
+  status = true,
+  end = false,
+}: {
+  type: PageType;
+  title: React.ReactNode;
+  /** How many the list holds. */
+  count?: React.ReactNode;
+  /** The page's views, as tabs beside the title. */
+  views?: React.ReactNode;
+  /** Search, filters and sort, then one primary action, then the page's menu. */
+  children?: React.ReactNode;
+  /** False where the page below carries its own first heading. */
+  heading?: boolean;
+  /** False where the controls place the bar's status line themselves, between their two halves. */
+  status?: boolean;
+  /** Leaves an empty place at the right end, named `barEndId`, for the page below to fill. */
+  end?: boolean;
+}) {
+  const Title = heading ? "h1" : "p";
+  return (
+    <header
+      data-page-bar=""
+      className="sticky top-0 z-20 flex h-bar shrink-0 items-center border-b bg-background"
+    >
+      <div className="absolute inset-y-0 start-step-2 z-10 flex items-center">
+        <SidebarToggle />
+      </div>
+      <div
+        className={cn(
+          "relative flex h-full min-w-0 items-center gap-step-2 pe-step-2",
+          type === "canvas" ? "w-full ps-11" : cn(listColumn, wordsInset, "md:pe-step-5"),
+        )}
+      >
+        {/* A list's name is short and never gives way; the title of what is open is long and does. */}
+        <div className={cn("flex min-w-0 shrink items-baseline gap-step-2", count !== undefined && "md:shrink-0")}>
+          <Title data-page-title="" className="min-w-0 truncate text-ui font-medium">
+            {title}
+          </Title>
+          {count !== undefined && (
+            <span data-page-count="" className="shrink-0 text-caption text-muted-foreground tabular-nums">
+              {count}
+            </span>
+          )}
+        </div>
+        {views}
+        {status && <BarStatus />}
+        {children}
+        {end && <div id={barEndId} className="flex shrink-0 items-center gap-step-1" />}
+      </div>
+    </header>
+  );
+}
+
+const bodyClass: Record<PageType, string> = {
+  // A row's words start where the bar's title does; its mark hangs in the margin before them.
+  list: cn(listColumn, wordsInset, "flex flex-1 flex-col pe-step-2 pt-step-2 pb-step-7 md:pe-step-5"),
+  // The reading column, on the same centre line as a list.
+  document: "flex w-full flex-1 flex-col items-center gap-step-5 px-step-4 py-step-5 md:px-step-5 *:w-full *:max-w-document",
+  // A canvas fills what the bar leaves and places its own panels.
+  canvas: "relative flex min-h-0 w-full flex-1 flex-col",
+  wide: "mx-auto flex w-full max-w-6xl flex-1 flex-col gap-step-5 px-step-4 py-step-5 md:px-step-5",
+};
+
+/** The page under the bar, at its type's width. */
+export function PageBody({
+  type,
+  className,
+  ...props
+}: { type: PageType } & React.ComponentProps<"div">) {
+  return <div data-page-body={type} className={cn(bodyClass[type], className)} {...props} />;
+}
+
+/**
+ * A whole page: the bar, then the body. `controls` is the bar's right side;
+ * `list` is a list's controls, which sit on both sides of the bar's free
+ * middle. `bar` is the bar's type where it is not the body's: the essays'
+ * board is a canvas under the bar of the list it is another view of.
+ */
+export function Page({
+  controls,
+  list,
+  children,
+  className,
+  bar,
+  ...rest
+}: Omit<React.ComponentProps<typeof PageBar>, "children" | "status"> & {
+  controls?: React.ReactNode;
+  list?: React.ReactNode;
+  bar?: PageType;
+  children?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <>
+      <PageBar {...rest} type={bar ?? rest.type} status={!list}>
+        {list ?? controls}
+      </PageBar>
+      <PageBody type={rest.type} className={className}>
+        {children}
+      </PageBody>
+    </>
+  );
+}

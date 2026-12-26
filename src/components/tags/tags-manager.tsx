@@ -304,7 +304,7 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
       {/* Until the room is measured the list has no shape to be drawn in. */}
       <div className={cn("mx-auto flex w-full flex-1 flex-col gap-6", !room && "invisible")} style={{ maxWidth: headWidth }}>
         {/* The title, the search and the headings stay while the list scrolls under them. */}
-        <div className="sticky top-0 z-10 -mx-1 -mt-3 flex flex-col gap-3 bg-background px-1 pt-3">
+        <div className="sticky top-bar z-10 -mx-1 -mt-3 flex flex-col gap-3 bg-background px-1 pt-3">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="flex flex-1 items-baseline gap-2 text-xl font-semibold tracking-tight text-balance">
               Tags

@@ -1,7 +1,6 @@
 "use client";
 
-import { cn } from "cn";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 // The list runs in as many columns as the screen has room for, each as wide
 // as the longest name needs and no taller than the screen, so reading from A
@@ -69,23 +68,3 @@ export const columnsFor = (room: Room | null, count: number) => (room ? Math.max
 
 /** The name to measure a column by: the longest by letters, which is close enough. */
 export const longestOf = (names: string[]) => names.reduce((longest, name) => (name.length > longest.length ? name : longest), "");
-
-/**
- * Around a tag's own page: as wide as the Tags page's list and centred as it
- * is, so the title starts where "Tags" did and going in and out moves nothing
- * sideways. What is under the title stays a reading column.
- */
-export function ListWide({ names, children }: { names: string[]; children: React.ReactNode }) {
-  const frame = useRef<HTMLDivElement>(null);
-  const room = useRoom(frame, longestOf(names));
-  return (
-    <div ref={frame} className="flex w-full flex-1 flex-col">
-      <div
-        className={cn("mx-auto flex w-full flex-1 flex-col", !room && "invisible")}
-        style={{ maxWidth: room ? blockWidth(room, columnsFor(room, names.length)) : undefined }}
-      >
-        <div className="flex w-full max-w-3xl flex-1 flex-col gap-6">{children}</div>
-      </div>
-    </div>
-  );
-}

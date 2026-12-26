@@ -1,6 +1,8 @@
 import { ArrowRightIcon, PenLineIcon } from "lucide-react";
 import Link from "next/link";
 
+import { markOf } from "@/components/shell/mark";
+import { Rows } from "@/components/shell/row";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Empty,
@@ -13,18 +15,13 @@ import {
 import { kindLabels } from "@/lib/notes/kinds";
 import type { NoteSummary, RecentNote } from "@/lib/notes/queries";
 import type { PieceSummary } from "@/lib/pieces/queries";
-import { stepHref } from "@/lib/pieces/step";
+import { stepHref, steps } from "@/lib/pieces/step";
+import { when } from "@/lib/when";
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const stepMarks = ["step-1", "step-2", "step-3", "step-4"] as const;
 
-function Day({ iso }: { iso: string }) {
-  return <time dateTime={iso}>{dateFormat.format(new Date(iso))}</time>;
-}
-
-const rowClass =
-  "-mx-3 flex min-w-0 items-baseline justify-between gap-4 rounded-md px-3 py-2 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50";
-const metaClass = "shrink-0 text-xs text-muted-foreground tabular-nums";
-const moreClass = "text-xs text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 rounded-sm";
+const moreClass =
+  "rounded-sm text-caption text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50";
 
 /** A piece's claim, or a quiet note that it has none, as the essays list shows it. */
 function Claim({ claim }: { claim: string }) {
@@ -43,9 +40,9 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-1">
-      <div className="flex items-baseline justify-between gap-4 pb-1">
-        <h2 id={id} className="text-sm font-medium text-muted-foreground text-balance">
+    <section aria-labelledby={id} className="flex flex-col">
+      <div className="flex h-heading items-center justify-between gap-step-4">
+        <h2 id={id} className="text-caption font-medium text-muted-foreground">
           {title}
         </h2>
         {more && (
@@ -60,17 +57,17 @@ function Section({
 }
 
 /** The essay last worked on, large, with the one button that goes back to it. */
-function Continue({ piece }: { piece: PieceSummary | undefined }) {
+function Continue({ piece, now }: { piece: PieceSummary | undefined; now: number }) {
   return (
-    <section aria-label="Continue" className="flex flex-col gap-4 rounded-xl border bg-card p-5 text-card-foreground">
+    <section aria-label="Continue" className="flex flex-col gap-step-4 rounded-xl border bg-card p-step-5 text-card-foreground">
       {piece ? (
         <>
-          <div className="flex flex-col gap-1.5">
-            <h2 className="line-clamp-3 text-lg font-medium tracking-tight text-balance">
+          <div className="flex flex-col gap-step-1">
+            <h2 className="line-clamp-3 text-title text-balance">
               <Claim claim={piece.claim} />
             </h2>
-            <p className="text-sm text-muted-foreground text-pretty">
-              {piece.step} · edited <Day iso={piece.updatedAt} />
+            <p className="text-ui text-muted-foreground text-pretty">
+              {piece.step} · edited <time dateTime={piece.updatedAt}>{when(piece.updatedAt, now)}</time>
             </p>
           </div>
           <Link href={stepHref(piece.id, piece.step)} className={buttonVariants({ className: "w-full sm:w-auto sm:self-start" })}>
@@ -80,7 +77,7 @@ function Continue({ piece }: { piece: PieceSummary | undefined }) {
         </>
       ) : (
         <>
-          <p className="text-sm text-muted-foreground text-pretty">
+          <p className="text-ui text-muted-foreground text-pretty">
             No atomic essay in progress. Start one from a first guess at what it says.
           </p>
           <Link href="/pieces/new" className={buttonVariants({ className: "w-full sm:w-auto sm:self-start" })}>
@@ -101,34 +98,43 @@ export function HomeView({
   pieces,
   inbox,
   recent,
+  now,
 }: {
   /** The essays in progress, the last changed first. */
   pieces: PieceSummary[];
   inbox: { count: number; notes: NoteSummary[] };
   recent: RecentNote[];
+  /** The moment the dates are told from. */
+  now: number;
 }) {
   const [latest, ...others] = pieces;
 
   return (
-    <div className="flex flex-col gap-10">
-      <Continue piece={latest} />
+    <div className="flex flex-col gap-step-6">
+      <Continue piece={latest} now={now} />
 
       {others.length > 0 && (
         <Section id="home-essays" title="Atomic essays in progress" more={{ href: "/essays", label: "All atomic essays" }}>
-          <ul className="flex flex-col">
-            {others.map((piece) => (
-              <li key={piece.id}>
-                <Link href={stepHref(piece.id, piece.step)} className={rowClass}>
-                  <span className="min-w-0 truncate text-sm">
-                    <Claim claim={piece.claim} />
-                  </span>
-                  <span className={metaClass}>
-                    {piece.step} · <Day iso={piece.updatedAt} />
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <Rows
+            label="Atomic essays in progress"
+            now={now}
+            margin={false}
+            sections={[
+              {
+                id: "home-essays-rows",
+                items: others.map((piece) => ({
+                  id: piece.id,
+                  href: stepHref(piece.id, piece.step),
+                  title: piece.claim,
+                  untitled: "No claim yet",
+                  mark: stepMarks[steps.indexOf(piece.step)],
+                  kind: "Atomic essay",
+                  meta: piece.step,
+                  at: piece.updatedAt,
+                })),
+              },
+            ]}
+          />
         </Section>
       )}
 
@@ -138,38 +144,49 @@ export function HomeView({
         more={{ href: "/inbox", label: "Open inbox" }}
       >
         {inbox.notes.length ? (
-          <ul className="flex flex-col">
-            {inbox.notes.map((note) => (
-              <li key={note.id}>
-                <Link href={`/notes/${note.id}`} className={rowClass}>
-                  <span className="min-w-0 truncate text-sm">{note.title}</span>
-                  <span className={metaClass}>
-                    <Day iso={note.createdAt} />
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <Rows
+            label="Inbox"
+            now={now}
+            margin={false}
+            sections={[
+              {
+                id: "home-inbox-rows",
+                items: inbox.notes.map((note) => ({
+                  id: note.id,
+                  href: `/notes/${note.id}`,
+                  title: note.title,
+                  mark: "capture",
+                  kind: "Capture",
+                  at: note.createdAt,
+                })),
+              },
+            ]}
+          />
         ) : (
-          <p className="py-2 text-sm text-muted-foreground text-pretty">Nothing waiting.</p>
+          <p className="flex h-row items-center text-ui text-muted-foreground">Nothing waiting.</p>
         )}
       </Section>
 
       {recent.length > 0 && (
         <Section id="home-recent" title="Recently touched" more={{ href: "/notecards", label: "All primitives" }}>
-          <ul className="flex flex-col">
-            {recent.map((note) => (
-              <li key={note.id}>
-                <Link href={`/notes/${note.id}`} className={rowClass}>
-                  <span className="min-w-0 truncate text-sm">{note.title}</span>
-                  <span className={metaClass}>
-                    {note.kind && <>{kindLabels[note.kind]} · </>}
-                    <Day iso={note.updatedAt} />
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <Rows
+            label="Recently touched"
+            now={now}
+            margin={false}
+            sections={[
+              {
+                id: "home-recent-rows",
+                items: recent.map((note) => ({
+                  id: note.id,
+                  href: `/notes/${note.id}`,
+                  title: note.title,
+                  mark: markOf({ kind: note.kind }),
+                  kind: note.kind ? kindLabels[note.kind] : "Primitive",
+                  at: note.updatedAt,
+                })),
+              },
+            ]}
+          />
         </Section>
       )}
     </div>

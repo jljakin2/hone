@@ -40,7 +40,7 @@ test("A10 ideas typed in quick succession are all kept when the writer moves on 
     await newIdea(page).fill(text);
     await newIdea(page).press("Enter");
   }
-  await page.getByRole("link", { name: "Atomic Essays" }).click();
+  await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Atomic Essays" }).click();
   await expect(page.getByRole("heading", { name: "Atomic Essays" })).toBeVisible();
 
   await expect

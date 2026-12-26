@@ -1,25 +1,45 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { createContext, use, useId, useState, useTransition } from "react";
 
 import { DeleteDialog } from "@/components/tags/delete-dialog";
 import { MergeDialog, type Merging } from "@/components/tags/merge-dialog";
 import { NameField } from "@/components/tags/name-field";
 import { TagMenu } from "@/components/tags/tag-menu";
 import { offerUndo, tellKept } from "@/components/tags/undo";
-import { items, number } from "@/components/tags/words";
+import { items } from "@/components/tags/words";
 import { parseTagName } from "@/lib/notes/note-input";
 import { deleteTag, type KeptNote, mergeTags, renameTag, restoreTag, undoMerge } from "@/lib/tags/actions";
 import { nameProblem } from "@/lib/tags/names";
 import type { CountedTag } from "@/lib/tags/queries";
 
+type Shared = {
+  name: string;
+  editing: string | null;
+  problem: string | null;
+  problemId: string;
+  startRename: () => void;
+  stopRename: () => void;
+  saveName: (raw: string) => void;
+  startMerge: () => void;
+  startDelete: () => void;
+};
+
+const TagContext = createContext<Shared | null>(null);
+
+function useTag() {
+  const shared = use(TagContext);
+  if (!shared) throw new Error("Used outside TagActions");
+  return shared;
+}
+
 /**
- * The top of a tag's own page: where it sits (under Tags), its name and how
- * many items carry it, as on the Tags page, and the same menu a row has there.
+ * Around a tag's own page (decisions 0044 and 0045): what can be done to the
+ * tag. The bar holds its menu, the same one a row has on the Tags page, and
+ * the top of the list holds the field its name is changed in.
  */
-export function TagHeader({ tag, tags }: { tag: CountedTag; tags: CountedTag[] }) {
+export function TagActions({ tag, tags, children }: { tag: CountedTag; tags: CountedTag[]; children: React.ReactNode }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   // What is in the field while the name is being changed.
@@ -88,62 +108,27 @@ export function TagHeader({ tag, tags }: { tag: CountedTag; tags: CountedTag[] }
     });
   }
 
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex min-h-8 items-center gap-3">
-        <div className="flex min-w-0 flex-1 items-baseline gap-2 text-xl tracking-tight">
-          <Link
-            href="/tags"
-            className="shrink-0 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            Tags
-          </Link>
-          <span aria-hidden="true" className="text-muted-foreground/60">
-            /
-          </span>
-          {editing === null ? (
-            <h1 title={tag.name} className="min-w-0 truncate font-semibold">
-              {tag.name}
-            </h1>
-          ) : (
-            <div className="flex min-w-0 flex-1 self-center ps-2.75 tracking-normal">
-              <NameField
-                label={`Rename ${tag.name}`}
-                save="Save"
-                value={editing}
-                describedBy={problem ? problemId : undefined}
-                onSave={saveName}
-                onCancel={() => {
-                  setEditing(null);
-                  setProblem(null);
-                }}
-              />
-            </div>
-          )}
-          {editing === null && (
-            <span className="shrink-0 text-sm tracking-normal text-muted-foreground tabular-nums">
-              {number(tag.items)}
-              <span className="sr-only"> {tag.items === 1 ? "item" : "items"}</span>
-            </span>
-          )}
-        </div>
-        <TagMenu
-          name={tag.name}
-          variant="outline"
-          onRename={() => {
-            setProblem(null);
-            setEditing(tag.name);
-          }}
-          onMerge={() => setMerging({ source: tag, target: null })}
-          onDelete={() => setDeleting(true)}
-        />
-      </div>
-      {problem && (
-        <p id={problemId} role="alert" className="text-sm text-pretty text-destructive">
-          {problem}
-        </p>
-      )}
+  const shared: Shared = {
+    name: tag.name,
+    editing,
+    problem,
+    problemId,
+    startRename: () => {
+      setProblem(null);
+      setEditing(tag.name);
+    },
+    stopRename: () => {
+      setEditing(null);
+      setProblem(null);
+    },
+    saveName,
+    startMerge: () => setMerging({ source: tag, target: null }),
+    startDelete: () => setDeleting(true),
+  };
 
+  return (
+    <TagContext value={shared}>
+      {children}
       <DeleteDialog tag={deleting ? tag : null} onClose={() => setDeleting(false)} onConfirm={remove} />
       <MergeDialog
         merging={merging}
@@ -152,6 +137,39 @@ export function TagHeader({ tag, tags }: { tag: CountedTag; tags: CountedTag[] }
         onClose={() => setMerging(null)}
         onConfirm={merge}
       />
+    </TagContext>
+  );
+}
+
+/** The tag's menu, at the right end of the bar. */
+export function TagActionsMenu() {
+  const { name, startRename, startMerge, startDelete } = useTag();
+  return <TagMenu name={name} onRename={startRename} onMerge={startMerge} onDelete={startDelete} />;
+}
+
+/** At the top of the list: the field the tag's name is changed in, and anything wrong with what was asked. */
+export function TagRename() {
+  const { name, editing, problem, problemId, saveName, stopRename } = useTag();
+  if (editing === null && !problem) return null;
+  return (
+    <div className="flex flex-col gap-step-1 pb-step-2">
+      {editing !== null && (
+        <div className="flex min-h-control min-w-0 items-center ps-2.75">
+          <NameField
+            label={`Rename ${name}`}
+            save="Save"
+            value={editing}
+            describedBy={problem ? problemId : undefined}
+            onSave={saveName}
+            onCancel={stopRename}
+          />
+        </div>
+      )}
+      {problem && (
+        <p id={problemId} role="alert" className="text-ui text-pretty text-destructive">
+          {problem}
+        </p>
+      )}
     </div>
   );
 }

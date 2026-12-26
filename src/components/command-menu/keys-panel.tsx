@@ -64,7 +64,7 @@ function overlayOpen() {
 }
 
 /**
- * The "?" in the top bar, beside search, and the panel it opens under it: every
+ * The "?" at the foot of the sidebar, beside the workspace menu, and the panel it opens above it: every
  * key and what it does (decision 0032). ? pressed outside a field opens it too,
  * as does a command in the command menu; Escape closes it and puts the cursor
  * back where it was. Not shown on a phone.
@@ -123,7 +123,7 @@ export function KeysPanel() {
               id={triggerId}
               render={
                 <Button
-                  variant="ghost"
+                  variant="muted"
                   size="icon-sm"
                   aria-label="Keyboard shortcuts"
                   className="[@media(hover:none)_and_(pointer:coarse)]:hidden"
@@ -134,13 +134,14 @@ export function KeysPanel() {
         >
           <CircleHelpIcon />
         </TooltipTrigger>
-        <TooltipContent side="bottom">
+        <TooltipContent side="top">
           Keyboard shortcuts
           <Keys keys={appKeys.shortcuts.keys[0]} />
         </TooltipContent>
       </Tooltip>
       <PopoverContent
         data-keys-panel=""
+        side="top"
         align="start"
         finalFocus={() => {
           const to = returnTo.current;

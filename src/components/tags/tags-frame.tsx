@@ -12,11 +12,9 @@ export function TagsFrame({ children }: { children: React.ReactNode }) {
   useUndoKey();
   return (
     <Toaster>
-      <div className="flex w-full flex-1 flex-col gap-6">
-        {children}
-        {/* Under the middle of the page, where the list is centred. */}
-        <ToastStack className="self-center" />
-      </div>
+      {children}
+      {/* Under the middle of the page, where the list is centred. */}
+      <ToastStack className="self-center" />
     </Toaster>
   );
 }

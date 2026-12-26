@@ -1,5 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 
 // shadcn's base-nova Empty, written by hand: the registry was out of reach
 // when it was needed. The title is a heading here, so an empty screen still
