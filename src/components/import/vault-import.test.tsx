@@ -12,6 +12,12 @@ vi.mock("@/lib/vault/actions", () => ({
   importFiles: (batch: unknown) => importFiles(batch),
 }));
 
+// Files are sent straight to Storage from the browser; a test stands in for the sending.
+const sendFile = vi.fn();
+vi.mock("@/lib/vault/files", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/vault/files")>()),
+  sendFile: (_bucket: unknown, workspace: string, file: { path: string }) => sendFile(workspace, file),
+}));
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ storage: { from: () => ({}) } }) }));
 
 // The real device unless a test stands in a phone.
@@ -33,8 +39,29 @@ function choose(files: File[]) {
   fireEvent.change(screen.getByLabelText("Choose a folder"), { target: { files } });
 }
 
+function row(label: string) {
+  const term = screen.getAllByText(label, { selector: "dt" })[0];
+  return term.nextElementSibling?.textContent;
+}
+
+const sentRow = (path: string, bytes: number) => ({
+  row: { path, storagePath: `w1/${path}`, type: "image/png", bytes, width: 1, height: 1 },
+});
+
+// The files recorded so far: what the workspace says is here when it is asked.
+let recordedFiles: string[] = [];
+const record = async (rows: { path: string }[]) => {
+  recordedFiles.push(...rows.map((row) => row.path));
+  return { files: rows.length };
+};
+
 beforeEach(() => {
-  getImportState.mockResolvedValue({ workspace: "w1", paths: [], tags: [], files: [] });
+  recordedFiles = [];
+  getImportState.mockImplementation(async () => ({ workspace: "w1", paths: [], tags: [], files: [...recordedFiles] }));
+  importFiles.mockImplementation(record);
+  sendFile.mockImplementation(async (_workspace: string, planned: { path: string; size: number }) =>
+    sentRow(planned.path, planned.size),
+  );
   importNotes.mockResolvedValue({ notes: 2, tags: 1 });
   importLinks.mockResolvedValue({ links: 1 });
 });
@@ -185,5 +212,52 @@ describe("VaultImport", () => {
     });
     expect(message.isConnected).toBe(true);
     expect(screen.queryByText("That folder is empty.")).toBeNull();
+  });
+});
+
+describe("VaultImport, for images", () => {
+  // A real 1x1 PNG, then padding up to the size asked for: checking reads a file's first bytes, as sending does.
+  const png = Uint8Array.from(
+    atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="),
+    (char) => char.charCodeAt(0),
+  );
+  const bytes = (n: number) => {
+    const padded = new Uint8Array(n);
+    padded.set(png);
+    return padded;
+  };
+  const images = (count: number, each = 1_500_000) =>
+    [
+      file("Vault/A.md", "A"),
+      ...Array.from({ length: count }, (_, i) => file(`Vault/img/${String(i).padStart(2, "0")}.png`, bytes(each))),
+    ];
+
+  it("carries on from the files that failed when the writer tries again, recording none twice", async () => {
+    importFiles.mockImplementationOnce(record).mockResolvedValueOnce({ error: "That didn't save. Try again." });
+    render(<VaultImport />);
+    choose(images(6));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Import 1 Markdown file and 6 images" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await screen.findByRole("heading", { name: "Import finished" });
+
+    const recorded = importFiles.mock.calls.map(([rows]) => (rows as { path: string }[]).map((row) => row.path));
+    expect(recorded).toEqual([
+      ["img/00.png", "img/01.png", "img/02.png", "img/03.png"],
+      ["img/04.png", "img/05.png"],
+      ["img/04.png", "img/05.png"],
+    ]);
+    // The first four were not sent again.
+    expect(sendFile.mock.calls.map(([, planned]) => planned.path)).toEqual([
+      "img/00.png",
+      "img/01.png",
+      "img/02.png",
+      "img/03.png",
+      "img/04.png",
+      "img/05.png",
+      "img/04.png",
+      "img/05.png",
+    ]);
+    expect(row("Images")).toBe("6 brought in, 9.0 MB");
   });
 });
