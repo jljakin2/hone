@@ -9,10 +9,11 @@ import { Kbd } from "@/components/ui/kbd";
 import { parseTagName, tagNameMax } from "@/lib/notes/note-input";
 
 /**
- * A tag's name being typed where the name was, in a field the size of the
- * name. Enter saves and Esc cancels; leaving the field saves a new name and
- * cancels an unchanged one. A phone, with no Esc, gets the two buttons; a
- * keyboard gets the keys in a `NameNote` under the row.
+ * A tag's name being typed where the name was. Enter saves and Esc cancels;
+ * leaving the field saves a new name and cancels an unchanged one. A phone,
+ * with no Esc, gets the two buttons. `inRow` is for a list: the row is the
+ * box, the name stays where it was, and the two keys are named quietly at the
+ * row's end.
  */
 export function NameField({
   label,
@@ -20,9 +21,11 @@ export function NameField({
   value,
   save,
   describedBy,
+  inRow = false,
   onSave,
   onCancel,
 }: {
+  inRow?: boolean;
   label: string;
   placeholder?: string;
   value: string;
@@ -44,8 +47,8 @@ export function NameField({
 
   return (
     <form
-      // The field's own padding and border, so the name does not move when it becomes a field.
-      className="-ms-2.75 flex min-w-0 flex-1 items-center gap-2"
+      // Set back by the field's own padding and border, so the name does not move when it becomes a field. In a row it takes the row's type; a phone's is large enough that the page does not zoom.
+      className={cn("flex min-w-0 flex-1 items-center gap-2", inRow ? "-ms-px text-body font-medium md:text-ui" : "-ms-2.75")}
       onSubmit={(event) => {
         event.preventDefault();
         onSave(field.current?.value ?? "");
@@ -80,10 +83,18 @@ export function NameField({
         aria-invalid={describedBy ? true : undefined}
         aria-describedby={describedBy}
         onChange={(event) => setLength(event.target.value.length || (placeholder?.length ?? 0))}
-        // As wide as what is typed, with room for the next few letters.
-        style={{ width: `calc(${Math.max(length, 6) + 3}ch + 1.5rem)` }}
-        className="max-w-full min-w-0 shrink max-md:h-11 max-md:flex-1"
+        variant={inRow ? "bare" : "default"}
+        // As wide as what is typed, with room for the next few letters; in a row, as wide as the row has.
+        style={inRow ? undefined : { width: `calc(${Math.max(length, 6) + 3}ch + 1.5rem)` }}
+        className={inRow ? "min-w-0 flex-1" : "max-w-full min-w-0 shrink max-md:h-11 max-md:flex-1"}
       />
+      {inRow && (
+        <span aria-hidden="true" className="flex shrink-0 items-center gap-1 text-caption whitespace-nowrap text-muted-foreground max-md:hidden">
+          <Kbd>↵</Kbd>
+          {save}
+          <Kbd className="ms-1">esc</Kbd>
+        </span>
+      )}
       <Button type="submit" size="sm" className="h-11 md:hidden">
         {save}
       </Button>
@@ -95,28 +106,16 @@ export function NameField({
 }
 
 /**
- * Under a row whose name is being typed: what went wrong, if anything did, and
- * the two keys. It lies over the rows below, so nothing moves when it shows.
+ * Under a row whose name is being typed, only when the name was refused: what
+ * went wrong. It lies over the row below, so nothing moves when it shows.
  */
-export function NameNote({ id, problem, save }: { id: string; problem: string | null; save: string }) {
+export function NameNote({ id, problem }: { id: string; problem: string | null }) {
+  if (!problem) return null;
   return (
-    <div
-      className={cn(
-        "pointer-events-none absolute inset-s-0 top-full z-5 mt-1 flex w-max max-w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-md bg-popover px-2.5 py-1.5 text-popover-foreground shadow-md ring-1 ring-foreground/10",
-        !problem && "max-md:hidden",
-      )}
-    >
-      {problem && (
-        <p id={id} role="alert" className="text-sm text-pretty text-destructive">
-          {problem}
-        </p>
-      )}
-      <span aria-hidden="true" className="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground max-md:hidden">
-        <Kbd>↵</Kbd>
-        {save}
-        <Kbd className="ms-1.5">esc</Kbd>
-        Cancel
-      </span>
+    <div className="pointer-events-none absolute inset-s-0 top-full z-5 mt-1 w-max max-w-full rounded-md bg-popover px-2.5 py-1.5 text-popover-foreground shadow-md ring-1 ring-foreground/10">
+      <p id={id} role="alert" className="text-sm text-pretty text-destructive">
+        {problem}
+      </p>
     </div>
   );
 }

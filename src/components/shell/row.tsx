@@ -315,10 +315,21 @@ export function Rows({
               // In columns nothing hangs in a margin: the next column is there.
               const inColumn = columns > 1 && "-ms-step-2 break-inside-avoid ps-step-2";
               if (item.replace !== undefined) {
-                // What stands in for a row may hang below it, as a note under a field does, so nothing here is clipped.
+                // The row's own box, drawn as the row the keys are on, with its fact still at its end. What went wrong may hang below it, so nothing is clipped.
                 return (
-                  <li key={item.id} data-row={item.id} className={cn("relative -ms-8 flex h-touch items-center gap-step-3 ps-8 md:h-row", inColumn)}>
+                  <li
+                    key={item.id}
+                    data-row={item.id}
+                    className={cn(
+                      "relative -ms-8 flex h-touch items-center gap-step-3 rounded-md bg-accent ps-8 pe-step-2 ring-2 ring-ring/60 ring-inset md:h-row pointer-fine:-me-step-2",
+                      !margin && "max-md:ms-0 max-md:ps-0",
+                      inColumn,
+                    )}
+                  >
                     {item.replace}
+                    {!dated && item.end !== undefined && (
+                      <span className="shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums">{item.end}</span>
+                    )}
                   </li>
                 );
               }

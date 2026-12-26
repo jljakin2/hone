@@ -21,6 +21,7 @@ import {
   UploadIcon,
   WaypointsIcon,
 } from "lucide-react";
+import { cn } from "cn";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -37,7 +38,8 @@ import { Kbd } from "@/components/ui/kbd";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { leave } from "@/lib/auth/leave";
-import { find, type FoundKind, type Indexed, matchedParts, nameScore, prefixQuery, wordsOf } from "@/lib/search/find";
+import { noteTextColumns, noteWords } from "@/lib/pieces/queries";
+import { excerpt, find, type FoundKind, type Indexed, matchedParts, nameScore, prefixQuery, wordsOf } from "@/lib/search/find";
 import { savedBeforeLeaving } from "@/lib/save-before-leaving";
 import { createClient } from "@/lib/supabase/client";
 
@@ -135,11 +137,11 @@ function overlayOpen() {
 }
 
 type Row =
-  | { is: "found"; value: string; one: Indexed; line: boolean }
+  | { is: "found"; value: string; one: Indexed; line?: string; marked?: string[] }
   | { is: "action"; value: string; action: Action }
   | { is: "more"; value: string; kind: FoundKind; count: number };
 
-type Section = { id: string; heading?: string; best: number; rows: Row[]; note?: string };
+type Section = { id: string; heading?: string; rows: Row[]; note?: string };
 
 /**
  * The command menu (decisions 0030 and 0051): Cmd or Ctrl+K or P, from
@@ -160,7 +162,7 @@ export function CommandMenu() {
   // What was open last, read each time the menu opens.
   const [recent, setRecent] = useState<string[]>([]);
   // Notes that hold the search inside their words, asked for once typing rests.
-  const [inWords, setInWords] = useState<{ search: string; keys: string[] } | null>(null);
+  const [inWords, setInWords] = useState<{ search: string; notes: { key: string; line?: string; marked?: string[] }[] } | null>(null);
   // What runs once the menu has closed and given the cursor back, so a capture it opens keeps it.
   const [afterClose, setAfterClose] = useState<(() => void) | null>(null);
   const later = (run: () => void) => setAfterClose(() => run);
@@ -309,13 +311,20 @@ export function CommandMenu() {
     const timer = setTimeout(() => {
       void createClient()
         .from("notes")
-        .select("id")
+        .select(`id, ${noteTextColumns}`)
         .textSearch("search", prefixQuery(query), { config: "english" })
         .order("updated_at", { ascending: false })
         .limit(wordsShown * 4)
         .abortSignal(stop.signal)
         .then(({ data }) => {
-          if (!stop.signal.aborted) setInWords({ search: query, keys: (data ?? []).map((note) => `note-${note.id}`) });
+          if (stop.signal.aborted) return;
+          // The sentence that holds the word, so the row says why it is here.
+          const notes = (data ?? []).map((note) => {
+            const held = excerpt(noteWords(note), wordsOf(query));
+            // Found in no sentence, the word is in the source, which the row names at its end.
+            return { key: `note-${note.id}`, line: held?.text, marked: held?.words ?? wordsOf(query) };
+          });
+          setInWords({ search: query, notes });
         });
     }, wordsAfter);
     return () => {
@@ -333,16 +342,33 @@ export function CommandMenu() {
     for (const group of found) {
       const all = more === group.kind;
       const shown = group.items.slice(0, all ? shownAtMost : alone ? shownAlone : shownOfEach);
-      const rows: Row[] = shown.map((one) => ({ is: "found", value: one.key, one, line: true }));
+      // Found by its first line and not its name, the row shows the part of the line that holds the word.
+      const rows: Row[] = shown.map((one) => ({
+        is: "found",
+        value: one.key,
+        one,
+        line: (one.line && !nameScore(one.inTitle, words) && excerpt(one.line, words)?.text) || one.line,
+      }));
       if (!all && group.items.length > shown.length) rows.push({ is: "more", value: `more-${group.kind}`, kind: group.kind, count: group.items.length });
       sections.push({
         id: group.kind,
         heading: headings[group.kind],
-        best: group.best,
         rows,
         note: all && group.items.length > shownAtMost ? `The first ${shownAtMost} of ${group.items.length.toLocaleString("en-GB")}. Type more to narrow them.` : undefined,
       });
     }
+    // Notes that hold the words inside them, under everything found by name.
+    const named = new Set(found.flatMap((group) => group.items.map((one) => one.key)));
+    const inside: Row[] = (inWords?.search === query ? inWords.notes : [])
+      .filter((note) => !named.has(note.key))
+      .flatMap((note) => {
+        const one = byKey.get(note.key);
+        return one ? [{ is: "found" as const, value: `in-${one.key}`, one, line: note.line ?? one.line, marked: note.marked }] : [];
+      })
+      .slice(0, wordsShown);
+    if (inside.length) sections.push({ id: "words", heading: "In the words", rows: inside });
+
+    // Then what can be done, in the order the empty menu has it. No search moves a group.
     for (const group of commands) {
       const hits = group.items
         .map((action) => {
@@ -352,25 +378,7 @@ export function CommandMenu() {
         })
         .filter((hit) => hit.score > 0)
         .sort((a, b) => b.score - a.score);
-      if (!hits.length) continue;
-      sections.push({
-        id: group.id,
-        heading: group.heading,
-        // Named outright, a page or a command is what was asked for: "graph" is the Graph, before any note about graphs.
-        best: hits[0].score + 0.5,
-        rows: hits.map(({ action }) => ({ is: "action", value: action.id, action })),
-      });
-    }
-    sections.sort((a, b) => b.best - a.best);
-
-    // Notes that hold the words inside them, under everything found by name.
-    const named = new Set(found.flatMap((group) => group.items.map((one) => one.key)));
-    const inside = (inWords?.search === query ? inWords.keys : [])
-      .filter((key) => !named.has(key))
-      .flatMap((key) => byKey.get(key) ?? [])
-      .slice(0, wordsShown);
-    if (inside.length) {
-      sections.push({ id: "words", heading: "In the words", best: 0, rows: inside.map((one) => ({ is: "found", value: `in-${one.key}`, one, line: true })) });
+      if (hits.length) sections.push({ id: group.id, heading: group.heading, rows: hits.map(({ action }) => ({ is: "action", value: action.id, action })) });
     }
   } else {
     // What was open last; a writer who has opened nothing yet sees what changed last.
@@ -380,9 +388,9 @@ export function CommandMenu() {
       .sort((a, b) => b.at!.localeCompare(a.at!))
       .slice(0, recentShown);
     const rows = [...opened, ...changed].slice(0, recentShown);
-    if (rows.length) sections.push({ id: "recent", heading: "Recent", best: 0, rows: rows.map((one) => ({ is: "found", value: one.key, one, line: false })) });
+    if (rows.length) sections.push({ id: "recent", heading: "Recent", rows: rows.map((one) => ({ is: "found", value: one.key, one })) });
     for (const group of commands) {
-      sections.push({ id: group.id, heading: group.heading, best: 0, rows: group.items.map((action) => ({ is: "action", value: action.id, action })) });
+      sections.push({ id: group.id, heading: group.heading, rows: group.items.map((action) => ({ is: "action", value: action.id, action })) });
     }
   }
 
@@ -392,7 +400,6 @@ export function CommandMenu() {
   if (searching) {
     sections.push({
       id: "new",
-      best: 0,
       rows: [
         {
           is: "action",
@@ -422,6 +429,10 @@ export function CommandMenu() {
     setOpen(false);
   };
   const hrefOf = (row: Row) => (row.is === "found" ? row.one.href : row.is === "action" ? row.action.href : undefined);
+  // The foot names only what the keys do on the row they are on.
+  const current = rows.find((row) => row.value === value);
+  const enterDoes = (row: Row) =>
+    row.is === "more" ? "Show all" : row.value === "capture-words" ? "New capture" : hrefOf(row) ? "Open" : "Run";
 
   function pick(row: Row) {
     if (row.is === "more") {
@@ -468,10 +479,9 @@ export function CommandMenu() {
             // Cmd or Ctrl+Enter opens a page in a new tab and leaves this one as it is.
             if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.nativeEvent.isComposing) return;
             event.preventDefault();
-            const row = rows.find((one) => one.value === value);
-            const href = row && hrefOf(row);
+            const href = current && hrefOf(current);
             if (href) window.open(href, "_blank", "noopener");
-            else if (row) pick(row);
+            else if (current) pick(current);
           }}
         >
           <div className="flex h-bar shrink-0 items-center gap-step-1 border-b ps-step-2 pe-step-3 max-md:h-14 max-md:pe-step-1">
@@ -496,9 +506,9 @@ export function CommandMenu() {
               Close
             </Button>
           </div>
-          <CommandList ref={list} className="max-h-none min-h-0 flex-1 md:max-h-[min(36rem,calc(100dvh-24vh-5.25rem))] md:min-h-72 md:flex-none">
+          <CommandList ref={list} className="max-h-none min-h-0 flex-1 md:h-[min(30rem,calc(100dvh-24vh-5.25rem))] md:flex-none">
             {nothing && settled && (
-              <div className="flex flex-col gap-step-1 px-2 pt-step-6 pb-step-4 text-center">
+              <div className="flex flex-col gap-0.5 px-3 pt-step-2 pb-step-1">
                 <p className="text-ui font-medium text-pretty wrap-anywhere">Nothing matches “{query}”</p>
                 <p className="text-caption text-pretty text-muted-foreground">Search reads names and first lines, then the words inside.</p>
               </div>
@@ -540,21 +550,27 @@ export function CommandMenu() {
             {searching && settled ? (nothing ? `Nothing matches ${query}` : `${total.toLocaleString("en-GB")} found`) : ""}
           </p>
           <div aria-hidden="true" className="flex h-9 shrink-0 items-center gap-step-4 border-t px-step-3 text-caption text-muted-foreground max-md:hidden pointer-coarse:hidden">
-            <span className="flex items-center gap-1.5">
-              <Kbd>↑</Kbd>
-              <Kbd>↓</Kbd>
-              Move
-            </span>
-            <span className="flex items-center gap-1.5">
-              <Kbd>
-                <CornerDownLeftIcon />
-              </Kbd>
-              Open
-            </span>
-            <span className="flex items-center gap-1.5">
-              <Keys keys="Mod-↵" />
-              New tab
-            </span>
+            {rows.length > 1 && (
+              <span className="flex items-center gap-1.5">
+                <Kbd>↑</Kbd>
+                <Kbd>↓</Kbd>
+                Move
+              </span>
+            )}
+            {current && (
+              <span className="flex items-center gap-1.5">
+                <Kbd>
+                  <CornerDownLeftIcon />
+                </Kbd>
+                {enterDoes(current)}
+              </span>
+            )}
+            {current && hrefOf(current) && (
+              <span className="flex items-center gap-1.5">
+                <Keys keys="Mod-↵" />
+                New tab
+              </span>
+            )}
             {total > 0 && <span className="ms-auto tabular-nums">{total.toLocaleString("en-GB")} found</span>}
           </div>
         </Command>
@@ -572,10 +588,19 @@ function Visits() {
 
 /** One thing found: its mark, its name with the letters typed a little stronger, its first line under it, and what it is at the right. */
 function FoundRow({ row, words, onSelect }: { row: Extract<Row, { is: "found" }>; words: string[]; onSelect: () => void }) {
-  const { one } = row;
-  const line = row.line ? one.line : undefined;
+  const { one, line } = row;
+  const strong = (text: string, marked: string[]) =>
+    matchedParts(text, marked).map((part, at) =>
+      part.hit ? (
+        <span key={at} className="font-semibold">
+          {part.text}
+        </span>
+      ) : (
+        part.text
+      ),
+    );
   return (
-    <CommandItem value={row.value} onSelect={onSelect} className={line ? "items-start" : undefined}>
+    <CommandItem value={row.value} onSelect={onSelect} className={line ? "items-start" : one.fact ? "max-md:items-start" : undefined}>
       <span className="flex h-5 w-4 shrink-0 items-center justify-center">
         {one.mark === "tag" ? (
           <TagIcon aria-hidden="true" strokeWidth={1.5} className="size-3.5 text-muted-foreground" />
@@ -585,23 +610,28 @@ function FoundRow({ row, words, onSelect }: { row: Extract<Row, { is: "found" }>
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         {one.title ? (
-          <span className="truncate">
-            {matchedParts(one.title, words).map((part, at) =>
-              part.hit ? (
-                <span key={at} className="font-semibold">
-                  {part.text}
-                </span>
-              ) : (
-                part.text
-              ),
-            )}
-          </span>
+          <span className="truncate">{strong(one.title, words)}</span>
         ) : (
           <span className="truncate text-muted-foreground italic">No claim yet</span>
         )}
-        {line && <span className="truncate text-caption text-muted-foreground">{line}</span>}
+        {(line || one.fact) && (
+          <span className={cn("flex min-w-0 gap-1 text-caption text-muted-foreground", !line && "md:hidden")}>
+            {/* A phone has no room at the right, so what it is leads the second line, and leaves the line most of it. */}
+            {one.fact && <span className={cn("shrink-0 truncate md:hidden", line && "max-w-2/5")}>{row.marked ? strong(one.fact, row.marked) : one.fact}</span>}
+            {one.fact && line && (
+              <span aria-hidden="true" className="md:hidden">
+                ·
+              </span>
+            )}
+            {line && <span className="min-w-0 truncate">{strong(line, row.marked ?? words)}</span>}
+          </span>
+        )}
       </span>
-      {one.fact && <CommandShortcut fact className="max-w-56 max-md:hidden">{one.fact}</CommandShortcut>}
+      {one.fact && (
+        <CommandShortcut fact className="max-w-56 max-md:hidden">
+          {row.marked ? strong(one.fact, row.marked) : one.fact}
+        </CommandShortcut>
+      )}
     </CommandItem>
   );
 }

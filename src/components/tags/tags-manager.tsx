@@ -276,7 +276,7 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
   }
 
   const adding = editing?.id === newRow;
-  const note = (id: string, save: string) => <NameNote id={problemId} problem={problem?.id === id ? problem.message : null} save={save} />;
+  const note = (id: string) => <NameNote id={problemId} problem={problem?.id === id ? problem.message : null} />;
   const tagOf = (item: RowItem) => visible.find((tag) => tag.id === item.id);
   const row = (tag: CountedTag): RowItem => ({
     id: tag.id,
@@ -294,6 +294,7 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
       editing?.id === tag.id ? (
         <>
           <NameField
+            inRow
             label={`Rename ${tag.name}`}
             save="Save"
             value={editing.value}
@@ -301,7 +302,7 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
             onSave={(name) => saveName(tag, name)}
             onCancel={() => stopEditing(tag.id)}
           />
-          {note(tag.id, "Save")}
+          {note(tag.id)}
         </>
       ) : undefined,
   });
@@ -347,8 +348,9 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
         ) : (
           <div ref={list} className="flex w-full flex-col" style={{ maxWidth: listWidth }} onKeyDown={onRowKey}>
             {adding && (
-              <div className="relative flex min-h-touch items-center gap-step-2 md:min-h-row">
+              <div className="relative -ms-step-2 flex h-touch items-center gap-step-2 rounded-md bg-accent ps-step-2 pe-step-2 ring-2 ring-ring/60 ring-inset md:h-row pointer-fine:-me-step-2">
                 <NameField
+                  inRow
                   label="Name the new tag"
                   placeholder="Tag name"
                   save="Create"
@@ -357,7 +359,7 @@ export function TagsManager({ tags }: { tags: CountedTag[] }) {
                   onSave={saveNew}
                   onCancel={() => stopEditing(newRow)}
                 />
-                {note(newRow, "Create")}
+                {note(newRow)}
               </div>
             )}
 
