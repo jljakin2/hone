@@ -47,6 +47,7 @@ export function PageBar({
   heading = true,
   status = true,
   end = false,
+  spread = false,
 }: {
   type: PageType;
   title: React.ReactNode;
@@ -62,24 +63,44 @@ export function PageBar({
   status?: boolean;
   /** Leaves a place at the right end, named `barEndId`, for the page below to fill: empty, or holding what is passed. */
   end?: React.ReactNode;
+  /**
+   * For a thing with views of different page types, such as an essay's steps:
+   * the bar runs the page's full width on every one of them, the title by the
+   * sidebar's toggle, the views in the middle and the rest at the right, so
+   * nothing in it moves from view to view or as a title loads. A phone's bar
+   * has room for the views or the title, and drops the title.
+   */
+  spread?: boolean;
 }) {
   const Title = heading ? "h1" : "p";
   return (
     <header
       data-page-bar=""
-      className="sticky top-0 z-20 flex h-bar shrink-0 items-center border-b bg-background"
+      // A long title never widens the page: in a spread bar it is the first thing to give way.
+      className={cn(
+        "sticky top-0 z-20 flex shrink-0 border-b bg-background",
+        spread ? "flex-col contain-inline-size" : "h-bar items-center",
+      )}
     >
-      <div className="absolute inset-y-0 start-step-2 z-10 flex items-center">
+      <div className="absolute start-0 top-0 z-10 flex h-bar items-center md:start-step-2">
         <SidebarToggle />
       </div>
       <div
         className={cn(
-          "relative flex h-full min-w-0 items-center gap-step-2 pe-step-2",
-          type === "canvas" ? "w-full ps-11" : cn(listColumn, wordsInset, "md:pe-step-5"),
+          "relative flex min-w-0 items-center gap-step-2 pe-step-2",
+          spread ? "h-bar w-full shrink-0 ps-11 md:pe-step-3" : "h-full",
+          spread ? "" : type === "canvas" ? "w-full ps-11" : cn(listColumn, wordsInset, "md:pe-step-5"),
         )}
       >
         {/* A list's name is short and never gives way; the title of what is open is long and does. */}
-        <div className={cn("flex min-w-0 shrink items-baseline gap-step-2", count !== undefined && "md:shrink-0")}>
+        <div
+          className={cn(
+            "flex min-w-0 shrink items-baseline gap-step-2",
+            count !== undefined && "md:shrink-0",
+            // Short of room it is cut where it ends, its first part too, and never runs under the views.
+            spread && "max-md:hidden md:flex-1 md:basis-0 md:overflow-hidden",
+          )}
+        >
           <Title data-page-title="" className="min-w-0 truncate text-ui font-medium">
             {title}
           </Title>
@@ -90,16 +111,34 @@ export function PageBar({
           )}
         </div>
         {views}
-        {status && <BarStatus />}
-        {children}
-        {/* Whether the writer's words are saved, said in one place on every page. */}
-        <SaveStatus />
+        {spread ? (
+          // As wide as the title's side, so the views between them sit on the page's centre line.
+          // What the list says, and offers to undo, is not in this bar: see `useStatus`. All is well is a mark here,
+          // and what the writer has to read about their words is the row under these controls.
+          <div className="flex min-w-0 flex-1 basis-0 items-center justify-end md:gap-step-1">
+            <SaveStatus compact />
+            {children}
+          </div>
+        ) : (
+          <>
+            {status && <BarStatus />}
+            {children}
+            {/* Whether the writer's words are saved, said in one place on every page. */}
+            <SaveStatus />
+          </>
+        )}
         {end && (
           <div id={barEndId} className="flex shrink-0 items-center gap-step-1">
             {end === true ? null : end}
           </div>
         )}
       </div>
+      {/* Where SaveStatus puts what has to be read. The bar grows by it and the page moves down, so it covers nothing. */}
+      {spread && (
+        <div className="grid grid-rows-[0fr] transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none has-[[data-line]]:grid-rows-[1fr]">
+          <div data-save-line="" className="min-h-0 overflow-hidden" />
+        </div>
+      )}
     </header>
   );
 }

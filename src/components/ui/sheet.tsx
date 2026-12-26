@@ -5,10 +5,50 @@ import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { cn } from "@/lib/utils"
 
 import { Button } from "@/components/ui/button"
+import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle, usePhoneWhileOpen } from "@/components/ui/drawer"
 import { XIcon } from "lucide-react"
 
-function Sheet({ ...props }: SheetPrimitive.Root.Props) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />
+const PhoneContext = React.createContext(false)
+
+// With `drawerOnPhone`, a side panel opens on a phone as a drawer from the
+// bottom, as a dialog does (decision 0021). Which one it is is settled as it
+// opens and kept until it closes. The sidebar's own sheet stays at the side.
+function Sheet({
+  open: openProp,
+  defaultOpen = false,
+  onOpenChange,
+  handle,
+  children,
+  drawerOnPhone = false,
+  ...props
+}: SheetPrimitive.Root.Props & { drawerOnPhone?: boolean }) {
+  const [own, setOwn] = React.useState(defaultOpen)
+  const open = openProp ?? own
+  const phone = usePhoneWhileOpen(open) && drawerOnPhone
+  const change = (next: boolean, details: SheetPrimitive.Root.ChangeEventDetails) => {
+    onOpenChange?.(next, details)
+    if (!details.isCanceled) setOwn(next)
+  }
+  return (
+    <PhoneContext.Provider value={phone}>
+      {phone ? (
+        <Drawer
+          data-slot="sheet"
+          showSwipeHandle
+          {...props}
+          open={open}
+          // A drawer also closes on a swipe, a reason a dialog's type does not list.
+          onOpenChange={(next, details) => change(next, details as SheetPrimitive.Root.ChangeEventDetails)}
+        >
+          {children as React.ReactNode}
+        </Drawer>
+      ) : (
+        <SheetPrimitive.Root data-slot="sheet" handle={handle} {...props} open={open} onOpenChange={change}>
+          {children}
+        </SheetPrimitive.Root>
+      )}
+    </PhoneContext.Provider>
+  )
 }
 
 function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {
@@ -42,10 +82,27 @@ function SheetContent({
   side = "right",
   showCloseButton = true,
   ...props
-}: SheetPrimitive.Popup.Props & {
+}: Omit<SheetPrimitive.Popup.Props, "className" | "style" | "render"> & {
+  className?: string
+  style?: React.CSSProperties
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
+  const phone = React.useContext(PhoneContext)
+  if (phone) {
+    return (
+      // Tall enough to read and write in; it never covers the bar it was opened from.
+      <DrawerContent className="[--drawer-content-height:min(85dvh,calc(100dvh-6rem))] pb-[env(safe-area-inset-bottom)]" {...props}>
+        {children}
+        {showCloseButton && (
+          <DrawerClose data-slot="sheet-close" render={<Button variant="ghost" className="absolute top-1 inset-e-1 size-11" size="icon-sm" />}>
+            <XIcon />
+            <span className="sr-only">Close</span>
+          </DrawerClose>
+        )}
+      </DrawerContent>
+    )
+  }
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -101,6 +158,8 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 function SheetTitle({ className, ...props }: SheetPrimitive.Title.Props) {
+  const phone = React.useContext(PhoneContext)
+  if (phone) return <DrawerTitle className={className as string | undefined} {...(props as React.ComponentProps<typeof DrawerTitle>)} />
   return (
     <SheetPrimitive.Title
       data-slot="sheet-title"
@@ -117,6 +176,10 @@ function SheetDescription({
   className,
   ...props
 }: SheetPrimitive.Description.Props) {
+  const phone = React.useContext(PhoneContext)
+  if (phone) {
+    return <DrawerDescription className={cn("text-start text-pretty", className as string | undefined)} {...(props as React.ComponentProps<typeof DrawerDescription>)} />
+  }
   return (
     <SheetPrimitive.Description
       data-slot="sheet-description"

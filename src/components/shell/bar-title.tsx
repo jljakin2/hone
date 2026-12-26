@@ -10,7 +10,18 @@ const tailLetters = 12;
  * middle, so its start and its end both stay readable. With `follow` it reads
  * the page's own title field as the writer types in it.
  */
-export function BarTitle({ title, untitled = "Untitled", follow }: { title: string; untitled?: string; follow?: string }) {
+export function BarTitle({
+  title,
+  untitled = "Untitled",
+  follow,
+  cut = "middle",
+}: {
+  title: string;
+  untitled?: string;
+  follow?: string;
+  /** Where a title too long for the bar gives way. A sentence, such as an essay's claim, is cut at its end: cut in the middle it breaks inside a word. */
+  cut?: "middle" | "end";
+}) {
   const [typed, setTyped] = useState<{ from: string; text: string } | null>(null);
   useEffect(() => {
     if (!follow) return;
@@ -27,7 +38,7 @@ export function BarTitle({ title, untitled = "Untitled", follow }: { title: stri
   // What was typed stands until the server sends a title of its own.
   const text = (typed?.from === title ? typed.text : title).trim();
   if (!text) return <span className="truncate font-normal text-muted-foreground">{untitled}</span>;
-  const split = text.length > tailLetters * 2;
+  const split = cut === "middle" && text.length > tailLetters * 2;
   return (
     <span className="flex min-w-0" title={text}>
       <span className="sr-only">{text}</span>

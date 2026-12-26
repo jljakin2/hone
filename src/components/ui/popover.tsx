@@ -26,7 +26,7 @@ function PopoverContent({
     PopoverPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "anchor"
   > & {
-    /** Holds a list that brings its own padding, such as a command list: none here. */
+    /** Without padding, for content that is a surface of its own or brings its own, such as a card or a command list. */
     flush?: boolean
   }) {
   return (

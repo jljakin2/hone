@@ -1,11 +1,15 @@
 "use client";
 
-import { cn } from "@/lib/utils";
-import { useId, useRef, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 
 import { KeptAside } from "@/components/saving/kept-aside";
-import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { brainDumpMax } from "@/lib/pieces/piece-input";
 import { useKept } from "@/lib/use-kept";
@@ -13,17 +17,33 @@ import { useKept } from "@/lib/use-kept";
 import { typingPause } from "./paragraph-editor";
 import { dumpStore } from "./piece-store";
 
+/** What the essay's menu says of the brain dump while its panel is closed: all saved, words still to save, or a save that is not going through. */
+export type DumpState = "saved" | "unsaved" | "failing";
+
 /**
  * The writer's brain dump for this piece: a long, messy text, pasted or typed,
- * kept exactly as it is. It opens beside any step without leaving it. Hone
- * never changes it and makes nothing from it.
+ * kept exactly as it is. It opens from the essay's menu, beside any step,
+ * without leaving it. Hone never changes it and makes nothing from it.
  *
  * Every change is kept on this device at once and sent a moment after typing
  * stops, so nothing typed offline or just before leaving is lost. Words past
  * the limit stay in the field, never cut, and the server takes them once the
  * writer makes the text shorter.
  */
-export function BrainDump({ pieceId, text }: { pieceId: string; text: string }) {
+export function BrainDump({
+  pieceId,
+  text,
+  open,
+  onOpenChange,
+  onState,
+}: {
+  pieceId: string;
+  text: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Told whenever what the menu should say of it changes. */
+  onState?: (state: DumpState) => void;
+}) {
   const kept = useKept(dumpStore, pieceId, { text }, typingPause);
   const value = kept.value.text;
   const id = useId();
@@ -32,19 +52,23 @@ export function BrainDump({ pieceId, text }: { pieceId: string; text: string }) 
   const waiting = useSyncExternalStore(dumpStore.onRetrying, () => dumpStore.isRetrying(pieceId) || dumpStore.isUnkept(pieceId), () => false);
 
   const over = value.length - brainDumpMax;
-  const failing = over > 0 || waiting || Boolean(kept.refusal);
+  // Words that cannot go as they are need the writer; words still on their way do not.
+  const state: DumpState = over > 0 || kept.refusal ? "failing" : waiting ? "unsaved" : "saved";
+  const tell = useRef(onState);
+  useEffect(() => {
+    tell.current = onState;
+  });
+  useEffect(() => tell.current?.(state), [state]);
 
   return (
-    <Sheet onOpenChange={(open) => !open && kept.flush()}>
-      <SheetTrigger render={<Button variant="muted" size="xs" />}>
-        Brain dump
-        {failing && (
-          <>
-            <span aria-hidden="true" className={cn("size-1.5 rounded-full", over > 0 || kept.refusal ? "bg-destructive" : "bg-muted-foreground")} />
-            <span className="sr-only">(not saved yet)</span>
-          </>
-        )}
-      </SheetTrigger>
+    <Sheet
+      drawerOnPhone
+      open={open}
+      onOpenChange={(next) => {
+        onOpenChange(next);
+        if (!next) kept.flush();
+      }}
+    >
       <SheetContent
         className="data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
         // Back where the writer left off: the caret after the last word.

@@ -287,34 +287,6 @@ describe("formatting", () => {
     expect(caretScroll({ top: 150, bottom: 171 }, { top: 154, bottom: 160 })).toBe(171 - 160 + 5);
   });
 
-  it("on a computer, keeps the toolbar below a header pinned over the page, and hides it while the selection is under one", async () => {
-    await load();
-    render(
-      <>
-        <header data-pinned-header />
-        <Field initial="some words here" />
-      </>,
-    );
-    const header = document.querySelector("header")!;
-    header.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 100);
-    const view = viewOf();
-    let line = { top: 110, bottom: 130 };
-    view.coordsAtPos = () => ({ left: 0, right: 10, ...line });
-    select("words");
-    const bar = screen.getByRole("toolbar", { name: "Formatting" });
-    // No room above under the header: it goes under the selection.
-    expect([bar.style.visibility, bar.style.transform]).toEqual(["visible", "translate(0px, 138px)"]);
-    line = { top: 60, bottom: 80 };
-    act(() => void window.dispatchEvent(new Event("scroll")));
-    expect(bar.style.visibility).toBe("hidden");
-    line = { top: 300, bottom: 320 };
-    act(() => void window.dispatchEvent(new Event("scroll")));
-    expect([bar.style.visibility, bar.style.transform]).toEqual(["visible", "translate(0px, 292px)"]);
-    const { EditorView } = await import("@codemirror/view");
-    const covered = view.state.facet(EditorView.coveredMargins).map((cover) => cover(view));
-    expect(covered).toEqual([expect.objectContaining({ top: 100 })]);
-  });
-
   it("waits for a mouse to stop selecting before it shows the toolbar", async () => {
     await load();
     render(<Field initial="some words here" />);

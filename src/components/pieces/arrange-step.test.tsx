@@ -15,7 +15,7 @@ vi.mock("./arrange", () => ({
   Arrange: (props: object) => <pre data-testid="arrange">{JSON.stringify(props)}</pre>,
 }));
 
-const { ArrangeSkeleton, ArrangeStep } = await import("./arrange-step");
+const { ArrangeStep } = await import("./arrange-step");
 
 afterEach(cleanup);
 
@@ -52,12 +52,4 @@ describe("ArrangeStep", () => {
       arrows: [],
     });
   });
-});
-
-describe("ArrangeSkeleton", () => {
-  it("holds the shape of the arrange step while loading", () => {
-    const { container } = render(<ArrangeSkeleton />);
-    expect(container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(6);
-  });
-
 });

@@ -109,6 +109,9 @@
      bar, a list row, a control or menu item, a group's heading, and the mark
      or icon that leads a row. */
   --spacing-bar: 3rem;
+  /* Where the page starts under the bar: an essay's bar grows by a row when
+     there is something to read about the save (components/saving). */
+  --spacing-under-bar: calc(var(--spacing-bar) + var(--bar-line, 0px));
   --spacing-row: 2.25rem;
   --spacing-control: 2rem;
   --spacing-touch: 2.75rem;
@@ -248,6 +251,50 @@
   /* Selected words, in the theme's own ink rather than the browser's blue. */
   ::selection {
     background-color: color-mix(in oklab, var(--foreground) 16%, transparent);
+  }
+}
+
+/* An essay's page, on Ideas and on Write: one centred column at the measure a
+   note's page uses, read from the room the page has, not from the window.
+   620px at 17px; from 64rem of page, 18px; from 90rem (a 2000px screen with
+   the sidebar open), 700px of words at 20px. */
+/* Where an essay's step starts under the bar when it is a list, not the column: the same line the column starts on. */
+@utility essay-top {
+  padding-top: var(--spacing-step-5);
+  @container essay (min-width: 52rem) {
+    padding-top: var(--spacing-step-7);
+  }
+  @container essay (min-width: 90rem) {
+    padding-top: 4rem;
+  }
+}
+
+@utility essay-column {
+  max-width: 38.75rem;
+  padding-inline: 1.25rem;
+  padding-top: var(--spacing-step-5);
+  @container essay (min-width: 52rem) {
+    padding-top: var(--spacing-step-7);
+  }
+  @container essay (min-width: 64rem) {
+    max-width: 41.25rem;
+    --reading-size: 1.125rem;
+    --reading-leading: 1.7;
+  }
+  @container essay (min-width: 90rem) {
+    max-width: 46.25rem;
+    padding-top: 4rem;
+    --reading-size: 1.25rem;
+    --reading-leading: 1.65;
+  }
+}
+
+/* The column beside an open panel, which stands 20rem wide at the page's right
+   edge: where the two would meet, the column steps aside by just that much,
+   and never past the page's left edge. A phone's panel is a drawer over the page. */
+@utility beside-panel {
+  @variant md {
+    translate: max(calc((100% - 100cqw) / 2), min(0px, calc((100cqw - 100%) / 2 - 20rem))) 0;
   }
 }
 

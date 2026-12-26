@@ -8,7 +8,7 @@ import { isKind } from "@/lib/notes/kinds";
 import { signedInClient, workspaceId } from "@/lib/supabase/signed-in";
 
 import { brainDumpMax, claimMax, ideaMax, parseClaim, parseIdea } from "./piece-input";
-import type { GatheredNote } from "./queries";
+import { type FoundNote, noteTextColumns, noteWords } from "./queries";
 
 export type StartState = { error?: string };
 export type PieceResult = { error?: string };
@@ -261,6 +261,18 @@ export async function removeGatheredNote(pieceId: string, noteId: string): Promi
 
 const findMax = 8;
 
+const lineMax = 160;
+
+/** How a note starts: the first line of its words, without the marks Markdown puts round them. */
+function firstLine(words: string): string {
+  const line = words.split("\n").find((one) => one.trim() !== "") ?? "";
+  return line
+    .replace(/^\s*(?:#{1,6}|[-*+>]|\d+[.)])\s+/, "")
+    .replace(/[*_`]+/g, "")
+    .trim()
+    .slice(0, lineMax);
+}
+
 /**
  * The writer's own notes whose title holds what they typed, without the notes
  * to leave out. Those are taken out before keeping the first few, so a note
@@ -269,7 +281,7 @@ const findMax = 8;
 export async function findNotes(
   rawQuery: string,
   leaveOutIds: string[] = [],
-): Promise<{ notes: GatheredNote[]; leftOut: boolean }> {
+): Promise<{ notes: FoundNote[]; leftOut: boolean }> {
   const query = rawQuery.trim().slice(0, titleMax);
   if (!query) return { notes: [], leftOut: false };
   const leaveOut = new Set(leaveOutIds.filter(isUuid).map((id) => id.toLowerCase()));
@@ -277,14 +289,35 @@ export async function findNotes(
   const supabase = await signedInClient();
   const { data, error } = await supabase
     .from("notes")
-    .select("id, title, kind")
+    .select(`id, kind, ${noteTextColumns}`)
     .ilike("title", titlePattern(query))
     .order("title")
     .limit(findMax + leaveOut.size);
   if (error) throw error;
   const kept = data.filter((note) => !leaveOut.has(note.id));
   return {
-    notes: kept.slice(0, findMax).map((note) => ({ ...note, kind: isKind(note.kind) ? note.kind : null })),
+    notes: kept.slice(0, findMax).map((note) => ({
+      id: note.id,
+      title: note.title,
+      source: note.source,
+      kind: isKind(note.kind) ? note.kind : null,
+      line: firstLine(noteWords(note)),
+    })),
     leftOut: kept.length < data.length,
   };
+}
+
+const linesMax = 60;
+
+/**
+ * The source and the first line of the writer's own notes, by id, for a list
+ * that has only their titles: a title alone seldom says which note it is.
+ */
+export async function noteLines(ids: string[]): Promise<Record<string, { source: string | null; line: string }>> {
+  const wanted = [...new Set(ids.filter(isUuid).map((id) => id.toLowerCase()))].slice(0, linesMax);
+  if (!wanted.length) return {};
+  const supabase = await signedInClient();
+  const { data, error } = await supabase.from("notes").select(`id, ${noteTextColumns}`).in("id", wanted);
+  if (error) throw error;
+  return Object.fromEntries(data.map((note) => [note.id, { source: note.source, line: firstLine(noteWords(note)) }]));
 }

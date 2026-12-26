@@ -8,8 +8,14 @@ const textareaVariants = cva(
     variants: {
       variant: {
         default: "text-base md:text-sm",
-        // Writing on the page: no fill, and the type of the text around it.
-        page: "dark:bg-transparent",
+        // Writing on the page: the words alone, in the type of the text around them, with no box.
+        page: "min-h-0 resize-none rounded-none border-0 px-0 py-0 dark:bg-transparent focus-visible:ring-0",
+        // One more line written on the page, such as another try at a sentence: the page's type with no box, and a thumb tall on a phone.
+        try: "min-h-0 resize-none rounded-none border-0 px-0 py-0 dark:bg-transparent focus-visible:ring-0 max-md:py-step-2",
+        // An essay's claim at the head of its page: the display role, wrapping, with no box.
+        claim: "min-h-0 resize-none rounded-none border-0 px-0 py-0 text-title text-balance dark:bg-transparent focus-visible:ring-0 md:text-display",
+        // One line of a list the writer types into, such as an idea: as tall as its row, so a thumb anywhere on the row lands in it. The row around it shows focus.
+        line: "min-h-0 resize-none rounded-none border-0 px-0 py-step-3 leading-snug dark:bg-transparent focus-visible:ring-0 md:py-step-2",
         // A note's words on its page: plain text at reading size, growing with what is typed.
         bare: "min-h-0 resize-none rounded-none border-0 px-0 py-0 dark:bg-transparent focus-visible:ring-0",
         // A page's own title, edited in place: a heading that wraps, with no box.

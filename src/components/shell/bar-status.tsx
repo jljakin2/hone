@@ -17,10 +17,21 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-/** Says something in the bar, or with null takes it away. */
-export function showStatus(status: Status | null) {
-  current = status;
+/**
+ * Says something in the bar, or with null takes it away. Given a function, it
+ * says what that makes of what the bar says now: so a list can take its own
+ * line away without taking another's.
+ */
+export function showStatus(status: Status | null | ((said: Status | null) => Status | null)) {
+  const next = typeof status === "function" ? status(current) : status;
+  if (next === current) return;
+  current = next;
   for (const listener of listeners) listener();
+}
+
+/** What the bar would say now, for a page that says it somewhere else: an essay's bar has no room for it. */
+export function useStatus() {
+  return useSyncExternalStore(subscribe, () => current, () => null);
 }
 
 /** Puts the cursor on the bar's Undo, if one is offered. False when none is. */

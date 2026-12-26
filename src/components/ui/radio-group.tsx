@@ -14,7 +14,12 @@ function RadioGroup({ className, ...props }: RadioGroupPrimitive.Props) {
   )
 }
 
-function RadioGroupItem({ className, ...props }: RadioPrimitive.Root.Props) {
+// `unseen` is for a group whose rows show which is chosen themselves: the
+// control stays in the page for the keyboard and a screen reader, undrawn.
+function RadioGroupItem({ className, unseen = false, ...props }: RadioPrimitive.Root.Props & { unseen?: boolean }) {
+  if (unseen) {
+    return <RadioPrimitive.Root data-slot="radio-group-item" className={cn("peer sr-only", className)} {...props} />
+  }
   return (
     <RadioPrimitive.Root
       data-slot="radio-group-item"

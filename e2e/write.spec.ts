@@ -119,10 +119,13 @@ test("A14 a writer types under each point in the board's order, keeps every try 
   await selectIn(field, 13, 32);
   await field.press("Backspace");
   await hasWords(field, "First draft. Last one.");
-  await expect(point(page, "Show the draft").getByText("Taken out (1)")).toBeVisible();
+  // The paragraph says what was taken out, and the bar offers it back at once.
+  const marker = point(page, "Show the draft").getByRole("button", { name: "1 taken out" });
+  await expect(marker).toBeVisible();
+  await expect(page.getByText("Sentence taken out")).toBeVisible();
   await saved(page, "Show the draft");
   await page.reload();
-  await point(page, "Show the draft").getByText("Taken out (1)").click();
+  await marker.click();
   const taken = point(page, "Show the draft").getByRole("list", { name: "Taken out" });
   await expect(taken).toContainText("The middle, again.");
   await expect(taken).toContainText("3 tries");
@@ -246,7 +249,7 @@ test("A20 Cmd or Ctrl+[ mid-sentence saves the words before going back, ] comes 
   await page.context().setOffline(true);
   await page.keyboard.type("nce. Kept offline.");
   await page.keyboard.press("ControlOrMeta+BracketLeft");
-  await expect(page.getByText("Offline. Your words are kept on this device.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Offline. Your words are kept on this device." })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+BracketLeft");
   await page.waitForTimeout(1000);
   await expect(page).toHaveURL(new RegExp(`/pieces/${pieceId}/write$`));

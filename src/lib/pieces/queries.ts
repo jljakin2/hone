@@ -1,5 +1,7 @@
 import { isKind, type Kind } from "@/lib/notes/kinds";
 import type { createClient } from "@/lib/supabase/server";
+import { withoutLinks } from "@/lib/vault/parse";
+import { splitScaffold } from "@/lib/vault/scaffold";
 
 import type { BoardArrow } from "./board-order";
 import type { Paragraph, Sentence } from "./sentences";
@@ -22,6 +24,8 @@ export type PieceSummary = {
 export type Idea = { id: string; body: string };
 
 export type GatheredNote = { id: string; title: string; kind: Kind | null };
+/** A note found for a list to pick from, with what tells it from its neighbours: where it is from and how it starts. */
+export type FoundNote = GatheredNote & { source?: string | null; line?: string };
 /** A note with the ids of its tags. */
 export type TaggedNote = GatheredNote & { tagIds: string[] };
 
@@ -75,6 +79,21 @@ export async function listPieces(
     step: stepOf({ noteCount: countOf(row.notes), cardCount: countOf(row.cards), paragraphCount: countOf(row.paragraphs) }),
     doneAt: row.done_at,
   }));
+}
+
+/** The furthest step a piece has anything in: where the writer left off. Null when it is not the writer's to see. */
+export async function getPieceStep(supabase: Client, id: string): Promise<Step | null> {
+  const { data, error } = await supabase
+    .from("pieces")
+    .select(
+      "notes:piece_notes(count), cards:board_cards!board_cards_piece_id_workspace_id_fkey(count), paragraphs:piece_paragraphs!piece_paragraphs_piece_id_workspace_id_fkey(count)",
+    )
+    .eq("id", id)
+    .maybeSingle()
+    .overrideTypes<{ notes: Count; cards: Count; paragraphs: Count } | null, { merge: false }>();
+  if (error) throw error;
+  if (!data) return null;
+  return stepOf({ noteCount: countOf(data.notes), cardCount: countOf(data.cards), paragraphCount: countOf(data.paragraphs) });
 }
 
 /** Whether the writer has any piece at all, done or not. */
@@ -281,10 +300,31 @@ export async function getParagraph(supabase: Client, paragraphId: string): Promi
   return data && paragraphFrom(data);
 }
 
-/** The bodies of these notes, by id, to read beside the page. */
+type NoteText = { title: string; body: string | null; source: string | null; source_path: string | null; scaffold: string | null };
+
+/** What a card needs of a note to show its words. */
+export const noteTextColumns = "title, body, source, source_path, scaffold";
+
+/**
+ * A note's words as a card beside the page shows them: without the lines a
+ * vault file opens and closes with, as its own page cuts them
+ * (lib/vault/scaffold.ts), and with its links as plain words. Nothing stored
+ * changes.
+ */
+export function noteWords(note: NoteText): string {
+  const { visible } = splitScaffold(note.body ?? "", {
+    title: note.title ?? "",
+    source: note.source ?? "",
+    fromVault: Boolean(note.source_path),
+    shape: note.scaffold,
+  });
+  return withoutLinks(visible).text;
+}
+
+/** The words of these notes, by id, to read beside the page. */
 export async function getNoteBodies(supabase: Client, ids: string[]): Promise<Map<string, string>> {
   if (!ids.length) return new Map();
-  const { data, error } = await supabase.from("notes").select("id, body").in("id", ids);
+  const { data, error } = await supabase.from("notes").select(`id, ${noteTextColumns}`).in("id", ids);
   if (error) throw error;
-  return new Map(data.map((note) => [note.id, note.body]));
+  return new Map(data.map((note) => [note.id, noteWords(note)]));
 }

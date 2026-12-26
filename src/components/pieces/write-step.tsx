@@ -5,6 +5,8 @@ import { getBoard, getNoteBodies, getParagraphs } from "@/lib/pieces/queries";
 import { itemKey, type WriteItem } from "@/lib/pieces/write-points";
 import { createClient } from "@/lib/supabase/server";
 
+import { ClaimSkeleton } from "./claim-field";
+import { EssayPage } from "./essay-page";
 import { pieceFrom } from "./screens";
 import { Write, type WriteParagraph } from "./write";
 
@@ -43,6 +45,7 @@ export async function WriteStep({ params }: { params: Promise<{ id: string }> })
     <Write
       key={piece.id}
       pieceId={piece.id}
+      claim={piece.claim}
       items={items}
       cards={board.cards}
       arrows={board.arrows}
@@ -53,21 +56,20 @@ export async function WriteStep({ params }: { params: Promise<{ id: string }> })
   );
 }
 
+/** The page's place while it loads: the claim's line and a few lines of prose, in the column they will be in. */
 export function WriteSkeleton() {
   return (
-    <div aria-hidden="true" className="grid grid-cols-1 gap-8 lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[13rem_minmax(0,1fr)_18rem]">
-      <div className="hidden flex-col gap-2 lg:flex">
-        <Skeleton className="h-4 w-12" />
-        {[0, 1, 2].map((row) => (
-          <Skeleton key={row} className="h-6 w-full" />
+    <EssayPage>
+      <div aria-hidden="true" className="flex flex-col gap-step-5">
+        <ClaimSkeleton />
+        {[0, 1, 2].map((paragraph) => (
+          <div key={paragraph} className="flex flex-col gap-step-3 pb-step-5">
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-11/12" />
+            <Skeleton className="h-4 w-2/3" />
+          </div>
         ))}
       </div>
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
-        {[0, 1].map((row) => (
-          <Skeleton key={row} className="h-28 w-full" />
-        ))}
-      </div>
-      <Skeleton className="hidden h-40 w-full xl:block" />
-    </div>
+    </EssayPage>
   );
 }

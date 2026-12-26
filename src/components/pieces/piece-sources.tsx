@@ -6,7 +6,13 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { pageLabel } from "@/lib/notes/source";
 import type { SourcedNote } from "@/lib/pieces/queries";
 import { sourcesText, type SourceGroup } from "@/lib/pieces/sources";
@@ -19,17 +25,21 @@ const copiedFor = 2000;
 /**
  * Where the essay's gathered notes came from: each source the writer gave a
  * note, A to Z, with the notes under it and their pages, then the notes with
- * no source yet. It opens beside any step. The list copies as plain text.
+ * no source yet. It opens from the essay's menu, beside any step. The list copies as plain text.
  * Hone only puts the writer's own sources in order; it writes no citation.
  */
 export function PieceSources({
   pieceId,
   groups,
   unsourced,
+  open,
+  onOpenChange,
 }: {
   pieceId: string;
   groups: SourceGroup[];
   unsourced: SourcedNote[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -48,8 +58,7 @@ export function PieceSources({
   }
 
   return (
-    <Sheet>
-      <SheetTrigger render={<Button variant="muted" size="xs" />}>Sources</SheetTrigger>
+    <Sheet drawerOnPhone open={open} onOpenChange={onOpenChange}>
       <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
         <SheetHeader>
           <SheetTitle>Sources</SheetTitle>
@@ -58,7 +67,7 @@ export function PieceSources({
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4">
           {groups.length > 0 && (
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={() => void copyList()} aria-describedby={statusId}>
+              <Button variant="outline" size="tap" onClick={() => void copyList()} aria-describedby={statusId}>
                 {copy === "copied" ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
                 Copy sources
               </Button>
@@ -110,7 +119,7 @@ function NoteRow({ href, title, page }: { href: string; title: string; page: str
     <li>
       <Link
         href={href}
-        className="flex items-baseline gap-2 rounded-md px-2 py-1.5 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex min-h-touch items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-0 md:items-baseline"
       >
         <span className="min-w-0 flex-1 truncate">{title}</span>
         {page && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{pageLabel(page)}</span>}

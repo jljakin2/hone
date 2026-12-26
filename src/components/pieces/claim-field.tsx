@@ -4,6 +4,7 @@ import { useId, useSyncExternalStore } from "react";
 
 import { KeptAside } from "@/components/saving/kept-aside";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { claimMax } from "@/lib/pieces/piece-input";
 import { useKept } from "@/lib/use-kept";
@@ -26,10 +27,13 @@ export const oneLine = (value: string) => value.replace(/[\r\n]+/g, " ");
 const claimPause = 1500;
 
 /**
- * The working claim, editable in place on every step. There is no save step:
- * every change is kept on this device at once and sent behind it, so a claim
- * typed offline or just before leaving is never lost. If the claim changed
- * somewhere else meanwhile, that one is shown and this device's waits beside it.
+ * The working claim, at the head of the page on Ideas and on Write, where it is
+ * the essay's own first line, and edited in place. The bar carries it on every
+ * step. There is no save step: every change is kept on this device at once and
+ * sent behind it, so a claim typed offline or just before leaving is never
+ * lost. If the claim changed somewhere else meanwhile, that one is shown and
+ * this device's waits beside it. The line under it is always there, so nothing
+ * moves when a save is refused.
  */
 export function ClaimField({ pieceId, claim, autoFocus }: { pieceId: string; claim: string; autoFocus?: boolean }) {
   const kept = useKept(claimStore, pieceId, { claim }, claimPause);
@@ -40,20 +44,15 @@ export function ClaimField({ pieceId, claim, autoFocus }: { pieceId: string; cla
   const interactive = useSyncExternalStore(subscribeToNothing, onClient, onServer);
 
   return (
-    <div className="flex flex-col gap-0.5">
-      <div className="flex items-baseline justify-between gap-3">
-        <Label htmlFor={id}>
-          <span className="text-xs text-muted-foreground">Claim</span>
-        </Label>
-        {/* Saving is said in one place for the whole app; only what needs the writer here is said here. */}
-        <p id={statusId} role="alert" className="text-xs text-destructive text-pretty empty:hidden">
-          {kept.refusal}
-        </p>
-      </div>
+    <div className="flex flex-col">
+      <Label htmlFor={id} className="sr-only">
+        Claim
+      </Label>
       <Textarea
         id={id}
         name="claim"
         rows={1}
+        variant="claim"
         autoFocus={autoFocus}
         value={kept.value.claim}
         readOnly={!interactive}
@@ -68,13 +67,28 @@ export function ClaimField({ pieceId, claim, autoFocus }: { pieceId: string; cla
           }
         }}
         onBlur={kept.flush}
-        className={claimFieldClass}
       />
+      {/* Saving is said in one place for the whole app; only what needs the writer here is said here. */}
+      <p id={statusId} role="alert" className="h-4 truncate text-caption text-destructive text-pretty">
+        {kept.refusal}
+      </p>
       {kept.aside.map((words, i) => (
         <KeptAside key={i} what="The claim" onUse={() => kept.takeAside(words)} onDrop={() => kept.dropAside(words)}>
           {words.claim}
         </KeptAside>
       ))}
+    </div>
+  );
+}
+
+/** The claim's place while the essay loads: one line of its size, and the line under it. */
+export function ClaimSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex flex-col">
+      <div className="flex h-7 items-center md:h-8.5">
+        <Skeleton className="h-5 w-2/3 md:h-6" />
+      </div>
+      <div className="h-4" />
     </div>
   );
 }

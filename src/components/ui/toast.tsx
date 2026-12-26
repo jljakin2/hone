@@ -103,7 +103,6 @@ function ToastClose({
   return (
     <ToastPrimitive.Close
       data-slot="toast-close"
-      aria-label="Dismiss"
       render={render}
       className={cn("relative shrink-0 after:absolute after:-inset-2 after:content-[''] max-md:size-11", className)}
       {...props}
@@ -113,20 +112,54 @@ function ToastClose({
   )
 }
 
-function ToastList() {
+// What closing a toast is called: "Dismiss", unless the toast was raised with `data.dismiss`.
+function dismissLabel(data: unknown) {
+  const said = typeof data === "object" && data !== null && "dismiss" in data ? data.dismiss : undefined
+  return typeof said === "string" ? said : "Dismiss"
+}
+
+// `apart` lays the toasts out one above the other at all times, each with its
+// own action in reach, where the default shows the newest and fans the rest
+// out on hover: for a stack whose toasts each hold an Undo.
+function ToastList({ apart }: { apart: boolean }) {
   const { toasts } = ToastPrimitive.useToastManager()
-  return toasts.map((item) => (
-    <Toast key={item.id} toast={item}>
-      <ToastContent>
+  // Past the provider's limit the oldest are kept but not shown: laid apart, the stack says how many.
+  const shown = toasts.filter((item) => !item.limited && item.transitionStatus !== "ending")
+  const more = toasts.filter((item) => item.limited).length
+  // The same as the toasts' own `--gap`.
+  const gap = 12
+  const list = toasts.map((item) => (
+    <Toast
+      key={item.id}
+      toast={item}
+      className={cn(
+        apart &&
+          "h-(--toast-height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(var(--offset-y))] motion-reduce:[transform:translateY(var(--offset-y))]!"
+      )}
+    >
+      <ToastContent className={cn(apart && "data-behind:opacity-100")}>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <ToastTitle />
           <ToastDescription />
         </div>
         <ToastAction />
-        <ToastClose />
+        <ToastClose aria-label={dismissLabel(item.data)} />
       </ToastContent>
     </Toast>
   ))
+  if (!apart || more === 0) return list
+  return (
+    <>
+      {list}
+      <p
+        data-slot="toast-more"
+        className="pointer-events-none absolute inset-s-1/2 w-fit -translate-x-1/2 rounded-full bg-popover px-2.5 py-1 text-xs text-muted-foreground tabular-nums shadow-lg ring-1 ring-foreground/10 rtl:translate-x-1/2"
+        style={{ bottom: shown.reduce((sum, item) => sum + (item.height ?? 0) + gap, 0) }}
+      >
+        +{more} more
+      </p>
+    </>
+  )
 }
 
 /** Around the part of the app that raises toasts with `toast.add()`. Put a `ToastStack` inside it, where they should show. */
@@ -135,15 +168,18 @@ function Toaster({ toastManager = toast, ...props }: ToastPrimitive.Provider.Pro
 }
 
 /** The toasts, at the foot of the column this is the last thing in. */
-function ToastStack(props: ToastPrimitive.Viewport.Props) {
+function ToastStack({ apart = false, ...props }: ToastPrimitive.Viewport.Props & { apart?: boolean }) {
   return (
     <ToastViewport {...props}>
-      <ToastList />
+      <ToastList apart={apart} />
     </ToastViewport>
   )
 }
 
+/** The toasts now up, for a part of the page that has to stand clear of them. Inside a `Toaster`. */
+const useToasts = () => ToastPrimitive.useToastManager().toasts
+
 /** A stack of toasts of its own, for a `Toaster` that shows them somewhere the shared one is not. */
 const createToasts = ToastPrimitive.createToastManager
 
-export { Toaster, ToastStack, createToasts, toast }
+export { Toaster, ToastStack, createToasts, toast, useToasts }

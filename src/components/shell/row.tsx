@@ -103,6 +103,7 @@ export function Rows({
   now,
   onOpen,
   onRemove,
+  removal,
   actions,
   opening,
   margin = true,
@@ -119,6 +120,8 @@ export function Rows({
   onOpen?: (id: string) => void;
   /** Deletes a row marked removable. */
   onRemove?: (item: RowItem) => void;
+  /** What removing a row is called and drawn as, where it is not a delete: taking a primitive out of an essay. */
+  removal?: { label: string; icon: React.ReactNode };
   /** What else a row's menu does. */
   actions?: (item: RowItem) => RowAction[];
   /** The row being opened, held pressed until its page comes. */
@@ -199,6 +202,10 @@ export function Rows({
   }
 
   const own = menu ? (actions?.(menu.item) ?? []) : [];
+  // A list with no dates keeps no column for them.
+  const dated = sections.some((section) =>
+    section.items.some((item) => item.at),
+  );
 
   return (
     <div
@@ -281,7 +288,7 @@ export function Rows({
           {section.label && (
             <h2
               id={`rows-${section.id}`}
-              className="sticky top-bar z-10 -ms-8 -me-step-2 flex h-heading items-center gap-step-2 bg-background ps-8 pe-step-2 text-caption font-medium text-muted-foreground"
+              className="sticky top-under-bar z-10 -ms-8 -me-step-2 flex h-heading items-center gap-step-2 bg-background ps-8 pe-step-2 text-caption font-medium text-muted-foreground"
             >
               {section.label}
               <span className="font-normal tabular-nums">{section.items.length}</span>
@@ -338,14 +345,16 @@ export function Rows({
                       )}
                     </span>
                   )}
-                  <time
-                    dateTime={item.at}
-                    title={item.at ? whenInFull(item.at) : undefined}
-                    suppressHydrationWarning
-                    className="shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums pointer-fine:group-focus-within/row:invisible pointer-fine:group-hover/row:invisible pointer-fine:group-data-held/row:invisible md:w-20"
-                  >
-                    {item.at ? when(item.at, now) : ""}
-                  </time>
+                  {dated && (
+                    <time
+                      dateTime={item.at}
+                      title={item.at ? whenInFull(item.at) : undefined}
+                      suppressHydrationWarning
+                      className="shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums pointer-fine:group-focus-within/row:invisible pointer-fine:group-hover/row:invisible pointer-fine:group-data-held/row:invisible md:w-20"
+                    >
+                      {item.at ? when(item.at, now) : ""}
+                    </time>
+                  )}
                   {/* Over the date, under a pointer or the cursor. */}
                   <span className="absolute inset-y-0 end-step-1 z-10 hidden items-center gap-step-1 pointer-fine:group-focus-within/row:flex pointer-fine:group-hover/row:flex pointer-fine:group-data-held/row:flex">
                     {item.removable && onRemove && (
@@ -353,11 +362,13 @@ export function Rows({
                         type="button"
                         variant="row"
                         size="icon-sm"
-                        aria-label={`Delete ${item.title || "this"}`}
-                        title="Delete"
+                        aria-label={`${removal?.label ?? "Delete"} ${item.title || "this"}`}
+                        title={removal?.label ?? "Delete"}
                         onClick={() => remove(item)}
                       >
-                        <Trash2Icon aria-hidden="true" strokeWidth={1.5} />
+                        {removal?.icon ?? (
+                          <Trash2Icon aria-hidden="true" strokeWidth={1.5} />
+                        )}
                       </Button>
                     )}
                     <Button
@@ -498,9 +509,12 @@ export function Rows({
             {menu.item.removable && onRemove && (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onClick={() => remove(menu.item)}>
-                  <Trash2Icon aria-hidden="true" />
-                  Delete
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => remove(menu.item)}
+                >
+                  {removal?.icon ?? <Trash2Icon aria-hidden="true" />}
+                  {removal?.label ?? "Delete"}
                   <DropdownMenuShortcut>
                     <Keys keys="Mod-⌫" joined />
                   </DropdownMenuShortcut>
