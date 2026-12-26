@@ -2,17 +2,17 @@
 
 import { ChevronRightIcon, LayersIcon, MinusIcon, PlusIcon, ScanIcon, XIcon } from "lucide-react";
 import Link from "next/link";
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { type Filter, filterLabels, filters, type GraphTag, type Layer, layerLabels, layerOf, layers, passes, type PlacedItem, tally } from "@/lib/graph/graph";
 import { type Depth, depths, type Shared } from "@/lib/graph/steps";
+import { Picker } from "@/components/notes/picker";
 import { cn } from "@/lib/utils";
 
 import { LayerMark, ShapeMark } from "./shape";
@@ -65,25 +65,34 @@ export function LayersMenu({
   size: Size;
 }) {
   const id = useId();
+  const [open, setOpen] = useState(false);
   const counts = new Map<Layer, number>();
   for (const item of items) counts.set(layerOf(item), (counts.get(layerOf(item)) ?? 0) + 1);
   // A primitive with no kind is rare: its row is there only when one is.
   const rows = layers.filter((layer) => layer !== "plain" || counts.has(layer));
   const on = rows.filter((layer) => !off.has(layer)).length;
   return (
-    <Popover>
-      <div className={cn(panelClass, "shrink-0 p-1")}>
-        <Button render={<PopoverTrigger />} size={size === "tap" ? "tap" : "default"} variant="ghost">
-          <LayersIcon data-icon="inline-start" aria-hidden="true" className="text-muted-foreground" />
-          Layers
-          {on < rows.length && (
-            <span className="font-normal text-muted-foreground tabular-nums">
-              {on} of {rows.length}
-            </span>
-          )}
-        </Button>
-      </div>
-      <PopoverContent align="start" sideOffset={8} className="max-h-[calc(100dvh-8rem)] w-64 gap-1 overflow-y-auto">
+    <div className={cn(panelClass, "shrink-0 p-1")}>
+      {/* A popover by its button on a computer; on a phone the one sheet, in the place of an item's card if one is up. */}
+      <Picker
+        panel
+        open={open}
+        onOpenChange={setOpen}
+        title="Layers"
+        sideOffset={8}
+        className="max-h-[calc(100dvh-8rem)] w-64 gap-1 overflow-y-auto"
+        trigger={
+          <Button size={size === "tap" ? "tap" : "default"} variant="ghost">
+            <LayersIcon data-icon="inline-start" aria-hidden="true" className="text-muted-foreground" />
+            Layers
+            {on < rows.length && (
+              <span className="font-normal text-muted-foreground tabular-nums">
+                {on} of {rows.length}
+              </span>
+            )}
+          </Button>
+        }
+      >
         <ul aria-label="Layers">
           {rows.map((layer) => (
             <li key={layer}>
@@ -126,8 +135,8 @@ export function LayersMenu({
             </div>
           ))}
         </div>
-      </PopoverContent>
-    </Popover>
+      </Picker>
+    </div>
   );
 }
 

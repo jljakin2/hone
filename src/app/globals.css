@@ -379,6 +379,8 @@
    The control must be positioned (`relative` where it is not already). */
 @utility thumb {
   @media (pointer: coarse) {
+    /* Over the plain page around it, whose later parts would otherwise take the press. */
+    z-index: 1;
     &::after {
       content: "";
       position: absolute;

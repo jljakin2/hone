@@ -301,8 +301,9 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
       data-slot="sidebar-inset"
       className={cn(
         "bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ms-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ms-2 relative flex w-full flex-1 flex-col",
-        // On a phone: clear of the screen's cut corners, and of the dock at its foot (globals.css). Nothing on a computer.
-        "ps-(--safe-start) pe-(--safe-end) pb-(--dock-room)",
+        // On a phone: clear of the screen's cut corners, and of the dock at its foot or the keyboard over it
+        // (globals.css), so the page can always scroll its last line clear of them. Nothing on a computer.
+        "ps-(--safe-start) pe-(--safe-end) pb-(--foot-room)",
         className
       )}
       {...props}

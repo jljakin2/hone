@@ -91,7 +91,7 @@ export function InboxList({
             }
           >
             Thoughts you catch wait here until you file them.
-            <span className="max-md:hidden">
+            <span className="max-md:hidden pointer-coarse:hidden">
               {" "}
               Press <Kbd>N</Kbd> to catch one.
             </span>

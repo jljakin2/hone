@@ -46,6 +46,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
+import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { listHref, type ListQuery } from "@/lib/list-query";
 
@@ -642,6 +643,7 @@ export function BarAction({
   icon,
   keys,
   tight = false,
+  docked = false,
   ...props
 }: {
   label: string;
@@ -649,9 +651,11 @@ export function BarAction({
   keys?: string;
   /** In a bar that is short of room on a small computer screen too: the icon alone until the screen is wide. */
   tight?: boolean;
+  /** A phone's dock offers the same thing from every page (app-frame/phone-dock.tsx): there this is left out of the bar. */
+  docked?: boolean;
 } & Omit<React.ComponentProps<typeof Button>, "children">) {
   return (
-    <Button variant="action" size="bar-action" aria-label={label} aria-keyshortcuts={keys} className="md:ms-step-1" {...props}>
+    <Button variant="action" size="bar-action" aria-label={label} aria-keyshortcuts={keys} className={cn("md:ms-step-1", docked && "max-md:hidden")} {...props}>
       {icon}
       <span className={tight ? "max-lg:hidden" : "max-md:hidden"}>{label}</span>
       {keys && (

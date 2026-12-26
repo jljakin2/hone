@@ -28,14 +28,10 @@ import {
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { Picker } from "@/components/notes/picker";
 import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { SidePanel, usePanel } from "@/components/shell/side-panel";
 import { Button } from "@/components/ui/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { useIsMobile } from "@/hooks/use-mobile";
 
@@ -581,44 +577,32 @@ function Tools({
   const { zoomIn, zoomOut, zoomTo } = useReactFlow<CardNode>();
   const { zoom } = useViewport();
   const percent = Math.round(zoom * 100);
+  const [adding, setAdding] = useState(false);
   return (
     <div
       role="toolbar"
       aria-label="Board tools"
       className="flex items-center gap-step-1 rounded-xl border bg-popover p-step-1 text-popover-foreground shadow-md"
     >
-      <Popover>
-        <PopoverTrigger
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="tap"
-              aria-label={`Add card, ${tray.length} waiting`}
-            />
-          }
-        >
-          <StickyNoteIcon
-            aria-hidden="true"
-            strokeWidth={1.5}
-            data-icon="inline-start"
-          />
-          Add card
-          {tray.length > 0 && (
-            <span className="text-caption text-muted-foreground tabular-nums">
-              {tray.length}
-            </span>
-          )}
-        </PopoverTrigger>
-        <PopoverContent
-          side="top"
-          align="start"
-          sideOffset={12}
-          className="max-h-[min(24rem,60dvh)] w-72 overflow-y-auto"
-        >
-          <ArrangeTray items={tray} placed={placed} onPlace={onPlace} />
-        </PopoverContent>
-      </Popover>
+      {/* A popover over its button on a computer; on a phone the one sheet. */}
+      <Picker
+        panel
+        open={adding}
+        onOpenChange={setAdding}
+        title="Add card"
+        side="top"
+        sideOffset={12}
+        className="max-h-[min(24rem,60dvh)] w-72 overflow-y-auto"
+        trigger={
+          <Button type="button" variant="ghost" size="tap" aria-label={`Add card, ${tray.length} waiting`}>
+            <StickyNoteIcon aria-hidden="true" strokeWidth={1.5} data-icon="inline-start" />
+            Add card
+            {tray.length > 0 && <span className="text-caption text-muted-foreground tabular-nums">{tray.length}</span>}
+          </Button>
+        }
+      >
+        <ArrangeTray items={tray} placed={placed} onPlace={onPlace} />
+      </Picker>
       <Separator orientation="vertical" className="my-step-1" />
       <Button
         type="button"

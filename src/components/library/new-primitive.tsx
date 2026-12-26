@@ -14,7 +14,7 @@ import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
  */
 export function NewPrimitive() {
   return (
-    <BarAction label="New capture" icon={<PlusIcon aria-hidden="true" />} keys={appKeys.newNote.keys[0]} type="button" onClick={() => openCapture()} />
+    <BarAction docked label="New capture" icon={<PlusIcon aria-hidden="true" />} keys={appKeys.newNote.keys[0]} type="button" onClick={() => openCapture()} />
   );
 }
 
@@ -29,7 +29,7 @@ export function NoPrimitives() {
       }
     >
       The ideas, quotes, questions and stories you keep are listed here.
-      <span className="max-md:hidden">
+      <span className="max-md:hidden pointer-coarse:hidden">
         {" "}
         Press <Kbd>{appKeys.newNote.keys[0]}</Kbd> to start one.
       </span>

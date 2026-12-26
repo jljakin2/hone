@@ -87,6 +87,11 @@ function ToastDescription({ className, ...props }: ToastPrimitive.Description.Pr
   )
 }
 
+// A toast's buttons are pressed without taking the cursor out of the field the
+// writer is in: a phone's keyboard stays up, and Undo leaves the caret where
+// the restored words put it. The press is refused; the click still acts.
+const keepFocus = (event: React.SyntheticEvent) => event.preventDefault()
+
 function ToastAction({
   className,
   render = <Button variant="outline" size="sm" />,
@@ -94,7 +99,7 @@ function ToastAction({
 }: ToastPrimitive.Action.Props) {
   // On a phone the action is a full touch target.
   return (
-    <ToastPrimitive.Action data-slot="toast-action" render={render} className={cn("shrink-0 max-md:h-11 max-md:px-4", className)} {...props} />
+    <ToastPrimitive.Action data-slot="toast-action" render={render} className={cn("shrink-0 max-md:h-11 max-md:px-4", className)} onPointerDown={keepFocus} onMouseDown={keepFocus} {...props} />
   )
 }
 
@@ -108,6 +113,8 @@ function ToastClose({
       data-slot="toast-close"
       render={render}
       className={cn("relative shrink-0 after:absolute after:-inset-2 after:content-[''] max-md:size-11", className)}
+      onPointerDown={keepFocus}
+      onMouseDown={keepFocus}
       {...props}
     >
       <XIcon aria-hidden="true" />

@@ -92,9 +92,9 @@ export function SteppingStones({
           Stepping stones
         </h2>
         {near.length > 0 && !picking && (
-          <Button ref={pickButton} variant="muted" size="xs" onClick={() => setPicking(true)}
+          <Button ref={pickButton} variant="muted" size="xs" thumb onClick={() => setPicking(true)}
             // A thumb's height on a phone, without moving the lines around it.
-            className={cn("relative max-md:after:absolute max-md:after:-inset-y-2.5 max-md:after:inset-x-0", bare && "-ms-2")}
+            className={cn("relative", bare && "-ms-2")}
           >
             Pick two to start an atomic essay
           </Button>

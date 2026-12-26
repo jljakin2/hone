@@ -35,6 +35,8 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
   timeZone: "UTC",
 });
+// On a phone, where the line it stands in is short of room.
+const shortDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 /** Said here only when the server refused the words for good, and why. Whether they are saved is said in one place for the whole app. */
 function saveStatus(id: string): string | null {
@@ -278,7 +280,8 @@ export function NoteEditor({
       <div
         role="group"
         aria-label={`About this ${thing}`}
-        className="group/reveal mt-3 flex min-h-7 items-center gap-x-2.5 text-sm text-muted-foreground md:mt-4"
+        // On a phone the line wraps before any part of it is cut to a stub.
+        className="group/reveal mt-3 flex min-h-7 items-center gap-x-2.5 text-sm text-muted-foreground max-md:flex-wrap md:mt-4"
       >
         {isSource ? (
           // Its folder in the vault says what it is; there is nothing to pick.
@@ -301,11 +304,15 @@ export function NoteEditor({
         )}
         <Dot />
         <time dateTime={written} className="shrink-0">
-          {dateFormat.format(new Date(written))}
+          <span className="max-md:hidden">{dateFormat.format(new Date(written))}</span>
+          <span className="md:hidden">{shortDate.format(new Date(written))}</span>
         </time>
         {!isSource && (fields.kind !== "atomic_essay" || fields.source) && (
-          <>
-            <Dot />
+          // On a phone the source has the line under the date to itself: its name is whole, or cut at the screen's width.
+          <span className="flex min-w-0 items-center max-md:basis-full md:contents">
+            <span className="contents max-md:hidden">
+              <Dot />
+            </span>
             <SourcePicker
               source={fields.source}
               linked={linked}
@@ -318,7 +325,7 @@ export function NoteEditor({
               }}
               onPage={(sourcePage) => change({ sourcePage })}
             />
-          </>
+          </span>
         )}
       </div>
 

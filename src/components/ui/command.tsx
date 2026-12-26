@@ -85,7 +85,7 @@ function CommandInput({
   return (
     <div data-slot="command-input-wrapper" className={cn(variant === "default" && "p-1 pb-0")}>
       <InputGroup className={cn("h-8! rounded-lg!", // The inline field is the whole control where it stands, so on a phone it is a thumb tall.
-        variant === "default" ? "border-input/30 bg-input/30" : "border-transparent bg-transparent max-sm:h-11! dark:bg-transparent", " shadow-none! *:data-[slot=input-group-addon]:ps-2!")}>
+        variant === "default" ? "border-input/30 bg-input/30 max-md:h-11!" : "border-transparent bg-transparent max-sm:h-11! dark:bg-transparent", " shadow-none! *:data-[slot=input-group-addon]:ps-2!")}>
         <CommandPrimitive.Input
           data-slot="command-input"
           className={cn(
