@@ -77,15 +77,19 @@ export function PageBar({
     <header
       data-page-bar=""
       // A long title never widens the page: in a spread bar it is the first thing to give way.
-      className={cn("sticky top-0 z-20 flex h-bar shrink-0 items-center border-b bg-background", spread && "contain-inline-size")}
+      className={cn(
+        "sticky top-0 z-20 flex shrink-0 border-b bg-background",
+        spread ? "flex-col contain-inline-size" : "h-bar items-center",
+      )}
     >
-      <div className="absolute inset-y-0 start-0 z-10 flex items-center md:start-step-2">
+      <div className="absolute start-0 top-0 z-10 flex h-bar items-center md:start-step-2">
         <SidebarToggle />
       </div>
       <div
         className={cn(
-          "relative flex h-full min-w-0 items-center gap-step-2 pe-step-2",
-          spread ? "w-full ps-11 md:pe-step-3" : type === "canvas" ? "w-full ps-11" : cn(listColumn, wordsInset, "md:pe-step-5"),
+          "relative flex min-w-0 items-center gap-step-2 pe-step-2",
+          spread ? "h-bar w-full shrink-0 ps-11 md:pe-step-3" : "h-full",
+          spread ? "" : type === "canvas" ? "w-full ps-11" : cn(listColumn, wordsInset, "md:pe-step-5"),
         )}
       >
         {/* A list's name is short and never gives way; the title of what is open is long and does. */}
@@ -110,7 +114,7 @@ export function PageBar({
         {spread ? (
           // As wide as the title's side, so the views between them sit on the page's centre line.
           // What the list says, and offers to undo, is not in this bar: see `useStatus`. All is well is a mark here,
-          // and what the writer has to read about their words is a line under the bar.
+          // and what the writer has to read about their words is the row under these controls.
           <div className="flex min-w-0 flex-1 basis-0 items-center justify-end md:gap-step-1">
             <SaveStatus compact />
             {children}
@@ -129,6 +133,12 @@ export function PageBar({
           </div>
         )}
       </div>
+      {/* Where SaveStatus puts what has to be read. The bar grows by it and the page moves down, so it covers nothing. */}
+      {spread && (
+        <div className="grid grid-rows-[0fr] transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none has-[[data-line]]:grid-rows-[1fr]">
+          <div data-save-line="" className="min-h-0 overflow-hidden" />
+        </div>
+      )}
     </header>
   );
 }

@@ -9,23 +9,40 @@ import type { KeptNote } from "@/lib/tags/actions";
 /** How long the undo for a deleted or merged tag is offered. */
 export const undoFor = 8000;
 
-// The undo on offer, for Mod-Z. One at a time: a newer change takes its place.
-let offer: { toastId: string; run: () => void } | null = null;
+// The undos on offer, for Mod-Z, the newest last. One never takes another's place: each has its own toast and its own time.
+const offers: { toastId: string; run: () => void }[] = [];
 
-/** Says what was done in a toast, with an Undo that Mod-Z also presses. */
-export function offerUndo({ title, description, undo }: { title: React.ReactNode; description?: string; undo: () => void }) {
+function withdraw(toastId: string) {
+  const at = offers.findIndex((one) => one.toastId === toastId);
+  if (at >= 0) offers.splice(at, 1);
+}
+
+/**
+ * Says what was done in a toast, with an Undo that Mod-Z also presses.
+ * `dismiss` names the toast's close button when closing it gives something up.
+ */
+export function offerUndo({
+  title,
+  description,
+  undo,
+  dismiss,
+}: {
+  title: React.ReactNode;
+  description?: string;
+  undo: () => void;
+  dismiss?: string;
+}) {
   const run = () => {
     toast.close(toastId);
-    if (offer?.toastId === toastId) offer = null;
+    withdraw(toastId);
     undo();
   };
-  const toastId = toast.add({
+  const toastId: string = toast.add({
     title,
     description,
     timeout: undoFor,
-    onClose: () => {
-      if (offer?.toastId === toastId) offer = null;
-    },
+    data: { dismiss },
+    onClose: () => withdraw(toastId),
     actionProps: {
       onClick: run,
       children: (
@@ -36,19 +53,22 @@ export function offerUndo({ title, description, undo }: { title: React.ReactNode
       ),
     },
   });
-  offer = { toastId, run };
+  offers.push({ toastId, run });
   return toastId;
 }
 
-/** Mod-Z takes back the last delete or merge while its toast is up. */
+/** Mod-Z takes back the last delete or merge while its toast is up, then the one before it. */
 export function useUndoKey() {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (!offer || event.key.toLowerCase() !== "z" || !withMod(event)) return;
-      // In a field, Mod-Z undoes typing.
-      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable]")) return;
+      const newest = offers.at(-1);
+      if (!newest || event.key.toLowerCase() !== "z" || !withMod(event)) return;
+      // In a field, Mod-Z undoes typing: except in an empty one that says the cursor only rests there (`data-undo-through`).
+      const field = event.target instanceof HTMLElement ? event.target.closest("input, textarea, [contenteditable]") : null;
+      const resting = field instanceof HTMLTextAreaElement && field.dataset.undoThrough !== undefined && field.value === "";
+      if (field && !resting) return;
       event.preventDefault();
-      offer.run();
+      newest.run();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

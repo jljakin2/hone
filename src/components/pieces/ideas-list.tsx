@@ -176,6 +176,7 @@ export function IdeasList({
         <Textarea
           ref={newRef}
           data-new-idea=""
+          data-undo-through=""
           rows={1}
           variant="line"
           aria-label="New idea"

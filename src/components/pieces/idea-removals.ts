@@ -1,11 +1,13 @@
-import { showStatus, type Status } from "@/components/shell/bar-status";
+import { offerUndo } from "@/components/tags/undo";
+import { toast } from "@/components/ui/toast";
 
 /**
  * Ideas the writer has taken out and can still take back. Each waits its own
  * time, and leaves the server only when that time is up: its card, its arrows
  * and the paragraph under it go with it there, and nothing could bring those
- * back. The wait is kept outside the list, so the bar's Undo follows the
- * writer through the essay's other steps. A page closed meanwhile keeps the
+ * back. The wait is kept outside the list, and its offer is a toast of its
+ * own, so the Undo follows the writer through the essay's other steps and
+ * nothing else said there takes its place. A page closed meanwhile keeps the
  * idea, which is the safe way round.
  */
 export type Removal<Row> = {
@@ -22,13 +24,19 @@ const waiting = new Map<string, Waiting>();
 let restore: ((back: Removal<unknown>[]) => void) | null = null;
 // Taken back while no list was on screen: put back when one is again.
 let returned: Removal<unknown>[] = [];
-let offer: Status | null = null;
+let offer: string | null = null;
 
 function say() {
-  const mine = offer;
+  if (offer) toast.close(offer);
   const count = waiting.size;
-  offer = count ? { message: count === 1 ? "Idea removed" : `${count} ideas removed`, undo: takeBack } : null;
-  showStatus((said) => (said === mine || said === null ? offer : said));
+  offer = count
+    ? offerUndo({
+        title: count === 1 ? "Idea removed" : `${count} ideas removed`,
+        undo: takeBack,
+        // Closing the toast gives the Undo up; the idea goes when its time is up, as it would have.
+        dismiss: count === 1 ? "Dismiss, the idea stays removed" : "Dismiss, the ideas stay removed",
+      })
+    : null;
 }
 
 function takeBack() {

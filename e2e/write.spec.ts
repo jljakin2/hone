@@ -249,7 +249,7 @@ test("A20 Cmd or Ctrl+[ mid-sentence saves the words before going back, ] comes 
   await page.context().setOffline(true);
   await page.keyboard.type("nce. Kept offline.");
   await page.keyboard.press("ControlOrMeta+BracketLeft");
-  await expect(page.getByText("Offline. Your words are kept on this device.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Offline. Your words are kept on this device." })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+BracketLeft");
   await page.waitForTimeout(1000);
   await expect(page).toHaveURL(new RegExp(`/pieces/${pieceId}/write$`));

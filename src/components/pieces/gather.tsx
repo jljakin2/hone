@@ -69,7 +69,7 @@ type GatherProps = {
 };
 
 const headingClass =
-  "sticky top-bar z-10 -ms-8 -me-step-2 flex h-heading items-center gap-step-2 bg-background ps-8 pe-step-2 text-caption font-medium text-muted-foreground";
+  "sticky top-under-bar z-10 -ms-8 -me-step-2 flex h-heading items-center gap-step-2 bg-background ps-8 pe-step-2 text-caption font-medium text-muted-foreground";
 
 /**
  * Gather: what the essay has to work with. The writer's ideas, then the

@@ -10,7 +10,8 @@ import {
 } from "@/components/editor/markdown-field";
 import { EllipsisIcon } from "lucide-react";
 
-import { showStatus, type Status } from "@/components/shell/bar-status";
+import { offerUndo } from "@/components/tags/undo";
+import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -141,24 +142,27 @@ export function ParagraphEditor({
   // A sentence deleted from the text is kept, and right after it goes the bar
   // says so and offers it back where it stood.
   const now = useRef<{ paragraph: Paragraph; change: (next: Paragraph, now?: boolean) => void } | null>(null);
-  const offer = useRef<Status | null>(null);
-  const withdraw = () => showStatus((said) => (said === offer.current ? null : said));
-  useEffect(() => withdraw, []);
+  const offered = useRef<string[]>([]);
+  useEffect(
+    () => () => {
+      for (const id of offered.current) toast.close(id);
+      offered.current = [];
+    },
+    [],
+  );
   function offerBack(out: { id: string; after: number }[]) {
-    const mine: Status = {
-      message: out.length === 1 ? "Sentence taken out" : `${out.length} sentences taken out`,
-      undo: () => {
-        withdraw();
-        const here = now.current;
-        here?.change(
-          out.reduce((all, { id, after }) => putBack(all, id, after), here.paragraph),
-          true,
-        );
-      },
-    };
-    offer.current = mine;
-    showStatus(mine);
-    setTimeout(() => showStatus((said) => (said === mine ? null : said)), 8000);
+    offered.current.push(
+      offerUndo({
+        title: out.length === 1 ? "Sentence taken out" : `${out.length} sentences taken out`,
+        undo: () => {
+          const here = now.current;
+          here?.change(
+            out.reduce((all, { id, after }) => putBack(all, id, after), here.paragraph),
+            true,
+          );
+        },
+      }),
+    );
   }
 
   function change(next: Paragraph, now = false) {
@@ -278,7 +282,10 @@ export function ParagraphEditor({
       )}
 
       {/* The space between two paragraphs. It is always this tall, so nothing moves when its tools come and go. */}
-      <div className="-ms-step-2 mb-step-3 flex min-h-touch items-center gap-step-1 text-caption text-muted-foreground md:min-h-9">
+      <div
+        data-paragraph-foot=""
+        className="-ms-step-2 mb-step-3 flex min-h-touch items-center gap-step-1 text-caption text-muted-foreground md:min-h-9"
+      >
         {mark}
         {current && visited && openIndex < 0 && (
           <div

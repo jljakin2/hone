@@ -92,7 +92,7 @@ export function SidePanel({
     <aside
       aria-label={title}
       data-side-panel=""
-      className="fixed end-0 top-bar bottom-0 z-10 flex w-80 flex-col border-s bg-background motion-safe:animate-in motion-safe:duration-150 motion-safe:fade-in-0 motion-safe:slide-in-from-right-2"
+      className="fixed end-0 top-under-bar bottom-0 z-10 flex w-80 flex-col border-s bg-background motion-safe:animate-in motion-safe:duration-150 motion-safe:fade-in-0 motion-safe:slide-in-from-right-2"
     >
       <div className="flex h-bar shrink-0 items-center justify-between ps-step-4 pe-step-2">
         <h2 className="text-ui font-medium text-balance">{title}</h2>

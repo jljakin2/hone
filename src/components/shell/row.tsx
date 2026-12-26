@@ -288,7 +288,7 @@ export function Rows({
           {section.label && (
             <h2
               id={`rows-${section.id}`}
-              className="sticky top-bar z-10 -ms-8 -me-step-2 flex h-heading items-center gap-step-2 bg-background ps-8 pe-step-2 text-caption font-medium text-muted-foreground"
+              className="sticky top-under-bar z-10 -ms-8 -me-step-2 flex h-heading items-center gap-step-2 bg-background ps-8 pe-step-2 text-caption font-medium text-muted-foreground"
             >
               {section.label}
               <span className="font-normal tabular-nums">{section.items.length}</span>

@@ -109,6 +109,9 @@
      bar, a list row, a control or menu item, a group's heading, and the mark
      or icon that leads a row. */
   --spacing-bar: 3rem;
+  /* Where the page starts under the bar: an essay's bar grows by a row when
+     there is something to read about the save (components/saving). */
+  --spacing-under-bar: calc(var(--spacing-bar) + var(--bar-line, 0px));
   --spacing-row: 2.25rem;
   --spacing-control: 2rem;
   --spacing-touch: 2.75rem;
