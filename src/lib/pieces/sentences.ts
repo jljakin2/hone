@@ -154,14 +154,28 @@ function withText(sentence: Sentence, text: string, gap: string): Sentence {
 // Ends as a sentence does: a full stop, a question or exclamation mark, then any closing marks.
 const finished = /[.!?…]["'”’)\]*_]*$/;
 
+const wordsIn = (text: string) => text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
+const lettersIn = (text: string) => text.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
+
+// A sentence leaving the text some other way (joined away, left with no words): with other tries it waits, for
+// those are not on the page.
+function leave(taken: Sentence[], sentence: Sentence) {
+  return sentence.tries.length > 1 ? [...taken, sentence] : taken;
+}
+
 /**
- * A sentence leaving the text: with more than one try it waits under the
- * paragraph to be put back, and so does one deleted `whole`, in one stroke.
- * One rubbed out letter by letter, with only what was typed, is simply gone:
- * the writer watched it go.
+ * Whether one edit took enough of a sentence that it waits under the
+ * paragraph as it stood, to be put back: `gone` is the part of `text` the
+ * edit removed. It goes by what was removed, not by how: all of its words,
+ * or at least half of it and three words, whatever punctuation or spaces are
+ * left, and whether it was deleted, cut or typed over. One rubbed out letter
+ * by letter never loses that much at once, and has lost its full stop by the
+ * time its last word goes: the writer watched it go, and it is simply gone.
  */
-function leave(taken: Sentence[], sentence: Sentence, whole = false) {
-  return sentence.tries.length > 1 || whole ? [...taken, sentence] : taken;
+function takenWhole(text: string, gone: string) {
+  const all = lettersIn(text) > 0 && lettersIn(gone) === lettersIn(text);
+  if (wordsIn(gone) >= 3 && (all || gone.length * 2 >= text.length)) return true;
+  return all && finished.test(text.trim()) && (gone.length === text.length || wordsIn(text) >= 2);
 }
 
 /** A sentence for new text: one taken out earlier with exactly this text comes back, history and all. */
@@ -236,14 +250,19 @@ export function reflow(paragraph: Paragraph, next: string, newId: () => string, 
   let taken = paragraph.taken;
   for (let i = first; i <= last && old.length; i++) {
     // Its words, not the space after them: a sentence whose words all went is gone, whatever is left of its space.
-    const wordsEnd = starts[i] + textOf(old[i]).length;
+    const text = textOf(old[i]);
+    const wordsEnd = starts[i] + text.length;
+    const cutFrom = Math.min(Math.max(p, starts[i]), wordsEnd) - starts[i];
+    const cutTo = Math.max(Math.min(oldEnd, wordsEnd) - starts[i], cutFrom);
+    if (takenWhole(text, text.slice(cutFrom, cutTo))) {
+      // It waits as it stood before the edit; what the edit left of it is new text, or joins a neighbour.
+      taken = [...taken, old[i]];
+      continue;
+    }
     const anchor = starts[i] < p ? starts[i] : wordsEnd > oldEnd ? wordsEnd - 1 + delta : undefined;
     const piece = anchor === undefined ? -1 : pieceAt(anchor);
     if (piece >= 0 && !owner.has(piece)) owner.set(piece, old[i]);
-    // Deleted in one stroke: all its words lay in what the edit removed, with or without the space after them,
-    // and it was a finished sentence. One being rubbed out from its end has lost its full stop by then, however
-    // many letters a held key takes at once.
-    else taken = leave(taken, old[i], starts[i] >= p && wordsEnd <= oldEnd && finished.test(textOf(old[i]).trim()));
+    else taken = leave(taken, old[i]);
   }
 
   const middle = pieces.map((piece, i) => {
@@ -356,18 +375,27 @@ export function putBack(paragraph: Paragraph, sentenceId: string, after?: number
  */
 export function takeBack(now: Paragraph, before: Paragraph, ids: string[], order = before.placed.map((one) => one.id)): Paragraph {
   let all = now;
-  for (const id of order) {
+  const then = before.placed.map((one) => one.id);
+  for (const id of then) {
     if (!ids.includes(id) || !all.taken.some((one) => one.id === id)) continue;
+    const stood = order.includes(id) ? order : then;
     const placed = all.placed.map((one) => one.id);
     let after = -1;
-    for (let i = order.indexOf(id) - 1; i >= 0 && after < 0; i--) after = placed.indexOf(order[i]);
+    for (let i = stood.indexOf(id) - 1; i >= 0 && after < 0; i--) after = placed.indexOf(stood[i]);
     all = putBack(all, id, after);
   }
   if (all === now) return now;
   const placed = all.placed.map((one, i) => {
     const was = before.placed.findIndex((old) => old.id === one.id);
-    if (was < 0 || before.placed[was + 1]?.id !== all.placed[i + 1]?.id || before.placed[was].gap === one.gap) return one;
-    return { ...one, gap: before.placed[was].gap };
+    if (was < 0) return one;
+    let same = one;
+    // Spaces a delete left at the head of the one after go, now that the one before is back.
+    const lead = textOf(one).length - textOf(one).trimStart().length;
+    if (lead && was > 0 && before.placed[was - 1].id === all.placed[i - 1]?.id && textOf(before.placed[was]) === textOf(one).trimStart()) {
+      same = withText(one, textOf(one).trimStart(), one.gap);
+    }
+    if (before.placed[was + 1]?.id === all.placed[i + 1]?.id && before.placed[was].gap !== same.gap) same = { ...same, gap: before.placed[was].gap };
+    return same;
   });
   return { placed, taken: all.taken };
 }

@@ -212,6 +212,72 @@ describe("reflow", () => {
     expect(paragraph.taken.map((one) => one.id)).toEqual([second.id, first.id]);
   });
 
+  // The rule is about what one edit removed, not how it was selected: every range of a paragraph, deleted and typed over.
+  it("keeps every sentence that one edit takes all the words of, or half of it and three words, for every range of a paragraph", () => {
+    const text = "Boredom is the entry fee. The first ten minutes are dull, and then they open. If I pay it, the work begins.";
+    const words = (part: string) => part.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
+    const letters = (part: string) => part.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
+    let kept = 0;
+    let putBackWhole = 0;
+    for (const typedOver of ["", "x"]) {
+      for (let from = 0; from < text.length; from++) {
+        for (let to = from + 1; to <= text.length; to++) {
+          const newId = ids();
+          const before = typed(text, newId);
+          expect(before.placed).toHaveLength(3);
+          const after = reflow(before, text.slice(0, from) + typedOver + text.slice(to), newId, from + typedOver.length);
+          const where = `${from}..${to}${typedOver && " typed over"}`;
+          expect(paragraphText(after.placed), where).toBe(text.slice(0, from) + typedOver + text.slice(to));
+          let at = 0;
+          let onlyWhole = true;
+          for (const one of before.placed) {
+            const body = textOf(one);
+            const gone = body.slice(Math.min(Math.max(from, at), at + body.length) - at, Math.max(Math.min(to, at + body.length), at) - at);
+            const all = letters(gone) === letters(body);
+            const waits = after.taken.includes(one);
+            if (all || (gone.length * 2 >= body.length && words(gone) >= 3)) expect(waits, `${where}: "${body}" lost "${gone}"`).toBe(true);
+            if (words(gone) < 3) expect(waits, `${where}: "${body}" lost only "${gone}"`).toBe(false);
+            if (waits) kept++;
+            // As it stood: the same sentence, its text and tries untouched.
+            if (waits) expect(after.taken.find((out) => out.id === one.id)).toBe(one);
+            if (waits ? gone !== body : gone.trim() !== "") onlyWhole = false;
+            at += body.length + one.gap.length;
+          }
+          expect(after.taken.every((out) => before.placed.includes(out)), where).toBe(true);
+          // Whole sentences and spaces only: put back, each is where it stood and the paragraph reads as it did.
+          // (Where the delete ran two of the others into one sentence, they are one now, and only Undo parts them.)
+          const others = before.placed.filter((one) => !after.taken.includes(one)).map((one) => one.id);
+          const apart = after.placed.length === others.length && after.placed.every((one, i) => one.id === others[i]);
+          if (!typedOver && onlyWhole && apart && after.taken.length) {
+            const back = takeBack(after, before, after.taken.map((out) => out.id));
+            expect(paragraphText(back.placed), where).toBe(text);
+            expect(back.placed.map((one) => [one.id, one.tries]), where).toEqual(before.placed.map((one) => [one.id, one.tries]));
+            expect(back.taken).toEqual([]);
+            putBackWhole++;
+          }
+        }
+      }
+    }
+    expect(kept).toBeGreaterThan(1000);
+    expect(putBackWhole).toBeGreaterThan(10);
+  });
+
+  it("lets a sentence rubbed out letter by letter go, from its end or from its start", () => {
+    for (const forward of [false, true]) {
+      const newId = ids();
+      let paragraph = typed("One. Solo one try. Three.", newId);
+      let text = paragraphText(paragraph.placed);
+      const from = text.indexOf("Solo");
+      for (let left = "Solo one try. ".length; left > 0; left--) {
+        const next = forward ? text.slice(0, from) + text.slice(from + 1) : text.slice(0, from + left - 1) + text.slice(from + left);
+        paragraph = reflow(paragraph, next, newId, forward ? from : from + left - 1);
+        text = next;
+      }
+      expect(text).toBe("One. Three.");
+      expect(paragraph.taken).toEqual([]);
+    }
+  });
+
   it("takes back two deletes of one paragraph in either order, each sentence to its old place with its tries", () => {
     const text = "Effort feels like virtue. Refusing feels like loss. But what I refuse is honest.";
     const start = text.indexOf("Refusing");

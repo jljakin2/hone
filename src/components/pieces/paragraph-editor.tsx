@@ -153,6 +153,9 @@ export function ParagraphEditor({
   );
   // The sentences as they stood before the deletes still on offer, so each Undo finds its place whatever the order.
   const stood = useRef<string[]>([]);
+  // The paragraph as each delete found it, for "Put back" under the paragraph: while this page is open a sentence
+  // returns to where it stood. One taken out before the page opened goes after the sentence the cursor is in.
+  const found = useRef(new Map<string, Paragraph>());
   // One offer per delete, each with its own toast. The toast is never the only way back: what it offers is
   // already under the paragraph as taken out, and stays there when the toast goes.
   function offerBack(before: Paragraph, after: Paragraph, out: Sentence[]) {
@@ -160,6 +163,7 @@ export function ParagraphEditor({
     const known = stood.current.filter((id) => here.includes(id));
     if (known.length !== here.length || known.some((id, i) => id !== here[i])) stood.current = here;
     const ids = out.map((one) => one.id);
+    for (const id of ids) found.current.set(id, before);
     offered.current.push(
       offerUndo({
         title: out.length === 1 ? "Sentence taken out" : `${out.length} sentences taken out`,
@@ -393,12 +397,13 @@ export function ParagraphEditor({
               <Button
                 size="tap"
                 variant="ghost"
-                onClick={() =>
+                onClick={() => {
+                  const before = found.current.get(one.id);
                   change(
-                    putBack(paragraph, one.id, index >= 0 ? index : undefined),
+                    before ? takeBack(paragraph, before, [one.id], stood.current) : putBack(paragraph, one.id, index >= 0 ? index : undefined),
                     true,
-                  )
-                }
+                  );
+                }}
               >
                 Put back
               </Button>
