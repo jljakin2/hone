@@ -79,7 +79,10 @@
      characters a line. A canvas has no width: it runs to every edge. */
   --container-list: 60rem;
   --container-document: 40rem;
-  /* The one details panel beside a page: w-details. */
+  /* The one details panel beside a page, read as var(--container-details) so
+     the screen can set it. One width for every
+     panel at a given screen: 24rem, and on a large screen (below, at 100rem)
+     37.5rem, the least that holds the stepping stones as a map. */
   --container-details: 24rem;
 
   /* Type: six roles and no other size. text-caption for metadata, counts and
@@ -243,6 +246,12 @@
   --sidebar-ring: oklch(0.68 0 0);
 }
 
+@media (min-width: 100rem) {
+  :root {
+    --container-details: 37.5rem;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -296,7 +305,7 @@
   }
 }
 
-/* The column beside an open panel, which stands w-details wide at the page's right
+/* The column beside an open panel, which stands var(--container-details) wide at the page's right
    edge: where the two would meet, the column steps aside by just that much,
    and never past the page's left edge. A phone's panel is a drawer over the page. */
 @utility beside-panel {

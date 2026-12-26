@@ -3,11 +3,12 @@
 import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
-import { useId, useSyncExternalStore, useTransition } from "react";
+import { useId, useState, useSyncExternalStore, useTransition } from "react";
 
 import { useMac } from "@/components/command-menu/keys";
 import { keyGroups, RowKeys } from "@/components/command-menu/keys-panel";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { leave } from "@/lib/auth/leave";
 import { cn } from "@/lib/utils";
 
@@ -51,6 +52,25 @@ function Value({ children }: { children: React.ReactNode }) {
   return <span className="min-w-0 shrink-0 text-ui wrap-anywhere text-muted-foreground max-md:shrink">{children}</span>;
 }
 
+/** One group of keys: what each does at the left, its keys at the right. */
+function KeyGroup({ heading, rows, marks }: ReturnType<typeof keyGroups>[number]) {
+  return (
+    <section aria-label={heading} className="flex flex-col border-t py-step-3">
+      <h3 className="pb-step-1 text-caption text-muted-foreground">{heading}</h3>
+      <dl className="flex flex-col">
+        {rows.map((row) => (
+          <div key={row.label + row.keys.join()} className="flex min-h-control items-center justify-between gap-step-4">
+            <dt className="min-w-0 text-ui text-pretty">{row.label}</dt>
+            <dd className="flex shrink-0 items-center gap-1.5">
+              <RowKeys row={row} marks={marks} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 /**
  * Settings (decision 0049): everything about the account, this device and the
  * vault that was spread over the workspace menu, on one page in the document
@@ -66,6 +86,8 @@ export function Settings({ email, workspaceName }: { email: string; workspaceNam
   const [signingOut, startSignOut] = useTransition();
   const mac = useMac();
   const themeId = useId();
+  const [first, ...rest] = keyGroups(mac);
+  const [allKeys, setAllKeys] = useState(false);
 
   return (
     <div className="flex flex-col gap-step-7 pb-step-7">
@@ -128,23 +150,21 @@ export function Settings({ email, workspaceName }: { email: string; workspaceNam
         </Row>
       </Section>
 
-      {/* A phone has no keys. */}
+      {/* A phone has no keys. The keys that work anywhere show; the writing keys are one press away. */}
       <Section title="Keyboard shortcuts" className="[@media(hover:none)_and_(pointer:coarse)]:hidden">
-        {keyGroups(mac).map(({ heading, rows, marks }) => (
-          <section key={heading} aria-label={heading} className="flex flex-col border-t py-step-3">
-            <h3 className="pb-step-1 text-caption text-muted-foreground">{heading}</h3>
-            <dl className="flex flex-col">
-              {rows.map((row) => (
-                <div key={row.label + row.keys.join()} className="flex min-h-control items-center justify-between gap-step-4">
-                  <dt className="min-w-0 text-ui text-pretty">{row.label}</dt>
-                  <dd className="flex shrink-0 items-center gap-1.5">
-                    <RowKeys row={row} marks={marks} />
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        ))}
+        <KeyGroup {...first} />
+        <Collapsible open={allKeys} onOpenChange={setAllKeys}>
+          <CollapsibleContent>
+            {rest.map((group) => (
+              <KeyGroup key={group.heading} {...group} />
+            ))}
+          </CollapsibleContent>
+          <div className="border-t pt-step-3">
+            <CollapsibleTrigger render={<Button variant="outline" />}>
+              {allKeys ? "Show fewer shortcuts" : "Show all shortcuts"}
+            </CollapsibleTrigger>
+          </div>
+        </Collapsible>
       </Section>
     </div>
   );

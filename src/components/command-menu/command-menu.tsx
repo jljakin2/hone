@@ -2,10 +2,9 @@
 
 import { defaultFilter } from "cmdk";
 import {
+  DownloadIcon,
   CircleHelpIcon,
   FileTextIcon,
-  FolderInputIcon,
-  FolderOutputIcon,
   HouseIcon,
   InboxIcon,
   LogOutIcon,
@@ -18,6 +17,7 @@ import {
   SquarePenIcon,
   SunMoonIcon,
   TagsIcon,
+  UploadIcon,
   WaypointsIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -171,8 +171,8 @@ export function CommandMenu() {
       items: [
         { id: "new-note", label: "New capture", icon: SquarePenIcon, keys: appKeys.newNote.keys[0], run: () => later(openCapture) },
         { id: "new-piece", label: "Start an atomic essay", icon: PenLineIcon, run: () => router.push("/pieces/new") },
-        { id: "import", label: "Import a vault", icon: FolderInputIcon, run: () => router.push("/import") },
-        { id: "export", label: "Export a vault", icon: FolderOutputIcon, run: () => router.push("/export") },
+        { id: "import", label: "Import a vault", icon: DownloadIcon, run: () => router.push("/import") },
+        { id: "export", label: "Export a vault", icon: UploadIcon, run: () => router.push("/export") },
         {
           id: "theme",
           label: nextTheme === "dark" ? "Switch to dark theme" : "Switch to light theme",

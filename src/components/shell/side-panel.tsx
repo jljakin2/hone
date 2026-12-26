@@ -1,13 +1,15 @@
 "use client";
 
+import { EditorView } from "@codemirror/view";
 import { XIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 import { appKeys } from "@/components/command-menu/app-keys";
 import { Keys, withMod } from "@/components/command-menu/keys";
+import { isEditable } from "@/components/inbox/editable";
 import { Button } from "@/components/ui/button";
-import { usePhoneWhileOpen } from "@/components/ui/drawer";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { DrawerClose, usePhoneWhileOpen } from "@/components/ui/drawer";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { isPhone } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
@@ -20,8 +22,28 @@ const listeners = new Set<() => void>();
 // The panels on the page now, by name. Only these are remembered and stand
 // beside the page; a finder that borrows the store to open and close is neither.
 const mounted = new Map<string, number>();
-// What had the cursor when the panel opened, to give it back when it closes.
-let opener: HTMLElement | null = null;
+// The field on this page that last had the caret, to give it back when the panel closes.
+let field: HTMLElement | null = null;
+
+function noteField(event: FocusEvent) {
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || !isEditable(target)) return;
+  // The page's own fields: not one in the panel, nor in a menu or dialog over the page.
+  if (target.closest("[data-side-panel], [role=dialog], [role=menu], [role=listbox]")) return;
+  field = target;
+}
+
+/** Puts the caret back where the writer was typing on this page, or failing that on the bar's button for the panel. */
+function giveBack() {
+  if (field?.isConnected && field.checkVisibility()) {
+    // An editor is focused through CodeMirror, which puts its own caret back.
+    const editor = EditorView.findFromDOM(field);
+    if (editor) editor.focus();
+    else field.focus();
+    return;
+  }
+  document.querySelector<HTMLElement>("[data-details-toggle]")?.focus();
+}
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -67,11 +89,8 @@ function paint(instant = false) {
 function change(name: string | null, how: "pointer" | "key" = "pointer") {
   if (current === name) return;
   const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  // Closing with the cursor inside the panel hands it back to what opened it.
-  if (name === null && active?.closest("[data-side-panel]")) {
-    (opener?.isConnected ? opener : document.querySelector<HTMLElement>("[data-details-toggle]"))?.focus();
-  }
-  if (name !== null) opener = active;
+  // Closing with the cursor inside the panel hands it back to the page.
+  if (name === null && active?.closest("[data-side-panel]")) giveBack();
   // A phone's sheet is opened each time it is wanted; only a panel beside the page is remembered.
   if (!isPhone()) {
     if (current !== null && mounted.has(current)) remember(current, false);
@@ -133,6 +152,7 @@ function OpenIfLeftOpen({ name }: { name: string }) {
 function usePanelPlace(name: string) {
   useLayoutEffect(() => {
     mounted.set(name, (mounted.get(name) ?? 0) + 1);
+    document.addEventListener("focusin", noteField);
     if (current === null && !isPhone() && leftOpen(name)) {
       current = name;
       tell();
@@ -142,6 +162,10 @@ function usePanelPlace(name: string) {
       const others = (mounted.get(name) ?? 1) - 1;
       if (others > 0) mounted.set(name, others);
       else mounted.delete(name);
+      if (mounted.size === 0) {
+        document.removeEventListener("focusin", noteField);
+        field = null;
+      }
       // Leaving the page closes nothing in memory: the panel is as it was left on the next one.
       if (current === name && others === 0) {
         current = null;
@@ -165,8 +189,8 @@ export function PanelPlace({ name }: { name: string }) {
  * use beside it; the page's column steps aside (`details-open:`) and never
  * changes width. Its button in the bar or Cmd or Ctrl+Shift+\ opens and
  * closes it, the key at once and without the slide; so does the × at its
- * head, and Escape with the cursor inside it, which puts the cursor back
- * where it was. Each panel stays as it was left, on this device. On a phone
+ * head, and Escape with the cursor inside it, which puts the caret back in
+ * the field on the page that last had it, or on the bar's button. Each panel stays as it was left, on this device. On a phone
  * it is a sheet from the bottom with the same head, opened each time.
  */
 export function SidePanel({
@@ -205,10 +229,14 @@ export function SidePanel({
   if (phone) {
     return (
       <Sheet drawerOnPhone open={open} onOpenChange={(next) => !next && showPanel(null)}>
-        <SheetContent>
-          <SheetHeader>
+        <SheetContent showCloseButton={false}>
+          {/* The same head as beside the page: the name and the close on one line. */}
+          <div className="flex shrink-0 items-center justify-between gap-step-2 ps-step-4 pe-step-1">
             <SheetTitle>{title}</SheetTitle>
-          </SheetHeader>
+            <DrawerClose render={<Button variant="ghost" size="icon-tap" aria-label={`Close ${title.toLowerCase()}`} />}>
+              <XIcon aria-hidden="true" />
+            </DrawerClose>
+          </div>
           <div className="flex min-h-0 flex-1 flex-col gap-step-6 overflow-y-auto overscroll-contain px-step-4 pb-step-5">
             {children}
           </div>
@@ -230,7 +258,7 @@ export function SidePanel({
         showPanel(null);
       }}
       className={cn(
-        "fixed end-0 top-under-bar bottom-0 z-10 flex w-details max-w-full flex-col border-s bg-background",
+        "fixed end-0 top-under-bar bottom-0 z-10 flex w-(--container-details) max-w-full flex-col border-s bg-background",
         "invisible translate-x-2 opacity-0 transition-[translate,opacity,visibility] duration-200 ease-out details-instant:transition-none motion-reduce:translate-x-0 rtl:-translate-x-2",
         "details-open:visible details-open:translate-x-0 details-open:opacity-100",
         className,

@@ -24,9 +24,6 @@ import { useDeleteNote } from "./note-shell";
 
 // The panel's name in the shell's store, and so where this device keeps whether it was left open.
 const panelName = "note";
-// Where the page has the room, the panel is wide enough for the stepping stones as a map.
-const panelWidth = "@min-[84rem]/note:w-150";
-
 /** What the note's editor lends its page's controls: its words as they are now, and a way to send them at once. */
 export type NoteHandle = { flush: () => void; text: () => string; thing: Thing };
 
@@ -39,7 +36,8 @@ const columnClass = cn(
   "@min-[90rem]/note:max-w-185 @min-[90rem]/note:pt-16 @min-[90rem]/note:[--reading-size:1.25rem] @min-[90rem]/note:[--title-size:2.5rem] @min-[90rem]/note:[--reading-leading:1.65]",
   // Where there is room for both, the column moves to the middle of what the panel leaves.
   "transition-[translate] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] details-instant:transition-none motion-reduce:transition-none",
-  "@min-[64rem]/note:details-open:-translate-x-48 @min-[84rem]/note:details-open:-translate-x-75",
+  // By half the panel's width, whatever the screen makes it.
+  "@min-[64rem]/note:details-open:-translate-x-[calc(var(--container-details)/2)]",
 );
 
 /** The page before its note arrives: the column where it will be, moved over already if the details were left open. */
@@ -127,7 +125,7 @@ export function NotePage({
         <div data-note-column="" className={columnClass}>
           {children}
         </div>
-        <SidePanel name={panelName} title="Details" className={panelWidth}>
+        <SidePanel name={panelName} title="Details">
           {details}
         </SidePanel>
       </div>

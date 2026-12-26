@@ -2,12 +2,12 @@
 
 import {
   ChevronsUpDownIcon,
-  FolderInputIcon,
-  FolderOutputIcon,
+  DownloadIcon,
   KeyboardIcon,
   LogOutIcon,
   SettingsIcon,
   SunMoonIcon,
+  UploadIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
@@ -121,11 +121,11 @@ export function WorkspaceMenu({
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuLinkItem render={<Link href="/import" onClick={closeSheet} />}>
-            <FolderInputIcon aria-hidden="true" />
+            <DownloadIcon aria-hidden="true" />
             Import a vault
           </DropdownMenuLinkItem>
           <DropdownMenuLinkItem render={<Link href="/export" onClick={closeSheet} />}>
-            <FolderOutputIcon aria-hidden="true" />
+            <UploadIcon aria-hidden="true" />
             Export a vault
           </DropdownMenuLinkItem>
         </DropdownMenuGroup>

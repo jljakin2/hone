@@ -368,7 +368,7 @@ export function Write({
         )}
         <Link
           href={`/pieces/${pieceId}/arrange`}
-          className="pt-step-3 text-ui text-muted-foreground underline underline-offset-4 hover:text-foreground"
+          className="pt-step-3 text-ui text-muted-foreground underline underline-offset-4 hover:text-foreground max-md:py-step-3"
         >
           {points.length
             ? "Change the order on Arrange"
