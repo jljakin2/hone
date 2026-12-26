@@ -531,8 +531,8 @@ function Preview({ step, onConfirm, onCancel }: { step: Extract<Step, { name: "p
             cameIn: cameInOf(plan.skipped),
           })}
         />
-        {/* Always in reach under a long summary. Its line is the list's last one, so what scrolls under it is cut cleanly. */}
-        <div className="sticky bottom-0 -mt-px flex flex-wrap items-center gap-step-2 border-t bg-background py-step-3">
+        {/* Always in reach under a long summary. Its line is the list's last one, so what scrolls under it is cut cleanly. On a phone it is held over the dock, not under it. */}
+        <div className="sticky bottom-(--dock-room) -mt-px flex flex-wrap items-center gap-step-2 border-t bg-background py-step-3">
           {nothingNew ? (
             <>
               <p className="basis-full text-ui text-pretty text-muted-foreground">

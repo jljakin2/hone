@@ -322,7 +322,7 @@
    the page's own stands at the foot of the screen. */
 @media (width < 48rem) {
   html:has([data-phone-dock]) {
-    --dock-room: calc(var(--spacing-touch) + var(--spacing-step-3));
+    --dock-room: calc(var(--spacing-touch) + max(var(--spacing-step-3), var(--safe-bottom)));
   }
   html:has([data-phone-dock][data-away]),
   html:has([data-hides-dock]) {
