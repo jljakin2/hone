@@ -1,35 +1,35 @@
 "use client";
 
-import { FolderOpenIcon } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 import { createClient } from "@/lib/supabase/client";
 import { getImportState, importFiles, importLinks, importNotes, importSources, importTexts } from "@/lib/vault/actions";
 import { linkBatches, linksPerBatch, noteBatches, textBatches, type NoteRow } from "@/lib/vault/batches";
 import { checkFolder, countLinks, looksLikePartOfAVault, narrowToVault, type FolderCheck } from "@/lib/vault/check";
 import { familyOf, fileBucket, fileKind, sendFile, size, type Family, type FileRow, type PlannedFile } from "@/lib/vault/files";
-import { filesFromDrop, filesFromList } from "@/lib/vault/folder";
+import { filesFromDrop } from "@/lib/vault/folder";
 import { planImport, readVault, type ImportPlan, type Skipped, type VaultFile } from "@/lib/vault/plan";
 import { byPath } from "@/lib/vault/resolve";
 import { countShelves } from "@/lib/vault/shelf-counts";
 import type { VaultText } from "@/lib/vault/sort";
-import { cn } from "@/lib/utils";
 
 import { useDevice } from "./device";
-import { LeftOut, number, SummaryList, summaryRows } from "./import-summary";
+import { FolderPicker, WhatHoneDoes, type Load } from "./folder-picker";
+import { ImportProgress, shareOf, totalsOf, type Phase, type Progressed } from "./import-progress";
+import { number, plural, SummaryList, summaryRows, type SummaryRow } from "./import-summary";
+import { importLine, importTitle, PageHead } from "./page-head";
 import { NeedsAComputer, QuickSteps, WhereIsMyVault } from "./vault-guide";
 import { partOfAVaultNotice, WrongPickAlert } from "./wrong-pick";
 
-type Added = { notes: number; tags: number; links: number; files: number; fileBytes: number };
+type Added = { notes: number; texts: number; tags: number; links: number; files: number; fileBytes: number };
 
 /** Files sent at once. Each group is recorded before the next is sent. */
 const filesAtOnce = 4;
 
-/** Where a run got to, so Try again carries on from the batch that failed. */
+/** Where a run got to, so Try again and Carry on go on from the batch it stopped at. */
 type Run = {
   texts: VaultText[][];
   notes: NoteRow[][];
@@ -42,19 +42,18 @@ type Run = {
   leftOut: Skipped[];
 };
 
-/** How far an import has got, said in words and, for images, as a share of their bytes. */
-type Progressed = { text: string; share?: number };
-
-type Load = () => VaultFile[] | Promise<VaultFile[]>;
+/** A folder that has been read: what it will bring in, and the name it was picked by. */
+type Read = { plan: ImportPlan; picked: string | null };
 
 type Step =
   | { name: "pick"; error?: string }
-  | { name: "reading" }
+  | { name: "reading"; files?: number }
   | { name: "wrong"; check: Extract<FolderCheck, { ok: false }>; files: VaultFile[] }
-  | { name: "preview"; plan: ImportPlan; notice?: string }
-  | { name: "importing"; plan: ImportPlan; notice?: string; progress: Progressed }
-  | { name: "failed"; plan: ImportPlan; notice?: string }
-  | { name: "done"; plan: ImportPlan; added: Added; leftOut: Skipped[] };
+  | ({ name: "preview"; notice?: string } & Read)
+  | ({ name: "importing"; progress: Progressed } & Read)
+  | ({ name: "failed"; progress: Progressed } & Read)
+  | ({ name: "stopped"; added: Added } & Read)
+  | ({ name: "done"; added: Added; leftOut: Skipped[] } & Read);
 
 function countsOf(plan: ImportPlan) {
   return {
@@ -83,10 +82,6 @@ function familiesIn(files: PlannedFile[]): Record<Family, number> {
   return counts;
 }
 
-function plural(n: number, one: string, many: string) {
-  return `${number(n)} ${n === 1 ? one : many}`;
-}
-
 /** "Import 4 Markdown files", "Import 12 images" or "Import 4 Markdown files, 12 images, 2 videos and 1 PDF". */
 function importLabel({ notes: { length: notes }, texts, sources, files }: ImportPlan): string {
   if (!notes && !texts.length && !files.length) return `Match ${plural(sources.length, "primitive to its source", "primitives to their sources")}`;
@@ -103,33 +98,61 @@ function importLabel({ notes: { length: notes }, texts, sources, files }: Import
   return `Import ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0]}`;
 }
 
-/** "Files 34 of 120, 12.3 MB of 80.1 MB". */
-function filesProgress(files: number, of: number, bytes: number, ofBytes: number): Progressed {
-  return {
-    text: `Files ${number(files)} of ${number(of)}, ${size(bytes)} of ${size(ofBytes)}`,
-    share: ofBytes ? bytes / ofBytes : files / of,
-  };
+const quoted = (picked: string | null) => (picked ? `“${picked}”` : "this folder");
+
+/** The one line under the page's name: what is about to happen, is happening, or happened. */
+function lineOf(step: Step): string {
+  switch (step.name) {
+    case "pick":
+    case "reading":
+    case "wrong":
+      return importLine;
+    case "preview": {
+      const here = step.plan.alreadyHere + step.plan.filesAlreadyHere;
+      const kept = here
+        ? ` ${plural(here, "file is already here and is", "files are already here and are")} left exactly as ${here === 1 ? "it is" : "they are"}.`
+        : "";
+      return `You picked ${quoted(step.picked)}. Nothing is saved until you import it.${kept}`;
+    }
+    case "importing":
+      return `Bringing in ${quoted(step.picked)}. Keep this page open until it finishes.`;
+    case "failed":
+      return `Bringing in ${quoted(step.picked)} stopped part way. Nothing is lost.`;
+    case "stopped":
+      return `You stopped part way through ${quoted(step.picked)}. What came in stays, with its links.`;
+    case "done": {
+      const leftOut = step.plan.skipped.length + step.leftOut.length;
+      const what = step.picked ? `“${step.picked}”` : "The folder";
+      return leftOut ? `${what} is in Hone, except what is listed under Not brought in.` : `${what} is in Hone.`;
+    }
+  }
 }
 
 /**
- * Pick a folder, see what it will bring in, confirm, see what came in.
- * Nothing is saved until the writer confirms, and a folder that is not a
- * vault is named for what it is before anything is read.
+ * Pick a folder, see what it will bring in, confirm, watch it come in, see
+ * what came in. Nothing is saved until the writer confirms, and a folder that
+ * is not a vault is named for what it is before anything is read.
  */
 export function VaultImport({ children }: { children?: React.ReactNode }) {
   const [step, setStep] = useState<Step>({ name: "pick" });
   const run = useRef<Run | null>(null);
   const workspace = useRef("");
+  // Asked to stop: by the writer, or by the page being left.
+  const stop = useRef(false);
+  // The furthest the bar has been.
+  const furthest = useRef(0);
   const headingId = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
   const device = useDevice();
 
   async function read(load: Load) {
     setStep({ name: "reading" });
     try {
       const files = await load();
-      if (!files.length) return setStep({ name: "pick", error: "That folder is empty." });
+      if (!files.length) return setStep({ name: "pick", error: "That folder is empty. Choose the folder with your vault’s name." });
       const check = checkFolder(files.map((file) => file.path));
       if (!check.ok) return setStep({ name: "wrong", check, files });
+      setStep({ name: "reading", files: files.length });
       const [vault, here] = await Promise.all([readVault(files), getImportState()]);
       workspace.current = here.workspace;
       const plan = planImport(vault, here);
@@ -137,13 +160,13 @@ export function VaultImport({ children }: { children?: React.ReactNode }) {
       const notice = looksLikePartOfAVault({ vaultAtTop: check.vaultAtTop, ...links })
         ? partOfAVaultNotice({ picked: check.picked, ...links })
         : undefined;
-      setStep({ name: "preview", plan, notice });
+      setStep({ name: "preview", plan, picked: check.picked, notice });
     } catch {
-      setStep({ name: "pick", error: "That folder could not be read. Try again." });
+      setStep({ name: "pick", error: "That folder could not be read. Choose it again, or drag it onto this page." });
     }
   }
 
-  async function start(plan: ImportPlan, notice?: string) {
+  async function start({ plan, picked }: Read) {
     run.current ??= {
       texts: textBatches(plan.texts),
       notes: noteBatches(plan.notes),
@@ -151,72 +174,110 @@ export function VaultImport({ children }: { children?: React.ReactNode }) {
       sources: linkBatches(plan.sources),
       files: plan.files,
       next: { texts: 0, notes: 0, links: 0, sources: 0, files: 0 },
-      added: { notes: 0, tags: 0, links: 0, files: 0, fileBytes: 0 },
+      added: { notes: 0, texts: 0, tags: 0, links: 0, files: 0, fileBytes: 0 },
       leftOut: [],
     };
     const current = run.current;
-    const failed = () => setStep({ name: "failed", plan, notice });
+    const { next, added } = current;
+    const sent = (batches: unknown[][], upTo: number) => batches.slice(0, upTo).flat().length;
+    const bytesBefore = (index: number) => current.files.slice(0, index).reduce((sum, file) => sum + file.size, 0);
+
+    let phase: Phase = "markdown";
+    // Of the group of files being sent: how many have gone, and their bytes.
+    let group = { files: 0, bytes: 0 };
+    const progress = (): Progressed => {
+      const done = {
+        markdown: sent(current.texts, next.texts) + sent(current.notes, next.notes),
+        links: Math.min(next.links * linksPerBatch, plan.links.length),
+        sources: Math.min(next.sources * linksPerBatch, plan.sources.length),
+        files: Math.min(next.files, current.files.length) + group.files,
+      };
+      const bytes = bytesBefore(next.files) + group.bytes;
+      // A group of files sent again never moves the bar back.
+      furthest.current = Math.max(furthest.current, shareOf(plan, done, bytes));
+      return { phase, stopping: stop.current, done, bytes, share: furthest.current };
+    };
+    const show = () => setStep({ name: "importing", plan, picked, progress: progress() });
+    const failed = () => {
+      stop.current = false;
+      setStep({ name: "failed", plan, picked, progress: progress() });
+    };
+    /** Files not sent because the import was asked to stop first. */
+    let waiting = new Set<string>();
 
     try {
       // Tag files first, so a tag is spelled as its file is.
-      for (; current.next.texts < current.texts.length; current.next.texts++) {
-        setStep({ name: "importing", plan, notice, progress: { text: "Bringing in tags…" } });
-        const result = await importTexts(current.texts[current.next.texts]);
+      for (; next.texts < current.texts.length && !stop.current; next.texts++) {
+        show();
+        const result = await importTexts(current.texts[next.texts]);
         if ("error" in result) return failed();
-        current.added.tags += result.tags;
+        added.texts += result.texts;
+        added.tags += result.tags;
       }
-      for (; current.next.notes < current.notes.length; current.next.notes++) {
-        const sent = current.notes.slice(0, current.next.notes).flat().length;
-        const text = `Bringing in Markdown files… ${number(plan.texts.length + sent)} of ${number(plan.texts.length + plan.notes.length)}`;
-        setStep({ name: "importing", plan, notice, progress: { text } });
-        const result = await importNotes(current.notes[current.next.notes]);
+      for (; next.notes < current.notes.length && !stop.current; next.notes++) {
+        show();
+        const result = await importNotes(current.notes[next.notes]);
         if ("error" in result) return failed();
-        current.added.notes += result.notes;
-        current.added.tags += result.tags;
+        added.notes += result.notes;
+        added.tags += result.tags;
       }
-      for (; current.next.links < current.links.length; current.next.links++) {
-        const sent = current.next.links * linksPerBatch;
-        const text = `Making links… ${number(sent)} of ${number(plan.links.length)}`;
-        setStep({ name: "importing", plan, notice, progress: { text } });
-        const result = await importLinks(current.links[current.next.links]);
-        if ("error" in result) return failed();
-        current.added.links += result.links;
-      }
-      for (; current.next.sources < current.sources.length; current.next.sources++) {
-        setStep({ name: "importing", plan, notice, progress: { text: "Matching primitives to their sources…" } });
-        const result = await importSources(current.sources[current.next.sources]);
-        if (result.error) return failed();
-      }
-      if (current.files.length) {
-        const bucket = createClient().storage.from(fileBucket);
-        const total = plan.fileBytes;
-        const bytesBefore = (index: number) => current.files.slice(0, index).reduce((sum, file) => sum + file.size, 0);
-        for (; current.next.files < current.files.length; current.next.files += filesAtOnce) {
-          const start = current.next.files;
-          const group = current.files.slice(start, start + filesAtOnce);
-          let done = 0;
-          let bytes = bytesBefore(start);
-          const show = () =>
-            setStep({ name: "importing", plan, notice, progress: filesProgress(start + done, current.files.length, bytes, total) });
+      waiting = new Set([...current.texts.slice(next.texts), ...current.notes.slice(next.notes)].flat().map((row) => row.path));
+
+      phase = "links";
+      if (waiting.size) {
+        // Stopped part way. A later import leaves two files already here as they are, links and all,
+        // so the links and sources among what is in are made now or never.
+        show();
+        for (const batch of linkBatches(plan.links.filter((pair) => !pair.some((path) => waiting.has(path))))) {
+          const result = await importLinks(batch);
+          if ("error" in result) return failed();
+          added.links += result.links;
+        }
+        for (const batch of linkBatches(plan.sources.filter(([note, source]) => !waiting.has(note) && !waiting.has(source)))) {
+          const result = await importSources(batch);
+          if (result.error) return failed();
+        }
+      } else {
+        for (; next.links < current.links.length; next.links++) {
           show();
-          const sent = await Promise.all(
-            group.map(async (file) => {
+          const result = await importLinks(current.links[next.links]);
+          if ("error" in result) return failed();
+          added.links += result.links;
+        }
+        phase = "sources";
+        for (; next.sources < current.sources.length; next.sources++) {
+          show();
+          const result = await importSources(current.sources[next.sources]);
+          if (result.error) return failed();
+        }
+      }
+
+      phase = "files";
+      if (current.files.length && !waiting.size) {
+        const bucket = createClient().storage.from(fileBucket);
+        for (; next.files < current.files.length && !stop.current; next.files += filesAtOnce) {
+          const files = current.files.slice(next.files, next.files + filesAtOnce);
+          group = { files: 0, bytes: 0 };
+          show();
+          const results = await Promise.all(
+            files.map(async (file) => {
               const result = await sendFile(bucket, workspace.current, file);
-              done++;
-              bytes += file.size;
+              group = { files: group.files + 1, bytes: group.bytes + file.size };
               show();
               return { file, result };
             }),
           );
-          if (sent.some(({ result }) => "failed" in result)) return failed();
-          const rows: FileRow[] = sent.flatMap(({ result }) => ("row" in result ? [result.row] : []));
+          // Counted again from the start of the group if it is sent again; counted with the files before it if it went.
+          group = { files: 0, bytes: 0 };
+          if (results.some(({ result }) => "failed" in result)) return failed();
+          const rows: FileRow[] = results.flatMap(({ result }) => ("row" in result ? [result.row] : []));
           if (rows.length) {
             const recorded = await importFiles(rows);
             if ("error" in recorded) return failed();
-            current.added.files += recorded.files;
-            current.added.fileBytes += rows.reduce((sum, row) => sum + row.bytes, 0);
+            added.files += recorded.files;
+            added.fileBytes += rows.reduce((sum, row) => sum + row.bytes, 0);
           }
-          for (const { file, result } of sent) {
+          for (const { file, result } of results) {
             if ("skipped" in result) current.leftOut.push({ path: file.path, reason: result.skipped });
           }
         }
@@ -225,46 +286,44 @@ export function VaultImport({ children }: { children?: React.ReactNode }) {
       return failed();
     }
 
+    stop.current = false;
+    if (waiting.size || next.files < current.files.length) {
+      // Carry on makes every link again from the first: one already made is left alone.
+      if (waiting.size) Object.assign(next, { links: 0, sources: 0 });
+      return setStep({ name: "stopped", plan, picked, added: { ...added } });
+    }
     run.current = null;
-    setStep({ name: "done", plan, added: current.added, leftOut: current.leftOut });
+    setStep({ name: "done", plan, picked, added, leftOut: current.leftOut });
+  }
+
+  function stopNow() {
+    stop.current = true;
+    setStep((now) => (now.name === "importing" ? { ...now, progress: { ...now.progress, stopping: true } } : now));
   }
 
   function again() {
     run.current = null;
+    furthest.current = 0;
     setStep({ name: "pick" });
   }
 
-  function body() {
-    switch (step.name) {
-      case "pick":
-      case "reading":
-      case "wrong":
-        if (device?.phone && !device.canPickFolder) return <NeedsAComputer />;
-        return (
-          <div className="flex flex-col gap-5">
-            <QuickSteps device={device} />
-            <FolderPicker reading={step.name === "reading"} phone={device?.phone ?? false} onFiles={read} />
-            {step.name === "pick" && step.error && (
-              <Alert variant="destructive">
-                <AlertDescription>{step.error}</AlertDescription>
-              </Alert>
-            )}
-            {step.name === "wrong" && (
-              <WrongPickAlert check={step.check} onTake={(vault) => read(() => narrowToVault(step.files, vault))} />
-            )}
-            {!device?.phone && <WhereIsMyVault device={device} />}
-          </div>
-        );
-      case "preview":
-      case "importing":
-      case "failed":
-        return <Preview step={step} onConfirm={() => start(step.plan, step.notice)} onCancel={again} />;
-      case "done":
-        return <Finished plan={step.plan} added={step.added} leftOut={step.leftOut} onAgain={again} />;
-    }
-  }
+  // Leaving the page stops the import: what is in is tied up, as Stop does, and the rest is not sent.
+  useEffect(() => {
+    stop.current = false;
+    return () => {
+      stop.current = true;
+    };
+  }, []);
 
-  // Leaving the page stops an import part way; the browser asks first.
+  // Each new state is a new page in the same place: the keyboard and a screen reader start again from its name.
+  const state = step.name === "failed" ? "importing" : step.name === "wrong" || step.name === "reading" ? "pick" : step.name;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) first.current = false;
+    else heading.current?.focus();
+  }, [state]);
+
+  // Closing the tab cuts it off where it is, so the browser asks first.
   const importing = step.name === "importing";
   useEffect(() => {
     if (!importing) return;
@@ -275,6 +334,7 @@ export function VaultImport({ children }: { children?: React.ReactNode }) {
 
   // The whole page takes a dropped folder, sidebar and margins included, not only the box.
   const picking = step.name === "pick" || step.name === "wrong";
+  const [over, setOver] = useState(false);
   const readRef = useRef(read);
   useEffect(() => {
     readRef.current = read;
@@ -282,182 +342,266 @@ export function VaultImport({ children }: { children?: React.ReactNode }) {
   useEffect(() => {
     // Only files: dragging selected text or a link around the page is left to the browser.
     const files = (event: DragEvent) => event.dataTransfer?.types.includes("Files") ?? false;
-    const over = (event: DragEvent) => {
-      if (files(event)) event.preventDefault();
+    const dragOver = (event: DragEvent) => {
+      if (!files(event)) return;
+      event.preventDefault();
+      setOver(true);
+    };
+    // Leaving for nothing is leaving the window.
+    const leave = (event: DragEvent) => {
+      if (event.relatedTarget === null) setOver(false);
     };
     const drop = (event: DragEvent) => {
       if (!files(event)) return;
       event.preventDefault();
+      setOver(false);
       const { items } = event.dataTransfer!;
       if (picking) readRef.current(() => filesFromDrop(items));
     };
-    document.addEventListener("dragover", over);
+    document.addEventListener("dragover", dragOver);
+    document.addEventListener("dragleave", leave);
     document.addEventListener("drop", drop);
     return () => {
-      document.removeEventListener("dragover", over);
+      document.removeEventListener("dragover", dragOver);
+      document.removeEventListener("dragleave", leave);
       document.removeEventListener("drop", drop);
     };
   }, [picking]);
 
+  function body() {
+    switch (step.name) {
+      case "pick":
+      case "reading":
+      case "wrong":
+        if (device?.phone && !device.canPickFolder) return <NeedsAComputer />;
+        return (
+          <>
+            <div className="flex flex-col gap-step-3">
+              <FolderPicker
+                reading={step.name === "reading" && { files: step.files }}
+                phone={device?.phone ?? false}
+                over={over && picking}
+                onFiles={read}
+              />
+              {step.name === "pick" && step.error && (
+                <Alert variant="destructive">
+                  <AlertDescription>{step.error}</AlertDescription>
+                </Alert>
+              )}
+              {step.name === "wrong" && (
+                <WrongPickAlert check={step.check} onTake={(vault) => read(() => narrowToVault(step.files, vault))} />
+              )}
+              <div className="flex flex-col gap-step-1 text-muted-foreground">
+                <QuickSteps device={device} />
+                {!device?.phone && <WhereIsMyVault device={device} />}
+              </div>
+            </div>
+            <WhatHoneDoes />
+          </>
+        );
+      case "preview":
+        return <Preview step={step} onConfirm={() => start(step)} onCancel={again} />;
+      case "importing":
+      case "failed":
+        return (
+          <Importing
+            step={step}
+            onStop={stopNow}
+            onAgain={() => start(step)}
+            onStopHere={() => {
+              stop.current = true;
+              void start(step);
+            }}
+          />
+        );
+      case "stopped":
+        return <Stopped step={step} onCarryOn={() => start(step)} onAgain={again} />;
+      case "done":
+        return <Finished step={step} onAgain={again} />;
+    }
+  }
+
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 id={headingId} className="text-xl font-semibold tracking-tight">
-          Import a vault
-        </h1>
-        <p className="text-sm text-muted-foreground text-pretty">
-          Bring in a folder of Markdown files, such as an Obsidian vault. Nothing is saved until you confirm.
-        </p>
-      </div>
-      {picking && children}
+    <section aria-labelledby={headingId} className="flex flex-col gap-step-6">
+      <PageHead id={headingId} ref={heading} title={importTitle}>
+        {lineOf(step)}
+      </PageHead>
       {body()}
+      {picking && children}
     </section>
   );
 }
 
-function FolderPicker({ reading, phone, onFiles }: { reading: boolean; phone: boolean; onFiles: (load: Load) => void }) {
-  const [over, setOver] = useState(false);
-  const inputId = useId();
-  // Until the page is interactive a picked folder would go nowhere, so the
-  // input only exists once it can be read.
-  const interactive = useSyncExternalStore(
-    () => () => {},
-    () => true,
-    () => false,
-  );
-
-  return (
-    <div
-      onDragOver={() => setOver(true)}
-      onDragLeave={() => setOver(false)}
-      onDrop={() => setOver(false)}
-      className={cn(
-        "flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center",
-        over && "border-foreground bg-muted",
-      )}
-    >
-      <FolderOpenIcon aria-hidden="true" strokeWidth={1.5} className="size-6 text-muted-foreground" />
-      {reading ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          Reading the folder…
-        </p>
-      ) : (
-        <>
-          {!phone && <p className="text-sm text-pretty">Drop a folder here, or</p>}
-          {/* The label is the button, so the browser's own folder picker opens. */}
-          <label
-            htmlFor={inputId}
-            className={cn(buttonVariants({ variant: "outline" }), "has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50")}
-          >
-            Choose a folder
-            {interactive && (
-              <input
-                id={inputId}
-                type="file"
-                multiple
-                className="sr-only"
-                // Lets the browser pick a whole folder. React's types do not name it.
-                {...{ webkitdirectory: "" }}
-                onChange={(event) => {
-                  const { files } = event.target;
-                  onFiles(() => filesFromList(files ?? []));
-                }}
-              />
-            )}
-          </label>
-        </>
-      )}
-    </div>
-  );
-}
-
-function Preview({
-  step,
-  onConfirm,
-  onCancel,
-}: {
-  step: Extract<Step, { name: "preview" | "importing" | "failed" }>;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
+/** What the folder holds, before anything is saved, with the one button that brings it in. */
+function Preview({ step, onConfirm, onCancel }: { step: Extract<Step, { name: "preview" }>; onConfirm: () => void; onCancel: () => void }) {
   const headingId = useId();
   const { plan } = step;
   const nothingNew = plan.notes.length === 0 && plan.texts.length === 0 && plan.files.length === 0 && plan.sources.length === 0;
   const noNotes = nothingNew && plan.alreadyHere === 0 && plan.filesAlreadyHere === 0;
-
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-6">
+    <section aria-labelledby={headingId} className="flex flex-col gap-step-4">
       {step.notice && (
         <Alert role="status">
           <AlertDescription className="text-pretty wrap-anywhere">{step.notice}</AlertDescription>
         </Alert>
       )}
-      <div className="flex flex-col gap-3">
-        <h2 id={headingId} className="text-sm font-medium text-balance">
+      <div className="flex flex-col">
+        <h2 id={headingId} className="pb-step-2 text-ui font-medium text-balance">
           What will come in
         </h2>
-        <SummaryList rows={summaryRows(countsOf(plan), false)} />
-      </div>
-
-      {step.name === "failed" ? (
-        <div className="flex flex-col gap-3">
-          <Alert variant="destructive">
-            <AlertDescription>
-              That didn&apos;t save. Try again to carry on from where it stopped; nothing is brought in twice.
-            </AlertDescription>
-          </Alert>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={onConfirm}>Try again</Button>
-            <Button variant="ghost" onClick={onCancel}>
-              Choose another folder
-            </Button>
-          </div>
-        </div>
-      ) : step.name === "importing" ? (
-        <div className="flex flex-col gap-2">
-          <p role="status" className="text-sm text-muted-foreground tabular-nums">
-            {step.progress.text}
-          </p>
-          {step.progress.share !== undefined && (
-            <Progress value={Math.round(step.progress.share * 100)} aria-label="Files sent" />
+        <SummaryList rows={summaryRows(countsOf(plan), false, plan)} />
+        {/* Always in reach under a long summary. Its line is the list's last one, so what scrolls under it is cut cleanly. */}
+        <div className="sticky bottom-0 -mt-px flex flex-wrap items-center gap-step-2 border-t bg-background py-step-3">
+          {nothingNew ? (
+            <>
+              <p className="basis-full text-ui text-pretty text-muted-foreground">
+                {noNotes ? "There are no Markdown files in this folder." : "Everything in this folder is already here."}
+              </p>
+              <Button variant="outline" size="tap" onClick={onCancel}>
+                Choose another folder
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button size="tap" onClick={onConfirm}>
+                {importLabel(plan)}
+              </Button>
+              <Button variant="ghost" size="tap" onClick={onCancel}>
+                Choose another folder
+              </Button>
+            </>
           )}
-          <p className="text-sm text-muted-foreground text-pretty">Keep this page open until it finishes.</p>
         </div>
-      ) : nothingNew ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground text-pretty">
-            {noNotes ? "There are no Markdown files in this folder." : "Everything in this folder is already here."}
-          </p>
-          <Button variant="outline" onClick={onCancel}>
-            Choose another folder
-          </Button>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={onConfirm}>{importLabel(plan)}</Button>
-          <Button variant="ghost" onClick={onCancel}>
-            Choose another folder
-          </Button>
-        </div>
-      )}
-
-      <LeftOut unresolved={plan.unresolved} skipped={plan.skipped} />
+      </div>
     </section>
   );
 }
 
-function Finished({
-  plan,
-  added,
-  leftOut,
+const stoppedAt: Record<Phase, string> = {
+  markdown: "while bringing in Markdown files",
+  links: "while making links",
+  sources: "while matching primitives to their sources",
+  files: "while sending files",
+};
+
+/** The import as it runs, or where it failed: one bar, each kind with its count, and the truth about leaving. */
+function Importing({
+  step,
+  onStop,
   onAgain,
+  onStopHere,
 }: {
-  plan: ImportPlan;
-  added: Added;
-  leftOut: Skipped[];
+  step: Extract<Step, { name: "importing" | "failed" }>;
+  onStop: () => void;
   onAgain: () => void;
+  onStopHere: () => void;
 }) {
+  const { plan, progress } = step;
+  const failed = step.name === "failed";
+  return (
+    <section aria-label="Import progress" className="flex flex-col gap-step-5">
+      <ImportProgress plan={plan} progress={progress} />
+      {failed ? (
+        <>
+          <Alert variant="destructive">
+            <AlertTitle>The import stopped {stoppedAt[progress.phase]}</AlertTitle>
+            <AlertDescription>
+              That didn’t save: the connection may have dropped. Check it and try again. It carries on from where it stopped, and
+              nothing is brought in twice.
+            </AlertDescription>
+          </Alert>
+          <div className="flex flex-wrap items-center gap-step-2">
+            <Button size="tap" onClick={onAgain}>
+              Try again
+            </Button>
+            <Button variant="ghost" size="tap" onClick={onStopHere}>
+              Stop here
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p role="status" className="text-ui text-pretty text-muted-foreground">
+            {progress.stopping
+              ? "Stopping. Nothing more is brought in; the links among what is already in are being made first."
+              : "Closing this page cuts the import off. To end it early, press Stop instead: what is already in keeps its links, and the same folder brings in the rest another day."}
+          </p>
+          <div>
+            <Button variant="outline" size="tap" disabled={progress.stopping} onClick={onStop}>
+              {progress.stopping ? "Stopping…" : "Stop"}
+            </Button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Where to go and see what came in, and the way back to the start. */
+function SeeIt({ onAgain }: { onAgain: () => void }) {
+  const quiet = buttonVariants({ variant: "outline", size: "tap" });
+  return (
+    <div className="flex flex-wrap items-center gap-step-2">
+      <nav aria-label="See what came in" className="contents">
+        <Link href="/notecards" className={buttonVariants({ size: "tap" })}>
+          Open Primitives
+        </Link>
+        <Link href="/sources" className={quiet}>
+          Sources
+        </Link>
+        <Link href="/tags" className={quiet}>
+          Tags
+        </Link>
+        <Link href="/graph" className={quiet}>
+          Graph
+        </Link>
+      </nav>
+      <Button variant="ghost" size="tap" className="md:ms-auto" onClick={onAgain}>
+        Import another
+      </Button>
+    </div>
+  );
+}
+
+/** Stopped by the writer part way: what came in before it stopped, and the way to bring in the rest. */
+function Stopped({ step, onCarryOn, onAgain }: { step: Extract<Step, { name: "stopped" }>; onCarryOn: () => void; onAgain: () => void }) {
   const headingId = useId();
+  const { plan, added } = step;
+  const totals = totalsOf(plan);
+  const rows: SummaryRow[] = [
+    { label: "Markdown files", value: `${number(added.notes + added.texts)} of ${number(totals.markdown)} brought in` },
+    { label: "Tags", value: `${number(added.tags)} created` },
+    { label: "Links", value: `${number(added.links)} made` },
+    ...(totals.files
+      ? [{ label: "Images and other files", value: `${number(added.files)} of ${number(totals.files)} brought in${added.files ? `, ${size(added.fileBytes)}` : ""}` }]
+      : []),
+  ];
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-step-4">
+      <div className="flex flex-col">
+        <h2 id={headingId} className="pb-step-2 text-ui font-medium text-balance">
+          Import stopped
+        </h2>
+        <SummaryList rows={rows} />
+      </div>
+      <p className="text-ui text-pretty text-muted-foreground">
+        Carry on brings in the rest now. Picking the same folder another day does the same: what is already here is left as it is.
+      </p>
+      <div className="flex flex-wrap items-center gap-step-2">
+        <Button size="tap" onClick={onCarryOn}>
+          Carry on
+        </Button>
+        <Button variant="ghost" size="tap" onClick={onAgain}>
+          Import another
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function Finished({ step, onAgain }: { step: Extract<Step, { name: "done" }>; onAgain: () => void }) {
+  const headingId = useId();
+  const { plan, added, leftOut } = step;
   const skipped = [...plan.skipped, ...leftOut].sort((a, b) => byPath(a.path, b.path));
   const counts = {
     ...countsOf(plan),
@@ -469,22 +613,14 @@ function Finished({
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-6">
-      <div className="flex flex-col gap-3">
-        <h2 id={headingId} className="text-sm font-medium">
+    <section aria-labelledby={headingId} className="flex flex-col gap-step-4">
+      <div className="flex flex-col">
+        <h2 id={headingId} className="pb-step-2 text-ui font-medium text-balance">
           Import finished
         </h2>
-        <SummaryList rows={summaryRows(counts, true)} />
+        <SummaryList rows={summaryRows(counts, true, { unresolved: plan.unresolved, skipped })} />
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Link href="/notecards" className={buttonVariants()}>
-          Open Primitives
-        </Link>
-        <Button variant="ghost" onClick={onAgain}>
-          Import another folder
-        </Button>
-      </div>
-      <LeftOut unresolved={plan.unresolved} skipped={skipped} />
+      <SeeIt onAgain={onAgain} />
     </section>
   );
 }
