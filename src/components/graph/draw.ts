@@ -1,5 +1,5 @@
 import { type Layer, layerOf, layers, type PlacedItem } from "@/lib/graph/graph";
-import { type Side, titleLeading, titleSize, type Words } from "@/lib/graph/titles";
+import { type Side, titleAir, titleLeading, titleSize, type Words } from "@/lib/graph/titles";
 
 import { fillToken, hexagon, squareHalf } from "./shapes";
 
@@ -65,13 +65,13 @@ export type Camera = { x: number; y: number; zoom: number };
 export type DrawnTitle = {
   item: PlacedItem;
   words: Words;
-  /** How far it has come in since it was given its place, from 0 to 1. */
+  /** How far it has come in since it was given its place, from 0 to 1: a short fade as it appears, and full at rest. */
   alpha: number;
-  /** How far the zoom has brought it in, from 0 to 1: a title comes as the graph nears it, as Obsidian's do. */
-  fade: number;
   on: boolean;
   strong: boolean;
   side: Side;
+  /** Set over the dots under it, where there was no free place for it. */
+  raised: boolean;
   dx: number;
   dy: number;
 };
@@ -143,19 +143,19 @@ export const stepsIn = (zoom: number, whole: number) => Math.log2(zoom / whole);
 
 /**
  * A line's darkness and width by how well linked its ends are and how far in
- * the graph is. All the way out there is none. With the whole graph on the
- * screen, only the lines of the well linked, very light, so where the notes
- * gather can be seen. A doubling in, all of them, each as heavy as its ends
- * are linked. Closest, every one is clear. One smooth function, no steps.
+ * the graph is from the zoom it opens at. Further out than that there is
+ * none, only the dots. As it opens, the lines between well linked items,
+ * clear enough that where the notes gather can be seen. Under a doubling in,
+ * all of them, each as heavy as its ends are linked. Closest, every one is
+ * clear. One smooth function, no steps.
  */
 export function lineLook(weight: number, inward: number): { tone: number; wide: number } {
-  const shown = smooth((inward - (0.6 - 1.15 * weight)) / 0.45);
+  const shown = smooth((inward + 0.3) / 0.3) * smooth((inward - (0.45 - 1.3 * weight)) / 0.3);
   if (!shown) return { tone: 0, wide: 0 };
   const close = smooth((inward - 1.6) / 0.9);
-  const light = 0.45 + 0.55 * smooth((inward + 0.2) / 1.2);
-  const tone = 0.22 + 0.4 * weight;
-  const wide = 0.7 + 0.6 * weight;
-  return { tone: shown * light * (tone + (0.66 - tone) * close), wide: wide + (1.1 - wide) * close };
+  const tone = 0.34 + 0.36 * weight;
+  const wide = 0.8 + 0.6 * weight;
+  return { tone: shown * (tone + (0.66 - tone) * close), wide: wide + (1.1 - wide) * close };
 }
 
 function outline(path: CanvasPath, shape: PlacedItem["shape"], x: number, y: number, reach: number) {
@@ -309,35 +309,43 @@ export function draw(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
   pen.fillRect(0, 0, width, height);
 
   lines(pen, paint, view);
+  const scale = titleScaleOf(camera.zoom);
+  // Each title stands on a piece of the ground its own size, over the lines and under the nodes, so no line runs through it or between its words.
+  // A title with no free place, which is raised, has its ground over the dots as well.
+  const grounds = (raised: boolean) => {
+    pen.fillStyle = paint.board;
+    for (const title of view.titles) {
+      if (title.alpha <= 0.01 || title.raised !== raised) continue;
+      const [wide, tall] = [title.words.width * scale + 2 * titleAir.x, title.words.lines.length * titleLeading * scale + 2 * titleAir.y];
+      pen.globalAlpha = title.alpha;
+      pen.beginPath();
+      pen.roundRect(title.item.x * camera.zoom + camera.x + title.dx - wide / 2, title.item.y * camera.zoom + camera.y + title.dy - titleAir.y, wide, tall, 4);
+      pen.fill();
+    }
+  };
+  grounds(false);
   nodes(pen, paint, view);
+  grounds(true);
 
   pen.textAlign = "center";
   pen.textBaseline = "top";
-  pen.lineJoin = "round";
-  pen.strokeStyle = paint.board;
-  const scale = titleScaleOf(camera.zoom);
   const tone = titleToneOf(camera.zoom);
-  // The ground, drawn round every letter and wide enough that no line touches one.
-  pen.lineWidth = Math.max(4, titleSize * scale * 0.38);
   for (const strong of [false, true]) {
     pen.font = `${strong ? 600 : 500} ${titleSize * scale}px ${paint.family}`;
     for (const title of view.titles) {
-      const shown = title.alpha * title.fade;
-      if (title.strong !== strong || shown <= 0.01) continue;
+      if (title.strong !== strong || title.alpha <= 0.01) continue;
       const x = title.item.x * camera.zoom + camera.x + title.dx;
       const top = title.item.y * camera.zoom + camera.y + title.dy;
-      if (x < -200 || x > width + 200 || top < -80 || top > height) continue;
-      const write = (alpha: number, stroke = false) => {
+      const write = (alpha: number) => {
         pen.globalAlpha = alpha;
-        title.words.lines.forEach((line, at) => pen[stroke ? "strokeText" : "fillText"](line, x, top + at * titleLeading * scale));
+        title.words.lines.forEach((line, at) => pen.fillText(line, x, top + at * titleLeading * scale));
       };
-      write(shown, true);
       pen.fillStyle = strong ? paint.text : paint.muted;
-      write(shown);
+      write(title.alpha);
       // Closer in, a plain title is written over in the full colour, by as much as the graph is close.
       if (!strong && tone > 0) {
         pen.fillStyle = paint.text;
-        write(shown * tone);
+        write(title.alpha * tone);
       }
     }
   }

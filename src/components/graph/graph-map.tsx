@@ -8,11 +8,11 @@ import { saveMapPlaces } from "@/lib/graph/actions";
 import { type Filter, filterLabels, type GraphTag, type Layer, layerOf, passes, type PlacedItem } from "@/lib/graph/graph";
 import { grab, isWarm, makeSim, release, rest, settle, type Sim, stir, tick } from "@/lib/graph/sim";
 import { type Depth, depths, sharedFrom, stepsFrom } from "@/lib/graph/steps";
-import { type Box, breakTitle, fitTitles, type Spot, titleFade, titleFrom, titleSize, type Wanted, type Words } from "@/lib/graph/titles";
+import { type Box, breakTitle, fitTitles, type Spot, titleFrom, titleSize, type Wanted, type Words } from "@/lib/graph/titles";
 import { isPhone } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
-import { type Camera, draw, type DrawnTitle, type Links, type Paint, reachOf, readPaint, smooth, stepsIn, titleScaleOf } from "./draw";
+import { type Camera, draw, type DrawnTitle, type Links, type Paint, reachOf, readPaint, stepsIn, titleScaleOf } from "./draw";
 import { FocusView } from "./focus-view";
 import { type Display, FilterPill, ItemCard, LayersMenu, stride, usual, ZoomPill } from "./map-panels";
 import { MapSearch } from "./map-search";
@@ -40,8 +40,6 @@ const furthest = 0.6;
 const largest = 1.6;
 /** Search flies in at least this many doublings from the whole graph: the titles round an item readable. */
 const reading = 2.3;
-/** The most a pick draws the graph back to fit what it shows. */
-const drawBack = 2.2;
 /** A finger kept still on a node this long has taken hold of it: a swipe that starts on a node pans, as anywhere else. */
 const holdTime = 300;
 /** A pointer that has moved this far has dragged, not pressed. */
@@ -112,9 +110,11 @@ function lightOf(target: PlacedItem, size: number, links: Links, depth: number, 
 
 type Extent = { left: number; top: number; right: number; bottom: number };
 
-function extentOf(sim: Sim): Extent {
+/** The box round everything, or with `linked` round only what has a link. */
+function extentOf(sim: Sim, linked = false): Extent {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
   for (let at = 0; at < sim.size; at += 1) {
+    if (linked && !sim.near[at].length) continue;
     left = Math.min(left, sim.x[at] - sim.r[at]);
     right = Math.max(right, sim.x[at] + sim.r[at]);
     top = Math.min(top, sim.y[at] - sim.r[at]);
@@ -185,6 +185,9 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
     last: 0,
     sim: null as Sim | null,
     extent: { left: -1, top: -1, right: 1, bottom: 1 } as Extent,
+    /** The box round what has a link, and the zoom that shows everything. */
+    core: { left: -1, top: -1, right: 1, bottom: 1 } as Extent,
+    all: 1,
     whole: 1,
     /** The camera has not been moved by hand: it stays on the whole graph as the screen changes. */
     untouched: true,
@@ -193,6 +196,8 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
     zoomTo: null as { zoom: number; x: number; y: number } | null,
     hovered: null as PlacedItem | null,
     gesture: null as Gesture | null,
+    /** The node a finger has been kept still on, before it is dragged. */
+    held: null as PlacedItem | null,
     pointers: new Map<number, { x: number; y: number }>(),
     light: null as Light | null,
     shownLight: null as Light | null,
@@ -222,13 +227,19 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
     const width = size.current.width - clear;
     const { left, top, right, bottom } = scene.current.extent;
     const room = size.current.width < phone ? { x: 20, top: 76, bottom: 84 } : { x: 36, top: 64, bottom: 40 };
-    const zoom = Math.min(largest, (width - 2 * room.x) / (right - left), (height - room.top - room.bottom) / (bottom - top));
+    const fit = (box: Extent) => Math.min((width - 2 * room.x) / (box.right - box.left), (height - room.top - room.bottom) / (box.bottom - box.top));
+    // On a phone's tall screen all of it would be a small disc in the middle: there the linked part fills the width, and the unlinked ring round it runs off the sides, a pinch away.
+    const core = scene.current.core;
+    const zoom = Math.min(largest, size.current.width < phone && core.right > core.left ? Math.max(fit(scene.current.extent), fit(core)) : fit(scene.current.extent));
+    scene.current.all = Math.min(largest, fit(scene.current.extent));
     return {
       zoom,
       x: room.x + (width - 2 * room.x - (right - left) * zoom) / 2 - left * zoom,
       y: room.top + (height - room.top - room.bottom - (bottom - top) * zoom) / 2 - top * zoom,
     };
   }, []);
+  /** As far out as the graph goes: a little past the zoom it opens at, and always far enough to see all of it. */
+  const least = () => Math.min(scene.current.whole * furthest, scene.current.all * 0.9);
 
   /** Keeps where everything is, a moment after it has come to rest. */
   const save = useCallback(() => {
@@ -273,7 +284,7 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
         if (isWarm(sim)) again = true;
         else {
           rest(sim);
-          state.extent = extentOf(sim);
+          [state.extent, state.core] = [extentOf(sim), extentOf(sim, true)];
           state.whole = whole().zoom;
           state.saving ||= window.setTimeout(save, 700);
         }
@@ -312,44 +323,43 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
       }
       if (!state.dim) state.shownLight = null;
       const light = state.shownLight;
-      const grip = sim.grip >= 0 ? items[sim.grip] : null;
+      const grip = sim.grip >= 0 ? items[sim.grip] : state.held;
 
       // Titles are fitted again whenever anything they depend on has moved.
       if (state.refit || (ticked && (state.frames += 1) % 3 === 0) || view.x !== state.fitted.x || view.y !== state.fitted.y || view.zoom !== state.fitted.zoom) {
         [state.refit, state.fitted] = [false, view];
         const inward = stepsIn(view.zoom, state.whole);
         const lit = state.light?.lit;
-        const [spots, asked] = [[] as Spot[], [] as (Wanted & { order: number; fade: number })[]];
+        const [spots, asked] = [[] as Spot[], [] as (Wanted & { order: number })[]];
+        // As the graph opens its few most linked are named: more of them on a wider screen, never one alone.
+        const first = Math.max(3, Math.round(width / 220));
         for (const item of items) {
           if (hidden[item.index]) continue;
           const [x, y] = [item.x * view.zoom + view.x, item.y * view.zoom + view.y];
           if (x < -110 || x > width + 110 || y < -60 || y > height + 20) continue;
           const spot = { item, x, y, reach: reachOf(item, view.zoom, display.size) };
-          // What is pointed at, held or picked is always named. Under a light, all it lights is offered, the nearest step first; otherwise titles come by weight as the zoom grows, each fading in as the graph nears it.
+          // No title lies over a node, a faded one included.
+          spots.push(spot);
+          // What is pointed at, held or picked is always named. Under a light, all it lights is offered, the nearest step first; otherwise titles come by weight as the zoom grows, and further out than the graph opens there are none.
           const forced = item === state.hovered || item === picked || item === grip;
           const far = lit ? lit[item.index] : bright ? bright[item.index] : 1;
-          // What has faded is in no title's way.
-          if (far || forced) spots.push(spot);
-          const from = titleFrom(item.rank, items.length);
-          let [order, fade] = [item.rank - (state.titles.get(item.id)?.on ? items.length / 4 : 0), 1];
+          let order = item.rank - (state.titles.get(item.id)?.on ? items.length / 4 : 0);
           if (forced) order = -Infinity;
-          else if (!far || (!lit && inward <= from)) continue;
+          else if (!far || (!lit && (inward < -0.02 || inward < titleFrom(item.rank, items.length, first)))) continue;
           else if (lit) order += (far - 3) * items.length;
-          else fade = smooth((inward - from) / titleFade);
           let words = state.words.get(item.id);
           if (!words) {
             pen.font = `600 ${titleSize}px ${paint.family}`;
             state.words.set(item.id, (words = breakTitle(item.title, (text) => pen.measureText(text).width)));
           }
           const shown = state.titles.get(item.id);
-          asked.push({ ...spot, words, order, forced, fade, was: shown?.on ? shown.side : undefined });
+          asked.push({ ...spot, words, order, forced, keen: Boolean(lit) || item.rank < first, leads: !lit && item.rank < first, was: shown?.on ? shown.side : undefined });
         }
         asked.sort((a, b) => (a.order === b.order ? 0 : a.order - b.order));
-        const fades = new Map(asked.map((one) => [one.item.id, one.fade]));
         for (const title of state.titles.values()) title.on = false;
-        for (const { item, words, side, dx, dy } of fitTitles(asked, spots, state.covers, width, height, titleScaleOf(view.zoom))) {
+        for (const { item, words, side, raised, dx, dy } of fitTitles(asked, spots, state.covers, width, height, titleScaleOf(view.zoom))) {
           const strong = item === state.hovered || item === picked || item === grip || Boolean(lit?.[item.index]);
-          state.titles.set(item.id, { item, words, alpha: state.titles.get(item.id)?.alpha ?? 0, fade: fades.get(item.id) ?? 1, on: true, strong, side, dx, dy });
+          state.titles.set(item.id, { item, words, alpha: state.titles.get(item.id)?.alpha ?? 0, on: true, strong, side, raised, dx, dy });
         }
       }
       for (const [key, title] of state.titles) {
@@ -408,11 +418,11 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
       // Where it will come to rest is learnt first, so the camera is on the whole of it from the start, and a reader who has asked for no motion sees it already there.
       const rested = makeSim(items, pull);
       settle(rested);
-      state.extent = extentOf(rested);
+      [state.extent, state.core] = [extentOf(rested), extentOf(rested, true)];
       if (isStill()) sim = rested;
       state.moved = true;
       if (!isWarm(sim)) state.saving ||= window.setTimeout(save, 700);
-    } else state.extent = extentOf(sim);
+    } else [state.extent, state.core] = [extentOf(sim), extentOf(sim, true)];
     for (const item of items) [item.x, item.y] = [sim.x[item.index], sim.y[item.index]];
     [state.sim, state.hovered, state.light, state.refit] = [sim, null, null, true];
     state.titles.clear();
@@ -432,7 +442,7 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
   const relight = useCallback(() => {
     const state = scene.current;
     const { items, links, picked, depth, isOn } = live.current;
-    const pointed = state.sim && state.sim.grip >= 0 ? items[state.sim.grip] : state.hovered;
+    const pointed = state.sim && state.sim.grip >= 0 ? items[state.sim.grip] : (state.held ?? state.hovered);
     const target = picked ?? (pointed?.near.length ? pointed : null);
     state.light = target ? lightOf(target, items.length, links, picked ? depth : 1, isOn) : null;
     state.refit = true;
@@ -542,7 +552,7 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
 
   /** Moves the graph, and draws it back if it must, so an item and what it is linked to are clear of the card. */
   const show = useCallback(
-    (item: PlacedItem, to: Camera = camera.current!, duration = step, deep: number = depth) => {
+    (item: PlacedItem, to: Camera = camera.current!, duration = step) => {
       const { width, height } = size.current;
       const docked = docks(width);
       // The room left by the panels, less what a title takes beside a node.
@@ -552,24 +562,16 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
         const [left, top] = [Math.min(...around.map((one) => one.x - one.r)), Math.min(...around.map((one) => one.y - one.r))];
         return { left, top, wide: Math.max(...around.map((one) => one.x + one.r)) - left, tall: Math.max(...around.map((one) => one.y + one.r)) - top };
       };
-      // Never closer for a pick, and never drawn back far: what was being read stays readable. All that is shown, where that fits; else its first step; else the item.
-      let [box, zoom] = [boxOf([item]), to.zoom];
-      for (const around of [stepsFrom(item, items.length, deep, isOn).reached, [item, ...item.near.filter(isOn)]]) {
-        const all = boxOf(around);
-        const least = Math.max(Math.min(to.zoom, wide / all.wide, tall / all.tall), scene.current.whole, to.zoom / drawBack);
-        if (all.wide * least > wide || all.tall * least > tall) continue;
-        [box, zoom] = [all, least];
-        break;
-      }
+      // A pick never changes the zoom: the graph only slides, as little as it must, to bring the item clear of the panels.
+      const [box, zoom] = [boxOf([item]), to.zoom];
       const within = (from: number, long: number, least: number, room: number) =>
         long > room ? least + (room - long) / 2 - from : from < least ? least - from : from + long > least + room ? least + room - long - from : 0;
       let [x, y] = [to.x, to.y];
-      if (zoom !== to.zoom) [x, y] = [width / 2 - ((width / 2 - x) / to.zoom) * zoom, height / 2 - ((height / 2 - y) / to.zoom) * zoom];
       x += within(box.left * zoom + x, box.wide * zoom, room.left, wide);
       y += within(box.top * zoom + y, box.tall * zoom, room.top, tall);
-      if (to !== camera.current || x !== to.x || y !== to.y || zoom !== to.zoom) go({ zoom, x, y }, duration);
+      if (to !== camera.current || x !== to.x || y !== to.y) go({ zoom, x, y }, duration);
     },
-    [go, items, depth, isOn],
+    [go],
   );
   /**
    * Picks an item. One linked to the item picked before it is a step on from
@@ -600,7 +602,6 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
   function choose(deep: Depth) {
     setDepth(deep);
     keep(depthKey, String(deep));
-    if (pickedShown) show(pickedShown, undefined, undefined, deep);
   }
   function set(next: Display) {
     setDisplay(next);
@@ -627,7 +628,7 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
     (by: number) => {
       const { width, height } = size.current;
       const { x, y, zoom } = scene.current.flight?.to ?? camera.current!;
-      const next = Math.min(closest, Math.max(scene.current.whole * furthest, zoom * by));
+      const next = Math.min(closest, Math.max(least(), zoom * by));
       go({ zoom: next, x: width / 2 - ((width / 2 - x) / zoom) * next, y: height / 2 - ((height / 2 - y) / zoom) * next }, step);
     },
     [go],
@@ -643,7 +644,7 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
       if (!view) return;
       const lines = event.deltaMode === 1 ? 16 : 1;
       const from = state.zoomTo?.zoom ?? view.zoom;
-      const zoom = Math.min(closest, Math.max(state.whole * furthest, from * Math.exp(-event.deltaY * lines * (event.ctrlKey ? 0.01 : 0.0022))));
+      const zoom = Math.min(closest, Math.max(least(), from * Math.exp(-event.deltaY * lines * (event.ctrlKey ? 0.01 : 0.0022))));
       [state.flight, state.untouched] = [null, false];
       state.zoomTo = { zoom, x: event.clientX - box.left, y: event.clientY - box.top };
       // The graph moving under a still pointer is not the pointer resting on a node.
@@ -683,10 +684,11 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
         state.holding = window.setTimeout(() => {
           const [sim, gesture] = [state.sim, state.gesture];
           if (!sim || gesture?.kind !== "pan" || gesture.id !== start.id || gesture.moved) return;
+          // Held, and shown as held, but not yet moved: the simulation is left asleep until the finger drags, so a hold alone moves and saves nothing.
           state.gesture = { kind: "node", ...start, item, dx: item.x - at.x, dy: item.y - at.y };
-          take(sim, item);
+          state.held = item;
           navigator.vibrate?.(8);
-          redraw();
+          relight();
         }, holdTime);
       }
     } else state.gesture = { kind: "node", ...start, item, dx: item.x - at.x, dy: item.y - at.y };
@@ -700,6 +702,10 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
   /** Lets go of a node that was held: the springs take it from there. */
   function letGo() {
     const sim = scene.current.sim;
+    if (scene.current.held) {
+      scene.current.held = null;
+      relight();
+    }
     if (!sim || sim.grip < 0) return;
     release(sim);
     surface.current?.style.setProperty("cursor", "");
@@ -720,15 +726,15 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
       if (!other) return;
       const box = surface.current!.getBoundingClientRect();
       const [x, y] = [(one.x + other.x) / 2 - box.left, (one.y + other.y) / 2 - box.top];
-      const zoom = Math.min(closest, Math.max(scene.current.whole * furthest, (gesture.zoom * Math.hypot(one.x - other.x, one.y - other.y)) / gesture.apart));
+      const zoom = Math.min(closest, Math.max(least(), (gesture.zoom * Math.hypot(one.x - other.x, one.y - other.y)) / gesture.apart));
       camera.current = { zoom, x: x - ((x - view.x) / view.zoom) * zoom, y: y - ((y - view.y) / view.zoom) * zoom };
       state.untouched = false;
       return redraw();
     }
     if (gesture.id !== event.pointerId) return;
     const far = Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y);
-    // A node already taken hold of follows from the first movement.
-    if (!gesture.moved && sim.grip < 0 && far < slop[event.pointerType === "mouse" ? "mouse" : "touch"]) return;
+    // Nothing follows until the pointer has really moved: a press or a hold is not a drag.
+    if (!gesture.moved && far < slop[event.pointerType === "mouse" ? "mouse" : "touch"]) return;
     gesture.moved = true;
     window.clearTimeout(state.holding);
     if (gesture.kind === "pan") {

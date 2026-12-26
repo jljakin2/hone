@@ -83,7 +83,7 @@ export function MapSearch({ items, tags, onPick, onTag }: { items: PlacedItem[];
         event.preventDefault();
         input.current?.focus();
       }}
-      className={cn(panelClass, "relative min-w-0 flex-1 p-1 max-sm:p-2.5 sm:w-72 sm:flex-none")}
+      className={cn(panelClass, "relative min-w-0 flex-1 p-1 sm:w-72 sm:flex-none")}
     >
       <Command
         variant="inline"
@@ -111,6 +111,7 @@ export function MapSearch({ items, tags, onPick, onTag }: { items: PlacedItem[];
           }}
           onFocus={() => setOpen(true)}
           placeholder="Find a title or tag"
+          className="max-sm:h-11"
         />
         {!text && <Kbd className="absolute end-2.5 top-1/2 -translate-y-1/2 max-md:hidden">F</Kbd>}
         {searching && (
