@@ -110,14 +110,23 @@ type Step =
   | ({ name: "stopped"; added: Added } & Read)
   | ({ name: "done"; added: Added; leftOut: Skipped[] } & Read);
 
+/** The links the folder's notes write between two files already here that Hone does not have. Why it lacks them is not known. */
+function linksNotMade(plan: ImportPlan): number {
+  const coming = new Set(plan.notes.map((note) => note.path));
+  return plan.links.filter((pair) => !pair.some((path) => coming.has(path))).length;
+}
+
 function countsOf(plan: ImportPlan) {
+  const linksHere = linksNotMade(plan);
   return {
     shelves: countShelves(plan.notes, plan.texts),
     texts: plan.texts.length,
     notes: plan.notes.length,
     alreadyHere: plan.alreadyHere,
     tags: plan.newTags.length,
-    links: plan.links.length,
+    // The links of the files coming in, apart from those between files already here.
+    links: plan.links.length - linksHere,
+    linksHere,
     unresolved: plan.unresolved.length,
     skipped: leftOutOf(plan.skipped).length,
     files: plan.files.length,
@@ -502,8 +511,7 @@ function Preview({ step, onConfirm, onCancel }: { step: Extract<Step, { name: "p
   const { plan } = step;
   const noFiles = plan.notes.length === 0 && plan.texts.length === 0 && plan.files.length === 0;
   const nothingNew = noFiles && plan.links.length === 0 && plan.sources.length === 0;
-  // Every file is here and some of the folder's links are not: an earlier import was cut off before it made them.
-  const linksOnly = noFiles && plan.links.length > 0;
+  const linksHere = linksNotMade(plan);
   const noNotes = nothingNew && plan.alreadyHere === 0 && plan.filesAlreadyHere === 0;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-step-4">
@@ -536,10 +544,10 @@ function Preview({ step, onConfirm, onCancel }: { step: Extract<Step, { name: "p
             </>
           ) : (
             <>
-              {linksOnly && (
+              {linksHere > 0 && (
                 <p className="basis-full text-ui text-pretty text-muted-foreground">
-                  Every file in this folder is already here, with {plural(plan.links.length, "link", "links")} to make between
-                  them: an earlier import stopped before it made {plan.links.length === 1 ? "it" : "them"}.
+                  {plural(linksHere, "link is", "links are")} written in files already here but not made in Hone. Importing makes{" "}
+                  {linksHere === 1 ? "it" : "them"}.
                 </p>
               )}
               <Button size="tap" onClick={onConfirm}>
@@ -683,7 +691,8 @@ function Finished({ step, onAgain }: { step: Extract<Step, { name: "done" }>; on
   const headingId = useId();
   const { plan, added, leftOut } = step;
   const skipped = [...leftOutOf(plan.skipped), ...leftOut].sort((a, b) => byPath(a.path, b.path));
-  const counts = { ...countsOf(plan), ...added, skipped: skipped.length };
+  // Once it is over the links made are one count, whichever files they are between.
+  const counts = { ...countsOf(plan), ...added, linksHere: 0, skipped: skipped.length };
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-step-4">

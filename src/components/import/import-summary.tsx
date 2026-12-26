@@ -114,6 +114,8 @@ export type Counts = {
   alreadyHere: number;
   tags: number;
   links: number;
+  /** Links the notes write between two files already here that Hone does not have. Counted apart from the links of new files. */
+  linksHere?: number;
   unresolved: number;
   skipped: number;
   files: number;
@@ -165,6 +167,7 @@ export function summaryRows(
       : []),
     { label: "Tags", value: `${number(counts.tags)} ${done ? "created" : "new"}` },
     { label: "Links", value: `${number(counts.links)} ${done ? "made" : "new"}` },
+    ...(counts.linksHere ? [{ label: "Links written in files already here, not made in Hone", value: number(counts.linksHere) }] : []),
     {
       label: "Links to missing files",
       value: number(counts.unresolved),
