@@ -1,12 +1,13 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { addTry, chooseTry, type Sentence } from "@/lib/pieces/sentences";
+import { useDraft } from "@/lib/use-draft";
 import { cn } from "@/lib/utils";
 
 const newId = () => crypto.randomUUID();
@@ -26,7 +27,8 @@ type TriesProps = {
  * or a press on the page's words closes them. Hone writes nothing here.
  */
 export function TriesBox({ sentence, onAdd, onChoose, onClose }: TriesProps) {
-  const [draft, setDraft] = useState("");
+  // Another try being typed is kept on this device until it is added.
+  const [draft, setDraft] = useDraft(`try:${sentence.id}`);
   const headingId = useId();
   const fieldId = useId();
 

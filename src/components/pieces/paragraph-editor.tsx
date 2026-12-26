@@ -36,8 +36,21 @@ import {
 import type { ParagraphPlace } from "@/lib/pieces/write-actions";
 import { cn } from "@/lib/utils";
 
+import { KeptAside } from "@/components/saving/kept-aside";
+import { useKept } from "@/lib/use-kept";
+
+import { paragraphStore } from "./piece-store";
 import { TriesBox } from "./tries-box";
-import { useParagraphSave } from "./use-paragraph-save";
+
+// How long typing pauses before the paragraph is sent. It is kept on this device at every key.
+export const typingPause = 800;
+
+/** What a paragraph is kept under on this device: its idea or primitive, since one not saved yet has no lasting id. */
+export function keptUnder(pieceId: string, place: ParagraphPlace) {
+  if (place.ideaId) return `idea:${place.ideaId}`;
+  if (place.noteId) return `note:${pieceId}:${place.noteId}`;
+  return `gone:${place.id}`;
+}
 
 const newId = () => crypto.randomUUID();
 
@@ -49,8 +62,6 @@ const triesMark = "underline decoration-muted-foreground decoration-dotted under
 type EditorProps = {
   pieceId: string;
   place: ParagraphPlace;
-  /** The paragraph's revision as loaded, 0 if it has never been saved. */
-  revision: number;
   initial: Paragraph;
   /** The id of the heading that names the point this paragraph is under. */
   labelledBy: string;
@@ -73,11 +84,15 @@ type EditorProps = {
  * opens directly under it. The line under the paragraph is the space before
  * the next one, and holds what this one needs only while it is being written:
  * a way to another try, a menu for the rest, and whether it is saved.
+ *
+ * Every change is kept on this device at once and sent a moment after typing
+ * stops, so words typed offline, or just before leaving, are never lost. If
+ * the paragraph changed somewhere else meanwhile, that copy is shown and this
+ * device's words wait beside it.
  */
 export function ParagraphEditor({
   pieceId,
   place,
-  revision,
   initial,
   labelledBy,
   current,
@@ -86,18 +101,15 @@ export function ParagraphEditor({
   onWritten,
   mark,
 }: EditorProps) {
-  const [paragraph, setParagraph] = useState(initial);
+  const kept = useKept(paragraphStore, keptUnder(pieceId, place), { pieceId, place, paragraph: initial }, typingPause);
+  const paragraph = kept.value.paragraph;
   const [caret, setCaret] = useState<number | null>(null);
   const [focused, setFocused] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [showTaken, setShowTaken] = useState(false);
   // The tools wait for the writer's first visit: a page just opened is only its words.
   const [visited, setVisited] = useState(false);
-  const { status, error, save, flush } = useParagraphSave(
-    pieceId,
-    place,
-    revision,
-  );
+  const { flush, refusal } = kept;
   const field = useRef<MarkdownFieldHandle>(null);
   // Where to put the cursor when the page is back after the tries close.
   const returnTo = useRef<number | null>(null);
@@ -150,8 +162,7 @@ export function ParagraphEditor({
   }
 
   function change(next: Paragraph, now = false) {
-    setParagraph(next);
-    save(next, now);
+    kept.change({ ...kept.value, paragraph: next }, now);
     const written = next.placed.length > 0;
     if (written !== paragraph.placed.length > 0) onWritten?.(written);
     const had = new Set(paragraph.taken.map((one) => one.id));
@@ -233,7 +244,7 @@ export function ParagraphEditor({
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.target)) return;
             setFocused(false);
-            void flush();
+            flush();
           }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -334,27 +345,10 @@ export function ParagraphEditor({
             {paragraph.taken.length} taken out
           </Button>
         )}
-        <div className="ms-auto flex items-center gap-step-2">
-          <p
-            aria-live="polite"
-            className="text-caption text-muted-foreground/80 text-pretty"
-          >
-            {status === "saving" && "Saving…"}
-            {status === "retrying" && "Not saved yet. Retrying."}
-            {status === "saved" && "Saved"}
-            {(status === "failed" || status === "stale") && <span className="text-destructive">{error}</span>}
-          </p>
-          {status === "failed" && (
-            <Button size="tap" variant="outline" onClick={() => void flush()}>
-              Try again
-            </Button>
-          )}
-          {status === "stale" && (
-            <Button size="tap" variant="outline" onClick={() => window.location.reload()}>
-              Reload
-            </Button>
-          )}
-        </div>
+        {/* Saving is said in one place for the whole app; only what needs the writer here is said here. */}
+        <p role="alert" className="ms-auto text-caption text-destructive text-pretty empty:hidden">
+          {refusal}
+        </p>
       </div>
       {showTaken && paragraph.taken.length > 0 && (
         <ul aria-label="Taken out" className="flex flex-col pb-step-3">
@@ -385,6 +379,17 @@ export function ParagraphEditor({
           ))}
         </ul>
       )}
+      {kept.aside.map((words, i) => (
+        <KeptAside
+          key={i}
+          what="This paragraph"
+          // The words go under the paragraph as the server has it now.
+          onUse={() => kept.takeAside(words, { ...kept.value, paragraph: words.paragraph })}
+          onDrop={() => kept.dropAside(words)}
+        >
+          {paragraphText(words.paragraph.placed)}
+        </KeptAside>
+      ))}
     </div>
   );
 }

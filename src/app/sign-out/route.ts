@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
  */
 export async function POST() {
   const supabase = await createClient();
-  await supabase.auth.signOut();
-  return new Response(null, { status: 204 });
+  // Not signed out if Supabase did not answer: the page says so, and the writer stays signed in.
+  const { error } = await supabase.auth.signOut().catch(() => ({ error: true }));
+  return new Response(null, { status: error ? 503 : 204 });
 }

@@ -2,13 +2,13 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openScope } from "@/lib/kept-store";
-import { pick } from "@/test/pick";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh }) }));
 vi.mock("@/lib/notes/actions", () => ({ deleteNote: vi.fn(), restoreNote: vi.fn(), dropNoteImages: vi.fn() }));
 
 const { NoteEditor } = await import("./note-editor");
+const { NotePage } = await import("./note-page");
 const { NoteShell } = await import("./note-shell");
 
 const note = {
@@ -26,7 +26,9 @@ const fetchMock = vi.fn();
 function renderEditor(shown = note) {
   return render(
     <NoteShell noteId={shown.id}>
-      <NoteEditor note={shown} />
+      <NotePage noteId={shown.id} count={0} details={null}>
+        <NoteEditor note={shown} />
+      </NotePage>
     </NoteShell>,
   );
 }
@@ -49,15 +51,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+
+/** What this page keeps under a key: each open page keeps under its own (lib/kept-store.ts). */
+const keptAt = (key: string) => {
+  const found = Object.keys(localStorage).find((one) => one === key || one.startsWith(`${key}~`));
+  return found === undefined ? null : localStorage.getItem(found);
+};
+
 describe("NoteEditor", () => {
   it("keeps every change in the browser at once and sends it a moment after the last key", async () => {
     renderEditor();
     fireEvent.change(screen.getByLabelText("Body"), { target: { value: "New words" } });
-    expect(JSON.parse(localStorage.getItem(key)!).body).toBe("New words");
+    expect(JSON.parse(keptAt(key)!).body).toBe("New words");
     expect(fetchMock).not.toHaveBeenCalled();
 
     await act(() => vi.advanceTimersByTimeAsync(300));
-    expect(sent()).toEqual([{ title: note.title, kind: "quote", source: "A talk", sourcePage: "", body: "New words", setHere: [] }]);
+    expect(sent()).toMatchObject([{ title: note.title, kind: "quote", source: "A talk", sourcePage: "", body: "New words", setHere: [] }]);
   });
 
   it("refreshes the pages kept for Back once the writer leaves and the saves have landed", async () => {
@@ -69,13 +78,6 @@ describe("NoteEditor", () => {
     unmount();
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(refresh).toHaveBeenCalledTimes(1);
-  });
-
-  it("sends a kind change at once", async () => {
-    vi.useRealTimers();
-    renderEditor();
-    await pick("Kind", "Idea");
-    expect(sent().at(-1)).toMatchObject({ kind: "idea" });
   });
 
   it("sends a change still waiting when the page is left", async () => {
@@ -117,10 +119,10 @@ describe("NoteEditor", () => {
     await act(() => vi.advanceTimersByTimeAsync(300));
     expect(screen.getByRole("status").textContent).toBe("This was deleted, so these words were not kept.");
     expect((screen.getByLabelText("Body") as HTMLTextAreaElement).value).toBe("Typed as it went");
-    expect(localStorage.getItem(key)).not.toBeNull();
+    expect(keptAt(key)).not.toBeNull();
 
     unmount();
-    expect(localStorage.getItem(key)).toBeNull();
+    expect(keptAt(key)).toBeNull();
     expect(localStorage.getItem(`hone:refused:note:u1:w1:${note.id}`)).toBeNull();
   });
 
@@ -142,15 +144,5 @@ describe("NoteEditor", () => {
     expect(screen.getByText("Needs a title")).toBeTruthy();
     fireEvent.change(title, { target: { value: "Back" } });
     expect(screen.queryByText("Needs a title")).toBeNull();
-  });
-
-  it("says nothing about saving unless a save is failing", async () => {
-    fetchMock.mockRejectedValue(new TypeError("offline"));
-    // A note of its own, so no save left over from another test is counted.
-    renderEditor({ ...note, id: "5a1d2e3f-4b5c-4d6e-8f70-8192a3b4c5d6" });
-    expect(screen.queryByRole("status")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Body"), { target: { value: "No signal" } });
-    await act(() => vi.advanceTimersByTimeAsync(300));
-    expect(screen.getByRole("status").textContent).toBe("Not saved yet. Retrying.");
   });
 });

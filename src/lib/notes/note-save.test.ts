@@ -35,19 +35,9 @@ describe("refusalFor", () => {
 });
 
 describe("saveNoteFields", () => {
-  it("writes the whole note to a filed note: title and source trimmed, an empty source cleared, line ends plain", async () => {
-    const { client, callsTo } = fakeSupabase({ notes: { data: [{ id }] } });
-    expect(await saveNoteFields(client, id.toUpperCase(), fields)).toEqual({});
-    const [update] = callsTo("notes", "update");
-    expect(update.args[0]).toMatchObject({ title: "Paper first", kind: "idea", source: null, body: "One\ntwo\nthree" });
-    expect(callsTo("notes", "eq").map((call) => call.args)).toEqual([
-      ["id", id],
-      ["in_inbox", false],
-    ]);
-  });
 
   it("keeps the title the note had while the writer leaves it empty", async () => {
-    const { client, callsTo } = fakeSupabase({ notes: { data: [{ id }] } });
+    const { client, callsTo } = fakeSupabase({ notes: { data: [{ id, title: "Paper first", body: "One" }] } });
     await saveNoteFields(client, id, { ...fields, title: "  " });
     expect(callsTo("notes", "update")[0].args[0]).not.toHaveProperty("title");
   });

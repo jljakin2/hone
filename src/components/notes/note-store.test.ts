@@ -20,17 +20,24 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+
+/** What this page keeps under a key: each open page keeps under its own (lib/kept-store.ts). */
+const keptAt = (key: string) => {
+  const found = Object.keys(localStorage).find((one) => one === key || one.startsWith(`${key}~`));
+  return found === undefined ? null : localStorage.getItem(found);
+};
+
 describe("a note's words kept in the browser", () => {
   it("keeps every change under the writer and workspace, and forgets it once saved", async () => {
     noteStore.keep("n1", fields);
-    expect(localStorage.getItem("hone:note:u1:w1:n1")).toBe(JSON.stringify(fields));
+    expect(keptAt("hone:note:u1:w1:n1")).toBe(JSON.stringify(fields));
 
     await noteStore.save("n1", fields);
     expect(fetchMock).toHaveBeenCalledWith(
       "/note-save",
       expect.objectContaining({ method: "POST", body: JSON.stringify({ writer: "u1", id: "n1", fields }) }),
     );
-    expect(localStorage.getItem("hone:note:u1:w1:n1")).toBeNull();
+    expect(keptAt("hone:note:u1:w1:n1")).toBeNull();
   });
 
   it("puts back only the signed-in writer's own words", () => {
@@ -42,13 +49,15 @@ describe("a note's words kept in the browser", () => {
     expect(noteStore.kept()).toEqual([{ id: "mine", value: fields }]);
   });
 
-  it("forgets everyone's words, and why any were refused, on signing out", async () => {
+  it("keeps everyone's words on this device on signing out, and shows them to nobody", async () => {
     fetchMock.mockResolvedValueOnce(Response.json({ error: "Too long to keep as one note. Split it.", refused: true }));
     noteStore.keep("n1", fields);
     await noteStore.save("n1", fields);
     clearScopes();
-    expect(localStorage.length).toBe(0);
+    expect(keptAt("hone:note:u1:w1:n1")).toBe(JSON.stringify(fields));
     expect(noteStore.kept()).toEqual([]);
+    openScope("u1:w1");
+    expect(noteStore.kept()).toEqual([{ id: "n1", value: fields }]);
   });
 
   it("keeps the words and tries again when the save fails, as when offline", async () => {
@@ -57,13 +66,13 @@ describe("a note's words kept in the browser", () => {
     noteStore.keep("n1", fields);
     await noteStore.save("n1", fields);
     expect(noteStore.isRetrying("n1")).toBe(true);
-    expect(localStorage.getItem("hone:note:u1:w1:n1")).not.toBeNull();
+    expect(keptAt("hone:note:u1:w1:n1")).not.toBeNull();
 
     await vi.advanceTimersByTimeAsync(2000);
     await noteStore.whenSaved("n1");
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(noteStore.isRetrying("n1")).toBe(false);
-    expect(localStorage.getItem("hone:note:u1:w1:n1")).toBeNull();
+    expect(keptAt("hone:note:u1:w1:n1")).toBeNull();
   });
 
   it("stops and says why when the server refuses for good", async () => {
@@ -72,7 +81,7 @@ describe("a note's words kept in the browser", () => {
     await noteStore.save("n1", fields);
     expect(noteStore.refusalOf("n1")).toBe("Too long to keep as one note. Split it.");
     expect(noteStore.isRetrying("n1")).toBe(false);
-    expect(localStorage.getItem("hone:note:u1:w1:n1")).not.toBeNull();
+    expect(keptAt("hone:note:u1:w1:n1")).not.toBeNull();
   });
 
   it("sends what was left unsent when the app opens", async () => {

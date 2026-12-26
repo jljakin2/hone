@@ -62,7 +62,6 @@ describe("NewPieceForm", () => {
       fireEvent.click(screen.getByRole("button", { name: "Start" }));
       await act(async () => vi.advanceTimersByTimeAsync(0));
 
-      expect(screen.getByRole("status").textContent).toBe("Not saved yet. Retrying.");
       expect(screen.getByRole("navigation", { name: "Steps" })).toBeTruthy();
       expect(field.value).toBe("Writing is thinking");
       expect(screen.queryByRole("alert")).toBeNull();
@@ -74,7 +73,6 @@ describe("NewPieceForm", () => {
       // The same piece, so a start that landed before its answer was lost is not made twice.
       expect((startPiece.mock.calls[1][1] as FormData).get("id")).toBe(sent.get("id"));
       expect((startPiece.mock.calls[1][1] as FormData).get("claim")).toBe("Writing is thinking");
-      expect(screen.getByRole("status").textContent).toBe("");
     } finally {
       vi.useRealTimers();
     }

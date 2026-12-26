@@ -11,6 +11,9 @@ const nextConfig: NextConfig = {
     // Under the 4.5MB a request to a Vercel function may carry.
     serverActions: { bodySizeLimit: "4mb" },
   },
+  // A new note starts in the inbox's capture, the one door for capture (decision 0019).
+  // Here rather than in a page, so it never waits on the database.
+  redirects: () => [{ source: "/notes/new", destination: "/inbox?new", permanent: false }],
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

@@ -1,7 +1,7 @@
 import { adminClient, expect, test } from "./support/accounts";
 import { workspaceIdOf } from "./support/notes";
 import { markdownOf, selectIn } from "./support/editor";
-import { aboveAVault, chooseFolder, row } from "./support/vault";
+import { aboveAVault, chooseFolder, row, openDetails } from "./support/vault";
 
 async function counts(accountId: string) {
   const admin = adminClient();
@@ -107,12 +107,14 @@ test("A16 the import page shows where to find a vault and names a folder picked 
 
   await page.getByRole("link", { name: "Open Primitives" }).click();
   await page.getByRole("list", { name: "Primitives" }).getByRole("link", { name: /Small habits/ }).click();
-  const linked = page.getByRole("region", { name: "Tie it back" }).getByRole("list", { name: "Linked primitives" });
-  await expect(linked.getByRole("link")).toHaveText(["Compounding", "Deep work", "Welcome"]);
+  // At this width the panel names what is linked once, in the stepping stones' outline: each linked note, with the notes one step on under it.
+  const linked = (await openDetails(page)).getByRole("list", { name: "Linked to this primitive" });
+  await expect(linked.locator(":scope > li > div").getByRole("link")).toHaveText(["Compounding", "Deep work", "Welcome"]);
 
   // An image a note embeds shows where the embed sits, on a phone too, its text kept as written.
-  await page.setViewportSize({ width: 390, height: 844 });
-  await linked.getByRole("link", { name: "Deep work" }).click();
+  await linked.locator(":scope > li > div").getByRole("link", { name: "Deep work" }).click();
+  // A tall phone, so the last line typed below is one the editor draws: it leaves out lines far under the screen.
+  await page.setViewportSize({ width: 390, height: 1000 });
   const body = page.getByRole("textbox", { name: "Body" });
   const images = page.locator(".cm-embed-image");
   await expect(images).toHaveCount(1);

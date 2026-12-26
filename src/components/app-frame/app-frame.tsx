@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { cache, Suspense } from "react";
 
 import { AppSidebar } from "@/components/app-frame/app-sidebar";
+import { PageSkeletonByPath } from "@/components/app-frame/page-skeleton-by-path";
 import { FrameProvider } from "@/components/app-frame/frame-provider";
 import { CommandMenu } from "@/components/command-menu/command-menu";
 import {
@@ -13,6 +14,7 @@ import {
 import { CaptureKey } from "@/components/inbox/capture-key";
 import { CaptureScope } from "@/components/inbox/capture-scope";
 import { InboxCapture } from "@/components/inbox/pile";
+import { NoteToasts } from "@/components/notes/note-delete";
 import { SendKeptNotes } from "@/components/notes/send-kept-notes";
 import { SidebarInset } from "@/components/ui/sidebar";
 import { countInbox } from "@/lib/notes/queries";
@@ -54,9 +56,18 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
       </Suspense>
       {/* SidebarInset is the page's <main>. */}
       <SidebarInset>
-        <Suspense fallback={<PageSkeleton />}>
+        <Suspense
+          fallback={
+            // Which skeleton depends on the address, which a page built ahead of time does not know: it comes with the request, an instant after the frame.
+            <Suspense fallback={null}>
+              <PageSkeletonByPath page={<PageSkeleton />} />
+            </Suspense>
+          }
+        >
           <FrameCapture>{children}</FrameCapture>
         </Suspense>
+        {/* A deleted note's toast, with its Undo, at the foot of whatever page the writer is back on. */}
+        <NoteToasts />
       </SidebarInset>
       <CommandMenu />
     </FrameProvider>
@@ -73,12 +84,9 @@ export async function FrameCapture({ children }: { children?: React.ReactNode })
   return (
     <>
       <CaptureKey />
-      {workspace && (
-        <>
-          <CaptureScope user={claims.sub} workspace={workspace.id} />
-          <SendKeptNotes scope={`${claims.sub}:${workspace.id}`} />
-        </>
-      )}
+      {/* Without a workspace, as when the server did not answer, the capture still keeps the writer's words. */}
+      <CaptureScope user={claims.sub} workspace={workspace?.id} />
+      {workspace && <SendKeptNotes scope={`${claims.sub}:${workspace.id}`} />}
       <InboxCapture workspaceId={workspace?.id}>{children}</InboxCapture>
     </>
   );

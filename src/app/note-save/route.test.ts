@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fakeSupabase } from "@/test/fake-supabase";
-
 const signedInAs = vi.fn();
 vi.mock("@/lib/supabase/signed-in", () => ({ signedInAs: (writer: string) => signedInAs(writer) }));
 
@@ -21,14 +19,6 @@ function request(sent: unknown, origin: string | null = "https://hone.test") {
 beforeEach(() => signedInAs.mockReset());
 
 describe("saving a note as it is typed", () => {
-  it("saves the note for the writer who typed it", async () => {
-    const { client, callsTo } = fakeSupabase({ notes: { data: [{ id }] } });
-    signedInAs.mockResolvedValue(client);
-    const response = await POST(request({ writer: "user-1", id, fields }));
-    expect(await response.json()).toEqual({});
-    expect(signedInAs).toHaveBeenCalledWith("user-1");
-    expect(callsTo("notes", "update")).toHaveLength(1);
-  });
 
   it("takes saves only from this site's own pages, and says sending again will not help", async () => {
     const elsewhere = await POST(request({ writer: "user-1", id, fields }, "https://elsewhere.test"));

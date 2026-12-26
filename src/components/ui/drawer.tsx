@@ -111,11 +111,19 @@ function DrawerContent({
   className,
   children,
   selectable = true,
+  onKeyboard = false,
+  style,
   ...props
 }: DrawerPrimitive.Popup.Props & {
   /** Whether a mouse selects text in it instead of dragging the drawer: not for a menu. */
   selectable?: boolean
+  /**
+   * For a drawer with a search field: it sits on the phone's keyboard, at a
+   * set height, so typing never moves the field or the list.
+   */
+  onKeyboard?: boolean
 }) {
+  const keyboard = useKeyboardInset()
   const { hasSnapPoints, modal, showSwipeHandle, swipeDirection } = useDrawer()
   const outer = React.useContext(OuterDrawerPortal)
   const [portal, setPortal] = React.useState<HTMLDivElement | null>(null)
@@ -166,8 +174,15 @@ function DrawerContent({
               "data-[swipe-direction=left]:left-0 data-[swipe-direction=left]:origin-left data-[swipe-direction=left]:[--closed-transform:translate3d(calc(-100%-var(--drawer-inset,0px)-2px),0,0)] data-[swipe-direction=left]:[--translate-x:calc(var(--drawer-swipe-movement-x)+var(--stack-peek-offset)+(var(--stack-shrink)*100%))]",
               // Direction: right.
               "data-[swipe-direction=right]:right-0 data-[swipe-direction=right]:origin-right data-[swipe-direction=right]:[--closed-transform:translate3d(calc(100%+var(--drawer-inset,0px)+2px),0,0)] data-[swipe-direction=right]:[--translate-x:calc(var(--drawer-swipe-movement-x)-var(--stack-peek-offset)-(var(--stack-shrink)*100%))]",
+              onKeyboard &&
+                "bottom-(--keyboard-inset)! [--drawer-content-height:calc(100dvh-6rem-var(--keyboard-inset))]! max-h-none!",
               className
             )}
+            style={
+              onKeyboard
+                ? ({ ...(typeof style === "object" ? style : null), "--keyboard-inset": `${keyboard}px` } as React.CSSProperties)
+                : style
+            }
             {...props}
           >
             {showSwipeHandle && <DrawerSwipeHandle />}
@@ -346,7 +361,6 @@ function MenuDrawer({
   const sheet = useSheetContext()
   const [host, setHost] = React.useState<HTMLElement | null>(null)
   const name = useOpenerName(host)
-  const keyboard = useKeyboardInset()
   if (!sheet.phone) return children(undefined)
   return (
     <Drawer
@@ -364,6 +378,7 @@ function MenuDrawer({
         initialFocus={false}
         finalFocus={false}
         selectable={false}
+        onKeyboard={search}
         // A mouse press in a menu's drawer is held by the drawer, which
         // watches for a drag, so the click lands on the drawer and not on the
         // item under the pointer. Pass it on. A finger's tap needs no help.
@@ -374,11 +389,6 @@ function MenuDrawer({
             ?.closest<HTMLElement>("[role^='menuitem']")
             ?.click()
         }}
-        className={cn(
-          search &&
-            "bottom-(--keyboard-inset)! [--drawer-content-height:calc(100dvh-6rem-var(--keyboard-inset))]! max-h-none!"
-        )}
-        style={search ? ({ "--keyboard-inset": `${keyboard}px` } as React.CSSProperties) : undefined}
       >
         {/* Its portal's wrapper passes the drawer's height down, so the list scrolls in it. */}
         <div ref={setHost} className="flex min-h-0 flex-1 flex-col *:flex *:min-h-0 *:flex-1 *:flex-col" />

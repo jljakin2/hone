@@ -1,30 +1,30 @@
 "use client";
 
-import { ArrowUpRightIcon, EllipsisIcon, Trash2Icon } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { MarkdownField, type MarkdownFieldHandle } from "@/components/editor/markdown-field";
+import { KeptAside } from "@/components/saving/kept-aside";
 import { vaultImages } from "@/components/editor/vault-images";
-import type { OpenedEmbeds } from "@/lib/vault/embeds";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { LayerMark } from "@/components/graph/shape";
+import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { capital, isKind, kindLabels, kinds, sourceTypeLabels, thingOf, type SourceType } from "@/lib/notes/kinds";
-import { sourcePageMax, titleMax } from "@/lib/notes/note-input";
+import { kindLabels, sourceTypeLabels, thingOf, type SourceType } from "@/lib/notes/kinds";
+import type { NoteLinks } from "@/lib/editor/live-preview";
+import { findLinkedNotes } from "@/lib/notes/actions";
+import { titleMax } from "@/lib/notes/note-input";
 import { goneRefusal, type NoteFields } from "@/lib/notes/note-save";
-import { pagePrefix } from "@/lib/notes/source";
+import type { CountedTag, SourceNote, SourceSummary, Tag } from "@/lib/notes/queries";
+import { linkKeysIn } from "@/lib/notes/wikilinks";
 import { saveBeforeLeaving } from "@/lib/save-before-leaving";
-import { cn } from "@/lib/utils";
+import type { OpenedEmbeds } from "@/lib/vault/embeds";
+import { joinScaffold, scaffoldDate, shapeOf, sourceAsWritten, splitScaffold, withSource, withTag, withTitle, type Scaffold } from "@/lib/vault/scaffold";
 
-import { useDeleteNote } from "./note-shell";
+import { KindMenu } from "./kind-menu";
+import { useDetailsToggle, useNoteHandle } from "./note-page";
 import { noteStore, openNote } from "./note-store";
-import { SourceField } from "./source-field";
-
-const kindItems = kinds.map((kind) => ({ value: kind, label: kindLabels[kind] }));
+import { SourcePicker } from "./source-picker";
+import { TagPicker } from "./tag-picker";
 
 /** Typing is sent this long after the last key, as in the inbox. */
 const saveAfter = 300;
@@ -36,43 +36,66 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
-const retrying = "Not saved yet. Retrying.";
-
-/** Said only when a save is failing: why it was refused for good, or that it is being tried again. */
+/** Said here only when the server refused the words for good, and why. Whether they are saved is said in one place for the whole app. */
 function saveStatus(id: string): string | null {
-  return noteStore.refusalOf(id) ?? (noteStore.isRetrying(id) ? retrying : null);
+  return noteStore.refusalOf(id) ?? null;
 }
 
 /**
- * A filed note: its title, one quiet line of kind, source, page and date, then the
- * writer's words as plain text at reading width. There is no save step
- * (decision 0016). Every change is kept in this browser at once and sent
- * behind it; leaving, reloading or losing the connection loses nothing.
- * Nothing is said about saving unless a save is failing. Deleting is in the
- * "…" menu, with an undo.
+ * A filed note, set as a page: its title, one quiet line saying what kind of
+ * thing it is, where it came from and when, its tags as small chips, then the
+ * writer's words at reading width. Nothing else is on the page until it is
+ * asked for.
+ *
+ * A file from a vault opens with lines that say those same things (the day,
+ * "Tags:", a heading repeating the title) and may close with a "Source"
+ * section. They are kept out of sight and never out of the text: the words
+ * are edited between them, a tag or source changed here is rewritten in
+ * them as the vault writes one, and every save sends the whole text.
+ *
+ * There is no save step (decision 0016). Every change is kept in this browser
+ * at once and sent behind it; leaving, reloading or losing the connection
+ * loses nothing. If the note changed somewhere else while words waited on
+ * this device, that copy is shown and this device's words wait beside it:
+ * neither is overwritten. Whether the words are saved is said in the page's
+ * bar; only a save refused for good is said here, with why.
  */
 export function NoteEditor({
   note,
   opened = null,
   sources = [],
-  children,
+  tags = [],
+  primitives = null,
+  links: linksAtOpen,
+  preview,
 }: {
   note: NoteFields & {
     id: string;
     createdAt: string;
     sourcePath: string | null;
-    sourceId?: string | null;
+    /** The writer's own source this came from, when its source names one. */
+    sourceNote?: SourceNote | null;
     sourceType?: SourceType | null;
+    tags?: Tag[];
   };
   /** The images the note embeds, signed as the page opened it. */
   opened?: OpenedEmbeds | null;
-  /** The sources the writer has given notes, offered when giving this one its source. */
-  sources?: string[];
-  /** Shown between the quiet line and the words, such as what came from a source. */
-  children?: React.ReactNode;
+  /** The writer's sources, offered when giving this one its source. */
+  sources?: SourceSummary[];
+  /** Every tag the writer has, with how many things carry each. */
+  tags?: CountedTag[];
+  /** On a source: how many primitives came from it. */
+  primitives?: number | null;
+  /** Which notes the words' wikilinks name, as the page opened. */
+  links?: NoteLinks;
+  /** The words as they read, drawn by the server for the moment before the editor loads. */
+  preview?: React.ReactNode;
 }) {
   const { id } = note;
   const [images] = useState(() => vaultImages(note.sourcePath, opened));
+  const fromVault = note.sourcePath !== null;
+  // Which lines are the vault's own: as kept with the note, or read now from a text nothing has been typed into here.
+  const [shape] = useState(() => (fromVault ? (note.scaffold ?? shapeOf(note.body, note)) : undefined));
   const [fields, setFields] = useState<NoteFields>({
     title: note.title,
     kind: note.kind,
@@ -80,19 +103,41 @@ export function NoteEditor({
     sourcePage: note.sourcePage ?? "",
     body: note.body,
     setHere: [],
+    ...(shape === undefined ? {} : { scaffold: shape }),
   });
+  const status = useSyncExternalStore(noteStore.onRetrying, () => saveStatus(id), () => null);
+  // Words set aside on this device because the note changed somewhere else meanwhile.
+  const [aside, setAside] = useState<NoteFields[]>([]);
+  // The text cut into the vault's own lines and the writer's words. The words are what the page edits.
+  const [cut, setCut] = useState<Scaffold>(() => splitScaffold(note.body, { title: note.title, source: note.source, fromVault, shape }));
+  const [linked, setLinked] = useState<SourceNote | null>(note.sourceNote ?? null);
+  // Which note each link in the words names. A link typed here is asked about once the typing pauses.
+  const [links, setLinks] = useState<NoteLinks>(linksAtOpen ?? {});
+  const asked = useRef(new Set(Object.keys(linksAtOpen ?? {})));
+  useEffect(() => {
+    if (linksAtOpen === undefined) return;
+    const fresh = linkKeysIn(cut.visible).filter((key) => !asked.current.has(key));
+    if (!fresh.length) return;
+    const timer = setTimeout(() => {
+      for (const key of fresh) asked.current.add(key);
+      void findLinkedNotes(fresh).then(
+        (found) => setLinks((current) => ({ ...current, ...found })),
+        // Asked again with the next link typed.
+        () => fresh.forEach((key) => asked.current.delete(key)),
+      );
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [cut.visible, linksAtOpen]);
   // An empty title is asked for once the writer has moved on from it.
   const [leftTitle, setLeftTitle] = useState(false);
   const latest = useRef(fields);
+  const latestCut = useRef(cut);
+  // The title the heading in the text repeats, which an emptied title leaves behind.
+  const headTitle = useRef(note.title);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const bodyField = useRef<MarkdownFieldHandle>(null);
-  const remove = useDeleteNote();
   const router = useRouter();
-  const status = useSyncExternalStore(
-    noteStore.onRetrying,
-    () => saveStatus(id),
-    () => null,
-  );
+  const details = useDetailsToggle();
   const titleHintId = useId();
 
   function send() {
@@ -112,26 +157,60 @@ export function NoteEditor({
     else timer.current = setTimeout(send, saveAfter);
   }
 
+  /** The text with its hidden lines changed: kept, shown and sent with whatever else changed. */
+  function recut(next: Scaffold, also: Partial<NoteFields> = {}, now = false) {
+    const changed = next.head !== latestCut.current.head || next.visible !== latestCut.current.visible || next.tail !== latestCut.current.tail;
+    latestCut.current = next;
+    setCut(next);
+    if (changed || Object.keys(also).length) change({ ...also, ...(changed ? { body: joinScaffold(next) } : {}) }, now);
+  }
+
+  function retitle(title: string) {
+    const next = withTitle(latestCut.current, title);
+    if (next !== latestCut.current) headTitle.current = title;
+    recut(next, { title });
+  }
+
+  const flush = useCallback(() => {
+    if (timer.current) send();
+    // `send` reads only refs and the id.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+  const text = useCallback(() => latestCut.current.visible, []);
+  useNoteHandle({ flush, text, thing: thingOf(fields.kind) });
+
   useEffect(() => {
     const close = openNote(id);
     // Words this browser kept that may not have reached the server: shown, and
     // sent unless the server refused them for good. Those wait for an edit.
-    const kept = noteStore.kept().find((entry) => entry.id === id);
-    const restore = (words: NoteFields) => {
+    // If the note changed somewhere else meanwhile, they are set aside instead.
+    const opened = noteStore.open(id, latest.current);
+    const show = (words: NoteFields) => {
       // Words kept before notes had a page leave the page as the server has it.
-      const value = { sourcePage: note.sourcePage ?? "", ...words };
+      const value = { sourcePage: note.sourcePage ?? "", ...(shape === undefined ? {} : { scaffold: shape }), ...words };
       latest.current = value;
       setFields(value);
-      if (!noteStore.refusalOf(id)) void noteStore.save(id, value);
+      const kept = splitScaffold(value.body, { title: value.title, source: value.source, fromVault, shape: value.scaffold });
+      latestCut.current = kept;
+      setCut(kept);
+      headTitle.current = value.title;
+      return value;
     };
-    if (kept) restore(kept.value);
+    if (opened.kept) {
+      const value = show(opened.kept);
+      if (!noteStore.refusalOf(id)) void noteStore.save(id, value);
+    }
+    setAside(opened.aside);
+    const stopAside = noteStore.onAside(id, (current) => {
+      clearTimeout(timer.current);
+      timer.current = undefined;
+      if (current) show(current);
+      setAside(noteStore.asideOf(id));
+    });
 
     // A change still waiting goes now if the page is left, hidden or closed.
     // Words for a note that has gone stay on its page to be copied out, and
     // are let go when the writer leaves it.
-    const flush = () => {
-      if (timer.current) send();
-    };
     const leave = () => {
       flush();
       if (noteStore.refusalOf(id) === goneRefusal) noteStore.stop(id);
@@ -152,6 +231,7 @@ export function NoteEditor({
       window.removeEventListener("pagehide", leave);
       document.removeEventListener("visibilitychange", onHidden);
       stopSaving();
+      stopAside();
       leave();
       close();
     };
@@ -161,131 +241,151 @@ export function NoteEditor({
 
   const thing = thingOf(fields.kind);
   const needsTitle = leftTitle && !fields.title.trim();
-  // The writer types the page; a plain number or range reads as one.
-  const pageWord = pagePrefix(fields.sourcePage ?? "");
+  // The day the vault's file says it was written, where it says.
+  const written = scaffoldDate(cut.head) ?? note.createdAt;
+  const isSource = fields.kind === "source";
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-start gap-2">
-        {/* A title wraps like a heading; it is still one line, so Enter goes on to the words. */}
-        <Textarea
-          aria-label="Title"
-          rows={1}
-          value={fields.title}
-          onChange={(event) => {
-            const title = event.target.value.replace(/\r?\n/g, " ");
-            if (title.trim()) setLeftTitle(false);
-            change({ title });
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            bodyField.current?.focus();
-          }}
-          onBlur={() => setLeftTitle(!latest.current.title.trim())}
-          placeholder="Untitled"
-          maxLength={titleMax}
-          aria-invalid={needsTitle || undefined}
-          aria-describedby={needsTitle ? titleHintId : undefined}
-          variant="heading"
-        />
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={<Button variant="ghost" size="icon-sm" aria-label={`${capital(thing)} actions`} className="mt-1 shrink-0" />}
-          >
-            <EllipsisIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              onClick={() => {
-                if (timer.current) send();
-                remove(thing);
-              }}
-            >
-              <Trash2Icon />
-              Delete {thing}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+    <article className="flex flex-col">
+      {/* A title wraps like a heading; it is still one line, so Enter goes on to the words. */}
+      <Textarea
+        aria-label="Title"
+        rows={1}
+        value={fields.title}
+        onChange={(event) => {
+          const title = event.target.value.replace(/\r?\n/g, " ");
+          if (title.trim()) setLeftTitle(false);
+          retitle(title);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          bodyField.current?.focus();
+        }}
+        onBlur={() => setLeftTitle(!latest.current.title.trim())}
+        placeholder="Untitled"
+        maxLength={titleMax}
+        aria-invalid={needsTitle || undefined}
+        aria-describedby={needsTitle ? titleHintId : undefined}
+        variant="title"
+      />
       {needsTitle && (
-        <p id={titleHintId} className="-mt-2 text-sm text-destructive">
+        <p id={titleHintId} className="mt-1 text-sm text-destructive">
           Needs a title
         </p>
       )}
 
-      <div role="group" aria-label={`About this ${thing}`} className="-ms-1.5 flex flex-wrap items-center gap-x-0.5 gap-y-1 text-sm text-muted-foreground">
-        {fields.kind === "source" ? (
+      <div
+        role="group"
+        aria-label={`About this ${thing}`}
+        className="group/reveal mt-3 flex min-h-7 items-center gap-x-2.5 text-sm text-muted-foreground md:mt-4"
+      >
+        {isSource ? (
           // Its folder in the vault says what it is; there is nothing to pick.
-          <span className="px-1.5">{note.sourceType ? sourceTypeLabels[note.sourceType].one : kindLabels.source}</span>
+          <span className="inline-flex shrink-0 items-center gap-1.5">
+            <LayerMark layer="source" className="-mx-0.5 size-4" />
+            {note.sourceType ? sourceTypeLabels[note.sourceType].one : kindLabels.source}
+          </span>
         ) : (
-          <Select
-            items={kindItems}
-            value={fields.kind}
-            onValueChange={(value) => {
-              if (isKind(value)) change({ kind: value }, true);
-            }}
-          >
-            <SelectTrigger aria-label="Kind" size="sm" variant="quiet">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {kindItems.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        <span aria-hidden="true">·</span>
-        <SourceField value={fields.source} sources={sources} onChange={(source) => change({ source })} />
-        {/* The server matches the source to one of the writer's own; a source just retyped is matched on the next visit. */}
-        {note.sourceId && fields.source === note.source && (
-          <Link
-            href={`/notes/${note.sourceId}`}
-            aria-label={`Open ${note.source}`}
-            className={buttonVariants({ variant: "ghost", size: "icon-xs" })}
-          >
-            <ArrowUpRightIcon aria-hidden="true" />
-          </Link>
-        )}
-        {pageWord && (
-          <span aria-hidden="true" className="ps-1">
-            {pageWord}
+          <span className="flex shrink-0">
+            <KindMenu kind={fields.kind} onChange={(kind) => change({ kind }, true)} />
           </span>
         )}
-        <Input
-          aria-label="Page"
-          value={fields.sourcePage ?? ""}
-          onChange={(event) => change({ sourcePage: event.target.value })}
-          placeholder="Page"
-          maxLength={sourcePageMax}
-          variant="inline"
-        />
-        <span aria-hidden="true">·</span>
-        <time dateTime={note.createdAt} className="px-1.5">
-          {dateFormat.format(new Date(note.createdAt))}
+        {isSource && primitives !== null && (
+          <>
+            <Dot />
+            <Button variant="muted" size="inline" onClick={() => details.toggle()} aria-expanded={details.open} className="-mx-1.5">
+              {primitives === 0 ? "No primitives yet" : `${primitives.toLocaleString("en-GB")} ${primitives === 1 ? "primitive" : "primitives"}`}
+            </Button>
+          </>
+        )}
+        <Dot />
+        <time dateTime={written} className="shrink-0">
+          {dateFormat.format(new Date(written))}
         </time>
-        {status && (
-          <p role="status" className={cn("ms-1.5 text-pretty", status !== retrying && "text-destructive")}>
-            {status}
-          </p>
+        {!isSource && (fields.kind !== "atomic_essay" || fields.source) && (
+          <>
+            <Dot />
+            <SourcePicker
+              source={fields.source}
+              linked={linked}
+              page={fields.sourcePage ?? ""}
+              sources={sources}
+              onSource={(source, to) => {
+                setLinked(to);
+                // A source taken off takes its page with it.
+                recut(withSource(latestCut.current, sourceAsWritten(source, to !== null)), { source, ...(source ? {} : { sourcePage: "" }) }, true);
+              }}
+              onPage={(sourcePage) => change({ sourcePage })}
+            />
+          </>
         )}
       </div>
 
-      {children}
+      {status && (
+        <p role="status" className="mt-2 text-sm text-pretty text-destructive">
+          {status}
+        </p>
+      )}
+
+      {aside.map((words, i) => (
+        <KeptAside
+          key={i}
+          what={`This ${thing}`}
+          onUse={() => {
+            noteStore.dropAside(id, words);
+            setAside(noteStore.asideOf(id));
+            // The words chosen, cut as the page shows them, kept and sent at once.
+            headTitle.current = words.title;
+            recut(
+              splitScaffold(words.body, { title: words.title, source: latest.current.source, fromVault, shape: latest.current.scaffold }),
+              { title: words.title, body: words.body },
+              true,
+            );
+          }}
+          onDrop={() => {
+            noteStore.dropAside(id, words);
+            setAside(noteStore.asideOf(id));
+          }}
+        >
+          {`${words.title}\n\n${words.body}`}
+        </KeptAside>
+      ))}
+
+      <div className="mt-2.5">
+        <TagPicker
+          noteId={id}
+          noteTags={note.tags ?? []}
+          allTags={tags}
+          onChange={(name, on) => recut(withTag(latestCut.current, name, on))}
+        />
+      </div>
 
       <MarkdownField
         ref={bodyField}
         label="Body"
-        value={fields.body}
-        onChange={(body) => change({ body })}
-        placeholder="Write in Markdown"
+        value={cut.visible}
+        onChange={(visible) => recut({ ...latestCut.current, visible })}
+        placeholder={isSource ? "What this source is, and what you made of it" : "Write, or type / for a heading, a list or a task"}
         variant="bare"
-        className="mt-3 min-h-40"
+        className="mt-7 min-h-40 md:mt-9"
         images={images}
+        links={linksAtOpen === undefined ? null : links}
+        onOpenLink={(noteId, newTab) => {
+          flush();
+          if (newTab) window.open(`/notes/${noteId}`, "_blank", "noopener");
+          else router.push(`/notes/${noteId}`);
+        }}
+        preview={preview}
       />
-    </div>
+    </article>
+  );
+}
+
+function Dot() {
+  return (
+    <span aria-hidden="true" className="shrink-0 text-muted-foreground/60">
+      ·
+    </span>
   );
 }

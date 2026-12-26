@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 
 import { SidebarToggle } from "@/components/app-frame/sidebar-toggle";
+import { SaveStatus } from "@/components/saving/save-status";
 import { BarStatus } from "@/components/shell/bar-status";
 
 /**
@@ -33,8 +34,9 @@ const wordsInset = "ps-11 xl:ps-step-5";
 /**
  * The one top bar. Left to right: the sidebar's toggle, the page's title with
  * its count, the page's views, then at the right its search, filters and sort,
- * one primary action, and a menu for the rest. It stays put while the page
- * scrolls, and nothing else on a page holds page-level actions.
+ * one primary action, and a menu for the rest, then whether the writer's
+ * words are saved. It stays put while the page scrolls, and nothing else on a
+ * page holds page-level actions.
  */
 export function PageBar({
   type,
@@ -59,8 +61,8 @@ export function PageBar({
   heading?: boolean;
   /** False where the controls place the bar's status line themselves, between their two halves. */
   status?: boolean;
-  /** Leaves an empty place at the right end, named `barEndId`, for the page below to fill. */
-  end?: boolean;
+  /** Leaves a place at the right end, named `barEndId`, for the page below to fill: empty, or holding what is passed. */
+  end?: React.ReactNode;
   /**
    * For a thing with views of different page types, such as an essay's steps:
    * the bar runs the page's full width on every one of them, the title by the
@@ -108,14 +110,21 @@ export function PageBar({
           <div className="flex min-w-0 flex-1 basis-0 items-center justify-end gap-step-2">
             {status && <BarStatus />}
             {children}
+            <SaveStatus />
           </div>
         ) : (
           <>
             {status && <BarStatus />}
             {children}
+            {/* Whether the writer's words are saved, said in one place on every page. */}
+            <SaveStatus />
           </>
         )}
-        {end && <div id={barEndId} className="flex shrink-0 items-center gap-step-1" />}
+        {end && (
+          <div id={barEndId} className="flex shrink-0 items-center gap-step-1">
+            {end === true ? null : end}
+          </div>
+        )}
       </div>
     </header>
   );

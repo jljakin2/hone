@@ -152,7 +152,8 @@ export function EssayActions({
     showStatus(null);
     startTransition(async () => {
       setShownDone(next);
-      const result = await markPieceDone(pieceId, next);
+      // One that never reached the server (offline, a dropped connection) is said like any other that failed.
+      const result = await markPieceDone(pieceId, next).catch(() => ({ error: "That didn't save. Try again." }));
       if (result.error) showStatus({ message: result.error, tone: "error" });
     });
   }

@@ -45,7 +45,7 @@ function groups(mac: boolean): { heading: string; rows: Row[]; marks?: boolean }
         ...[noteKeys.bold, noteKeys.italic, noteKeys.link, noteKeys.strike, noteKeys.code].map((key) => editorRow(key, mac)),
         // The toolbar's Slack key for a bullet sits beside Notion's.
         ...lineKeys.map((line) => editorRow(line, mac, line.kind === "list" ? [noteKeys.list.keys] : [])),
-        ...[noteKeys.quote, noteKeys.indent, noteKeys.outdent, noteKeys.slash, noteKeys.undo, noteKeys.redo].map((key) =>
+        ...[noteKeys.quote, noteKeys.indent, noteKeys.outdent, noteKeys.slash, noteKeys.openLink, noteKeys.undo, noteKeys.redo].map((key) =>
           editorRow(key, mac),
         ),
       ],

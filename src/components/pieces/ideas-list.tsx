@@ -7,8 +7,9 @@ import {
   PlusIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useReducer, useRef } from "react";
 
+import { KeptAside } from "@/components/saving/kept-aside";
 import { showStatus } from "@/components/shell/bar-status";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,21 +21,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  addIdeas,
-  removeIdea,
-  reorderIdeas,
-  updateIdea,
-  type PieceResult,
-} from "@/lib/pieces/actions";
 import { ideaMax } from "@/lib/pieces/piece-input";
 import type { Idea } from "@/lib/pieces/queries";
+import { useDraft } from "@/lib/use-draft";
+import { useKept } from "@/lib/use-kept";
 
-import { holdLeaving, inOrder, persist } from "./attempt";
-import { holdRemoval, ownRemovals, type Removal, removalsOf } from "./idea-removals";
-
-// An idea the server refused keeps the writer's words and says why under it.
-type Row = Idea & { refused?: string };
+import { holdRemoval, ownRemovals, removalsOf } from "./idea-removals";
+import { typingPause } from "./paragraph-editor";
+import { ideasStore } from "./piece-store";
 
 // A row of the page's list, as the shell draws one (decision 0045): a thumb's
 // height on a phone, the row's on a computer, growing with an idea that wraps.
@@ -53,11 +47,19 @@ const oneLine = (value: string) => value.replace(/[\r\n]+/g, " ");
 
 /**
  * The writer's loose ideas, one each, in their order, with a blank row at the
- * end. Enter adds or saves an idea, leaving a field saves it, and emptying one
- * takes it out. Alt with an arrow key moves an idea; so do the row's buttons,
- * which come up under the pointer or the cursor, and on a phone its menu.
- * Nothing waits on the server (decision 0017): an idea gets its id here, so it
- * is a real row at once, and every change is sent behind the one before it.
+ * end. Enter adds an idea, and emptying one and leaving it takes it out. Alt
+ * with an arrow key moves an idea; so do the row's buttons, which come up
+ * under the pointer or the cursor, and on a phone its menu. Nothing waits on
+ * the server (decision 0017): an idea gets its id here, so it is a real row at
+ * once. The list is kept whole on this device at every change and sent behind
+ * it, so ideas typed offline or just before leaving are never lost. If the
+ * list changed somewhere else meanwhile, that one is shown and this device's
+ * waits beside it.
+ *
+ * An idea taken out leaves the screen at once and the list that is kept and
+ * sent still holds it while the bar offers it back (see idea-removals): there
+ * is nothing unsent in a removal that waits, and a page closed meanwhile keeps
+ * the idea.
  */
 export function IdeasList({
   pieceId,
@@ -71,167 +73,78 @@ export function IdeasList({
   /** How long a removed idea can be taken back, in milliseconds. */
   undoFor?: number;
 }) {
-  // An idea taken out on an earlier visit, and still offered back, stays out of the list.
-  const [rows, setRows] = useState<Row[]>(() => {
-    const out = new Set(removalsOf<Row>(pieceId).map((one) => one.row.id));
-    return ideas.filter((one) => !out.has(one.id));
-  });
-  const [draft, setDraft] = useState("");
-  const [error, setError] = useState<string>();
-  const [retrying, setRetrying] = useState(false);
+  const kept = useKept(ideasStore, pieceId, { ideas }, typingPause);
+  // Every idea the essay still has, with those taken out and still offered back.
+  const all = kept.value.ideas;
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
+  const out = new Set(removalsOf<Idea>(pieceId).map((one) => one.row.id));
+  const rows = all.filter((row) => !out.has(row.id));
+  // The idea being typed in the blank row is kept on this device too, until it is added.
+  const [draft, setDraft] = useDraft(`idea:${pieceId}`);
   const newRef = useRef<HTMLTextAreaElement>(null);
   const errorId = useId();
-
-  // The list as the writer sees it, for changes sent after they were made.
-  const current = useRef(rows);
-  // The ideas the server has: what was loaded, and each add that landed.
-  const landed = useRef(new Set(ideas.map((one) => one.id)));
-  // One change at a time, in the order made, so an edit never lands before the
-  // idea it changes. Ideas added while another change is on its way go together.
-  const [queue] = useState(() => inOrder(setRetrying));
-  const toAdd = useRef<string[]>([]);
-
-  // An idea the server refused is not saved, so leaving asks first while one is.
-  const anyRefused = rows.some((row) => row.refused);
-  useEffect(() => (anyRefused ? holdLeaving() : undefined), [anyRefused]);
-
-  function update(change: (rows: Row[]) => Row[]) {
-    current.current = change(current.current);
-    setRows(current.current);
-  }
-
-  function mark(id: string, refused: string | undefined) {
-    update((all) => all.map((row) => (row.id === id ? { ...row, refused } : row)));
-  }
-
-  /** Runs a change after the ones before it. */
-  function later(job: () => Promise<void>) {
-    // A job that throws (a redirect the server answered with) does not stop the ones after it.
-    queue.later(job).catch(() => {});
-  }
-
-  /** Sends a change until it reaches the server; one that lands clears an old alert. */
-  async function send(action: () => Promise<PieceResult>) {
-    const result = await persist(action, queue.retrying);
-    if (!result.error) setError(undefined);
-    return result;
-  }
-
-  // The order to send: the writer's, for the ideas the server has. One taken
-  // out here but not yet on the server goes last, until its removal lands.
-  function serverOrder() {
-    const shown = current.current.filter((row) => landed.current.has(row.id)).map((row) => row.id);
-    return [...shown, ...[...landed.current].filter((id) => !shown.includes(id))];
-  }
-
-  /** Sends ideas to the server. Refused together, each is tried alone, so only those at fault say so. */
-  async function addNow(ids: string[]) {
-    const batch = current.current.filter((row) => ids.includes(row.id)).map(({ id, body }) => ({ id, body }));
-    if (!batch.length) return;
-    const result = await send(() => addIdeas(pieceId, batch));
-    if (!result.error) {
-      for (const one of batch) landed.current.add(one.id);
-    } else if (batch.length > 1) {
-      for (const one of batch) await addNow([one.id]);
-    } else {
-      mark(batch[0].id, result.error);
-    }
-  }
+  const error = kept.refusal;
 
   function add() {
     const body = draft.trim();
     if (!body) return;
-    const id = crypto.randomUUID();
     setDraft("");
-    update((all) => [...all, { id, body }]);
-    if (toAdd.current.push(id) > 1) return;
-    later(() => addNow(toAdd.current.splice(0)));
+    kept.change({ ideas: [...all, { id: crypto.randomUUID(), body }] }, true);
   }
 
-  // An idea taken out leaves the list at once, and the bar offers it back for
-  // a while: see idea-removals. Only then is the server told.
-  const putBackAt = (all: Row[], { row, index }: Removal<Row>) => [...all.slice(0, index), row, ...all.slice(index)];
-  function sendRemoval(removal: Removal<Row>) {
-    const { id } = removal.row;
-    later(async () => {
-      if (!landed.current.has(id)) return;
-      const result = await send(() => removeIdea(pieceId, id));
-      if (!result.error) {
-        landed.current.delete(id);
-        return;
-      }
-      setError(result.error);
-      update((all) => putBackAt(all, removal));
-    });
-  }
-  const own = useRef({ sendRemoval, later, send, serverOrder, update });
+  // The list as it is kept now, for a removal whose time comes after this was drawn, or after the list left the screen.
+  const own = useRef({ all, change: kept.change });
   useEffect(() => {
-    own.current = { sendRemoval, later, send, serverOrder, update };
+    own.current = { all, change: kept.change };
   });
+  /** The kept list without one idea, from whichever list is the newest. */
+  const without = (id: string) => {
+    const left = { ideas: own.current.all.filter((one) => one.id !== id) };
+    own.current.all = left.ideas;
+    return left;
+  };
   useEffect(
     () =>
-      ownRemovals<Row>(
+      ownRemovals<Idea>(
         pieceId,
-        (removal) => own.current.sendRemoval(removal),
-        // The list has left the screen: the removal goes on its own, and the bar says so if it is refused.
-        ({ row }) =>
-          void removeIdea(pieceId, row.id).then(
-            (result) => result.error && showStatus({ message: result.error, tone: "error" }),
-          ),
-        (back) => {
-          const { later, send, serverOrder, update } = own.current;
-          // A list drawn afresh from the server already has them.
-          update((all) => back.filter(({ row }) => !all.some((one) => one.id === row.id)).reduce(putBackAt, all));
-          // The order may have changed while they were out: the server is given the one now shown.
-          if (back.some(({ row }) => landed.current.has(row.id)))
-            later(async () => void (await send(() => reorderIdeas(pieceId, serverOrder()))));
+        ({ row }) => own.current.change(without(row.id), true),
+        // The list has left the screen: the removal goes through the same store on its own, and the bar says so if it is refused.
+        ({ row }) => {
+          const left = without(row.id);
+          ideasStore.keep(pieceId, left);
+          void ideasStore
+            .save(pieceId, left)
+            .then((result) => result.error && result.refused && showStatus({ message: result.error, tone: "error" }));
         },
+        // Taken back: the kept list never let it go, so it only has to be shown again.
+        redraw,
       ),
     [pieceId],
   );
 
-  function remove(id: string) {
-    const index = current.current.findIndex((row) => row.id === id);
-    const row = current.current[index];
-    if (!row) return;
-    update((all) => all.filter((one) => one.id !== id));
+  /** Takes an idea off the screen and offers it back; `was` is what one emptied to take it out said before. */
+  function remove(id: string, was?: string) {
+    const index = rows.findIndex((row) => row.id === id);
+    if (index < 0) return;
+    const row = { ...rows[index], body: was ?? rows[index].body };
+    // It waits with its words, so taking it back brings them too.
+    if (row.body !== rows[index].body) kept.change({ ideas: all.map((one) => (one.id === id ? row : one)) }, true);
     newRef.current?.focus();
-    const removal = { pieceId, row, index };
-    holdRemoval(removal, undoFor, () => sendRemoval(removal));
+    holdRemoval({ pieceId, row, index }, undoFor, () => own.current.change(without(id), true));
+    redraw();
   }
 
-  function save(id: string, body: string) {
-    update((all) => all.map((row) => (row.id === id ? { ...row, body, refused: undefined } : row)));
-    later(async () => {
-      // An idea the server refused is added again with the writer's new words.
-      if (!landed.current.has(id)) {
-        await addNow([id]);
-        if (landed.current.has(id)) await send(() => reorderIdeas(pieceId, serverOrder()));
-        return;
-      }
-      const result = await send(() => updateIdea(pieceId, id, body));
-      if (result.error) mark(id, result.error);
-    });
+  function edit(id: string, body: string) {
+    kept.change({ ideas: all.map((row) => (row.id === id ? { ...row, body } : row)) });
   }
 
   function move(index: number, by: -1 | 1) {
     const to = index + by;
     if (to < 0 || to >= rows.length) return;
-    const [a, b] = [rows[index].id, rows[to].id];
-    const swap = (all: Row[]) => {
-      const [i, j] = [all.findIndex((row) => row.id === a), all.findIndex((row) => row.id === b)];
-      if (i < 0 || j < 0) return all;
-      const next = [...all];
-      [next[i], next[j]] = [next[j], next[i]];
-      return next;
-    };
-    update(swap);
-    later(async () => {
-      const result = await send(() => reorderIdeas(pieceId, serverOrder()));
-      if (!result.error) return;
-      setError(result.error);
-      update(swap);
-    });
+    const [i, j] = [all.indexOf(rows[index]), all.indexOf(rows[to])];
+    const next = [...all];
+    [next[i], next[j]] = [next[j], next[i]];
+    kept.change({ ideas: next }, true);
   }
 
   return (
@@ -245,7 +158,8 @@ export function IdeasList({
               number={index + 1}
               first={index === 0}
               last={index === rows.length - 1}
-              onSave={(body) => save(row.id, body)}
+              onEdit={(body) => edit(row.id, body)}
+              onLeave={(was) => (row.body.trim() ? kept.flush() : remove(row.id, was))}
               onRemove={() => remove(row.id)}
               onMove={(by) => move(index, by)}
               onNext={() => focusAfter(row.id, newRef.current)}
@@ -288,12 +202,11 @@ export function IdeasList({
           {error}
         </p>
       )}
-      <p
-        role="status"
-        className="ps-step-5 pt-step-1 text-ui text-muted-foreground text-pretty empty:hidden md:ps-0"
-      >
-        {retrying ? "Not saved yet. Retrying." : ""}
-      </p>
+      {kept.aside.map((words, i) => (
+        <KeptAside key={i} what="The ideas" onUse={() => kept.takeAside(words)} onDrop={() => kept.dropAside(words)}>
+          {words.ideas.map((idea) => idea.body).join("\n")}
+        </KeptAside>
+      ))}
     </section>
   );
 }
@@ -310,30 +223,24 @@ function IdeaRow({
   number,
   first,
   last,
-  onSave,
+  onEdit,
+  onLeave,
   onRemove,
   onMove,
   onNext,
 }: {
-  idea: Row;
+  idea: Idea;
   number: number;
   first: boolean;
   last: boolean;
-  onSave: (body: string) => void;
+  onEdit: (body: string) => void;
+  /** The cursor left the idea, which said `was` when it came: one emptied is taken out. */
+  onLeave: (was: string) => void;
   onRemove: () => void;
   onMove: (by: -1 | 1) => void;
   onNext: () => void;
 }) {
-  const [draft, setDraft] = useState(idea.body);
-  const refusedId = useId();
-
-  function commit() {
-    const body = draft.trim();
-    if (!body) onRemove();
-    // A refused idea is sent again as it is when the writer moves on from it.
-    else if (body !== idea.body || idea.refused) onSave(body);
-  }
-
+  const was = useRef(idea.body);
   return (
     <li data-idea={idea.id} className={rowClass}>
       <span aria-hidden="true" className={markClass}>
@@ -346,12 +253,11 @@ function IdeaRow({
           rows={1}
           variant="line"
           aria-label={`Idea ${number}`}
-          value={draft}
+          value={idea.body}
           maxLength={ideaMax}
-          aria-invalid={idea.refused ? true : undefined}
-          aria-describedby={idea.refused ? refusedId : undefined}
-          onChange={(event) => setDraft(oneLine(event.target.value))}
-          onBlur={commit}
+          onFocus={() => (was.current = idea.body)}
+          onChange={(event) => onEdit(oneLine(event.target.value))}
+          onBlur={() => onLeave(was.current)}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.preventDefault();
@@ -362,11 +268,6 @@ function IdeaRow({
             }
           }}
         />
-        {idea.refused && (
-          <p id={refusedId} className="text-ui text-destructive">
-            {idea.refused}
-          </p>
-        )}
       </div>
       {/* At the row's end, under the pointer or beside the cursor; they take no room until then, so a long idea wraps under them only while they show. */}
       <div className="hidden shrink-0 items-center gap-step-1 self-start ps-step-2 md:h-row pointer-fine:group-focus-within/row:flex pointer-fine:group-hover/row:flex">

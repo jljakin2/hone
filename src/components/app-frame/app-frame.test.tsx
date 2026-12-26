@@ -69,7 +69,7 @@ describe("AppFrame", () => {
     fake = fakeSupabase({ workspaces: { data: { id: "w1", name: "My workspace" } }, notes: { data: null, count: 0 }, pieces: { data: [] } });
     await renderContent();
     keep("c1", "Half a thought", "2026-12-16T00:00:00Z");
-    expect(Object.keys(localStorage)).toEqual(["hone:capture:user-1:w1:c1"]);
+    expect(Object.keys(localStorage).map((key) => key.split("~")[0])).toEqual(["hone:capture:user-1:w1:c1"]);
     expect(keptCaptures()).toHaveLength(1);
     cleanup();
     expect(keptCaptures()).toEqual([]);

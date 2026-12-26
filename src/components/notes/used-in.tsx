@@ -2,24 +2,27 @@ import Link from "next/link";
 
 import type { EssayUsing } from "@/lib/pieces/queries";
 
-/** Under "Tie it back": the essays that gathered this note, each opening its essay. Nothing while there are none. */
+/** In the details: the atomic essays that gathered this note, each opening its essay. Nothing while there are none. */
 export function UsedIn({ essays }: { essays: EssayUsing[] }) {
   if (!essays.length) return null;
 
   return (
-    <section aria-labelledby="note-used-in" className="flex flex-col gap-1 text-sm">
-      <h2 id="note-used-in" className="font-medium">
+    <section aria-labelledby="note-used-in" className="flex flex-col gap-2 text-sm">
+      <h3 id="note-used-in" className="flex items-baseline gap-2 font-medium">
         Used in
-      </h2>
-      <ul className="flex flex-col">
+        <span className="text-xs font-normal text-muted-foreground tabular-nums">{essays.length}</span>
+      </h3>
+      <ul className="-mx-2 flex flex-col">
         {essays.map((essay) => (
           <li key={essay.id}>
             <Link
               href={`/pieces/${essay.id}`}
-              className="-mx-2 flex min-w-0 items-baseline justify-between gap-4 rounded-md px-2 py-1 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="flex min-w-0 items-baseline justify-between gap-4 rounded-md px-2 py-1.5 outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-2.5"
             >
               {essay.claim ? (
-                <span className="min-w-0 truncate">{essay.claim}</span>
+                <span className="min-w-0 truncate" title={essay.claim}>
+                  {essay.claim}
+                </span>
               ) : (
                 <span className="text-muted-foreground italic">No claim yet</span>
               )}

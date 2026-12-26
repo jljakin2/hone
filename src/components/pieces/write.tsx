@@ -19,7 +19,6 @@ import {
 } from "@/components/ui/popover";
 import { noteLine, thingOf } from "@/lib/notes/kinds";
 import type { BoardArrow } from "@/lib/pieces/board-order";
-import { cardWords } from "@/lib/pieces/card-words";
 import type { BoardCard } from "@/lib/pieces/queries";
 import type { Paragraph } from "@/lib/pieces/sentences";
 import type { ParagraphPlace } from "@/lib/pieces/write-actions";
@@ -34,7 +33,7 @@ import { noteFromPiece } from "./gathered-notes";
 import { ParagraphEditor } from "./paragraph-editor";
 
 /** A paragraph as the page gets it: where it lives and what is written. */
-export type WriteParagraph = { place: ParagraphPlace; revision: number; paragraph: Paragraph };
+export type WriteParagraph = { place: ParagraphPlace; paragraph: Paragraph };
 
 type WriteProps = {
   pieceId: string;
@@ -160,7 +159,6 @@ export function Write({
         key={entry.place.id}
         pieceId={pieceId}
         place={entry.place}
-        revision={entry.revision}
         initial={entry.paragraph}
         labelledBy={headingId}
         current={current === entry.place.id}
@@ -509,7 +507,7 @@ function PointBlock({
 /** An idea, or a gathered note with its body, to read while writing. */
 function CardView({ item, pieceId, noteBody }: { item: WriteItem; pieceId: string; noteBody: string | undefined }) {
   const Icon = item.kind === "idea" ? LightbulbIcon : FileTextIcon;
-  const words = noteBody ? cardWords(noteBody, item.text) : "";
+  const words = noteBody ?? "";
   return (
     <article
       aria-label={item.kind === "idea" ? `Idea: ${item.text}` : `${noteLine(item.noteKind)}: ${item.text}`}

@@ -30,7 +30,9 @@ async function hasWords(field: Locator, words: string) {
 }
 
 async function saved(page: Page, text: string) {
-  await expect(point(page, text).getByText("Saved", { exact: true })).toBeVisible();
+  await expect(point(page, text)).toBeVisible();
+  // The app says so in one place for the whole page.
+  await expect(page.locator('[data-slot="save-status"][data-state="saved"]')).toBeVisible();
 }
 
 /** A piece with three ideas and a note in a chain on the board, one idea loose and one in the tray. */
@@ -187,22 +189,34 @@ test("A14 a writer types under each point in the board's order, keeps every try 
   await hasWords(gone.getByRole("textbox"), "Writing is thinking. Drafts stall without a claim.\nPaper first.");
 });
 
-test("A15 a page left open elsewhere cannot overwrite newer words, and says to reload", async ({ page, signedIn }) => {
+test("A15 a page left open elsewhere cannot overwrite newer words: both are kept, and the words the writer then chooses are the ones typing carries on from", async ({ page, signedIn }) => {
   const { pieceId } = await seedChain(signedIn.id);
   await page.goto(`/pieces/${pieceId}/write`);
   const older = await page.context().newPage();
   await older.goto(`/pieces/${pieceId}/write`);
+  // Open and ready before the newer words are typed: a page still opening would take them up from this browser.
+  await paragraph(older, "Name the claim").click();
+  await expect.poll(() => isLiveEditor(paragraph(older, "Name the claim"))).toBe(true);
 
   await paragraph(page, "Name the claim").fill("Newer words.");
   await saved(page, "Name the claim");
   await paragraph(older, "Name the claim").fill("Older words.");
   await paragraph(older, "Show the draft").click();
-  await expect(point(older, "Name the claim").getByText(/changed in another tab or window/)).toBeVisible();
-
-  await point(older, "Name the claim").getByRole("button", { name: "Reload" }).click();
+  await expect(point(older, "Name the claim").getByText("Changed in two places. Both are kept.")).toBeVisible();
+  await expect(point(older, "Name the claim").locator('[data-slot="kept-aside"]')).toContainText("Older words.");
   await hasWords(paragraph(older, "Name the claim"), "Newer words.");
-  const stored = await writingOf(pieceId);
-  expect(stored.find((one) => one.under === "Name the claim")?.sentences.map((one) => one.text)).toEqual(["Newer words."]);
+  const stored = async () => (await writingOf(pieceId)).find((one) => one.under === "Name the claim")?.sentences.map((one) => one.text);
+  expect(await stored()).toEqual(["Newer words."]);
+
+  // The writer chooses the older page's words: the field shows them, the server takes them, and typing carries on from them.
+  await point(older, "Name the claim").getByRole("button", { name: "Use these words" }).click();
+  await hasWords(paragraph(older, "Name the claim"), "Older words.");
+  await expect.poll(stored).toEqual(["Older words."]);
+  await paragraph(older, "Name the claim").click();
+  await older.keyboard.press("ControlOrMeta+End");
+  await older.keyboard.type(" And more.");
+  await expect.poll(stored).toEqual(["Older words.", "And more."]);
+  await expect(older.locator('[data-slot="kept-aside"]')).toHaveCount(0);
 });
 
 test("A20 Cmd or Ctrl+[ mid-sentence saves the words before going back, ] comes forward to them, and offline the key never leaves unsaved words", async ({
@@ -235,7 +249,7 @@ test("A20 Cmd or Ctrl+[ mid-sentence saves the words before going back, ] comes 
   await page.context().setOffline(true);
   await page.keyboard.type("nce. Kept offline.");
   await page.keyboard.press("ControlOrMeta+BracketLeft");
-  await expect(point(page, "Name the claim").getByText("Not saved yet. Retrying.")).toBeVisible();
+  await expect(page.getByText("Offline. Your words are kept on this device.")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+BracketLeft");
   await page.waitForTimeout(1000);
   await expect(page).toHaveURL(new RegExp(`/pieces/${pieceId}/write$`));

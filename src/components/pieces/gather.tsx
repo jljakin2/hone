@@ -101,11 +101,7 @@ export function Gather({
     // A list from the server replaces the shown one only while no change is on its way.
     if (!saving) setShown(gathered);
   }
-  const [send] = useState(() =>
-    saveInOrder((retrying) =>
-      showStatus(retrying ? { message: "Not saved yet. Retrying." } : null),
-    ),
-  );
+  const [send] = useState(() => saveInOrder());
 
   const gatheredIds = new Set(shown.map((note) => note.id));
   // The stones follow the list at once; the one gathered last sits first.

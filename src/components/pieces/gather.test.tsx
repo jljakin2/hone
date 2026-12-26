@@ -81,14 +81,12 @@ describe("Gather", () => {
       const finder = open();
       fireEvent.click(finder.getByRole("button", { name: "Add Writing is thinking" }));
       await act(async () => vi.advanceTimersByTimeAsync(0));
-      expect(said.status).toEqual({ message: "Not saved yet. Retrying." });
       expect(finder.getByRole("button", { name: "Remove Writing is thinking" }).textContent).toContain("Added");
       expect(gathered()).toBeTruthy();
 
       await act(async () => vi.advanceTimersByTimeAsync(2000));
       expect(gatherNote).toHaveBeenCalledTimes(2);
       expect(gatherNote).toHaveBeenLastCalledWith("p1", "n1");
-      expect(said.status).toBeNull();
       expect(gathered()).toBeTruthy();
     } finally {
       vi.useRealTimers();

@@ -80,7 +80,7 @@ describe("saveCapture", () => {
   it("writes the words of a capture already in the pile", async () => {
     fake = fakeSupabase({ notes: { data: [{ id: noteId }] } });
 
-    expect(await saveCapture(writer, noteId, "A thought, and more")).toEqual({});
+    expect(await saveCapture(writer, noteId, "A thought, and more")).not.toHaveProperty("error");
     const [update] = fake.callsTo("notes", "update");
     expect(update.args[0]).toEqual({ body: "A thought, and more", updated_at: expect.any(String) });
     expect(fake.callsTo("notes", "eq").map((call) => call.args)).toEqual([
@@ -95,7 +95,7 @@ describe("saveCapture", () => {
   it("puts a new capture in the pile the first time it is saved, untitled", async () => {
     fake = fakeSupabase({ notes: [{ data: [] }, {}], workspaces: { data: { id: workspaceId } } });
 
-    expect(await saveCapture(writer, noteId, "A new thought")).toEqual({});
+    expect(await saveCapture(writer, noteId, "A new thought")).not.toHaveProperty("error");
     expect(fake.callsTo("notes", "insert")[0].args[0]).toEqual({
       id: noteId,
       workspace_id: workspaceId,
@@ -110,7 +110,7 @@ describe("saveCapture", () => {
     fake = fakeSupabase({ notes: [{ data: [] }, {}], workspaces: { data: { id: workspaceId } } });
     const createdAt = "2026-12-01T10:00:00.000Z";
 
-    expect(await saveCapture(writer, noteId, "Back again", createdAt)).toEqual({});
+    expect(await saveCapture(writer, noteId, "Back again", createdAt)).not.toHaveProperty("error");
     expect(fake.callsTo("notes", "insert")[0].args[0]).toMatchObject({ created_at: createdAt });
   });
 
@@ -126,13 +126,13 @@ describe("saveCapture", () => {
       workspaces: { data: { id: workspaceId } },
     });
 
-    expect(await saveCapture(writer, noteId, "Raced")).toEqual({});
+    expect(await saveCapture(writer, noteId, "Raced")).not.toHaveProperty("error");
     expect(fake.callsTo("notes", "update")).toHaveLength(2);
   });
 
   it("keeps a capture of 500,000 characters, counted as the database counts them", async () => {
     fake = fakeSupabase({ notes: { data: [{ id: noteId }] } });
-    expect(await saveCapture(writer, noteId, "😀".repeat(500_000))).toEqual({});
+    expect(await saveCapture(writer, noteId, "😀".repeat(500_000))).not.toHaveProperty("error");
   });
 
   it("refuses words longer than a note holds", async () => {

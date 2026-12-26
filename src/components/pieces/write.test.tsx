@@ -22,7 +22,6 @@ function paragraphsFor(items: WriteItem[]) {
       itemKey(item),
       {
         place: { id: `g-${item.id}`, ideaId: item.kind === "idea" ? item.id : null, noteId: item.kind === "note" ? item.id : null },
-        revision: 0,
         paragraph: { placed: [], taken: [] },
       },
     ]),
@@ -38,7 +37,7 @@ function setup(cards: BoardCard[], arrows: BoardArrow[], gone = false, items = [
       cards={cards}
       arrows={arrows}
       paragraphs={paragraphsFor(items)}
-      gone={gone ? [{ place: { id: "g-gone", ideaId: null, noteId: null }, revision: 2, paragraph: { placed: [], taken: [] } }] : []}
+      gone={gone ? [{ place: { id: "g-gone", ideaId: null, noteId: null }, paragraph: { placed: [], taken: [] } }] : []}
       noteBodies={{ n1: "In the margin." }}
     />,
   );

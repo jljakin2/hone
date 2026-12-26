@@ -23,9 +23,9 @@ export type VaultNote = {
   inInbox: boolean;
   /** What a source is, from its folder. */
   sourceType: SourceType | null;
-  /** The frontmatter's source:, else the text's Source: line. Page is the frontmatter's. Each when it is one plain value that fits. */
+  /** The frontmatter's source:, else the text's Source: line, else its closing Source section. Page is the frontmatter's. Each when it is one plain value that fits. */
   source: string | null;
-  /** What the text's Source: line links to, when `source` is that line. */
+  /** What the text's Source: line or section links to, when `source` is that. */
   sourceLinks: string[];
   page: string | null;
   tags: string[];
@@ -230,8 +230,55 @@ export function findSourceLine(body: string): { text: string; links: string[] } 
   return source.text ? source : null;
 }
 
+/** A heading that names the section under it as the source: "## Source", "# ℹ️ Sources:". Its only words are that one. */
+const isSourceHeading = (line: string) => /^sources?$/i.test(line.replace(/[^A-Za-z0-9]+/g, " ").trim()) && !/[^\P{L}A-Za-zℹ]/u.test(line);
+
+/**
+ * The text's last "Source" section, when it holds at most one line: where it
+ * starts and ends in the text, that line as written, without a list marker,
+ * and whether the text ends with it. Headings inside code do not count.
+ */
+export function sourceSectionOf(
+  body: string,
+): { start: number; end: number; line: { from: number; to: number } | null; raw: string; closing: boolean } | null {
+  let fence: string | null = null;
+  let section: { start: number; headingEnd: number; end: number } | null = null;
+  let at = 0;
+  for (const line of body.split("\n")) {
+    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence) {
+      if (marker && marker[0] === fence[0] && marker.length >= fence.length) fence = null;
+    } else if (marker) {
+      fence = marker;
+    } else if (/^#{1,6}\s/.test(line)) {
+      if (section && section.end === body.length) section.end = at;
+      if (isSourceHeading(line)) section = { start: at, headingEnd: at + line.length, end: body.length };
+    }
+    at += line.length + 1;
+  }
+  // An unclosed fence would hide a heading Obsidian still reads; such a text is left alone.
+  if (!section || fence) return null;
+
+  const { start, headingEnd, end } = section;
+  const lines = [...body.slice(headingEnd, end).matchAll(/[^\n]+/g)].filter((found) => found[0].trim() !== "");
+  if (lines.length > 1) return null;
+  const closing = end === body.length;
+  if (!lines.length) return { start, end, line: null, raw: "", closing };
+  const found = /^(\s*(?:[-*+]\s+)?)(.*?)\s*$/.exec(lines[0][0])!;
+  const from = headingEnd + lines[0].index + found[1].length;
+  return { start, end, line: { from, to: from + found[2].length }, raw: found[2], closing };
+}
+
+/** The source a text names in a closing "Source" section, with its links as plain words. */
+export function findSourceSection(body: string): { text: string; links: string[] } | null {
+  const section = sourceSectionOf(body);
+  if (!section?.raw) return null;
+  const source = withoutLinks(section.raw);
+  return source.text ? source : null;
+}
+
 /** A source as written, with its links as plain words, and what they point at. */
-function withoutLinks(said: string): { text: string; links: string[] } {
+export function withoutLinks(said: string): { text: string; links: string[] } {
   const text = said
     .replace(/!?\[\[([^[\]|]+?)(?:\|([^[\]]+))?\]\]/g, (_, target: string, alias?: string) =>
       (alias ?? target.split("#")[0].split("/").pop()!.replace(/\.md$/i, "")).trim(),
@@ -302,7 +349,7 @@ export function readNote(path: string, frontmatter: string | null, body: string)
           ? shelf.kind
           : "idea";
   // One too long to keep stays in the frontmatter text, as every other key does.
-  const said = [front.source === undefined ? null : withoutLinks(front.source), findSourceLine(body)].find((one) =>
+  const said = [front.source === undefined ? null : withoutLinks(front.source), findSourceLine(body), findSourceSection(body)].find((one) =>
     fits(one?.text, sourceMax),
   );
 

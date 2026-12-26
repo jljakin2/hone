@@ -245,6 +245,10 @@
   html {
     @apply bg-background font-sans;
   }
+  /* Selected words, in the theme's own ink rather than the browser's blue. */
+  ::selection {
+    background-color: color-mix(in oklab, var(--foreground) 16%, transparent);
+  }
 }
 
 /* An essay's page, on Ideas and on Write: one centred column at the measure a

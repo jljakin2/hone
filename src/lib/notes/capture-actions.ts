@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 
-import { someoneElseSignedIn } from "@/lib/kept-store";
+import { changedSomewhereElse, type SaveResult, someoneElseSignedIn } from "@/lib/kept-store";
 import { previewLimits, readPreview } from "@/lib/links/preview";
 import { urlsIn } from "@/lib/links/preview-text";
 import { signedInAs, signedInClient, workspaceId } from "@/lib/supabase/signed-in";
+import { changedElsewhere, isBases, tokenOf } from "@/lib/token";
 
 import { imageBucket, imageLimits, isImagePathOf, isImageType } from "./images";
 import { isKind } from "./kinds";
@@ -34,14 +35,18 @@ function pastTime(raw: string | undefined): string | undefined {
  * Keeps what the writer has typed into a capture. The page names a new capture
  * itself, so the first save puts it in the pile and later ones change it.
  * `createdAt` puts back a capture the writer removed and then brought back.
+ * `bases` are the marks of the server's copies this device has seen: if the
+ * stored words are none of them, they changed somewhere else, and the save is
+ * refused as a conflict with the stored copy; the device keeps its own aside.
  */
 export async function saveCapture(
   writer: string,
   id: string,
   body: string,
   createdAt?: string,
-): Promise<{ error?: string; refused?: true }> {
-  if (!isUuid(id) || typeof body !== "string") return { error: unexpected };
+  bases?: string[],
+): Promise<SaveResult<{ body: string; createdAt: string }>> {
+  if (!isUuid(id) || typeof body !== "string" || !isBases(bases)) return { error: unexpected };
   // Trying again would not change this one, so the page stops and says why.
   // Counted in characters, as Postgres counts them.
   if ([...body].length > bodyMax) return { error: "Too long to keep as one capture. Split it.", refused: true };
@@ -56,11 +61,26 @@ export async function saveCapture(
       .eq("in_inbox", true)
       .select("id");
 
+  const token = tokenOf(body);
+  // Words that carry what this device has seen are checked against the stored copy first.
+  if (bases) {
+    const stored = await supabase.from("notes").select("body, created_at").eq("id", id).eq("in_inbox", true).maybeSingle();
+    if (stored.error) return { error: unexpected };
+    if (stored.data && changedElsewhere(tokenOf(stored.data.body), token, bases)) {
+      return {
+        error: changedSomewhereElse,
+        refused: true,
+        conflict: true,
+        current: { body: stored.data.body, createdAt: stored.data.created_at },
+      };
+    }
+  }
+
   // The workspace is looked up alongside, so a new capture's first save takes
   // two trips to the database rather than three.
   const [updated, workspace] = await Promise.all([update(), workspaceId(supabase).catch(() => null)]);
   if (updated.error) return { error: unexpected };
-  if (updated.data.length) return {};
+  if (updated.data.length) return { token };
   if (!workspace) return { error: unexpected };
 
   const created_at = pastTime(createdAt);
@@ -75,11 +95,11 @@ export async function saveCapture(
   if (inserted.error?.code === "23505") {
     // Another save made it a moment ago.
     const again = await update();
-    return again.error || !again.data.length ? { error: unexpected } : {};
+    return again.error || !again.data.length ? { error: unexpected } : { token };
   }
   if (inserted.error) return { error: unexpected };
   refreshCount();
-  return {};
+  return { token };
 }
 
 /**

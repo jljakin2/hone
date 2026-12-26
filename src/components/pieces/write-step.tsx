@@ -31,16 +31,15 @@ export async function WriteStep({ params }: { params: Promise<{ id: string }> })
   for (const item of items) {
     const found = stored.find((one) => (item.kind === "idea" ? one.ideaId === item.id : one.noteId === item.id));
     paragraphs[itemKey(item)] = found
-      ? { place: { id: found.id, ideaId: found.ideaId, noteId: found.noteId }, revision: found.revision, paragraph: found }
+      ? { place: { id: found.id, ideaId: found.ideaId, noteId: found.noteId }, paragraph: { placed: found.placed, taken: found.taken } }
       : {
           place: { id: randomUUID(), ideaId: item.kind === "idea" ? item.id : null, noteId: item.kind === "note" ? item.id : null },
-          revision: 0,
           paragraph: { placed: [], taken: [] },
         };
   }
   const gone = stored
     .filter((one) => !one.ideaId && !one.noteId)
-    .map((one) => ({ place: { id: one.id, ideaId: null, noteId: null }, revision: one.revision, paragraph: one }));
+    .map((one) => ({ place: { id: one.id, ideaId: null, noteId: null }, paragraph: { placed: one.placed, taken: one.taken } }));
 
   return (
     <Write
