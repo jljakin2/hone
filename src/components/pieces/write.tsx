@@ -10,7 +10,7 @@ import {
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
 
-import { SidePanel, usePanel } from "@/components/shell/side-panel";
+import { SidePanel } from "@/components/shell/side-panel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Popover,
@@ -96,7 +96,6 @@ export function Write({
   const currentItem = items.find(
     (item) => paragraphs[itemKey(item)].place.id === current,
   );
-  const outline = usePanel() === essayPanels.outline;
   // Which paragraphs have words, to mark the outline; told by each as it changes.
   const [written, setWritten] = useState(
     () =>
@@ -210,7 +209,7 @@ export function Write({
 
   return (
     <>
-      <EssayPage panel={outline}>
+      <EssayPage>
         <ClaimField key={pieceId} pieceId={pieceId} claim={claim} />
 
         <div className="flex flex-col pt-step-5">
@@ -369,7 +368,7 @@ export function Write({
         )}
         <Link
           href={`/pieces/${pieceId}/arrange`}
-          className="pt-step-3 text-ui text-muted-foreground underline underline-offset-4 hover:text-foreground"
+          className="pt-step-3 text-ui text-muted-foreground underline underline-offset-4 hover:text-foreground max-md:py-step-3"
         >
           {points.length
             ? "Change the order on Arrange"

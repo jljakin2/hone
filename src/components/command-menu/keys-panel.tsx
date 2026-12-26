@@ -28,15 +28,15 @@ export function openKeysPanel(from?: Element | null) {
   opener?.(from);
 }
 
-type Row = { label: string; keys: string[] };
+export type KeyRow = { label: string; keys: string[] };
 
-const editorRow = (key: NoteKey, mac: boolean, also: string[] = []): Row => ({
+const editorRow = (key: NoteKey, mac: boolean, also: string[] = []): KeyRow => ({
   label: key.label,
   keys: [(mac && key.mac) || key.keys, ...also],
 });
 
-/** Every key, in three groups, from the same definitions that bind them. */
-function groups(mac: boolean): { heading: string; rows: Row[]; marks?: boolean }[] {
+/** Every key, in three groups, from the same definitions that bind them. `marks` are typed, not pressed. */
+export function keyGroups(mac: boolean): { heading: string; rows: KeyRow[]; marks?: boolean }[] {
   return [
     { heading: "Anywhere in Hone", rows: Object.values(appKeys) },
     {
@@ -52,6 +52,22 @@ function groups(mac: boolean): { heading: string; rows: Row[]; marks?: boolean }
     },
     { heading: "Markdown as you type", rows: markdownMarks.map(({ label, marks }) => ({ label, keys: [...marks] })), marks: true },
   ];
+}
+
+/** A row's keys as this computer writes them, with "or" between two ways to the same thing. */
+export function RowKeys({ row, marks = false }: { row: KeyRow; marks?: boolean }) {
+  return row.keys.map((keys, index) => (
+    <Fragment key={keys}>
+      {index > 0 && !marks && <span className="text-xs text-muted-foreground">or</span>}
+      {marks ? (
+        <KbdGroup>
+          <Kbd>{keys}</Kbd>
+        </KbdGroup>
+      ) : (
+        <Keys keys={keys} />
+      )}
+    </Fragment>
+  ));
 }
 
 /** Whether a menu, or a dialog other than the capture or this panel, is open over the page. */
@@ -160,7 +176,7 @@ export function KeysPanel() {
         className="max-h-[min(36rem,var(--available-height))] w-80 gap-1 overflow-y-auto overscroll-contain"
       >
         <PopoverTitle>Keyboard shortcuts</PopoverTitle>
-        {groups(mac).map(({ heading, rows, marks }) => (
+        {keyGroups(mac).map(({ heading, rows, marks }) => (
           <section key={heading} aria-label={heading} className="flex flex-col">
             <h3 className="pt-2 pb-1 text-xs font-medium text-muted-foreground">{heading}</h3>
             <dl className="flex flex-col">
@@ -168,18 +184,7 @@ export function KeysPanel() {
                 <div key={row.label + row.keys.join()} className="flex min-h-7 items-center justify-between gap-4">
                   <dt className="min-w-0 text-pretty">{row.label}</dt>
                   <dd className="flex shrink-0 items-center gap-1.5">
-                    {row.keys.map((keys, index) => (
-                      <Fragment key={keys}>
-                        {index > 0 && !marks && <span className="text-xs text-muted-foreground">or</span>}
-                        {marks ? (
-                          <KbdGroup>
-                            <Kbd>{keys}</Kbd>
-                          </KbdGroup>
-                        ) : (
-                          <Keys keys={keys} />
-                        )}
-                      </Fragment>
-                    ))}
+                    <RowKeys row={row} marks={marks} />
                   </dd>
                 </div>
               ))}

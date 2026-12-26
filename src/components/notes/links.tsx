@@ -129,7 +129,7 @@ export function Links({
                 reveal
                 aria-label={`Unlink ${note.title}`}
                 onClick={() => unlink(note)}
-                className="absolute end-1.5 max-md:size-8"
+                className="absolute end-1.5 max-md:size-8 max-md:after:absolute max-md:after:-inset-1.5"
               >
                 <XIcon />
               </Button>
@@ -151,7 +151,7 @@ export function Links({
           title="Link a primitive"
           className="w-88"
           trigger={
-            <Button variant="outline" size="sm" aria-describedby={error ? errorId : undefined} className="self-start max-md:h-10">
+            <Button variant="outline" size="sm" aria-describedby={error ? errorId : undefined} className="self-start max-md:h-11">
               <PlusIcon data-icon="inline-start" aria-hidden="true" />
               Link a primitive…
             </Button>

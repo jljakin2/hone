@@ -27,7 +27,7 @@ import { createClient } from "@/lib/supabase/server";
  * own data is read through the same session, with row-level security deciding
  * what they can see.
  */
-const session = cache(async () => {
+export const session = cache(async () => {
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getClaims();
   if (!auth?.claims) redirect("/sign-in");

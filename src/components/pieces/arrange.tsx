@@ -447,7 +447,7 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
         aria-label="Board"
         data-beside={beside || undefined}
         // The board gives the order its side of the page while it is open, so no card is under it.
-        className="absolute inset-0 overflow-hidden md:data-beside:end-80"
+        className="absolute inset-0 overflow-hidden md:data-beside:end-(--container-details)"
         onDragOver={(event) => {
           if (!event.dataTransfer.types.includes(trayDragType)) return;
           event.preventDefault();
