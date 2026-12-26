@@ -9,9 +9,19 @@ import { createClient } from "@/lib/supabase/client";
 import { getImportState, importFiles, importLinks, importNotes, importSources, importTexts } from "@/lib/vault/actions";
 import { linkBatches, linksPerBatch, noteBatches, textBatches, type NoteRow } from "@/lib/vault/batches";
 import { checkFolder, countLinks, looksLikePartOfAVault, narrowToVault, type FolderCheck } from "@/lib/vault/check";
-import { familyOf, fileBucket, fileKind, sendFile, size, type Family, type FileRow, type PlannedFile } from "@/lib/vault/files";
+import {
+  familyOf,
+  fileBucket,
+  fileKind,
+  readFile,
+  sendFile,
+  size,
+  type Family,
+  type FileRow,
+  type PlannedFile,
+} from "@/lib/vault/files";
 import { filesFromDrop } from "@/lib/vault/folder";
-import { planImport, readVault, type ImportPlan, type Skipped, type VaultFile } from "@/lib/vault/plan";
+import { pairKey, planImport, readVault, type AlreadyHere, type ImportPlan, type Skipped, type VaultFile } from "@/lib/vault/plan";
 import { byPath } from "@/lib/vault/resolve";
 import { countShelves } from "@/lib/vault/shelf-counts";
 import type { VaultText } from "@/lib/vault/sort";
@@ -24,7 +34,53 @@ import { importLine, importTitle, PageHead } from "./page-head";
 import { NeedsAComputer, QuickSteps, WhereIsMyVault } from "./vault-guide";
 import { partOfAVaultNotice, WrongPickAlert } from "./wrong-pick";
 
+/** Of what a folder planned to bring in, what is stored now. Read back from the workspace, never counted on the way. */
 type Added = { notes: number; texts: number; tags: number; links: number; files: number; fileBytes: number };
+
+function storedOf(plan: ImportPlan, here: AlreadyHere): Added {
+  const paths = new Set(here.paths);
+  const tags = new Set(here.tags.map((tag) => tag.toLowerCase()));
+  const links = new Set((here.links ?? []).map(pairKey));
+  const files = new Set(here.files.map((path) => path.toLowerCase()));
+  const sent = plan.files.filter((file) => files.has(file.path.toLowerCase()));
+  return {
+    notes: plan.notes.filter((note) => paths.has(note.path)).length,
+    texts: plan.texts.filter((text) => paths.has(text.path)).length,
+    tags: plan.newTags.filter((tag) => tags.has(tag.toLowerCase())).length,
+    links: plan.links.filter((pair) => links.has(pairKey(pair))).length,
+    files: sent.length,
+    fileBytes: sent.reduce((sum, file) => sum + file.size, 0),
+  };
+}
+
+/** Files read at once while a folder is checked. */
+const filesReadAtOnce = 8;
+
+/**
+ * The plan without the files that cannot come in, each under what is not
+ * brought in with why. They are read as the sending reads them, so the button
+ * never counts a file the import would then leave out.
+ */
+async function withoutUnreadable(plan: ImportPlan): Promise<ImportPlan> {
+  const files: PlannedFile[] = [];
+  const skipped = [...plan.skipped];
+  for (let from = 0; from < plan.files.length; from += filesReadAtOnce) {
+    const group = plan.files.slice(from, from + filesReadAtOnce);
+    const read = await Promise.all(group.map(readFile));
+    group.forEach((file, index) => {
+      const result = read[index];
+      if ("skipped" in result) skipped.push({ path: file.path, reason: result.skipped });
+      else files.push(file);
+    });
+  }
+  if (files.length === plan.files.length) return plan;
+  return {
+    ...plan,
+    files,
+    fileBytes: files.reduce((sum, file) => sum + file.size, 0),
+    skipped: skipped.sort((a, b) => byPath(a.path, b.path)),
+  };
+}
 
 /** Files sent at once. Each group is recorded before the next is sent. */
 const filesAtOnce = 4;
@@ -37,7 +93,6 @@ type Run = {
   sources: [string, string, string][][];
   files: PlannedFile[];
   next: { texts: number; notes: number; links: number; sources: number; files: number };
-  added: Added;
   /** Images found unreadable on the way, each with why. */
   leftOut: Skipped[];
 };
@@ -46,7 +101,7 @@ type Run = {
 type Read = { plan: ImportPlan; picked: string | null };
 
 type Step =
-  | { name: "pick"; error?: string }
+  | { name: "pick"; error?: string; retry?: () => void }
   | { name: "reading"; files?: number }
   | { name: "wrong"; check: Extract<FolderCheck, { ok: false }>; files: VaultFile[] }
   | ({ name: "preview"; notice?: string } & Read)
@@ -64,13 +119,17 @@ function countsOf(plan: ImportPlan) {
     tags: plan.newTags.length,
     links: plan.links.length,
     unresolved: plan.unresolved.length,
-    skipped: plan.skipped.length,
+    skipped: leftOutOf(plan.skipped).length,
     files: plan.files.length,
     fileBytes: plan.fileBytes,
     filesAlreadyHere: plan.filesAlreadyHere,
     families: familiesIn(plan.files),
   };
 }
+
+/** The files that did not come in. One that came in without a tag too long to be one is not among them. */
+const leftOutOf = (skipped: Skipped[]) => skipped.filter((file) => !file.cameIn);
+const cameInOf = (skipped: Skipped[]) => skipped.filter((file) => file.cameIn);
 
 /** How many of the files are images, videos, PDFs and audio, by their names. */
 function familiesIn(files: PlannedFile[]): Record<Family, number> {
@@ -83,8 +142,12 @@ function familiesIn(files: PlannedFile[]): Record<Family, number> {
 }
 
 /** "Import 4 Markdown files", "Import 12 images" or "Import 4 Markdown files, 12 images, 2 videos and 1 PDF". */
-function importLabel({ notes: { length: notes }, texts, sources, files }: ImportPlan): string {
-  if (!notes && !texts.length && !files.length) return `Match ${plural(sources.length, "primitive to its source", "primitives to their sources")}`;
+function importLabel({ notes: { length: notes }, texts, links, sources, files }: ImportPlan): string {
+  if (!notes && !texts.length && !files.length) {
+    return links.length
+      ? `Make ${plural(links.length, "link", "links")}`
+      : `Match ${plural(sources.length, "primitive to its source", "primitives to their sources")}`;
+  }
   const { image, video, pdf, audio } = familiesIn(files);
   const parts = [
     notes ? plural(notes + texts.length, "Markdown file", "Markdown files") : "",
@@ -117,11 +180,11 @@ function lineOf(step: Step): string {
     case "importing":
       return `Bringing in ${quoted(step.picked)}. Keep this page open until it finishes.`;
     case "failed":
-      return `Bringing in ${quoted(step.picked)} stopped part way. Nothing is lost.`;
+      return `Bringing in ${quoted(step.picked)} stopped part way. What was saved before it stopped is still here.`;
     case "stopped":
-      return `You stopped part way through ${quoted(step.picked)}. What came in stays, with its links.`;
+      return `You stopped part way through ${quoted(step.picked)}. What is counted below is in Hone, with the links among it.`;
     case "done": {
-      const leftOut = step.plan.skipped.length + step.leftOut.length;
+      const leftOut = leftOutOf(step.plan.skipped).length + step.leftOut.length;
       const what = step.picked ? `“${step.picked}”` : "The folder";
       return leftOut ? `${what} is in Hone, except what is listed under Not brought in.` : `${what} is in Hone.`;
     }
@@ -153,9 +216,17 @@ export function VaultImport({ children }: { children?: React.ReactNode }) {
       const check = checkFolder(files.map((file) => file.path));
       if (!check.ok) return setStep({ name: "wrong", check, files });
       setStep({ name: "reading", files: files.length });
-      const [vault, here] = await Promise.all([readVault(files), getImportState()]);
+      // What is already here is asked of Hone, not read from the folder: when that fails the folder is fine.
+      const [vault, here] = await Promise.all([readVault(files), getImportState().catch(() => null)]);
+      if (!here) {
+        return setStep({
+          name: "pick",
+          error: "The connection dropped while checking what is already in Hone. Nothing was brought in. Check it and try again.",
+          retry: () => read(async () => files),
+        });
+      }
       workspace.current = here.workspace;
-      const plan = planImport(vault, here);
+      const plan = await withoutUnreadable(planImport(vault, here));
       const links = { links: countLinks(vault.notes), missing: plan.unresolved.length };
       const notice = looksLikePartOfAVault({ vaultAtTop: check.vaultAtTop, ...links })
         ? partOfAVaultNotice({ picked: check.picked, ...links })
@@ -174,11 +245,10 @@ export function VaultImport({ children }: { children?: React.ReactNode }) {
       sources: linkBatches(plan.sources),
       files: plan.files,
       next: { texts: 0, notes: 0, links: 0, sources: 0, files: 0 },
-      added: { notes: 0, texts: 0, tags: 0, links: 0, files: 0, fileBytes: 0 },
       leftOut: [],
     };
     const current = run.current;
-    const { next, added } = current;
+    const { next } = current;
     const sent = (batches: unknown[][], upTo: number) => batches.slice(0, upTo).flat().length;
     const bytesBefore = (index: number) => current.files.slice(0, index).reduce((sum, file) => sum + file.size, 0);
 
@@ -202,8 +272,8 @@ export function VaultImport({ children }: { children?: React.ReactNode }) {
       stop.current = false;
       setStep({ name: "failed", plan, picked, progress: progress() });
     };
-    /** Files not sent because the import was asked to stop first. */
-    let waiting = new Set<string>();
+    // Stopped before every Markdown file was in.
+    let partWay = false;
 
     try {
       // Tag files first, so a tag is spelled as its file is.
@@ -211,49 +281,32 @@ export function VaultImport({ children }: { children?: React.ReactNode }) {
         show();
         const result = await importTexts(current.texts[next.texts]);
         if ("error" in result) return failed();
-        added.texts += result.texts;
-        added.tags += result.tags;
       }
       for (; next.notes < current.notes.length && !stop.current; next.notes++) {
         show();
         const result = await importNotes(current.notes[next.notes]);
         if ("error" in result) return failed();
-        added.notes += result.notes;
-        added.tags += result.tags;
       }
-      waiting = new Set([...current.texts.slice(next.texts), ...current.notes.slice(next.notes)].flat().map((row) => row.path));
+      partWay = next.texts < current.texts.length || next.notes < current.notes.length;
 
+      // Every link and source the folder plans is sent, however the import got here: one whose file is not in
+      // yet is dropped there, and one already made is left alone. So a batch that was saved though its answer
+      // was lost keeps its links, and the same folder again always puts right what an earlier import left untied.
       phase = "links";
-      if (waiting.size) {
-        // Stopped part way. A later import leaves two files already here as they are, links and all,
-        // so the links and sources among what is in are made now or never.
+      for (; next.links < current.links.length; next.links++) {
         show();
-        for (const batch of linkBatches(plan.links.filter((pair) => !pair.some((path) => waiting.has(path))))) {
-          const result = await importLinks(batch);
-          if ("error" in result) return failed();
-          added.links += result.links;
-        }
-        for (const batch of linkBatches(plan.sources.filter(([note, source]) => !waiting.has(note) && !waiting.has(source)))) {
-          const result = await importSources(batch);
-          if (result.error) return failed();
-        }
-      } else {
-        for (; next.links < current.links.length; next.links++) {
-          show();
-          const result = await importLinks(current.links[next.links]);
-          if ("error" in result) return failed();
-          added.links += result.links;
-        }
-        phase = "sources";
-        for (; next.sources < current.sources.length; next.sources++) {
-          show();
-          const result = await importSources(current.sources[next.sources]);
-          if (result.error) return failed();
-        }
+        const result = await importLinks(current.links[next.links]);
+        if ("error" in result) return failed();
+      }
+      phase = "sources";
+      for (; next.sources < current.sources.length; next.sources++) {
+        show();
+        const result = await importSources(current.sources[next.sources]);
+        if (result.error) return failed();
       }
 
       phase = "files";
-      if (current.files.length && !waiting.size) {
+      if (current.files.length && !partWay) {
         const bucket = createClient().storage.from(fileBucket);
         for (; next.files < current.files.length && !stop.current; next.files += filesAtOnce) {
           const files = current.files.slice(next.files, next.files + filesAtOnce);
@@ -274,8 +327,6 @@ export function VaultImport({ children }: { children?: React.ReactNode }) {
           if (rows.length) {
             const recorded = await importFiles(rows);
             if ("error" in recorded) return failed();
-            added.files += recorded.files;
-            added.fileBytes += rows.reduce((sum, row) => sum + row.bytes, 0);
           }
           for (const { file, result } of results) {
             if ("skipped" in result) current.leftOut.push({ path: file.path, reason: result.skipped });
@@ -286,12 +337,18 @@ export function VaultImport({ children }: { children?: React.ReactNode }) {
       return failed();
     }
 
-    stop.current = false;
-    if (waiting.size || next.files < current.files.length) {
-      // Carry on makes every link again from the first: one already made is left alone.
-      if (waiting.size) Object.assign(next, { links: 0, sources: 0 });
-      return setStep({ name: "stopped", plan, picked, added: { ...added } });
+    // What the page says came in is what is stored, read back: an answer lost on the way is not a file lost.
+    let added: Added;
+    try {
+      added = storedOf(plan, await getImportState());
+    } catch {
+      return failed();
     }
+
+    stop.current = false;
+    // The links are sent again from the first whenever the import goes on: more of their files are in by then.
+    Object.assign(next, { links: 0, sources: 0 });
+    if (partWay || next.files < current.files.length) return setStep({ name: "stopped", plan, picked, added });
     run.current = null;
     setStep({ name: "done", plan, picked, added, leftOut: current.leftOut });
   }
@@ -388,6 +445,13 @@ export function VaultImport({ children }: { children?: React.ReactNode }) {
                   <AlertDescription>{step.error}</AlertDescription>
                 </Alert>
               )}
+              {step.name === "pick" && step.retry && (
+                <div>
+                  <Button size="tap" onClick={step.retry}>
+                    Try again
+                  </Button>
+                </div>
+              )}
               {step.name === "wrong" && (
                 <WrongPickAlert check={step.check} onTake={(vault) => read(() => narrowToVault(step.files, vault))} />
               )}
@@ -436,7 +500,10 @@ export function VaultImport({ children }: { children?: React.ReactNode }) {
 function Preview({ step, onConfirm, onCancel }: { step: Extract<Step, { name: "preview" }>; onConfirm: () => void; onCancel: () => void }) {
   const headingId = useId();
   const { plan } = step;
-  const nothingNew = plan.notes.length === 0 && plan.texts.length === 0 && plan.files.length === 0 && plan.sources.length === 0;
+  const noFiles = plan.notes.length === 0 && plan.texts.length === 0 && plan.files.length === 0;
+  const nothingNew = noFiles && plan.links.length === 0 && plan.sources.length === 0;
+  // Every file is here and some of the folder's links are not: an earlier import was cut off before it made them.
+  const linksOnly = noFiles && plan.links.length > 0;
   const noNotes = nothingNew && plan.alreadyHere === 0 && plan.filesAlreadyHere === 0;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-step-4">
@@ -449,7 +516,13 @@ function Preview({ step, onConfirm, onCancel }: { step: Extract<Step, { name: "p
         <h2 id={headingId} className="pb-step-2 text-ui font-medium text-balance">
           What will come in
         </h2>
-        <SummaryList rows={summaryRows(countsOf(plan), false, plan)} />
+        <SummaryList
+          rows={summaryRows(countsOf(plan), false, {
+            unresolved: plan.unresolved,
+            skipped: leftOutOf(plan.skipped),
+            cameIn: cameInOf(plan.skipped),
+          })}
+        />
         {/* Always in reach under a long summary. Its line is the list's last one, so what scrolls under it is cut cleanly. */}
         <div className="sticky bottom-0 -mt-px flex flex-wrap items-center gap-step-2 border-t bg-background py-step-3">
           {nothingNew ? (
@@ -463,6 +536,12 @@ function Preview({ step, onConfirm, onCancel }: { step: Extract<Step, { name: "p
             </>
           ) : (
             <>
+              {linksOnly && (
+                <p className="basis-full text-ui text-pretty text-muted-foreground">
+                  Every file in this folder is already here, with {plural(plan.links.length, "link", "links")} to make between
+                  them: an earlier import stopped before it made {plan.links.length === 1 ? "it" : "them"}.
+                </p>
+              )}
               <Button size="tap" onClick={onConfirm}>
                 {importLabel(plan)}
               </Button>
@@ -524,7 +603,7 @@ function Importing({
           <p role="status" className="text-ui text-pretty text-muted-foreground">
             {progress.stopping
               ? "Stopping. Nothing more is brought in; the links among what is already in are being made first."
-              : "Closing this page cuts the import off. To end it early, press Stop instead: what is already in keeps its links, and the same folder brings in the rest another day."}
+              : "Closing this page cuts the import off where it is. Picking the same folder again brings in the rest and makes the links that are missing. To end it early, press Stop."}
           </p>
           <div>
             <Button variant="outline" size="tap" disabled={progress.stopping} onClick={onStop}>
@@ -571,7 +650,7 @@ function Stopped({ step, onCarryOn, onAgain }: { step: Extract<Step, { name: "st
   const rows: SummaryRow[] = [
     { label: "Markdown files", value: `${number(added.notes + added.texts)} of ${number(totals.markdown)} brought in` },
     { label: "Tags", value: `${number(added.tags)} created` },
-    { label: "Links", value: `${number(added.links)} made` },
+    { label: "Links", value: `${number(added.links)} of ${number(plan.links.length)} made` },
     ...(totals.files
       ? [{ label: "Images and other files", value: `${number(added.files)} of ${number(totals.files)} brought in${added.files ? `, ${size(added.fileBytes)}` : ""}` }]
       : []),
@@ -585,7 +664,8 @@ function Stopped({ step, onCarryOn, onAgain }: { step: Extract<Step, { name: "st
         <SummaryList rows={rows} />
       </div>
       <p className="text-ui text-pretty text-muted-foreground">
-        Carry on brings in the rest now. Picking the same folder another day does the same: what is already here is left as it is.
+        Carry on brings in the rest now, with its links. Picking the same folder another day does the same: what is already here is
+        left as it is.
       </p>
       <div className="flex flex-wrap items-center gap-step-2">
         <Button size="tap" onClick={onCarryOn}>
@@ -602,15 +682,8 @@ function Stopped({ step, onCarryOn, onAgain }: { step: Extract<Step, { name: "st
 function Finished({ step, onAgain }: { step: Extract<Step, { name: "done" }>; onAgain: () => void }) {
   const headingId = useId();
   const { plan, added, leftOut } = step;
-  const skipped = [...plan.skipped, ...leftOut].sort((a, b) => byPath(a.path, b.path));
-  const counts = {
-    ...countsOf(plan),
-    ...added,
-    // A note or image another tab brought in meanwhile was left alone, like one already here.
-    alreadyHere: plan.alreadyHere + plan.notes.length - added.notes,
-    filesAlreadyHere: plan.filesAlreadyHere + plan.files.length - leftOut.length - added.files,
-    skipped: skipped.length,
-  };
+  const skipped = [...leftOutOf(plan.skipped), ...leftOut].sort((a, b) => byPath(a.path, b.path));
+  const counts = { ...countsOf(plan), ...added, skipped: skipped.length };
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-step-4">
@@ -618,7 +691,7 @@ function Finished({ step, onAgain }: { step: Extract<Step, { name: "done" }>; on
         <h2 id={headingId} className="pb-step-2 text-ui font-medium text-balance">
           Import finished
         </h2>
-        <SummaryList rows={summaryRows(counts, true, { unresolved: plan.unresolved, skipped })} />
+        <SummaryList rows={summaryRows(counts, true, { unresolved: plan.unresolved, skipped, cameIn: cameInOf(plan.skipped) })} />
       </div>
       <SeeIt onAgain={onAgain} />
     </section>

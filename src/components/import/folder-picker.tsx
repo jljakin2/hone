@@ -89,7 +89,7 @@ const does: [string, string][] = [
   ["Tags", "Tags in a file’s frontmatter, #tags in its text and the files in a Tags folder come in as tags. A tag you already have is used, not made twice."],
   ["Links", "A [[link]] to another file in the folder becomes a link. One to a file that is not there stays in the text and is listed."],
   ["Images", "Images, videos, PDFs and audio come in unchanged, and show where a file embeds them."],
-  ["Already here", "A file already here is left exactly as it is, so the same folder can be brought in again for what is new."],
+  ["Already here", "A file already here is left exactly as it is, so the same folder can be brought in again for what is new, and for any link an earlier import did not make."],
 ];
 
 /** What an import does with each part of a vault, said once, quietly, before anything is picked. */

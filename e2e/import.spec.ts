@@ -192,3 +192,86 @@ test("A16 the import page shows where to find a vault and names a folder picked 
   const after = (await importedNotes(signedIn.id))[0];
   expect(after).toMatchObject({ title: "Habits, edited", body: "Rewritten." });
 });
+
+/** Takes the vault back out of the workspace, as if it had never come in. Files already sent are counted as sent when sent again. */
+async function forgetVault(accountId: string) {
+  const admin = adminClient();
+  const workspaceId = await workspaceIdOf(accountId);
+  for (const table of ["notes", "tags", "vault_files"] as const) {
+    const { error } = await admin.from(table).delete().eq("workspace_id", workspaceId);
+    if (error) throw error;
+  }
+}
+
+test("A23 an import cut off part way loses no links: an answer lost after its files were saved and then Stop here, a tab closed before the links were made, and links missing between files already here are each put right by importing the same folder again", async ({ page, signedIn }) => {
+  const whole = { notes: 4, tags: 5, links: 4 };
+  const rest = "Import 2 images, 1 video, 1 PDF and 1 audio file";
+  const everything = `Import 4 Markdown files, ${rest.slice("Import ".length)}`;
+  // What the import page asks of the server after the folder is checked, in order: the notes, then the links.
+  const isAction = (request: { method(): string; headers(): Record<string, string> }) =>
+    request.method() === "POST" && "next-action" in request.headers();
+
+  // The notes are saved and the answer never arrives.
+  await page.goto("/import");
+  await chooseFolder(page);
+  await expect(page.getByRole("button", { name: everything })).toBeEnabled();
+  let asked = 0;
+  await page.route("**/import", async (route) => {
+    if (!isAction(route.request()) || asked++ > 0) return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByRole("button", { name: everything }).click();
+  await page.getByRole("button", { name: "Stop here" }).click();
+  const stopped = page.getByRole("region", { name: "Import stopped" });
+  // Counted from what is stored, not from the answers that arrived.
+  await expect(row(stopped, "Markdown files")).toHaveText("4 of 4 brought in");
+  await expect(row(stopped, "Links")).toHaveText("4 of 4 made");
+  await page.unroute("**/import");
+  await page.getByRole("button", { name: "Import another" }).click();
+  await chooseFolder(page);
+  await page.getByRole("button", { name: rest }).click();
+  await expect(page.getByRole("heading", { name: "Import finished" })).toBeVisible();
+  expect(await counts(signedIn.id)).toEqual(whole);
+
+  // Every file here and the links gone: checking says so and makes them.
+  const workspaceId = await workspaceIdOf(signedIn.id);
+  const unlinked = await adminClient().from("note_links").delete().eq("workspace_id", workspaceId);
+  if (unlinked.error) throw unlinked.error;
+  await page.getByRole("button", { name: "Import another" }).click();
+  await chooseFolder(page);
+  const again = page.getByRole("region", { name: "What will come in" });
+  await expect(row(again, "Markdown files")).toHaveText("0 new, 4 already here");
+  await expect(row(again, "Links")).toHaveText("4 new");
+  await page.getByRole("button", { name: "Make 4 links" }).click();
+  await expect(row(page.getByRole("region", { name: "Import finished" }), "Links")).toHaveText("4 made");
+  expect(await counts(signedIn.id)).toEqual(whole);
+
+  // The tab is closed after the notes are saved and before the links are made.
+  await forgetVault(signedIn.id);
+  const tab = await page.context().newPage();
+  await tab.goto("/import");
+  await chooseFolder(tab);
+  await expect(tab.getByRole("button", { name: everything })).toBeEnabled();
+  let sent = 0;
+  const cutOff = new Promise<void>((resolve) => {
+    void tab.route("**/import", async (route) => {
+      if (!isAction(route.request()) || sent++ === 0) return route.continue();
+      await route.abort();
+      resolve();
+    });
+  });
+  await tab.getByRole("button", { name: everything }).click();
+  await cutOff;
+  await tab.close();
+  expect(await counts(signedIn.id)).toEqual({ ...whole, links: 0 });
+
+  await page.goto("/import");
+  await chooseFolder(page);
+  const later = page.getByRole("region", { name: "What will come in" });
+  await expect(row(later, "Markdown files")).toHaveText("0 new, 4 already here");
+  await expect(row(later, "Links")).toHaveText("4 new");
+  await page.getByRole("button", { name: /^(Import|Make) / }).click();
+  await expect(page.getByRole("heading", { name: "Import finished" })).toBeVisible();
+  expect(await counts(signedIn.id)).toEqual(whole);
+});

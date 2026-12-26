@@ -43,9 +43,9 @@ export function SummaryList({ rows }: { rows: SummaryRow[] }) {
     <dl className="flex flex-col border-b text-ui">
       {rows.map(({ label, value, inside, parts, detail, open }) =>
         detail ? (
-          <Collapsible key={label} defaultOpen={open} className={cn(rowClass, "items-center border-t py-step-1")}>
+          <Collapsible key={label} defaultOpen={open} className={cn(rowClass, "items-center border-t py-step-1 max-md:py-0")}>
             <dt className="-ms-step-2">
-              <CollapsibleTrigger render={<Button variant="ghost" size="inline" className="group/trigger" />}>
+              <CollapsibleTrigger render={<Button variant="ghost" size="inline" className="group/trigger max-md:h-touch" />}>
                 {label}
                 <ChevronDownIcon
                   data-icon="inline-end"
@@ -144,7 +144,12 @@ function filesLabel(families: Record<Family, number>): string {
  * in. The files a link could not find and the files left out are behind their
  * counts, each by name with why.
  */
-export function summaryRows(counts: Counts, done: boolean, named: { unresolved: Unresolved[]; skipped: Skipped[] }): SummaryRow[] {
+export function summaryRows(
+  counts: Counts,
+  done: boolean,
+  named: { unresolved: Unresolved[]; skipped: Skipped[]; cameIn?: Skipped[] },
+): SummaryRow[] {
+  const cameIn = named.cameIn ?? [];
   const alreadyHere = (n: number) => (n ? `, ${number(n)} already here` : "");
   const images = counts.files || counts.filesAlreadyHere;
   return [
@@ -189,5 +194,23 @@ export function summaryRows(counts: Counts, done: boolean, named: { unresolved: 
         </Names>
       ),
     },
+    // Files that are in, each without a tag that could not be one. Not among what was left out.
+    ...(cameIn.length
+      ? [
+          {
+            label: "Tags too long to keep",
+            value: number(cameIn.length),
+            detail: (
+              <Names hint="A tag can be 60 characters at most. These files come in whole; only the tag is left off.">
+                {cameIn.map(({ path, reason }) => (
+                  <Name key={`${path}\n${reason}`} name={path}>
+                    {reason}
+                  </Name>
+                ))}
+              </Names>
+            ),
+          },
+        ]
+      : []),
   ];
 }
