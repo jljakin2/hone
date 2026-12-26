@@ -394,6 +394,20 @@ export function CommandMenu() {
     }
   }
 
+  if (searching) {
+    // What was plainly asked for goes above the groups, so Enter goes there: a page or a command whose name starts with
+    // what was typed ("gra" is the Graph), or else a thing whose name is exactly it. It is not shown again lower down.
+    const typed = ` ${words.join(" ")}`;
+    const all = sections.flatMap((section) => section.rows);
+    const top =
+      all.find((row) => row.is === "action" && asKept(row.action.label).startsWith(typed)) ??
+      all.find((row) => row.is === "found" && row.one.inTitle === typed);
+    if (top) {
+      for (const section of sections) section.rows = section.rows.filter((row) => row !== top);
+      sections.splice(0, sections.length, { id: "top", heading: "Top hit", rows: [top] }, ...sections.filter((section) => section.rows.length));
+    }
+  }
+
   const nothing = searching && sections.length === 0;
   // Until the library and the search inside the words have answered, nothing is said to be missing.
   const settled = index !== null && (!deep || inWords?.search === query);
