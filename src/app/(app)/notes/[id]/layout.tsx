@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import { NoteCrumb } from "@/components/library/note-crumb";
 import { NoteBarEnd } from "@/components/notes/note-bar-end";
+import { GivesWay } from "@/components/shell/bar-status";
 import { PageBar, PageBody } from "@/components/shell/page";
 
 /**
@@ -16,9 +17,11 @@ export default function NoteLayout({ children, params }: LayoutProps<"/notes/[id
         type="wide"
         heading={false}
         title={
-          <Suspense>
-            <NoteCrumb params={params} />
-          </Suspense>
+          <GivesWay>
+            <Suspense>
+              <NoteCrumb params={params} />
+            </Suspense>
+          </GivesWay>
         }
         end={<NoteBarEnd />}
       />

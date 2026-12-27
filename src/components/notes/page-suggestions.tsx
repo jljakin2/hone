@@ -5,12 +5,37 @@ import { useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useRoomBeside, usePanel } from "@/components/shell/side-panel";
-import { leaveUnlinked, linkNotes, type LinkResult } from "@/lib/notes/actions";
+import { showStatus, type Status } from "@/components/shell/bar-status";
+import { leaveUnlinked, linkNotes, putBackUnlinked, type LinkResult } from "@/lib/notes/actions";
 import type { Thing } from "@/lib/notes/kinds";
+import { fromNotLinked, notLinked } from "@/lib/notes/note-input";
 import type { StoneNote } from "@/lib/notes/stones";
 
 import { goOnTo } from "./step-through";
 import { SuggestedLinks } from "./suggested-links";
+
+let quiet: ReturnType<typeof setTimeout>;
+
+function say(status: Status) {
+  clearTimeout(quiet);
+  showStatus(status);
+  quiet = setTimeout(() => showStatus((now) => (now === status ? null : now)), 6000);
+}
+
+/**
+ * Says in the bar, as the list does, that a note was left unlinked. It is said
+ * over the next note, whose page is not this one's, so it is kept here and not
+ * by either. Its Undo opens the note again, if the writer is still going through them.
+ */
+function sayLeft(noteId: string, open: (noteId: string) => void) {
+  async function undo() {
+    showStatus(null);
+    const { error } = await putBackUnlinked(noteId).catch((): LinkResult => ({ error: "That didn't save. Try again." }));
+    if (error) say({ message: error, tone: "error" });
+    else if (new URLSearchParams(window.location.search).get("from") === notLinked.from) open(noteId);
+  }
+  say({ message: "Left unlinked.", undo: () => void undo() });
+}
 
 /**
  * Under the words of a note opened from "Not linked yet", on a phone or in a
@@ -38,7 +63,10 @@ export function PageSuggestions({ noteId, thing, linked }: { noteId: string; thi
     startLeaving(async () => {
       const result = await leaveUnlinked(noteId).catch((): LinkResult => ({ error: "That didn't save. Try again." }));
       if (result.error) setError(result.error);
-      else router.replace(to);
+      else {
+        sayLeft(noteId, (id) => router.replace(fromNotLinked(id)));
+        router.replace(to);
+      }
     });
   }
 

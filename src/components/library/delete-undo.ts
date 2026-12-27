@@ -105,7 +105,7 @@ export function useDeleteUndo({
     const next: Gone = { id: item.id, deleted };
     pending.current = next;
     hide(item.id);
-    said.current = { message: `${item.kind} deleted.`, undo: () => undoRef.current() };
+    said.current = { message: `${item.kind} deleted.`, undo: () => undoRef.current(), keys: plainKey ? "Z" : undefined };
     showStatus(said.current);
     deleted.then(
       () => {

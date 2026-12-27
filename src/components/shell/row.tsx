@@ -358,6 +358,8 @@ export function Rows({
                     !margin && "max-md:ms-0 max-md:ps-0",
                     inColumn,
                     " pointer-coarse:[-webkit-touch-callout:none] pointer-coarse:select-none pointer-fine:-me-step-2 pointer-fine:pe-step-2 pointer-fine:hover:bg-accent has-[a:focus-visible]:bg-accent has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/60 has-[a:focus-visible]:ring-inset data-current:bg-accent data-held:bg-accent md:h-row",
+                    // A narrow column gives a title a second line, not a cut.
+                    narrow && "lg:max-[100rem]:h-auto lg:max-[100rem]:min-h-row lg:max-[100rem]:py-step-2",
                   )}
                 >
                   {item.mark && <Mark of={item.mark} className={cn("absolute start-step-2", !margin && "max-md:hidden")} />}
@@ -369,7 +371,10 @@ export function Rows({
                     aria-current={current === item.id || undefined}
                     title={item.title || undefined}
                     onClick={(event) => follow(event, item.id)}
-                    className="min-w-0 truncate text-ui font-medium outline-none after:absolute after:inset-0"
+                    className={cn(
+                      "min-w-0 truncate text-ui font-medium outline-none after:absolute after:inset-0",
+                      narrow && "lg:max-[100rem]:line-clamp-2 lg:max-[100rem]:whitespace-normal",
+                    )}
                   >
                     {item.title || <span className="font-normal text-muted-foreground">{item.untitled ?? "Untitled"}</span>}
                   </Link>
@@ -447,6 +452,19 @@ export function Rows({
                       <EllipsisIcon aria-hidden="true" strokeWidth={1.5} />
                     </Button>
                   </span>
+                  {/* Where this is what the list is for, a thumb does not have to look for it in the menu. */}
+                  {item.removable && onRemove && removal?.plain && (
+                    <Button
+                      type="button"
+                      variant="quiet"
+                      size="icon-tap"
+                      aria-label={`${removal.label} ${item.title || "this"}`}
+                      className="relative z-10 -ms-step-3 hidden pointer-coarse:inline-flex"
+                      onClick={() => remove(item)}
+                    >
+                      {removal.icon}
+                    </Button>
+                  )}
                   {/* Under a thumb there is no hover: the way to a row's actions is always there, quiet, a thumb wide. */}
                   <Button
                     type="button"

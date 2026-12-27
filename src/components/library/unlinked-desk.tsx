@@ -168,7 +168,7 @@ export function UnlinkedDesk({
   /** Says what was just done, with Undo for that and nothing after it. */
   function say(message: string, what: Done) {
     clearTimeout(timer.current);
-    const status: Status = { message, undo: () => undoRef.current(what) };
+    const status: Status = { message, undo: () => undoRef.current(what), keys: wide ? unlinkedKeys.undo.keys[0] : undefined };
     showStatus(status);
     timer.current = setTimeout(() => showStatus((now) => (now === status ? null : now)), saidFor);
   }

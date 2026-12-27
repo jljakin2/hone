@@ -103,7 +103,8 @@ export function PageBar({
         {/* A list's name is short and never gives way; the title of what is open is long and does. */}
         <div
           className={cn(
-            "flex min-w-0 shrink items-baseline gap-step-2",
+            // Out of a phone's way while the bar has something to say: see `GivesWay`.
+            "flex min-w-0 shrink items-baseline gap-step-2 max-md:has-data-gone:hidden",
             count !== undefined && "md:shrink-0",
             // Short of room it is cut where it ends, its first part too, and never runs under the views.
             spread && "max-md:hidden md:flex-1 md:basis-0 md:overflow-hidden",
