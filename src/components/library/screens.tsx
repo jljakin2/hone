@@ -50,7 +50,7 @@ function NothingMatches({ path, query, keep, what, filters = [] }: { path: strin
 }
 
 /** The atomic essays a primitive can be added to from its row. */
-const inProgress = async (supabase: Awaited<ReturnType<typeof createClient>>) =>
+export const inProgress = async (supabase: Awaited<ReturnType<typeof createClient>>) =>
   (await listPieces(supabase, { inProgress: true })).map(({ id, claim }) => ({ id, claim }));
 
 // Primitives
@@ -149,7 +149,7 @@ export async function PrimitivesControls({ searchParams }: { searchParams: Searc
   );
 }
 
-const noteItem = (note: ListedNote | MixedNote, meta?: string | null): NoteRow => {
+export const noteItem = (note: ListedNote | MixedNote, meta?: string | null): NoteRow => {
   const mixed = "inInbox" in note ? note : undefined;
   const primitive = !mixed?.inInbox && primitiveKinds.some((kind) => kind === note.kind);
   return {

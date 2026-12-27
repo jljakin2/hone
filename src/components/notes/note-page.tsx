@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { capital, type Thing } from "@/lib/notes/kinds";
+import { notLinked } from "@/lib/notes/note-input";
 import { cn } from "@/lib/utils";
 
 import { useDeleteNote } from "./note-shell";
@@ -55,7 +56,7 @@ export function NotePageFrame({ children }: { children: React.ReactNode }) {
       </BarEnd>
       <div data-note-frame="" className={pageClass}>
         <div className={columnClass}>{children}</div>
-        <PanelPlace name={panelName} />
+        <PanelPlace name={panelName} from={notLinked.from} />
       </div>
     </>
   );
@@ -101,6 +102,7 @@ export function NotePage({
   noteId,
   count,
   details,
+  steps,
   children,
 }: {
   /** The note whose saving is reported and whose "…" menu shows. A capture has neither: its card has its own. */
@@ -108,6 +110,8 @@ export function NotePage({
   count: number;
   /** What the panel holds. */
   details: React.ReactNode;
+  /** For a note opened from "Not linked yet": the way to the next one. */
+  steps?: React.ReactNode;
   /** The reading column. */
   children: React.ReactNode;
 }) {
@@ -118,6 +122,7 @@ export function NotePage({
   return (
     <DetailsContext value={{ open, count, toggle, editor, setEditor }}>
       <BarEnd>
+        {steps}
         <DetailsToggle />
         {noteId && <NoteMenu />}
       </BarEnd>
@@ -125,7 +130,7 @@ export function NotePage({
         <div data-note-column="" className={columnClass}>
           {children}
         </div>
-        <SidePanel name={panelName} title="Details">
+        <SidePanel name={panelName} title="Details" from={notLinked.from}>
           {details}
         </SidePanel>
       </div>

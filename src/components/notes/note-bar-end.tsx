@@ -4,5 +4,6 @@
  * before it reaches them.
  */
 export function NoteBarEnd() {
-  return <div aria-hidden="true" className="w-28 shrink-0" />;
+  // More of it where the note has its steps too.
+  return <div aria-hidden="true" className="w-28 shrink-0 [html:has([data-note-steps])_&]:w-46" />;
 }

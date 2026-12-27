@@ -258,3 +258,27 @@ export async function findNotesToLink(rawNoteId: string, rawQuery: string): Prom
     .slice(0, findMax);
   return { notes };
 }
+
+/** Never offers one note on another's page again. */
+export async function dismissLink(noteId: string, otherId: string): Promise<LinkResult> {
+  if (!isUuid(noteId) || !isUuid(otherId)) return { error: unexpected };
+
+  const supabase = await signedInClient();
+  const note = await supabase.from("notes").select("workspace_id").eq("id", noteId).single();
+  if (note.error) return { error: unexpected };
+
+  const { error } = await supabase
+    .from("link_dismissals")
+    .insert({ note_id: noteId, dismissed_id: otherId, workspace_id: note.data.workspace_id });
+  // 23505: it is dismissed already, as in another tab.
+  return error && error.code !== "23505" ? { error: unexpected } : {};
+}
+
+/** Takes back a dismissal. */
+export async function undoDismissLink(noteId: string, otherId: string): Promise<LinkResult> {
+  if (!isUuid(noteId) || !isUuid(otherId)) return { error: unexpected };
+
+  const supabase = await signedInClient();
+  const { error } = await supabase.from("link_dismissals").delete().eq("note_id", noteId).eq("dismissed_id", otherId);
+  return error ? { error: unexpected } : {};
+}

@@ -21,3 +21,20 @@ export function firstLine(body: string): string {
 export function noteLabel(note: { title: string; body: string }): string {
   return note.title.trim() || firstLine(note.body) || "Untitled capture";
 }
+
+// More than the lines an opening is shown on hold at any width.
+const openingMax = 400;
+
+/** How a note's words start, as plain running text: no headings, embeds or marks of Markdown. */
+export function opening(words: string): string {
+  const plain = words
+    .replace(/^```.*$/gm, "")
+    .replace(/^[^\S\n]*#{1,6}[^\S\n].*$/gm, "")
+    .replace(/^[^\S\n]*(?:>[^\S\n]*)*(?:[-*+][^\S\n]+(?:\[[ xX]\][^\S\n]+)?|\d+[.)][^\S\n]+)?/gm, "")
+    .replace(/^[-*_][-*_\s]{2,}$/gm, "")
+    .replace(/(\*\*|__|~~|==|`)(?=\S)(.+?)(?<=\S)\1/g, "$2")
+    .replace(/(?<![\p{L}\p{N}*_])([*_])(?=\S)([^*_\n]+?)(?<=\S)\1(?![\p{L}\p{N}*_])/gu, "$2")
+    .replace(/\s+/g, " ")
+    .trim();
+  return plain.length > openingMax ? plain.slice(0, openingMax) : plain;
+}

@@ -12,6 +12,7 @@ import type { StoneNote } from "@/lib/notes/stones";
 import { cn } from "@/lib/utils";
 
 import { Picker } from "./picker";
+import { SuggestedLinks } from "./suggested-links";
 
 type Change = { add: StoneNote } | { remove: string };
 
@@ -43,11 +44,14 @@ export function Links({
   noteId,
   linked,
   thing,
+  arrived,
   children,
 }: {
   noteId: string;
   linked: StoneNote[];
   thing: Thing;
+  /** Opened from "Not linked yet": its suggestions are there without being asked for. */
+  arrived?: boolean;
   /** The map, when there is something to draw. */
   children?: React.ReactNode;
 }) {
@@ -85,12 +89,16 @@ export function Links({
     return found.failed ? "The search didn't work. Try again." : "No other primitives match.";
   }
 
-  function save(step: Change, action: () => Promise<LinkResult>) {
+  /** Shows the change at once and saves it. Says whether it was saved. */
+  function save(step: Change, action: () => Promise<LinkResult>): Promise<boolean> {
     setError(undefined);
-    startTransition(async () => {
-      change(step);
-      const result = await action().catch((): LinkResult => ({ error: "That didn't save. Try again." }));
-      if (result.error) setError(result.error);
+    return new Promise((done) => {
+      startTransition(async () => {
+        change(step);
+        const result = await action().catch((): LinkResult => ({ error: "That didn't save. Try again." }));
+        if (result.error) setError(result.error);
+        done(!result.error);
+      });
     });
   }
 
@@ -142,7 +150,7 @@ export function Links({
           Nothing is linked to this {thing} yet. Link it to a primitive it builds on or argues with, and the two show here as stepping stones.
         </p>
       )}
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap gap-2">
         <Picker
           open={open}
           onOpenChange={(next) => {
@@ -152,7 +160,7 @@ export function Links({
           title="Link a primitive"
           className="w-88"
           trigger={
-            <Button variant="outline" size="sm" aria-describedby={error ? errorId : undefined} className="self-start max-md:h-11">
+            <Button variant="outline" size="sm" aria-describedby={error ? errorId : undefined} className="max-md:h-11">
               <PlusIcon data-icon="inline-start" aria-hidden="true" />
               Link a primitive…
             </Button>
@@ -187,8 +195,15 @@ export function Links({
             </CommandList>
           </Command>
         </Picker>
+        <SuggestedLinks
+          noteId={noteId}
+          thing={thing}
+          linked={shown}
+          asked={arrived}
+          onAdd={({ id, title }) => save({ add: { id, title } }, () => linkNotes(noteId, id))}
+        />
         {error && (
-          <p id={errorId} role="alert" className="text-sm text-destructive">
+          <p id={errorId} role="alert" className="basis-full text-sm text-pretty text-destructive">
             {error}
           </p>
         )}

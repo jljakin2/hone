@@ -16,6 +16,7 @@ The owner's words: "Jarvis would absolutely tell Tony an interesting idea it had
 
 - **It may offer.** It can surface the writer's own notes as possible connections, unprompted, and ask questions. Every suggestion is marked as coming from Hone and can be added or dismissed.
 - **It never does the thinking.** It does not write the claim, the outline or a sentence, and it does not rewrite one. It never adds a note to a piece or links two notes by itself.
+- **A model may pick, not write** (decided 2026-12-26). To find the connection the writer would not have found, a model chooses among their own notes. It is reached through Vercel's AI library, so Hone is not tied to one model.
 
 A test must fail if the assistant ever returns prose for the writer to keep. That test exists before the first assistant feature does.
 

@@ -191,5 +191,7 @@ REPORTING
   table. Answer any question of mine first, in plain words.
 - Then a table of every card in play: Item, State, Pull request. Name
   each item by its outcome in plain words. Keep states to one word.
+- Every pull request and issue you name is a link to it, in the table
+  and in a sentence. Never a bare number.
 - Last line, always: "Blocking:" followed by what you need from me. If
   nothing, write "Blocking: nothing."

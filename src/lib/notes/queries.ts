@@ -54,7 +54,7 @@ export type NoteFilters = {
 
 type TagRows = { tags: Tag | null }[];
 
-function tagsOf(rows: TagRows): Tag[] {
+export function tagsOf(rows: TagRows): Tag[] {
   return rows
     .flatMap((row) => (row.tags ? [row.tags] : []))
     .sort((a, b) => a.name.localeCompare(b.name));

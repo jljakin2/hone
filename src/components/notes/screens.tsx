@@ -2,6 +2,7 @@ import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { io } from "next/cache";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 
 import { MarkPlace } from "@/components/app-frame/place";
 import { ReadView } from "@/components/editor/formatted";
@@ -17,13 +18,16 @@ import { SourceGroup } from "@/components/notes/source-group";
 import { SteppingStones } from "@/components/notes/stepping-stones";
 import { Links } from "@/components/notes/links";
 import { NotePage } from "@/components/notes/note-page";
+import { PageSuggestions } from "@/components/notes/page-suggestions";
+import { StepThrough } from "@/components/notes/step-through";
 import { UsedIn } from "@/components/notes/used-in";
 import { gatherHref } from "@/components/pieces/gathered-notes";
 import { kindPlurals, kinds, primitiveKinds, sourceTypeLabels, sourceTypes, thingOf, type Kind } from "@/lib/notes/kinds";
 import { noteLabel } from "@/lib/notes/label";
+import { listNotLinkedIds } from "@/lib/notes/not-linked";
 import { linkKeysIn } from "@/lib/notes/wikilinks";
 import { splitScaffold } from "@/lib/vault/scaffold";
-import { isUuid, looseEndsParam, param } from "@/lib/notes/note-input";
+import { isUuid, looseEndsParam, notLinked, param } from "@/lib/notes/note-input";
 import {
   getLinkedNotes,
   getLinksFrom,
@@ -209,10 +213,18 @@ export async function BackToPiece({
 
 const places = { capture: "inbox", source: "sources", primitive: "notecards", "atomic essay": "essays" } as const;
 
+/** The steps to the other primitives with no links, read apart so the note never waits for them, nor goes with them if they cannot be read. */
+async function Steps({ noteId }: { noteId: string }) {
+  const unlinked = await listNotLinkedIds(await createClient()).catch(() => null);
+  return unlinked && <StepThrough noteId={noteId} unlinked={unlinked} />;
+}
+
 export async function NoteScreen({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: SearchParams;
 }) {
   const raw = (await params).id;
   if (!isUuid(raw)) notFound();
@@ -251,18 +263,19 @@ export async function NoteScreen({
   );
 
   const thing = thingOf(note.kind, note.inInbox);
+  const arrived = thing === "primitive" && param((await searchParams).from) === notLinked.from;
   // What the page shows only when asked: what this is tied to. A source's primitives come first, being what a source is for.
   const details = (
     <>
       {fromSource && <FromSource notes={fromSource} />}
-      <Links key={note.id} noteId={note.id} linked={listed} thing={thing}>
+      <Links key={note.id} noteId={note.id} linked={listed} thing={thing} arrived={arrived}>
         {(listed.length > 0 || essays.length > 0) && <SteppingStones stones={stones} thing={thing} bare />}
       </Links>
       <UsedIn essays={essays} />
     </>
   );
   const count = listed.length + essays.length + (fromSource?.length ?? 0);
-  const marked = <MarkPlace place={places[thing]} />;
+  const marked = <MarkPlace place={arrived ? "not-linked" : places[thing]} />;
 
   // A capture keeps the inbox's way of writing until it is filed.
   if (note.inInbox) {
@@ -288,7 +301,18 @@ export async function NoteScreen({
   // The words, alone in the middle of the page.
   return (
     <NoteShell key={note.id} noteId={note.id}>
-      <NotePage noteId={note.id} count={count} details={details}>
+      <NotePage
+        noteId={note.id}
+        count={count}
+        details={details}
+        steps={
+          arrived && (
+            <Suspense fallback={<div data-note-steps="" />}>
+              <Steps noteId={note.id} />
+            </Suspense>
+          )
+        }
+      >
         {marked}
         <h1 className="sr-only">{noteLabel(note)}</h1>
         <NoteEditor
@@ -315,6 +339,7 @@ export async function NoteScreen({
           links={links}
           preview={<ReadView text={words} links={links} />}
         />
+        {arrived && <PageSuggestions noteId={note.id} thing={thing} linked={listed} />}
       </NotePage>
     </NoteShell>
   );
