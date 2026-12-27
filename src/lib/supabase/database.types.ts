@@ -548,6 +548,33 @@ export type Database = {
           },
         ];
       };
+      notes_left_unlinked: {
+        Row: {
+          created_at: string;
+          note_id: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          note_id: string;
+          workspace_id: string;
+        };
+        Update: {
+          created_at?: string;
+          note_id?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "notes_left_unlinked_note_id_workspace_id_fkey";
+            columns: ["note_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "notes";
+            referencedColumns: ["id", "workspace_id"];
+          },
+        ];
+      };
       paragraph_sentences: {
         Row: {
           chosen_try: string;

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { NotLinkedCount, NotLinkedList } from "@/components/library/not-linked";
+import { LeftLink, NotLinkedCount, NotLinkedList, NotLinkedSkeleton } from "@/components/library/not-linked";
+import { unlinkedBody } from "@/components/library/unlinked-frame";
 import { Page } from "@/components/shell/page";
-import { RowsSkeleton } from "@/components/shell/row";
 import { notLinked } from "@/lib/notes/note-input";
 
 export const metadata: Metadata = { title: `${notLinked.label} · Hone` };
@@ -12,14 +12,21 @@ export default function NotLinkedPage() {
   return (
     <Page
       type="list"
+      bar="canvas"
+      className={unlinkedBody}
       title={notLinked.label}
       count={
         <Suspense>
           <NotLinkedCount />
         </Suspense>
       }
+      controls={
+        <Suspense>
+          <LeftLink />
+        </Suspense>
+      }
     >
-      <Suspense fallback={<RowsSkeleton />}>
+      <Suspense fallback={<NotLinkedSkeleton />}>
         <NotLinkedList />
       </Suspense>
     </Page>

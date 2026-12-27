@@ -20,7 +20,7 @@ Whether the writer is getting on, then their own old thinking (decision 0055, wh
 
 ## Not linked yet
 
-Every primitive with no links, under Views (decision 0057). The Primitives list's rows and no controls: the notes Hone has the strongest candidates for first, and how many there are beside the title. A note opened from here has its suggestions already showing: in the details on a computer, under its words on a phone or in a window under 1280px. Two arrows in its bar step to the one before and the one after. A note leaves the list when it has a link. With none left: "Every primitive has a link."
+Every primitive with no links, under Views (decisions 0057 and 0058): the ones Hone has the strongest candidates for first, and how many there are beside the title. On a computer the list is on the left and the picked note on the right, to read, with its suggestions, and it is worked by keys: step, add, dismiss, leave unlinked, undo, open. Each key is shown on its control. Linking a note takes it off the list and shows the next. In a window under 1024px and on a phone, a row opens the note's page, with its suggestions under the words, two arrows in its bar and "Leave unlinked". Those left unlinked are one press away in the bar, each with Put back.
 
 ## The note screen
 

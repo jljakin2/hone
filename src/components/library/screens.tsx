@@ -17,6 +17,7 @@ import { TagActions, TagActionsMenu, TagRename } from "@/components/tags/tag-hea
 import { listHref, type ListQuery } from "@/lib/list-query";
 import { kindLabels, kindPlurals, kinds, primitiveKinds, sourceTypeLabels, sourceTypes, type Kind } from "@/lib/notes/kinds";
 import { isUuid, looseEndsParam, param } from "@/lib/notes/note-input";
+import { readLeftUnlinked } from "@/lib/notes/not-linked";
 import { countPrimitives, getTagged, listNotes, listSources, listTags, type ListedNote, type MixedNote } from "@/lib/notes/queries";
 import { listPieces } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
@@ -85,6 +86,12 @@ const readPrimitives = cache(async (key: string) => {
   const supabase = await createClient();
   const tags = await listTags(supabase);
   const looseEnds = query.show === looseEndsParam;
+  // A primitive the writer has left unlinked is not a loose end.
+  const left = looseEnds ? readLeftUnlinked(supabase) : null;
+  const still = async (notes: ListedNote[]) => {
+    const ids = await left;
+    return ids ? notes.filter((note) => !ids.has(note.id)) : notes;
+  };
   const [notes, all, essays] = await Promise.all([
     listNotes(supabase, {
       section: "notecards",
@@ -94,8 +101,10 @@ const readPrimitives = cache(async (key: string) => {
       tagId: tags.some((tag) => tag.id === query.tag) ? query.tag : undefined,
       typing: query.q,
       looseEnds,
-    }),
-    looseEnds ? listNotes(supabase, { section: "notecards", looseEnds }).then((notes) => notes.length) : countPrimitives(supabase),
+    }).then(still),
+    looseEnds ? listNotes(supabase, { section: "notecards", looseEnds })
+          .then(still)
+          .then((notes) => notes.length) : countPrimitives(supabase),
     inProgress(supabase),
   ]);
   return { tags, notes, all, essays };

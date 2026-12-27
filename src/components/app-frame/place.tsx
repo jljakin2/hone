@@ -41,7 +41,7 @@ export function placeOf(pathname: string, named: Place | null): Place | null {
   if (pathname === "/sources") return "sources";
   if (pathname === "/essays" || pathname.startsWith("/pieces/")) return "essays";
   if (pathname === "/graph") return "graph";
-  if (pathname === "/not-linked") return "not-linked";
+  if (pathname === "/not-linked" || pathname === "/not-linked/left") return "not-linked";
   if (pathname === "/settings" || pathname === "/import" || pathname === "/export") return "workspace";
   return null;
 }

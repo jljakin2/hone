@@ -39,6 +39,8 @@ export function NoteRows({
   now,
   tags,
   essays,
+  beside,
+  extra,
 }: {
   label: string;
   sections: NoteSection[];
@@ -47,6 +49,14 @@ export function NoteRows({
   tags?: PickedTag[];
   /** The atomic essays in progress, for a primitive's menu. */
   essays?: { id: string; claim: string }[];
+  /** On a page that shows a note beside its list: which, what a click on a row does, and what to do as one is deleted or comes back. */
+  beside?: {
+    current?: string | null;
+    onOpen?: (id: string) => void;
+    onGone: (id: string, gone: boolean) => void;
+  };
+  /** What else the page's rows can do, first in their menu. */
+  extra?: (row: NoteRow) => RowAction[];
 }) {
   const router = useRouter();
   // Deleted here and not yet gone from the list the server sends.
@@ -62,13 +72,19 @@ export function NoteRows({
   const lastTagged = useRef<string | null>(null);
 
   const remove = useDeleteUndo({
-    hide: (id) => setHidden((ids) => new Set(ids).add(id)),
-    show: (id) =>
+    hide: (id) => {
+      setHidden((ids) => new Set(ids).add(id));
+      beside?.onGone(id, true);
+    },
+    show: (id) => {
       setHidden((ids) => {
         const next = new Set(ids);
         next.delete(id);
         return next;
-      }),
+      });
+      beside?.onGone(id, false);
+    },
+    plainKey: beside !== undefined,
     settled: () => router.refresh(),
   });
 
@@ -87,6 +103,7 @@ export function NoteRows({
     const row = rows.find((one) => one.id === item.id);
     if (!row || row.primitive === undefined) return [];
     return [
+      ...(extra?.(row) ?? []),
       {
         id: "kind",
         label: "Change kind",
@@ -145,7 +162,16 @@ export function NoteRows({
 
   return (
     <>
-      <Rows label={label} sections={shown} now={now} onRemove={remove} actions={actions} />
+      <Rows
+        label={label}
+        sections={shown}
+        now={now}
+        onRemove={remove}
+        actions={actions}
+        onOpen={beside?.onOpen}
+        current={beside?.current}
+        narrow={beside !== undefined}
+      />
       {tags && (
         <TagDialog
           title={tagged ? tagged.title || "this" : null}

@@ -176,7 +176,8 @@ function linkPair(noteId: string, otherId: string) {
   return one < other ? { note_a: one, note_b: other } : { note_a: other, note_b: one };
 }
 
-export async function linkNotes(noteId: string, otherId: string): Promise<LinkResult> {
+/** `quietly` leaves the page that asked as it is: it shows the change itself, and reading it again would hold up the next one. */
+export async function linkNotes(noteId: string, otherId: string, quietly = false): Promise<LinkResult & { already?: true }> {
   if (!isUuid(noteId) || !isUuid(otherId) || noteId.toLowerCase() === otherId.toLowerCase()) {
     return { error: unexpected };
   }
@@ -191,11 +192,11 @@ export async function linkNotes(noteId: string, otherId: string): Promise<LinkRe
   // 23505: the notes are already linked, which is what was asked for.
   if (error && error.code !== "23505") return { error: unexpected };
 
-  refreshNotes();
-  return {};
+  if (!quietly) refreshNotes();
+  return error ? { already: true } : {};
 }
 
-export async function unlinkNotes(noteId: string, otherId: string): Promise<LinkResult> {
+export async function unlinkNotes(noteId: string, otherId: string, quietly = false): Promise<LinkResult> {
   if (!isUuid(noteId) || !isUuid(otherId)) return { error: unexpected };
 
   const supabase = await signedInClient();
@@ -203,7 +204,7 @@ export async function unlinkNotes(noteId: string, otherId: string): Promise<Link
   const { error } = await supabase.from("note_links").delete().eq("note_a", note_a).eq("note_b", note_b);
   if (error) return { error: unexpected };
 
-  refreshNotes();
+  if (!quietly) refreshNotes();
   return {};
 }
 
@@ -281,4 +282,32 @@ export async function undoDismissLink(noteId: string, otherId: string): Promise<
   const supabase = await signedInClient();
   const { error } = await supabase.from("link_dismissals").delete().eq("note_id", noteId).eq("dismissed_id", otherId);
   return error ? { error: unexpected } : {};
+}
+
+/** Takes a primitive with no links out of "Not linked yet": it is to stay without them (decision 0058). */
+export async function leaveUnlinked(noteId: string, quietly = false): Promise<LinkResult> {
+  if (!isUuid(noteId)) return { error: unexpected };
+
+  const supabase = await signedInClient();
+  const note = await supabase.from("notes").select("workspace_id").eq("id", noteId).single();
+  if (note.error) return { error: unexpected };
+
+  const { error } = await supabase.from("notes_left_unlinked").insert({ note_id: noteId, workspace_id: note.data.workspace_id });
+  // 23505: it is left unlinked already, as in another tab.
+  if (error && error.code !== "23505") return { error: unexpected };
+
+  if (!quietly) refreshNotes();
+  return {};
+}
+
+/** Puts one left unlinked back on the list. */
+export async function putBackUnlinked(noteId: string, quietly = false): Promise<LinkResult> {
+  if (!isUuid(noteId)) return { error: unexpected };
+
+  const supabase = await signedInClient();
+  const { error } = await supabase.from("notes_left_unlinked").delete().eq("note_id", noteId);
+  if (error) return { error: unexpected };
+
+  if (!quietly) refreshNotes();
+  return {};
 }

@@ -3,9 +3,16 @@
 import { useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 
 /** What the bar says about the last thing done to the list, with the way to take it back. */
-export type Status = { message: React.ReactNode; undo?: () => void; tone?: "quiet" | "error" };
+export type Status = {
+  message: React.ReactNode;
+  undo?: () => void;
+  /** The plain key that presses Undo on this page, shown on it. */
+  keys?: string;
+  tone?: "quiet" | "error";
+};
 
 // A store outside React, as the sidebar's place is: the list that speaks sits
 // in the page's body, and the bar that shows it is beside it, not above it.
@@ -29,9 +36,22 @@ export function showStatus(status: Status | null | ((said: Status | null) => Sta
   for (const listener of listeners) listener();
 }
 
+/** Whether this is what the bar says now. */
+export const isSaid = (status: Status | null) => status !== null && status === current;
+
 /** What the bar would say now, for a page that says it somewhere else: an essay's bar has no room for it. */
 export function useStatus() {
   return useSyncExternalStore(subscribe, () => current, () => null);
+}
+
+/** Round a bar's title that a phone has no room for beside what the bar says: it is back once that is gone. */
+export function GivesWay({ children }: { children: React.ReactNode }) {
+  const said = useStatus() !== null;
+  return (
+    <span data-gone={said || undefined} className="contents">
+      {children}
+    </span>
+  );
 }
 
 /** Puts the cursor on the bar's Undo, if one is offered. False when none is. */
@@ -63,10 +83,12 @@ export function BarStatus() {
               : "flex min-w-0 items-center gap-step-1 truncate text-ui text-muted-foreground"
           }
         >
-          <span className="truncate">{status.message}</span>
+          {/* A phone's bar is short, and high enough for two lines. */}
+          <span className="truncate max-md:line-clamp-2 max-md:leading-tight max-md:whitespace-normal">{status.message}</span>
           {status.undo && (
-            <Button data-undo="" type="button" variant="link" size="bar" className="shrink-0" aria-keyshortcuts="Control+Z Meta+Z" onClick={status.undo}>
+            <Button data-undo="" type="button" variant="link" size="bar" className="shrink-0" aria-keyshortcuts={`${status.keys ? `${status.keys} ` : ""}Control+Z Meta+Z`} onClick={status.undo}>
               Undo
+              {status.keys && <Kbd aria-hidden="true">{status.keys}</Kbd>}
             </Button>
           )}
         </p>

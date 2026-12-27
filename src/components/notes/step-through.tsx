@@ -6,18 +6,24 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { fromNotLinked } from "@/lib/notes/note-input";
+import { fromNotLinked, notLinked } from "@/lib/notes/note-input";
 import { cn } from "@/lib/utils";
 
 const orderKey = "hone:not-linked-order";
 
 type Way = "previous" | "next";
 
+// Where the arrows of the note on screen lead, for what else on its page goes on to the next.
+let onward: string | undefined;
+
+/** Where to go when this note leaves the list: the next one on it, or the list. */
+export const goOnTo = () => (onward ? fromNotLinked(onward) : notLinked.href);
+
 // The arrow just pressed. Its note's page goes with it, so the next one's arrow takes the cursor.
 let pressed: Way | null = null;
 
 /** The list's order as it was last shown in this tab, or null where it was not, or cannot be kept. */
-function keptOrder(): string | null {
+export function keptOrder(): string | null {
   try {
     return window.sessionStorage.getItem(orderKey);
   } catch {
@@ -61,6 +67,14 @@ export function StepThrough({ noteId, unlinked }: { noteId: string; unlinked: st
   const ready = kept !== undefined;
   const { previous, next } = besides(noteId, kept?.split(" ") ?? unlinked, unlinked);
   const group = useRef<HTMLDivElement>(null);
+
+  const on = ready ? (next ?? previous) : undefined;
+  useEffect(() => {
+    onward = on;
+    return () => {
+      onward = undefined;
+    };
+  }, [on]);
 
   useEffect(() => {
     if (!ready || !pressed) return;
