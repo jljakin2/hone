@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   if (!data?.claims) return Response.json({ error: "Signed out" }, { status: 401 });
 
   const found = await findSuggestedLinks(supabase, sent.note.toLowerCase(), {
-    ask: "ask" in sent && (sent.ask === "now" || sent.ask === "never") ? sent.ask : "kept",
+    ask: "ask" in sent && sent.ask === "now" ? "now" : "kept",
     reachable: canReachModel(request.headers),
   });
   return found ? Response.json(found) : Response.json({ error: "Not found" }, { status: 503 });

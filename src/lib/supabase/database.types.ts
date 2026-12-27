@@ -991,6 +991,7 @@ export type Database = {
     Functions: {
       delete_note: { Args: { note: string }; Returns: Json };
       delete_tag: { Args: { p_tag: string }; Returns: Json };
+      give_back_link_ask: { Args: { p_ticket: string }; Returns: undefined };
       import_vault_files: {
         Args: { p_files: Json; p_workspace_id: string };
         Returns: number;
@@ -1094,7 +1095,8 @@ export type Database = {
         // Generated as string; a tag that came from no vault file has no path.
         Returns: { file_has_text: boolean; file_path: string | null; id: string; items: number; name: string }[];
       };
-      take_link_ask: { Args: { p_note: string }; Returns: boolean };
+      // Generated as string; null when the day's asks are spent.
+      take_link_ask: { Args: { p_note: string }; Returns: string | null };
       undo_merge: { Args: { p_undo: string }; Returns: Json };
       vault_notes_without_shape: {
         Args: { p_workspace_id?: string };

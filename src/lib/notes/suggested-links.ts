@@ -22,11 +22,8 @@ export type SuggestedLink = {
 /** What to offer, and whether it is what the model picked, which is kept, and not what the database found in its place. */
 export type SuggestedLinks = { notes: SuggestedLink[]; picked: boolean };
 
-/**
- * What is wanted: only the picks already kept, as when a note is opened; an
- * answer from the model, as when the writer asks; or an answer without it.
- */
-export type Ask = "kept" | "now" | "never";
+/** What is wanted: only the picks already kept, as when a note is opened, or an answer, as when the writer asks. */
+export type Ask = "kept" | "now";
 
 const foundAtOnce = 12;
 /** The most notes sent in one ask: past it, the latest changed. */
@@ -40,6 +37,8 @@ const openMax = 6000;
 const answerWithin = 18_000;
 /** With less than this left there is no use in asking. */
 const answerLeast = 3000;
+/** How long giving an ask back may hold up what is found in the model's place. */
+const giveBackWithin = 2000;
 
 type FoundNote = {
   id: string;
@@ -106,17 +105,20 @@ async function gatherCandidates(supabase: Client, noteId: string, limit: number,
   };
 }
 
-/** Asks the model, and keeps what it picked. False when nothing was asked, answered or kept. */
+/** Asks the model, and keeps what it picked. False when nothing was asked, answered or kept. An ask with no answer is not counted. */
 async function askAndKeep(supabase: Client, noteId: string, from: Candidates, among: "all" | "changed", within: number): Promise<boolean> {
   const never = new Set(from.notes.flatMap((note, at) => (note.passedOver ? [at] : [])));
   let picks: number[] | null = [];
   if (never.size < from.notes.length) {
     if (within < answerLeast) return false;
-    const allowed = await supabase.rpc("take_link_ask", { p_note: noteId });
-    if (!allowed.data) return false;
+    const { data: ticket } = await supabase.rpc("take_link_ask", { p_note: noteId });
+    if (!ticket) return false;
     picks = await pickNotes({ open: from.open, notes: from.notes.map(({ title, words }) => ({ title, words })), never }, within);
+    if (!picks) {
+      await supabase.rpc("give_back_link_ask", { p_ticket: ticket }).abortSignal(AbortSignal.timeout(giveBackWithin));
+      return false;
+    }
   }
-  if (!picks) return false;
   const { error } = await supabase.rpc("save_link_picks", {
     p_note: noteId,
     p_hash: from.hash,
@@ -132,9 +134,9 @@ async function askAndKeep(supabase: Client, noteId: string, from: Candidates, am
  * from the writer's own notes (decision 0056). With `ask` "kept" that is only
  * what is already kept, and nothing is sent or searched. With "now" the model
  * is asked, unless neither this note's text nor another note has changed since
- * it last was. With no answer to be had, or `ask` "never", the database's
- * `suggest_links` finds them from shared tags, links two steps away and
- * uncommon words. Null when even those could not be read.
+ * it last was. With no answer to be had, the database's `suggest_links` finds
+ * them from shared tags, links two steps away and uncommon words. Null when
+ * even those could not be read.
  */
 export async function findSuggestedLinks(
   supabase: Client,
@@ -161,7 +163,7 @@ export async function findSuggestedLinks(
       const changed = last && (await gatherCandidates(supabase, noteId, changesMax + 1, last.seen_at));
       const sameText = changed?.hash === last?.words_hash;
       if (changed && sameText && changed.others === 0) return { notes: kept.map(offered), picked: true };
-      if (reachable && ask === "now") {
+      if (reachable) {
         const some = changed && sameText && changed.others <= changesMax ? changed : null;
         const from = some ?? (await gatherCandidates(supabase, noteId, vaultMax));
         if (from && (await askAndKeep(supabase, noteId, from, some ? "changed" : "all", answerWithin - (Date.now() - started)))) {
