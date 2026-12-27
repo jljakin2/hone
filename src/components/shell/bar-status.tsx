@@ -29,6 +29,9 @@ export function showStatus(status: Status | null | ((said: Status | null) => Sta
   for (const listener of listeners) listener();
 }
 
+/** Whether this is what the bar says now. */
+export const isSaid = (status: Status | null) => status !== null && status === current;
+
 /** What the bar would say now, for a page that says it somewhere else: an essay's bar has no room for it. */
 export function useStatus() {
   return useSyncExternalStore(subscribe, () => current, () => null);

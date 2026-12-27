@@ -2,12 +2,14 @@
 
 import { ChevronRightIcon, XIcon } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 
+import { Keys } from "@/components/command-menu/keys";
 import { ReadView } from "@/components/editor/formatted";
 import { usePanel } from "@/components/shell/side-panel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Kbd } from "@/components/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { dismissLink, undoDismissLink, type LinkResult } from "@/lib/notes/actions";
 import type { Thing } from "@/lib/notes/kinds";
@@ -39,6 +41,35 @@ function askOnce(noteId: string): Promise<Found | null> {
   asks.set(noteId, going);
   return going;
 }
+
+// What is kept for a note about to be opened, read before it is.
+const ahead = new Map<string, { kept: Promise<Found | null>; at: number }>();
+/** Older than this it is read again: the note may have been linked or changed since. */
+const aheadFor = 30_000;
+const isFresh = (one: { at: number } | undefined) => one !== undefined && Date.now() - one.at < aheadFor;
+
+/** Reads what is kept for a note before it is opened: at once, or `after` a change to it is saved. */
+export function readAhead(noteId: string, after?: Promise<unknown>) {
+  if (!after && isFresh(ahead.get(noteId))) return;
+  const read = () => find(noteId, "kept");
+  ahead.set(noteId, { kept: after ? after.then(read) : read(), at: Date.now() });
+}
+
+async function takeKept(noteId: string): Promise<Found | null> {
+  const read = ahead.get(noteId);
+  ahead.delete(noteId);
+  return (read && isFresh(read) && (await read.kept)) || find(noteId, "kept");
+}
+
+/** What the keys of the page round the suggestions do to them. Each says whether there was one to do it to. */
+export type SuggestionKeys = {
+  /** Adds the one at this place, from 0. With `stay`, the writer is not done with this note. */
+  add: (at: number, stay: boolean) => boolean;
+  /** Dismisses the first. */
+  dismiss: () => boolean;
+  /** Offers one again that was added or dismissed, once that has been taken back. */
+  bringBack: (note: SuggestedLink, at: number) => void;
+};
 
 /** Takes one out and puts the first one waiting in its place, so the others stay where they are. */
 function takeOut(notes: SuggestedLink[], id: string): SuggestedLink[] {
@@ -73,6 +104,7 @@ export function SuggestedLinks({
   asked = false,
   inPage = false,
   onAdd,
+  keys,
 }: {
   noteId: string;
   thing: Thing;
@@ -83,10 +115,19 @@ export function SuggestedLinks({
   /** Under a note's words, not in the details. */
   inPage?: boolean;
   /** Links the note, and says whether it was saved. */
-  onAdd: (note: SuggestedLink) => Promise<boolean>;
+  onAdd: (note: SuggestedLink, at: number, stay: boolean) => Promise<boolean>;
+  /** Where the page has keys for them, which are shown beside what they do. */
+  keys?: {
+    ref: React.Ref<SuggestionKeys>;
+    /** How long the note has to be looked at before a model is asked about it, in milliseconds. */
+    rest: number;
+    /** One was dismissed. The page takes it back, with whatever else was done there. */
+    onDismiss: (note: SuggestedLink, at: number, saved: Promise<boolean>) => void;
+  };
 }) {
   // "looking" until what is kept is known, "quiet" with nothing asked, and the rest is how an ask is going.
-  const [state, setState] = useState<"looking" | "quiet" | "searching" | "answered" | "spent" | "failed">(asked ? "searching" : "looking");
+  const [state, setState] = useState<"looking" | "quiet" | "searching" | "answered" | "spent" | "failed">(asked && !keys ? "searching" : "looking");
+  const rest = keys?.rest ?? 0;
   const [open, setOpen] = useState(() => asked || !folded);
   // The ones on offer, the rest waiting behind them.
   const [found, setFound] = useState<SuggestedLink[]>([]);
@@ -115,7 +156,8 @@ export function SuggestedLinks({
     const mine = ++latest.current;
     const undecided = (notes: SuggestedLink[]) => notes.filter((note) => !decided.current.has(note.id));
 
-    const kept = await find(noteId, "kept");
+    const rested = rest ? new Promise((done) => setTimeout(done, rest)) : null;
+    const kept = await takeKept(noteId);
     if (latest.current !== mine) return;
     const picks = undecided(kept?.notes ?? []);
     if (picks.length || (kept?.picked && !stoodIn.current)) setFound(picks);
@@ -126,6 +168,10 @@ export function SuggestedLinks({
       return;
     }
 
+    // Passed by before then, it is not asked about.
+    await rested;
+    if (latest.current !== mine) return;
+    setState("searching");
     const answer = await askOnce(noteId);
     if (latest.current !== mine) return;
     toAsk.current = false;
@@ -134,7 +180,7 @@ export function SuggestedLinks({
     setFound(notes);
     // With no answer from the model and nothing found in its place, it is not known that there are none.
     setState(answer?.picked || notes.length ? "answered" : answer?.spent ? "spent" : "failed");
-  }, [noteId]);
+  }, [noteId, rest]);
 
   // Afresh each time they come into view, as on coming back to this page: one may have been changed or deleted since.
   useEffect(() => {
@@ -165,9 +211,10 @@ export function SuggestedLinks({
     void load();
   }
 
-  function decide(note: SuggestedLink, at: number) {
+  function decide(note: SuggestedLink, at: number, pressed: boolean) {
     decided.current.add(note.id);
-    focusAt.current = at;
+    // A key leaves the cursor where it was.
+    if (pressed) focusAt.current = at;
     setActed(true);
     setError(undefined);
     setFound(takeOut(offered, note.id));
@@ -178,21 +225,24 @@ export function SuggestedLinks({
     setFound((now) => putBack(now, note, at));
   }
 
-  async function add(note: SuggestedLink, at: number) {
+  async function add(note: SuggestedLink, at: number, stay: boolean, pressed = true) {
     setDismissed(undefined);
-    decide(note, at);
-    if (await onAdd(note)) decided.current.delete(note.id);
+    decide(note, at, pressed);
+    if (await onAdd(note, at, stay)) decided.current.delete(note.id);
     else bringBack(note, at);
   }
 
   const send = (action: Promise<LinkResult>) => action.catch((): LinkResult => ({ error: "That didn't save. Try again." }));
 
-  async function dismiss(note: SuggestedLink, at: number) {
-    setDismissed({ note, at });
-    decide(note, at);
-    const result = await send(dismissLink(noteId, note.id));
+  async function dismiss(note: SuggestedLink, at: number, pressed = true) {
+    if (!keys) setDismissed({ note, at });
+    decide(note, at, pressed);
+    const saving = send(dismissLink(noteId, note.id));
+    keys?.onDismiss(note, at, saving.then((result) => !result.error));
+    const result = await saving;
     if (!result.error) return;
-    setError(result.error);
+    // Where the page was told, it says so.
+    if (!keys) setError(result.error);
     setDismissed((last) => (last?.note.id === note.id ? undefined : last));
     bringBack(note, at);
   }
@@ -208,6 +258,20 @@ export function SuggestedLinks({
     decided.current.add(note.id);
     setFound((now) => takeOut(now, note.id));
   }
+
+  useImperativeHandle(keys?.ref, () => ({
+    add(at, stay) {
+      if (!open || !shown[at]) return false;
+      void add(shown[at], at, stay, false);
+      return true;
+    },
+    dismiss() {
+      if (!open || !shown[0]) return false;
+      void dismiss(shown[0], 0, false);
+      return true;
+    },
+    bringBack,
+  }));
 
   const Heading = inPage ? "h2" : "h4";
   const askButton = (
@@ -243,9 +307,21 @@ export function SuggestedLinks({
           <CollapsibleContent>
             <ul aria-label="Suggested links" className="-mx-2 flex flex-col">
               {shown.map((note, at) => (
-                <Suggestion key={note.id} note={note} onAdd={() => void add(note, at)} onDismiss={() => void dismiss(note, at)} />
+                <Suggestion
+                  key={note.id}
+                  note={note}
+                  addKey={keys && `${at + 1}`}
+                  dismissKey={keys && at === 0 ? "X" : undefined}
+                  onAdd={(stay) => void add(note, at, stay)}
+                  onDismiss={() => void dismiss(note, at)}
+                />
               ))}
             </ul>
+            {keys && (
+              <p className="pt-step-2 text-caption text-pretty text-muted-foreground pointer-coarse:hidden">
+                <Keys keys="Shift-1" joined /> adds it and stays here. <Kbd>X</Kbd> dismisses the first.
+              </p>
+            )}
           </CollapsibleContent>
         </Collapsible>
       ) : state === "failed" ? (
@@ -296,7 +372,21 @@ export function SuggestedLinks({
 }
 
 /** One note on offer: its title and how it starts, as the linked list shows one. A press opens its words in place. */
-function Suggestion({ note, onAdd, onDismiss }: { note: SuggestedLink; onAdd: () => void; onDismiss: () => void }) {
+function Suggestion({
+  note,
+  addKey,
+  dismissKey,
+  onAdd,
+  onDismiss,
+}: {
+  note: SuggestedLink;
+  /** The key that adds it, and the one that dismisses it, where the page has them. */
+  addKey?: string;
+  dismissKey?: string;
+  /** `stay` when Shift was held. */
+  onAdd: (stay: boolean) => void;
+  onDismiss: () => void;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <li>
@@ -311,18 +401,36 @@ function Suggestion({ note, onAdd, onDismiss }: { note: SuggestedLink; onAdd: ()
             </span>
           </CollapsibleTrigger>
           <div className="flex shrink-0 items-center gap-1 pt-1 max-md:pt-0">
-            <Button variant="outline" size="sm" aria-label={`Add ${note.title}`} onClick={onAdd} className="max-md:h-11">
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={`Add ${note.title}`}
+              aria-keyshortcuts={addKey}
+              onClick={(event) => onAdd(event.shiftKey)}
+              className="max-md:h-11"
+            >
               Add
+              {addKey && <Kbd aria-hidden="true">{addKey}</Kbd>}
             </Button>
             <Tooltip>
               <TooltipTrigger
                 render={
-                  <Button variant="muted" size="icon-sm" aria-label={`Dismiss ${note.title}`} onClick={onDismiss} className="max-md:size-11" />
+                  <Button
+                    variant="muted"
+                    size="icon-sm"
+                    aria-label={`Dismiss ${note.title}`}
+                    aria-keyshortcuts={dismissKey}
+                    onClick={onDismiss}
+                    className="max-md:size-11"
+                  />
                 }
               >
                 <XIcon aria-hidden="true" />
               </TooltipTrigger>
-              <TooltipContent>Dismiss</TooltipContent>
+              <TooltipContent>
+                Dismiss
+                {dismissKey && <Kbd aria-hidden="true">{dismissKey}</Kbd>}
+              </TooltipContent>
             </Tooltip>
           </div>
         </div>

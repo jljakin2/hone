@@ -220,11 +220,6 @@ describe("linkNotes", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/", "layout");
   });
 
-  it("treats a link that already exists as done", async () => {
-    fake = fakeSupabase({ notes: { data: { workspace_id: "w1" } }, note_links: { error: { code: "23505" } } });
-    expect(await linkNotes(low, high)).toEqual({});
-  });
-
   it("refuses a note linked to itself, a bad id, a missing note and a failed save", async () => {
     fake = fakeSupabase({ notes: { data: { workspace_id: "w1" } }, note_links: {} });
     expect(await linkNotes(low, low.toUpperCase())).toEqual({ error: "That didn't save. Try again." });

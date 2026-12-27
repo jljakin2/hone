@@ -4,13 +4,14 @@ import { EditorView } from "@codemirror/view";
 import { CircleHelpIcon } from "lucide-react";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 
-import { appKeys } from "@/components/command-menu/app-keys";
+import { appKeys, unlinkedKeys } from "@/components/command-menu/app-keys";
 import { Keys, useMac } from "@/components/command-menu/keys";
 import { isEditable } from "@/components/inbox/editable";
 import { Button } from "@/components/ui/button";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { notLinked } from "@/lib/notes/note-input";
 import { lineKeys, markdownMarks, noteKeys, type NoteKey } from "@/lib/editor/keys";
 
 // A phone or a tablet without a mouse: no keyboard to speak of, so no panel.
@@ -39,6 +40,7 @@ const editorRow = (key: NoteKey, mac: boolean, also: string[] = []): KeyRow => (
 export function keyGroups(mac: boolean): { heading: string; rows: KeyRow[]; marks?: boolean }[] {
   return [
     { heading: "Anywhere in Hone", rows: Object.values(appKeys) },
+    { heading: notLinked.label, rows: Object.values(unlinkedKeys) },
     {
       heading: "While writing",
       rows: [

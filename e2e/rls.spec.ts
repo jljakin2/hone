@@ -185,6 +185,10 @@ test.describe("row-level security and the database's rules", () => {
       .insert({ note_id: firstNotes[0], dismissed_id: firstNotes[2], workspace_id: firstWorkspaceId });
     if (dismissal.error) throw dismissal.error;
 
+    // A note the first account left unlinked.
+    const left = await asFirst.from("notes_left_unlinked").insert({ note_id: firstNotes[2], workspace_id: firstWorkspaceId });
+    if (left.error) throw left.error;
+
     // What a model picked for one of its notes, and the count of asks.
     const counted = await asFirst.rpc("take_link_ask", { p_note: noteId });
     if (counted.error) throw counted.error;
@@ -736,19 +740,19 @@ test.describe("row-level security and the database's rules", () => {
     expect((await admin.from("link_picks").select("note_id").eq("note_id", secondNotes[0])).data).toEqual([]);
     expect(await state()).toEqual(before);
 
-    // No one sets the count by hand, their own included, and the hundredth ask of a day is the last.
+    // No one sets the count by hand, their own included, and the 400th ask of a day is the last.
     for (const client of [asFirst, asSecond]) {
       expect((await client.from("link_ask_days").update({ asks: 0 }).eq("workspace_id", firstWorkspaceId)).error).not.toBeNull();
     }
-    await admin.from("link_ask_days").update({ asks: 99 }).eq("workspace_id", firstWorkspaceId).throwOnError();
-    const hundredth = await asFirst.rpc("take_link_ask", { p_note: noteId });
-    expect(hundredth.data).toEqual(expect.any(String));
+    await admin.from("link_ask_days").update({ asks: 399 }).eq("workspace_id", firstWorkspaceId).throwOnError();
+    const fourHundredth = await asFirst.rpc("take_link_ask", { p_note: noteId });
+    expect(fourHundredth.data).toEqual(expect.any(String));
     expect((await asFirst.rpc("take_link_ask", { p_note: noteId })).data).toBeNull();
 
     // One that was refused is given back once, however often that is asked, and only by a ticket no one can look up.
-    await Promise.all([1, 2, 3].map(() => asFirst.rpc("give_back_link_ask", { p_ticket: hundredth.data }).throwOnError()));
+    await Promise.all([1, 2, 3].map(() => asFirst.rpc("give_back_link_ask", { p_ticket: fourHundredth.data }).throwOnError()));
     await asFirst.rpc("give_back_link_ask", { p_ticket: randomUUID() }).throwOnError();
-    expect((await state()).days).toEqual([{ asks: 99 }]);
+    expect((await state()).days).toEqual([{ asks: 399 }]);
     expect((await asFirst.schema("link_suggestions").from("asks_taken").select("ticket")).error).not.toBeNull();
 
     // A pick shows on both notes.
@@ -759,6 +763,33 @@ test.describe("row-level security and the database's rules", () => {
       const { data } = await asFirst.rpc("kept_link_picks", { p_note: one });
       expect((data as { id: string }[]).map((note) => note.id)).toEqual([other]);
     }
+  });
+
+  test("R23 a second account cannot read, mark, move or put back the first account's notes left unlinked, and a delete and its undo keep one", async () => {
+    const admin = adminClient();
+    const marked = async () =>
+      (await admin.from("notes_left_unlinked").select("note_id, created_at").eq("workspace_id", firstWorkspaceId).throwOnError()).data;
+    const before = await marked();
+    expect(before).toEqual([{ note_id: firstNotes[2], created_at: expect.any(String) }]);
+
+    expect((await asSecond.from("notes_left_unlinked").select("note_id")).data).toEqual([]);
+    expect((await asSecond.from("notes_left_unlinked").delete().eq("workspace_id", firstWorkspaceId).select()).data ?? []).toEqual([]);
+    const change = await asSecond.from("notes_left_unlinked").update({ note_id: firstNotes[0] }).eq("note_id", firstNotes[2]).select();
+    expect(change.data ?? []).toEqual([]);
+    for (const workspace_id of [firstWorkspaceId, secondWorkspaceId]) {
+      expect((await asSecond.from("notes_left_unlinked").insert({ note_id: firstNotes[1], workspace_id })).error).not.toBeNull();
+    }
+    expect((await asSecond.from("notes_left_unlinked").insert({ note_id: secondNotes[0], workspace_id: firstWorkspaceId })).error).not.toBeNull();
+    expect((await anonClient().from("notes_left_unlinked").select("note_id")).data ?? []).toEqual([]);
+    expect(await marked()).toEqual(before);
+
+    const [lone] = await seedNotes(first.id, [{ title: "Left alone", kind: "idea" }]);
+    await asFirst.from("notes_left_unlinked").insert({ note_id: lone, workspace_id: firstWorkspaceId }).throwOnError();
+    const deleted = await asFirst.rpc("delete_note", { note: lone }).throwOnError();
+    expect(await marked()).toEqual(before);
+    await asFirst.rpc("restore_note", { snapshot: deleted.data }).throwOnError();
+    expect((await marked())!.map((row) => row.note_id).sort()).toEqual([firstNotes[2], lone].sort());
+    await admin.from("notes").delete().eq("id", lone);
   });
 
   test("R6 another account cannot see, open, add to, change or delete the capture, its image or its preview", async () => {

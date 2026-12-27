@@ -112,6 +112,8 @@ export function Rows({
   removal,
   actions,
   opening,
+  current,
+  narrow = false,
   margin = true,
   columns = 1,
   className,
@@ -130,11 +132,19 @@ export function Rows({
   /** Deletes a row marked removable. */
   onRemove?: (item: RowItem) => void;
   /** What removing a row is called and drawn as, where it is not a delete: taking a primitive out of an essay. */
-  removal?: { label: string; icon: React.ReactNode };
+  /** `plain` when nothing is lost by it, so it does not take the colour of a delete. */
+  removal?: { label: string; icon: React.ReactNode; plain?: boolean };
   /** What else a row's menu does. */
   actions?: (item: RowItem) => RowAction[];
   /** The row being opened, held pressed until its page comes. */
   opening?: string | null;
+  /**
+   * The row shown beside the list, where the page shows one (null while it shows none).
+   * A click then shows a row there and Enter opens it, and the page moves up and down itself.
+   */
+  current?: string | null;
+  /** In a pane on a computer: a row keeps its title and its date there, and drops the rest. */
+  narrow?: boolean;
   className?: string;
 }) {
   const list = useRef<HTMLDivElement>(null);
@@ -167,6 +177,7 @@ export function Rows({
 
   function follow(event: React.MouseEvent, id: string) {
     // A new tab or window follows the link as it is.
+    if (current !== undefined && event.detail === 0) return;
     if (!onOpen || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     onOpen(id);
@@ -228,7 +239,9 @@ export function Rows({
         const all = links();
         const at = all.indexOf(row as HTMLAnchorElement);
         const to =
-          event.key === "ArrowDown"
+          current !== undefined
+            ? undefined
+            : event.key === "ArrowDown"
             ? all[at + 1]
             : event.key === "ArrowUp"
               ? all[at - 1]
@@ -243,7 +256,7 @@ export function Rows({
           return;
         }
         // Up from the first row goes back to the list's search field.
-        if (event.key === "ArrowUp" && at === 0) {
+        if (event.key === "ArrowUp" && at === 0 && current === undefined) {
           const search = document.querySelector<HTMLElement>("[data-page-bar] input[type=search]:not([hidden])");
           if (search?.offsetParent) {
             event.preventDefault();
@@ -338,12 +351,13 @@ export function Rows({
                   key={item.id}
                   data-row={item.id}
                   data-held={menuOpen || opening === item.id || undefined}
+                  data-current={current === item.id || undefined}
                   aria-busy={opening === item.id || undefined}
                   className={cn(
                     "group/row relative -ms-8 flex h-touch items-center gap-step-3 rounded-md ps-8 [content-visibility:auto]",
                     !margin && "max-md:ms-0 max-md:ps-0",
                     inColumn,
-                    " pointer-coarse:[-webkit-touch-callout:none] pointer-coarse:select-none pointer-fine:-me-step-2 pointer-fine:pe-step-2 pointer-fine:hover:bg-accent has-[a:focus-visible]:bg-accent has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/60 has-[a:focus-visible]:ring-inset data-held:bg-accent md:h-row",
+                    " pointer-coarse:[-webkit-touch-callout:none] pointer-coarse:select-none pointer-fine:-me-step-2 pointer-fine:pe-step-2 pointer-fine:hover:bg-accent has-[a:focus-visible]:bg-accent has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/60 has-[a:focus-visible]:ring-inset data-current:bg-accent data-held:bg-accent md:h-row",
                   )}
                 >
                   {item.mark && <Mark of={item.mark} className={cn("absolute start-step-2", !margin && "max-md:hidden")} />}
@@ -352,6 +366,7 @@ export function Rows({
                   <Link
                     data-row-link=""
                     href={item.href}
+                    aria-current={current === item.id || undefined}
                     title={item.title || undefined}
                     onClick={(event) => follow(event, item.id)}
                     className="min-w-0 truncate text-ui font-medium outline-none after:absolute after:inset-0"
@@ -360,10 +375,12 @@ export function Rows({
                   </Link>
                   {item.note && <span className="min-w-0 shrink-0 text-caption text-muted-foreground empty:hidden">{item.note}</span>}
                   {item.meta && (
-                    <span className="min-w-0 shrink-[1000] truncate text-caption text-muted-foreground max-md:hidden">{item.meta}</span>
+                    <span className={cn("min-w-0 shrink-[1000] truncate text-caption text-muted-foreground max-md:hidden", narrow && "lg:hidden")}>
+                      {item.meta}
+                    </span>
                   )}
                   <span className="min-w-0 flex-1" />
-                  {tags.shown.length > 0 && (
+                  {tags.shown.length > 0 && !narrow && (
                     <span className="hidden max-w-72 shrink-0 items-center justify-end gap-step-3 overflow-hidden lg:flex">
                       {tags.shown.map((tag) => (
                         <span key={tag.id} className="truncate text-caption text-muted-foreground/75">
@@ -391,7 +408,11 @@ export function Rows({
                       dateTime={item.at}
                       title={item.at ? whenInFull(item.at) : undefined}
                       suppressHydrationWarning
-                      className="shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums pointer-fine:group-focus-within/row:invisible pointer-fine:group-hover/row:invisible pointer-fine:group-data-held/row:invisible md:w-20"
+                      className={cn(
+                        "shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums pointer-fine:group-focus-within/row:invisible pointer-fine:group-hover/row:invisible pointer-fine:group-data-held/row:invisible md:w-20",
+                        // As wide as the two actions that come up over it, and no wider than it has to be.
+                        narrow && "lg:w-auto lg:min-w-14",
+                      )}
                     >
                       {item.at ? when(item.at, now) : ""}
                     </time>
@@ -523,6 +544,7 @@ export function Rows({
                       <DropdownMenuItem
                         key={action.id}
                         onClick={() => {
+                          if (action.takes) leave(menu.item);
                           then.current = action.onSelect ?? null;
                           acted.current = true;
                           setOpen(false);
@@ -556,7 +578,7 @@ export function Rows({
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  variant="destructive"
+                  variant={removal?.plain ? "default" : "destructive"}
                   onClick={() => remove(menu.item)}
                 >
                   {removal?.icon ?? <Trash2Icon aria-hidden="true" />}

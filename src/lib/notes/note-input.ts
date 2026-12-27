@@ -25,6 +25,9 @@ export const looseEndsParam = "loose-ends";
 /** The page of primitives with no links, and what the address of a note opened from it says. */
 export const notLinked = { href: "/not-linked", label: "Not linked yet", from: "not-linked" };
 
+/** The page of those the writer has said are to stay without links. */
+export const leftUnlinked = { href: "/not-linked/left", label: "Left unlinked" };
+
 export const fromNotLinked = (noteId: string) => `/notes/${noteId}?from=${notLinked.from}`;
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -3,7 +3,9 @@
 import { useSyncExternalStore } from "react";
 
 // Rows deleted on this screen and not yet gone from what the server sent: the
-// counts in the bar go down at once, before the list is read again.
+// counts in the bar go down at once, before the list is read again. The page
+// round a list can say how many have gone from it another way.
+const goneFrom = { list: 0, page: 0 };
 let gone = 0;
 const listeners = new Set<() => void>();
 
@@ -12,10 +14,11 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-/** Says how many of the rows the server sent have been deleted here since. */
-export function setGone(count: number) {
-  if (gone === count) return;
-  gone = count;
+/** Says how many of the rows the server sent have gone from here since. */
+export function setGone(count: number, from: keyof typeof goneFrom = "list") {
+  if (goneFrom[from] === count) return;
+  goneFrom[from] = count;
+  gone = goneFrom.list + goneFrom.page;
   for (const listener of listeners) listener();
 }
 

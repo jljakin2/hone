@@ -5,7 +5,9 @@ import { homeClass, HomeSkeleton } from "@/components/home-screen/home-view";
 import { exportLine, exportTitle, importLine, importTitle, PageHead } from "@/components/import/page-head";
 import { NewCapture } from "@/components/inbox/new-capture";
 import { NewPrimitive } from "@/components/library/new-primitive";
+import { NotLinkedSkeleton } from "@/components/library/not-linked";
 import { ImportSources, TagSkeleton } from "@/components/library/screens";
+import { unlinkedBody } from "@/components/library/unlinked-frame";
 import { NoteBarEnd } from "@/components/notes/note-bar-end";
 import { NoteFrame } from "@/components/notes/note-frame";
 import { ArrangeSkeleton } from "@/components/pieces/arrange-step";
@@ -20,7 +22,7 @@ import { BarAction } from "@/components/shell/list-controls";
 import { Crumb } from "@/components/shell/crumb";
 import { Page, PageBar, PageBody } from "@/components/shell/page";
 import { RowsSkeleton } from "@/components/shell/row";
-import { notLinked } from "@/lib/notes/note-input";
+import { leftUnlinked, notLinked } from "@/lib/notes/note-input";
 
 /**
  * Every page as it stands before any of its data has come: its bar with its
@@ -145,7 +147,22 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
   {
     path: notLinked.href,
     page: (
-      <Page type="list" title={notLinked.label}>
+      <Page type="list" bar="canvas" className={unlinkedBody} title={notLinked.label}>
+        <NotLinkedSkeleton />
+      </Page>
+    ),
+  },
+  {
+    path: leftUnlinked.href,
+    page: (
+      <Page
+        type="list"
+        title={
+          <Crumb href={notLinked.href} title={leftUnlinked.label}>
+            {notLinked.label}
+          </Crumb>
+        }
+      >
         <RowsSkeleton />
       </Page>
     ),

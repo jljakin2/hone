@@ -18,10 +18,23 @@ async function readLinks(supabase: Client): Promise<(note: { id: string; source_
   return (note) => (linked.get(note.id) ?? []).some((other) => other !== note.source_id);
 }
 
-/** Every primitive with no links, the last changed first. */
-export async function listNotLinked(supabase: Client): Promise<ListedNote[]> {
-  const [isLinked, rows] = await Promise.all([
+/** The primitives the writer has left unlinked. None on a database that does not have the table yet. */
+export async function readLeftUnlinked(supabase: Client): Promise<Set<string>> {
+  const rows = await everyPage((from, to) =>
+    supabase.from("notes_left_unlinked").select("note_id").order("note_id").range(from, to),
+  ).catch((error: { code?: string }) => {
+    // PGRST205: there is no such table.
+    if (error.code === "PGRST205") return [];
+    throw error;
+  });
+  return new Set(rows.map((row) => row.note_id));
+}
+
+/** Every primitive with no links, the last changed first: those still to be linked, and those the writer has left unlinked. */
+export async function listNotLinked(supabase: Client): Promise<{ toLink: ListedNote[]; left: ListedNote[] }> {
+  const [isLinked, left, rows] = await Promise.all([
     readLinks(supabase),
+    readLeftUnlinked(supabase),
     everyPage((from, to) =>
       supabase
         .from("notes")
@@ -46,7 +59,7 @@ export async function listNotLinked(supabase: Client): Promise<ListedNote[]> {
         >(),
     ),
   ]);
-  return rows
+  const unlinked = rows
     .filter((row) => !isLinked(row))
     .map((row) => ({
       id: row.id,
@@ -57,12 +70,14 @@ export async function listNotLinked(supabase: Client): Promise<ListedNote[]> {
       source: row.source,
       tags: tagsOf(row.tags),
     }));
+  return { toLink: unlinked.filter((note) => !left.has(note.id)), left: unlinked.filter((note) => left.has(note.id)) };
 }
 
-/** `listNotLinked`, as ids alone: what a note opened from the list steps through. */
+/** The ones still to be linked, as ids alone: what a note opened from the list steps through. */
 export async function listNotLinkedIds(supabase: Client): Promise<string[]> {
-  const [isLinked, rows] = await Promise.all([
+  const [isLinked, left, rows] = await Promise.all([
     readLinks(supabase),
+    readLeftUnlinked(supabase),
     everyPage((from, to) =>
       supabase
         .from("notes")
@@ -74,7 +89,7 @@ export async function listNotLinkedIds(supabase: Client): Promise<string[]> {
         .range(from, to),
     ),
   ]);
-  return rows.filter((row) => !isLinked(row)).map((row) => row.id);
+  return rows.filter((row) => !isLinked(row) && !left.has(row.id)).map((row) => row.id);
 }
 
 // Longer than this and the list is shown in its plain order instead.

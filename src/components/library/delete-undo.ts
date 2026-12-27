@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 
 import { isEditable } from "@/components/inbox/editable";
-import { showStatus } from "@/components/shell/bar-status";
+import { isSaid, showStatus, type Status } from "@/components/shell/bar-status";
 import { deleteNote, dropNoteImages, restoreNote, type DeletedNote } from "@/lib/notes/actions";
 
 /** How long an undo stays offered, as on a note's own page. */
@@ -21,16 +21,20 @@ export function useDeleteUndo({
   hide,
   show,
   settled,
+  plainKey = false,
 }: {
   hide: (id: string) => void;
   /** Puts the row back: after an undo, or when the delete did not go through. */
   show: (id: string) => void;
   /** The undo has run out and the delete stands. */
   settled?: () => void;
+  /** On a page where Z takes back the last thing done: Z and Mod-Z press this Undo while the bar offers it, and are the page's otherwise. */
+  plainKey?: boolean;
 }) {
   const pending = useRef<Gone | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const undoRef = useRef<() => void>(() => undefined);
+  const said = useRef<Status | null>(null);
 
   // The undo has run out, or another delete took its place.
   function finish(done: Gone) {
@@ -73,20 +77,23 @@ export function useDeleteUndo({
   useEffect(() => {
     // Mod-Z takes the delete back while its Undo is offered. In a field it undoes typing.
     function key(event: KeyboardEvent) {
-      if (!pending.current || event.key.toLowerCase() !== "z" || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+      if (!pending.current || event.key.toLowerCase() !== "z" || event.shiftKey || event.altKey) return;
+      if (plainKey ? !isSaid(said.current) : !(event.metaKey || event.ctrlKey)) return;
       if (isEditable(event.target)) return;
       event.preventDefault();
       undoRef.current();
     }
-    window.addEventListener("keydown", key);
+    // Before the page's own Z, whichever of the two began to listen first.
+    window.addEventListener("keydown", key, plainKey);
     // Leaving the list while the undo is offered lets the delete stand.
     return () => {
-      window.removeEventListener("keydown", key);
+      window.removeEventListener("keydown", key, plainKey);
       clearTimeout(timer.current);
       if (pending.current) finish(pending.current);
-      showStatus(null);
+      // The page round the list may have just said something of its own.
+      showStatus((now) => (plainKey && now !== said.current ? now : null));
     };
-  }, []);
+  }, [plainKey]);
 
   return function remove(item: { id: string; kind: string }) {
     clearTimeout(timer.current);
@@ -98,13 +105,14 @@ export function useDeleteUndo({
     const next: Gone = { id: item.id, deleted };
     pending.current = next;
     hide(item.id);
-    showStatus({ message: `${item.kind} deleted.`, undo: () => undoRef.current() });
+    said.current = { message: `${item.kind} deleted.`, undo: () => undoRef.current() };
+    showStatus(said.current);
     deleted.then(
       () => {
         if (pending.current !== next) return;
         timer.current = setTimeout(() => {
           finish(next);
-          showStatus(null);
+          showStatus((now) => (now === said.current ? null : now));
           settled?.();
         }, undoFor);
       },
