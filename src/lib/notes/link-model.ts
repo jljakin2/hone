@@ -1,4 +1,4 @@
-import { generateText, jsonSchema, type LanguageModel, type LanguageModelUsage, NoObjectGeneratedError, Output } from "ai";
+import { APICallError, generateText, jsonSchema, type LanguageModel, type LanguageModelUsage, NoObjectGeneratedError, Output } from "ai";
 
 /**
  * The model that picks which notes belong with a note, as Vercel AI Gateway
@@ -31,6 +31,21 @@ type GatewayFailure = Error & { statusCode: number; type: string };
 
 const isGatewayError = (error: unknown): error is GatewayFailure => error instanceof Error && gatewayMark in error;
 
+// A connection that was never made, so nothing was sent. One lost later may have been answered, and paid for.
+const neverConnected = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
+
+/** Whether an ask failed before any model could have run, so it cannot have cost anything. */
+function neverRan(error: unknown): boolean {
+  // `ai` swaps a refused sign-in for an error without the mark, under one of these names.
+  if (error instanceof Error && (error.name === "GatewayError" || error.name === "GatewayAuthenticationError")) return true;
+  for (let cause = error; cause instanceof Error; cause = cause.cause) {
+    if ("code" in cause && typeof cause.code === "string" && neverConnected.has(cause.code)) return true;
+  }
+  // Without a response the Gateway's error says 500 all the same, so the status is read from the response itself.
+  const status = isGatewayError(error) && APICallError.isInstance(error.cause) ? error.cause.statusCode : undefined;
+  return status !== undefined && status >= 400 && status !== 408 && status !== 504;
+}
+
 // Cut to length, a text can end in half an emoji, which a provider may refuse the whole list for.
 const oneLine = (text: string) => text.toWellFormed().replace(/\s+/g, " ").trim();
 
@@ -58,13 +73,13 @@ const answer = jsonSchema<{ notes: number[] }>(
 /**
  * Asks the model which of `notes` belong with the open one, and gives back
  * their places in the list. Null when it did not answer with numbers and
- * nothing else, in time: nothing the model wrote ever leaves this function,
- * into a log included.
+ * nothing else, in time, and "refused" when no model can have run: nothing the
+ * model wrote ever leaves this function, into a log included.
  */
 export async function pickNotes(
   { open, notes, never }: { open: ShownNote; notes: ShownNote[]; never: Set<number> },
   within: number,
-): Promise<number[] | null> {
+): Promise<number[] | "refused" | null> {
   const started = Date.now();
   const log = (outcome: string, usage?: LanguageModelUsage, refusal?: GatewayFailure) =>
     console.info(
@@ -116,6 +131,6 @@ export async function pickNotes(
       NoObjectGeneratedError.isInstance(error) ? error.usage : undefined,
       isGatewayError(error) ? error : undefined,
     );
-    return null;
+    return neverRan(error) ? "refused" : null;
   }
 }

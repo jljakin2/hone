@@ -744,7 +744,7 @@ test.describe("row-level security and the database's rules", () => {
     expect(hundredth.data).toEqual(expect.any(String));
     expect((await asFirst.rpc("take_link_ask", { p_note: noteId })).data).toBeNull();
 
-    // One with no answer is given back once, however often that is asked, and only by a ticket no one can look up.
+    // One that was refused is given back once, however often that is asked, and only by a ticket no one can look up.
     await Promise.all([1, 2, 3].map(() => asFirst.rpc("give_back_link_ask", { p_ticket: hundredth.data }).throwOnError()));
     await asFirst.rpc("give_back_link_ask", { p_ticket: randomUUID() }).throwOnError();
     expect((await state()).days).toEqual([{ asks: 99 }]);

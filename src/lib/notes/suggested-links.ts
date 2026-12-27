@@ -19,8 +19,12 @@ export type SuggestedLink = {
   cut: boolean;
 };
 
-/** What to offer, and whether it is what the model picked, which is kept, and not what the database found in its place. */
-export type SuggestedLinks = { notes: SuggestedLink[]; picked: boolean };
+/**
+ * What to offer, and whether it is what the model picked, which is kept, and
+ * not what the database found in its place. `spent` when that is because the
+ * day's asks are used up.
+ */
+export type SuggestedLinks = { notes: SuggestedLink[]; picked: boolean; spent?: boolean };
 
 /** What is wanted: only the picks already kept, as when a note is opened, or an answer, as when the writer asks. */
 export type Ask = "kept" | "now";
@@ -105,19 +109,24 @@ async function gatherCandidates(supabase: Client, noteId: string, limit: number,
   };
 }
 
-/** Asks the model, and keeps what it picked. False when nothing was asked, answered or kept. An ask with no answer is not counted. */
-async function askAndKeep(supabase: Client, noteId: string, from: Candidates, among: "all" | "changed", within: number): Promise<boolean> {
+/**
+ * Asks the model, and keeps what it picked. "failed" when nothing was asked,
+ * answered or kept. Only an ask refused before any model ran is given back:
+ * any other may have been paid for.
+ */
+async function askAndKeep(supabase: Client, noteId: string, from: Candidates, among: "all" | "changed", within: number): Promise<"kept" | "spent" | "failed"> {
   const never = new Set(from.notes.flatMap((note, at) => (note.passedOver ? [at] : [])));
-  let picks: number[] | null = [];
+  let picks: number[] = [];
   if (never.size < from.notes.length) {
-    if (within < answerLeast) return false;
-    const { data: ticket } = await supabase.rpc("take_link_ask", { p_note: noteId });
-    if (!ticket) return false;
-    picks = await pickNotes({ open: from.open, notes: from.notes.map(({ title, words }) => ({ title, words })), never }, within);
-    if (!picks) {
+    if (within < answerLeast) return "failed";
+    const { data: ticket, error } = await supabase.rpc("take_link_ask", { p_note: noteId });
+    if (!ticket) return error ? "failed" : "spent";
+    const answer = await pickNotes({ open: from.open, notes: from.notes.map(({ title, words }) => ({ title, words })), never }, within);
+    if (answer === "refused") {
       await supabase.rpc("give_back_link_ask", { p_ticket: ticket }).abortSignal(AbortSignal.timeout(giveBackWithin));
-      return false;
     }
+    if (!answer || answer === "refused") return "failed";
+    picks = answer;
   }
   const { error } = await supabase.rpc("save_link_picks", {
     p_note: noteId,
@@ -126,7 +135,7 @@ async function askAndKeep(supabase: Client, noteId: string, from: Candidates, am
     p_picks: picks.map((at) => from.notes[at].id),
     ...(among === "changed" && { p_among: from.notes.map((note) => note.id) }),
   });
-  return !error;
+  return error ? "failed" : "kept";
 }
 
 /**
@@ -155,6 +164,7 @@ export async function findSuggestedLinks(
     supabase.from("link_asks").select("words_hash, seen_at").eq("note_id", noteId).maybeSingle(),
   ]);
   let kept = picked.data ?? [];
+  let spent = false;
 
   // An error here is a database without these tables yet, or one that did not answer.
   if (!picked.error && !asked.error) {
@@ -166,7 +176,9 @@ export async function findSuggestedLinks(
       if (reachable) {
         const some = changed && sameText && changed.others <= changesMax ? changed : null;
         const from = some ?? (await gatherCandidates(supabase, noteId, vaultMax));
-        if (from && (await askAndKeep(supabase, noteId, from, some ? "changed" : "all", answerWithin - (Date.now() - started)))) {
+        const outcome = from && (await askAndKeep(supabase, noteId, from, some ? "changed" : "all", answerWithin - (Date.now() - started)));
+        spent = outcome === "spent";
+        if (outcome === "kept") {
           const now = await keptPicks();
           if (now.data) return { notes: now.data.map(offered), picked: true };
         }
@@ -179,7 +191,7 @@ export async function findSuggestedLinks(
   }
 
   const { data, error } = await supabase.rpc("suggest_links", { p_note: noteId, p_limit: foundAtOnce });
-  if (error) return kept.length ? { notes: kept.map(offered), picked: false } : null;
+  if (error) return kept.length ? { notes: kept.map(offered), picked: false, spent } : null;
   const more = data.filter((note) => !kept.some((one) => one.id === note.id));
-  return { notes: [...kept, ...more].map(offered), picked: false };
+  return { notes: [...kept, ...more].map(offered), picked: false, spent };
 }

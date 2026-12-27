@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createGateway } from "ai";
 import { MockLanguageModelV4, MockProviderV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -85,6 +86,17 @@ function answerWith(model: MockLanguageModelV4) {
   globalThis.AI_SDK_DEFAULT_PROVIDER = new MockProviderV4({ languageModels: { [linkModel as string]: model } });
 }
 
+/** The real Gateway provider, with only the network faked. */
+function gatewayAnswers(answer: () => Promise<Response>) {
+  const fetched = vi.fn(answer);
+  globalThis.AI_SDK_DEFAULT_PROVIDER = createGateway({ apiKey: "test", fetch: fetched });
+  return fetched;
+}
+const refusalTypes: Record<number, string> = { 401: "authentication_error", 403: "forbidden", 429: "rate_limit_exceeded" };
+const refusal = (status: number) => () =>
+  Promise.resolve(Response.json({ error: { message: "No.", type: refusalTypes[status] ?? "internal_server_error" } }, { status }));
+const lost = (code: string) => () => Promise.reject(new TypeError("fetch failed", { cause: Object.assign(new Error(code), { code }) }));
+
 const search = (client: Client, more = {}) => findSuggestedLinks(client, "note-0", { ask: "now", reachable: true, ...more });
 const ids = (found: Awaited<ReturnType<typeof search>>) => found?.notes.map((one) => one.id);
 
@@ -145,7 +157,7 @@ describe("anything a model writes", () => {
     modelSays(text, finish);
     const { client, calls, kept, asks } = database();
     const found = await search(client);
-    expect(asks()).toBe(0);
+    expect(asks()).toBe(1);
     expect(ids(found)).toEqual([`note-${byWords}`]);
     expect(found?.picked).toBe(false);
     expect(kept()).toEqual([]);
@@ -171,7 +183,7 @@ describe("with no answer", () => {
     );
     const { client, asks } = database();
     expect(ids(await search(client))).toEqual([`note-${byWords}`]);
-    expect(asks()).toBe(0);
+    expect(asks()).toBe(1);
     expect(Math.max(...limits)).toBeLessThan(20_000);
   });
 
@@ -181,13 +193,26 @@ describe("with no answer", () => {
     expect(logged.join()).not.toContain(prose);
   });
 
-  it("says so when nothing else is found, counts no ask, and asks the model again on the next press", async () => {
-    const refused = new MockLanguageModelV4({ doGenerate: () => Promise.reject(new Error(prose)) });
-    answerWith(refused);
+  it.each<[string, number, () => Promise<Response>]>([
+    ...[401, 402, 403, 429, 500, 503].map((status): [string, number, () => Promise<Response>] => [`refuses it with ${status}`, 0, refusal(status)]),
+    ["cannot be connected to", 0, lost("ECONNREFUSED")],
+    ["gives up on a provider", 1, refusal(504)],
+    ["is cut off after it was sent", 1, lost("ECONNRESET")],
+    ["answers with what cannot be read", 1, () => Promise.resolve(new Response(prose))],
+  ])("counts the ask only if a model may have run, when the Gateway %s", async (_, count, answer) => {
+    const fetched = gatewayAnswers(answer);
+    const { client, asks } = database();
+    expect(await search(client)).toMatchObject({ notes: [{ id: `note-${byWords}` }], picked: false });
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(asks()).toBe(count);
+  });
+
+  it("says so when nothing else is found, and asks the model again on the next press", async () => {
+    const fetched = gatewayAnswers(refusal(403));
     const { client, kept, asks } = database({ found: [] });
     for (const times of [1, 2]) {
-      expect(await search(client)).toEqual({ notes: [], picked: false });
-      expect(refused.doGenerateCalls).toHaveLength(times);
+      expect(await search(client)).toEqual({ notes: [], picked: false, spent: false });
+      expect(fetched).toHaveBeenCalledTimes(times);
       expect(asks()).toBe(0);
     }
 
@@ -195,6 +220,11 @@ describe("with no answer", () => {
     expect(await search(client)).toMatchObject({ notes: [{ id: "note-2" }], picked: true });
     expect(kept()).toEqual(["note-2"]);
     expect(asks()).toBe(1);
+  });
+
+  it("says when that is because the day's asks are spent", async () => {
+    modelSays('{"notes":[3]}');
+    expect(await search(database({ asksLeft: false, found: [] }).client)).toEqual({ notes: [], picked: false, spent: true });
   });
 
   it.each([

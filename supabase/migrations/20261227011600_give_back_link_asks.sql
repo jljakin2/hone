@@ -1,4 +1,4 @@
--- An ask the model never answered does not count against the day's 100
+-- An ask refused before any model ran does not count against the day's 100
 -- (decision 0056). Taking an ask now gives a ticket, and only its ticket gives
 -- it back, once. The server keeps the tickets of the asks it pays for, so a
 -- writer calling these functions can undo only an ask they counted themselves.
@@ -101,7 +101,7 @@ $$;
 revoke execute on function link_suggestions.give_back_ask(uuid) from public, anon;
 grant execute on function link_suggestions.give_back_ask(uuid) to authenticated;
 
--- Uncounts the ask a ticket was given for, when the model did not answer it.
+-- Uncounts the ask a ticket was given for, when it was refused before any model ran.
 create function public.give_back_link_ask(p_ticket uuid)
 returns void
 language sql
