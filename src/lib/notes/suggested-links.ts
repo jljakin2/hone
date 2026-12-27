@@ -19,14 +19,15 @@ export type SuggestedLink = {
   cut: boolean;
 };
 
-/** What to offer, and whether it is what the model picked, which is kept, and not what the database found in its place. */
-export type SuggestedLinks = { notes: SuggestedLink[]; picked: boolean };
-
 /**
- * What is wanted: only the picks already kept, as when a note is opened; an
- * answer from the model, as when the writer asks; or an answer without it.
+ * What to offer, and whether it is what the model picked, which is kept, and
+ * not what the database found in its place. `spent` when that is because the
+ * day's asks are used up.
  */
-export type Ask = "kept" | "now" | "never";
+export type SuggestedLinks = { notes: SuggestedLink[]; picked: boolean; spent?: boolean };
+
+/** What is wanted: only the picks already kept, as when a note is opened, or an answer, as when the writer asks. */
+export type Ask = "kept" | "now";
 
 const foundAtOnce = 12;
 /** The most notes sent in one ask: past it, the latest changed. */
@@ -40,6 +41,8 @@ const openMax = 6000;
 const answerWithin = 18_000;
 /** With less than this left there is no use in asking. */
 const answerLeast = 3000;
+/** How long giving an ask back may hold up what is found in the model's place. */
+const giveBackWithin = 2000;
 
 type FoundNote = {
   id: string;
@@ -106,17 +109,25 @@ async function gatherCandidates(supabase: Client, noteId: string, limit: number,
   };
 }
 
-/** Asks the model, and keeps what it picked. False when nothing was asked, answered or kept. */
-async function askAndKeep(supabase: Client, noteId: string, from: Candidates, among: "all" | "changed", within: number): Promise<boolean> {
+/**
+ * Asks the model, and keeps what it picked. "failed" when nothing was asked,
+ * answered or kept. Only an ask refused before any model ran is given back:
+ * any other may have been paid for.
+ */
+async function askAndKeep(supabase: Client, noteId: string, from: Candidates, among: "all" | "changed", within: number): Promise<"kept" | "spent" | "failed"> {
   const never = new Set(from.notes.flatMap((note, at) => (note.passedOver ? [at] : [])));
-  let picks: number[] | null = [];
+  let picks: number[] = [];
   if (never.size < from.notes.length) {
-    if (within < answerLeast) return false;
-    const allowed = await supabase.rpc("take_link_ask", { p_note: noteId });
-    if (!allowed.data) return false;
-    picks = await pickNotes({ open: from.open, notes: from.notes.map(({ title, words }) => ({ title, words })), never }, within);
+    if (within < answerLeast) return "failed";
+    const { data: ticket, error } = await supabase.rpc("take_link_ask", { p_note: noteId });
+    if (!ticket) return error ? "failed" : "spent";
+    const answer = await pickNotes({ open: from.open, notes: from.notes.map(({ title, words }) => ({ title, words })), never }, within);
+    if (answer === "refused") {
+      await supabase.rpc("give_back_link_ask", { p_ticket: ticket }).abortSignal(AbortSignal.timeout(giveBackWithin));
+    }
+    if (!answer || answer === "refused") return "failed";
+    picks = answer;
   }
-  if (!picks) return false;
   const { error } = await supabase.rpc("save_link_picks", {
     p_note: noteId,
     p_hash: from.hash,
@@ -124,7 +135,7 @@ async function askAndKeep(supabase: Client, noteId: string, from: Candidates, am
     p_picks: picks.map((at) => from.notes[at].id),
     ...(among === "changed" && { p_among: from.notes.map((note) => note.id) }),
   });
-  return !error;
+  return error ? "failed" : "kept";
 }
 
 /**
@@ -132,9 +143,9 @@ async function askAndKeep(supabase: Client, noteId: string, from: Candidates, am
  * from the writer's own notes (decision 0056). With `ask` "kept" that is only
  * what is already kept, and nothing is sent or searched. With "now" the model
  * is asked, unless neither this note's text nor another note has changed since
- * it last was. With no answer to be had, or `ask` "never", the database's
- * `suggest_links` finds them from shared tags, links two steps away and
- * uncommon words. Null when even those could not be read.
+ * it last was. With no answer to be had, the database's `suggest_links` finds
+ * them from shared tags, links two steps away and uncommon words. Null when
+ * even those could not be read.
  */
 export async function findSuggestedLinks(
   supabase: Client,
@@ -153,6 +164,7 @@ export async function findSuggestedLinks(
     supabase.from("link_asks").select("words_hash, seen_at").eq("note_id", noteId).maybeSingle(),
   ]);
   let kept = picked.data ?? [];
+  let spent = false;
 
   // An error here is a database without these tables yet, or one that did not answer.
   if (!picked.error && !asked.error) {
@@ -161,10 +173,12 @@ export async function findSuggestedLinks(
       const changed = last && (await gatherCandidates(supabase, noteId, changesMax + 1, last.seen_at));
       const sameText = changed?.hash === last?.words_hash;
       if (changed && sameText && changed.others === 0) return { notes: kept.map(offered), picked: true };
-      if (reachable && ask === "now") {
+      if (reachable) {
         const some = changed && sameText && changed.others <= changesMax ? changed : null;
         const from = some ?? (await gatherCandidates(supabase, noteId, vaultMax));
-        if (from && (await askAndKeep(supabase, noteId, from, some ? "changed" : "all", answerWithin - (Date.now() - started)))) {
+        const outcome = from && (await askAndKeep(supabase, noteId, from, some ? "changed" : "all", answerWithin - (Date.now() - started)));
+        spent = outcome === "spent";
+        if (outcome === "kept") {
           const now = await keptPicks();
           if (now.data) return { notes: now.data.map(offered), picked: true };
         }
@@ -177,7 +191,7 @@ export async function findSuggestedLinks(
   }
 
   const { data, error } = await supabase.rpc("suggest_links", { p_note: noteId, p_limit: foundAtOnce });
-  if (error) return kept.length ? { notes: kept.map(offered), picked: false } : null;
+  if (error) return kept.length ? { notes: kept.map(offered), picked: false, spent } : null;
   const more = data.filter((note) => !kept.some((one) => one.id === note.id));
-  return { notes: [...kept, ...more].map(offered), picked: false };
+  return { notes: [...kept, ...more].map(offered), picked: false, spent };
 }

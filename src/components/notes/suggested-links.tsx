@@ -34,20 +34,8 @@ async function find(noteId: string, ask: Ask): Promise<Found | null> {
 // Asks still on their way. Leaving a note and coming back waits for the same one, which is paid for once.
 const asks = new Map<string, Promise<Found | null>>();
 
-// Notes the model gave no answer for, and when: asked about again soon after, it is not waited for.
-const unanswered = new Map<string, number>();
-const restFor = 10 * 60_000;
-const resting = (noteId: string) => Date.now() - (unanswered.get(noteId) ?? 0) < restFor;
-
 function askOnce(noteId: string): Promise<Found | null> {
-  const going =
-    asks.get(noteId) ??
-    find(noteId, resting(noteId) ? "never" : "now")
-      .then((found) => {
-        if (!found?.picked && !resting(noteId)) unanswered.set(noteId, Date.now());
-        return found;
-      })
-      .finally(() => asks.delete(noteId));
+  const going = asks.get(noteId) ?? find(noteId, "now").finally(() => asks.delete(noteId));
   asks.set(noteId, going);
   return going;
 }
@@ -98,7 +86,7 @@ export function SuggestedLinks({
   onAdd: (note: SuggestedLink) => Promise<boolean>;
 }) {
   // "looking" until what is kept is known, "quiet" with nothing asked, and the rest is how an ask is going.
-  const [state, setState] = useState<"looking" | "quiet" | "searching" | "answered" | "failed">(asked ? "searching" : "looking");
+  const [state, setState] = useState<"looking" | "quiet" | "searching" | "answered" | "spent" | "failed">(asked ? "searching" : "looking");
   const [open, setOpen] = useState(() => asked || !folded);
   // The ones on offer, the rest waiting behind them.
   const [found, setFound] = useState<SuggestedLink[]>([]);
@@ -142,8 +130,10 @@ export function SuggestedLinks({
     if (latest.current !== mine) return;
     toAsk.current = false;
     stoodIn.current = answer?.picked === false;
-    setFound(undecided(answer?.notes ?? []));
-    setState(answer ? "answered" : "failed");
+    const notes = undecided(answer?.notes ?? []);
+    setFound(notes);
+    // With no answer from the model and nothing found in its place, it is not known that there are none.
+    setState(answer?.picked || notes.length ? "answered" : answer?.spent ? "spent" : "failed");
   }, [noteId]);
 
   // Afresh each time they come into view, as on coming back to this page: one may have been changed or deleted since.
@@ -271,7 +261,13 @@ export function SuggestedLinks({
         <div>{askButton}</div>
       ) : (
         <p role="status" className="text-sm text-pretty text-muted-foreground">
-          {state === "searching" ? "Searching…" : acted ? "No more suggestions." : `No suggestions for this ${thing}.`}
+          {state === "searching"
+            ? "Searching…"
+            : state === "spent"
+              ? "Today’s suggestions are used up. More tomorrow."
+              : acted
+                ? "No more suggestions."
+                : `No suggestions for this ${thing}.`}
         </p>
       )}
       {dismissed && (

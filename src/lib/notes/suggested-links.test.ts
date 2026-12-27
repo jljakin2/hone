@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createGateway } from "ai";
 import { MockLanguageModelV4, MockProviderV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -32,17 +33,26 @@ const vault = Array.from({ length: 10 }, (_, at) => ({
 const row = (at: number) => ({ ...note(at), cut: false, kind: "idea", in_inbox: false });
 const byWords = 9;
 
-/** A database that keeps what it is told to, and finds note 9 by its words. */
-function database({ asksLeft = true, tables = true } = {}) {
+/** A database that keeps what it is told to, counts the asks, and finds note 9 by its words. */
+function database({ asksLeft = true, tables = true, found = [row(byWords)] } = {}) {
   const calls: [string, unknown][] = [];
   let kept: string[] = [];
+  const counted = new Set<string>();
   let last: { words_hash: string; seen_at: string } | null = null;
   const missing = { data: null, error: { code: "PGRST202" } };
   const rpc = (name: string, args: Record<string, unknown>) => {
     calls.push([name, args]);
-    if (name === "suggest_links") return Promise.resolve({ data: [row(byWords)], error: null });
+    if (name === "suggest_links") return Promise.resolve({ data: found, error: null });
     if (!tables) return Promise.resolve(missing);
-    if (name === "take_link_ask") return Promise.resolve({ data: asksLeft, error: null });
+    if (name === "take_link_ask") {
+      const ticket = asksLeft ? `ticket-${calls.length}` : null;
+      if (ticket) counted.add(ticket);
+      return Promise.resolve({ data: ticket, error: null });
+    }
+    if (name === "give_back_link_ask") {
+      counted.delete(args.p_ticket as string);
+      return { abortSignal: () => Promise.resolve({ data: null, error: null }) };
+    }
     if (name === "kept_link_picks") return Promise.resolve({ data: vault.flatMap((one, at) => (kept.includes(one.id) ? [row(at)] : [])), error: null });
     if (name === "save_link_picks") {
       kept = args.p_picks as string[];
@@ -54,7 +64,7 @@ function database({ asksLeft = true, tables = true } = {}) {
     return query;
   };
   const from = () => ({ select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve(tables ? { data: last, error: null } : missing) }) }) });
-  return { client: { rpc, from } as unknown as Client, calls, kept: () => kept };
+  return { client: { rpc, from } as unknown as Client, calls, kept: () => kept, asks: () => counted.size };
 }
 
 const usage = {
@@ -76,6 +86,17 @@ function answerWith(model: MockLanguageModelV4) {
   globalThis.AI_SDK_DEFAULT_PROVIDER = new MockProviderV4({ languageModels: { [linkModel as string]: model } });
 }
 
+/** The real Gateway provider, with only the network faked. */
+function gatewayAnswers(answer: () => Promise<Response>) {
+  const fetched = vi.fn(answer);
+  globalThis.AI_SDK_DEFAULT_PROVIDER = createGateway({ apiKey: "test", fetch: fetched });
+  return fetched;
+}
+const refusalTypes: Record<number, string> = { 401: "authentication_error", 403: "forbidden", 429: "rate_limit_exceeded" };
+const refusal = (status: number) => () =>
+  Promise.resolve(Response.json({ error: { message: "No.", type: refusalTypes[status] ?? "internal_server_error" } }, { status }));
+const lost = (code: string) => () => Promise.reject(new TypeError("fetch failed", { cause: Object.assign(new Error(code), { code }) }));
+
 const search = (client: Client, more = {}) => findSuggestedLinks(client, "note-0", { ask: "now", reachable: true, ...more });
 const ids = (found: Awaited<ReturnType<typeof search>>) => found?.notes.map((one) => one.id);
 
@@ -95,8 +116,9 @@ afterEach(() => {
 describe("what a model picks", () => {
   it("is shown as the writer's own notes, kept, and not asked for again", async () => {
     const model = modelSays('{"notes":[5,3]}');
-    const { client, kept } = database();
+    const { client, kept, asks } = database();
     const found = await search(client);
+    expect(asks()).toBe(1);
     expect(kept()).toEqual(["note-4", "note-2"]);
     expect(ids(found)?.sort()).toEqual(["note-2", "note-4"]);
     expect(found?.notes.find((one) => one.id === "note-4")).toMatchObject({ title: "Note 4", words: "What note 4 says." });
@@ -133,8 +155,9 @@ describe("anything a model writes", () => {
     ["nothing", ""],
   ])("is thrown away whole: %s", async (_, text, finish) => {
     modelSays(text, finish);
-    const { client, calls, kept } = database();
+    const { client, calls, kept, asks } = database();
     const found = await search(client);
+    expect(asks()).toBe(1);
     expect(ids(found)).toEqual([`note-${byWords}`]);
     expect(found?.picked).toBe(false);
     expect(kept()).toEqual([]);
@@ -158,7 +181,9 @@ describe("with no answer", () => {
         doGenerate: ({ abortSignal }) => new Promise((_, reject) => abortSignal?.addEventListener("abort", () => reject(abortSignal.reason))),
       }),
     );
-    expect(ids(await search(database().client))).toEqual([`note-${byWords}`]);
+    const { client, asks } = database();
+    expect(ids(await search(client))).toEqual([`note-${byWords}`]);
+    expect(asks()).toBe(1);
     expect(Math.max(...limits)).toBeLessThan(20_000);
   });
 
@@ -166,6 +191,40 @@ describe("with no answer", () => {
     answerWith(new MockLanguageModelV4({ doGenerate: () => Promise.reject(new Error(prose)) }));
     expect(ids(await search(database().client))).toEqual([`note-${byWords}`]);
     expect(logged.join()).not.toContain(prose);
+  });
+
+  it.each<[string, number, () => Promise<Response>]>([
+    ...[401, 402, 403, 429, 500, 503].map((status): [string, number, () => Promise<Response>] => [`refuses it with ${status}`, 0, refusal(status)]),
+    ["cannot be connected to", 0, lost("ECONNREFUSED")],
+    ["gives up on a provider", 1, refusal(504)],
+    ["is cut off after it was sent", 1, lost("ECONNRESET")],
+    ["answers with what cannot be read", 1, () => Promise.resolve(new Response(prose))],
+  ])("counts the ask only if a model may have run, when the Gateway %s", async (_, count, answer) => {
+    const fetched = gatewayAnswers(answer);
+    const { client, asks } = database();
+    expect(await search(client)).toMatchObject({ notes: [{ id: `note-${byWords}` }], picked: false });
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(asks()).toBe(count);
+  });
+
+  it("says so when nothing else is found, and asks the model again on the next press", async () => {
+    const fetched = gatewayAnswers(refusal(403));
+    const { client, kept, asks } = database({ found: [] });
+    for (const times of [1, 2]) {
+      expect(await search(client)).toEqual({ notes: [], picked: false, spent: false });
+      expect(fetched).toHaveBeenCalledTimes(times);
+      expect(asks()).toBe(0);
+    }
+
+    modelSays('{"notes":[3]}');
+    expect(await search(client)).toMatchObject({ notes: [{ id: "note-2" }], picked: true });
+    expect(kept()).toEqual(["note-2"]);
+    expect(asks()).toBe(1);
+  });
+
+  it("says when that is because the day's asks are spent", async () => {
+    modelSays('{"notes":[3]}');
+    expect(await search(database({ asksLeft: false, found: [] }).client)).toEqual({ notes: [], picked: false, spent: true });
   });
 
   it.each([

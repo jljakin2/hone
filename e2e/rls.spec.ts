@@ -119,6 +119,7 @@ test.describe("row-level security and the database's rules", () => {
 
   // The first account's rows.
   let noteId: string;
+  let askTicket: string;
   let tagId: string;
   let firstNotes: string[];
   let secondNotes: string[];
@@ -187,7 +188,8 @@ test.describe("row-level security and the database's rules", () => {
     // What a model picked for one of its notes, and the count of asks.
     const counted = await asFirst.rpc("take_link_ask", { p_note: noteId });
     if (counted.error) throw counted.error;
-    expect(counted.data).toBe(true);
+    expect(counted.data).toEqual(expect.any(String));
+    askTicket = counted.data;
     const picked = await asFirst.rpc("save_link_picks", { p_note: noteId, p_hash: "first", p_seen_at: seenAt, p_picks: [firstNotes[1]] });
     if (picked.error) throw picked.error;
 
@@ -434,6 +436,7 @@ test.describe("row-level security and the database's rules", () => {
       client.rpc("kept_link_picks", { p_note: noteId }),
       client.rpc("link_candidates", { p_note: noteId }),
       client.rpc("take_link_ask", { p_note: noteId }),
+      client.rpc("give_back_link_ask", { p_ticket: askTicket }),
       client.rpc("save_link_picks", { p_note: noteId, p_hash: "x", p_seen_at: seenAt, p_picks: [] }),
       client.rpc("delete_note", { note: noteId }),
       client.rpc("restore_note", { snapshot: { note: { id: randomUUID(), workspace_id: firstWorkspaceId, title: "Planted" } } }),
@@ -726,7 +729,8 @@ test.describe("row-level security and the database's rules", () => {
     // By the functions, which reach only the caller's own notes.
     expect((await asSecond.rpc("kept_link_picks", { p_note: noteId })).data).toEqual([]);
     expect((await asSecond.rpc("link_candidates", { p_note: noteId })).data).toEqual([]);
-    expect((await asSecond.rpc("take_link_ask", { p_note: noteId })).data).toBe(false);
+    expect((await asSecond.rpc("take_link_ask", { p_note: noteId })).data).toBeNull();
+    await asSecond.rpc("give_back_link_ask", { p_ticket: askTicket });
     await asSecond.rpc("save_link_picks", { p_note: noteId, p_hash: "second", p_seen_at: seenAt, p_picks: [firstNotes[2]] });
     await asSecond.rpc("save_link_picks", { p_note: secondNotes[0], p_hash: "own", p_seen_at: seenAt, p_picks: [firstNotes[2]] });
     expect((await admin.from("link_picks").select("note_id").eq("note_id", secondNotes[0])).data).toEqual([]);
@@ -737,8 +741,15 @@ test.describe("row-level security and the database's rules", () => {
       expect((await client.from("link_ask_days").update({ asks: 0 }).eq("workspace_id", firstWorkspaceId)).error).not.toBeNull();
     }
     await admin.from("link_ask_days").update({ asks: 99 }).eq("workspace_id", firstWorkspaceId).throwOnError();
-    expect((await asFirst.rpc("take_link_ask", { p_note: noteId })).data).toBe(true);
-    expect((await asFirst.rpc("take_link_ask", { p_note: noteId })).data).toBe(false);
+    const hundredth = await asFirst.rpc("take_link_ask", { p_note: noteId });
+    expect(hundredth.data).toEqual(expect.any(String));
+    expect((await asFirst.rpc("take_link_ask", { p_note: noteId })).data).toBeNull();
+
+    // One that was refused is given back once, however often that is asked, and only by a ticket no one can look up.
+    await Promise.all([1, 2, 3].map(() => asFirst.rpc("give_back_link_ask", { p_ticket: hundredth.data }).throwOnError()));
+    await asFirst.rpc("give_back_link_ask", { p_ticket: randomUUID() }).throwOnError();
+    expect((await state()).days).toEqual([{ asks: 99 }]);
+    expect((await asFirst.schema("link_suggestions").from("asks_taken").select("ticket")).error).not.toBeNull();
 
     // A pick shows on both notes.
     for (const [one, other] of [
