@@ -17,7 +17,36 @@ export function canReachModel(headers: Headers): boolean {
 /** A note as the model is shown it. */
 export type ShownNote = { title: string; words: string };
 
-const task = `A writer keeps the notes listed below, each with a number, its title and how it starts. You will be given one note they have open. Pick the notes from the list that it belongs with.
+/** What an ask came to, in numbers and names only. */
+export type AskReport = {
+  outcome: string;
+  notes: number;
+  ms: number;
+  input?: number;
+  cacheRead?: number;
+  cacheWrite?: number;
+  output?: number;
+  /** In dollars, when the Gateway says. */
+  cost?: number;
+  status?: number;
+  type?: string;
+  message?: string;
+};
+
+/**
+ * What an ask may do differently from the app's own, which passes none of
+ * these: the evals in `evals/` change one at a time. With `report`, what the
+ * ask came to goes there and not to the log.
+ */
+export type AskChanges = {
+  model?: LanguageModel;
+  reasoning?: "provider-default" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+  task?: string;
+  report?: (ask: AskReport) => void;
+};
+
+/** What the model is told to do, before the list of notes. */
+export const linkTask = `A writer keeps the notes listed below, each with a number, its title and how it starts. You will be given one note they have open. Pick the notes from the list that it belongs with.
 
 Two notes belong together when they are about the same idea, however differently each says it: one makes the other's claim in other words or about another subject, is an example of it, explains it, follows from it, or argues against it. The most useful picks are the ones the writer would not find by searching: nothing in the wording gives them away. Sharing only a topic, a word, an author or a book is not enough.
 
@@ -79,37 +108,38 @@ const answer = jsonSchema<{ notes: number[] }>(
 export async function pickNotes(
   { open, notes, never }: { open: ShownNote; notes: ShownNote[]; never: Set<number> },
   within: number,
+  { model = linkModel, reasoning = "low", task = linkTask, report }: AskChanges = {},
 ): Promise<number[] | "refused" | null> {
   const started = Date.now();
-  const log = (outcome: string, usage?: LanguageModelUsage, refusal?: GatewayFailure) =>
-    console.info(
-      JSON.stringify({
-        event: "link-ask",
-        outcome,
-        notes: notes.length,
-        ms: Date.now() - started,
-        input: usage?.inputTokens,
-        cacheRead: usage?.inputTokenDetails.cacheReadTokens,
-        cacheWrite: usage?.inputTokenDetails.cacheWriteTokens,
-        output: usage?.outputTokens,
-        status: refusal?.statusCode,
-        type: refusal?.type,
-        message: refusal?.message.slice(0, 300),
-      }),
-    );
+  const log = (outcome: string, usage?: LanguageModelUsage, refusal?: GatewayFailure, cost?: number) => {
+    const ask: AskReport = {
+      outcome,
+      notes: notes.length,
+      ms: Date.now() - started,
+      input: usage?.inputTokens,
+      cacheRead: usage?.inputTokenDetails.cacheReadTokens,
+      cacheWrite: usage?.inputTokenDetails.cacheWriteTokens,
+      output: usage?.outputTokens,
+      status: refusal?.statusCode,
+      type: refusal?.type,
+      message: refusal?.message.slice(0, 300),
+    };
+    if (report) report({ ...ask, cost });
+    else console.info(JSON.stringify({ event: "link-ask", ...ask }));
+  };
 
   // The list comes first and is the same whichever note is open, so the provider can reuse what it read of it.
   const list = notes.map((note, at) => `[${at + 1}] ${oneLine(note.title)}\n${oneLine(note.words)}`).join("\n\n");
   const passedOver = [...never].map((at) => at + 1).sort((a, b) => a - b);
   try {
-    const { output, finishReason, usage } = await generateText({
-      model: linkModel,
+    const { output, finishReason, usage, providerMetadata } = await generateText({
+      model,
       instructions: `${task}\n\n${list}`,
       prompt: `The open note:\n\n${oneLine(open.title)}\n\n${open.words.toWellFormed()}${
         passedOver.length ? `\n\nNever pick these, which are the open note itself or already settled: ${passedOver.join(", ")}.` : ""
       }`,
       output: Output.object({ schema: answer }),
-      reasoning: "low",
+      reasoning,
       maxOutputTokens: 8000,
       maxRetries: 0,
       timeout: within,
@@ -120,7 +150,8 @@ export async function pickNotes(
       log("discarded", usage);
       return null;
     }
-    log("answered", usage);
+    const cost = Number(providerMetadata?.gateway?.cost);
+    log("answered", usage, undefined, Number.isFinite(cost) ? cost : undefined);
     const places = new Set(output.notes.map((number) => number - 1));
     return [...places].filter((at) => at in notes && !never.has(at)).slice(0, picksMax);
   } catch (error) {

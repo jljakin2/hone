@@ -26,7 +26,7 @@ export function noteLabel(note: { title: string; body: string }): string {
 const openingMax = 400;
 
 /** How a note's words start, as plain running text: no headings, embeds or marks of Markdown. */
-export function opening(words: string): string {
+export function opening(words: string, max = openingMax): string {
   const plain = words
     .replace(/^```.*$/gm, "")
     .replace(/^[^\S\n]*#{1,6}[^\S\n].*$/gm, "")
@@ -36,5 +36,5 @@ export function opening(words: string): string {
     .replace(/(?<![\p{L}\p{N}*_])([*_])(?=\S)([^*_\n]+?)(?<=\S)\1(?![\p{L}\p{N}*_])/gu, "$2")
     .replace(/\s+/g, " ")
     .trim();
-  return plain.length > openingMax ? plain.slice(0, openingMax) : plain;
+  return plain.length > max ? plain.slice(0, max) : plain;
 }
