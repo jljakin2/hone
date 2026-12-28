@@ -20,6 +20,8 @@ export type NoteRow = RowItem & { primitive?: Kind | null };
 
 export type NoteSection = Omit<RowSection, "items"> & { items: NoteRow[] };
 
+export type Deletes = { hidden: ReadonlySet<string>; remove: ReturnType<typeof useDeleteUndo> };
+
 type PrimitiveKind = (typeof primitiveKinds)[number];
 
 const kindChoices = primitiveKinds.map((kind) => ({ value: kind as string, label: kindLabels[kind] }));
@@ -42,6 +44,7 @@ export function NoteRows({
   pane,
   table,
   onSort,
+  deletes,
 }: {
   label: string;
   sections: NoteSection[];
@@ -66,17 +69,20 @@ export function NoteRows({
   onSort?: (change: ListQuery) => void;
   /** What else the page's rows can do, first in their menu. */
   extra?: (row: NoteRow) => RowAction[];
+  /** On a page of several lists, which share one undo: what has been deleted from any of them, and the way to delete. */
+  deletes?: Deletes;
 }) {
   const router = useRouter();
   // Deleted here and not yet gone from the list the server sends.
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const [hiddenHere, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const hidden = deletes?.hidden ?? hiddenHere;
   // A row's kind, changed here and not yet in the list the server sends.
   const [changed, setChanged] = useState<{ from: NoteSection[]; kinds: Map<string, PrimitiveKind> }>({ from: sections, kinds: new Map() });
   if (changed.from !== sections) setChanged({ from: sections, kinds: new Map() });
   const rows = useMemo(() => sections.flatMap((section) => section.items), [sections]);
   const tagging = useRowTags({ rows, tags });
 
-  const remove = useDeleteUndo({
+  const removeHere = useDeleteUndo({
     hide: (ids) => {
       setHidden((now) => new Set([...now, ...ids]));
       for (const id of ids) beside?.onGone(id, true);
@@ -88,6 +94,7 @@ export function NoteRows({
     plainKey: beside !== undefined,
     settled: () => router.refresh(),
   });
+  const remove = deletes?.remove ?? removeHere;
 
   const gone = rows.filter((row) => hidden.has(row.id)).length;
   // The bar's counts go down with the row, before the server is asked again.

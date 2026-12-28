@@ -3,7 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 /** Where the writer is: one of the places in the sidebar, or the workspace menu. */
-export type Place = "home" | "inbox" | "notecards" | "sources" | "essays" | "tags" | "graph" | "not-linked" | "workspace";
+export type Place = "home" | "inbox" | "notecards" | "sources" | "essays" | "tags" | "graph" | "not-linked" | "health" | "workspace";
 
 // The place a page names for itself, for pages whose address does not say.
 // A store outside React rather than context: an update to context above a page
@@ -42,6 +42,7 @@ export function placeOf(pathname: string, named: Place | null): Place | null {
   if (pathname === "/essays" || pathname.startsWith("/pieces/")) return "essays";
   if (pathname === "/graph") return "graph";
   if (pathname === "/not-linked" || pathname === "/not-linked/left") return "not-linked";
+  if (pathname === "/health" || pathname.startsWith("/health/")) return "health";
   if (pathname === "/settings" || pathname === "/import" || pathname === "/export") return "workspace";
   return null;
 }

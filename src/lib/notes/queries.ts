@@ -292,7 +292,7 @@ type SummaryRow = {
 export type MixedNote = NoteSummary & { source: string | null; sourceType: SourceType | null; inInbox: boolean; updatedAt: string };
 
 /** Only an untitled capture is named by its text, so only those texts are read. */
-async function mixed(supabase: Client, rows: SummaryRow[]): Promise<MixedNote[]> {
+export async function mixed(supabase: Client, rows: SummaryRow[]): Promise<MixedNote[]> {
   const untitled = rows.filter((row) => !row.title.trim()).map((row) => row.id);
   const bodies = new Map<string, string>();
   for (let at = 0; at < untitled.length; at += 100) {

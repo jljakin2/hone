@@ -19,7 +19,7 @@ Every list of the library is a table: Sources, Primitives, Atomic Essays, Inbox,
 - **Ticking rows.** A box comes up in the margin of the row pointed at, and all of them stay once one is ticked. Shift and a click ticks a range, Cmd or Ctrl+A all that are listed, Escape none; on a phone "Select" in a row's menu ticks the first. A bar at the foot of the list says how many, with Add tag, Remove tag and Delete, and a right click on a ticked row offers the same. One Undo brings back everything a delete took. A row a search or a filter has taken off the list is never touched.
 - **Display** is the one menu in the bar that groups, sorts and filters a list, and hides and shows its columns, which is remembered for each list. What is filtered shows in the bar, each with a way to take it off.
 - **A right click,** or a held thumb, on a row, a tag, a place in the sidebar or a node of the graph opens its menu at the pointer. The "…" of the same thing holds the same actions.
-- **A plain list,** one line and its one fact, is for a narrow pane or a short list: the tags, the primitives with no links, what Home shows.
+- **A plain list,** one line and its one fact, is for a narrow pane or a short list: the tags, the primitives with no links, what Home shows, the first rows of each list on Health. A group in one can end after a few rows, with "See all" in its heading.
 
 ## The graph's colours
 
@@ -42,6 +42,15 @@ Whether the writer is getting on, then their own old thinking (decision 0055, wh
 ## Not linked yet
 
 Every primitive with no links, under Views (decisions 0057 and 0058): the ones Hone has the strongest candidates for first, and how many there are beside the title. On a computer the list is on the left and the picked note on the right, to read, and it is worked by keys: step, suggest, add, dismiss, leave unlinked, undo, open. No suggestion is shown or read, not even one kept from before, until the writer presses "Suggest links" (S), which shows those kept or asks the model. "Suggest as I go", a switch in the bar, off until turned on and then remembered, asks for each note as it is stepped to (decision 0060). Each key is shown on its control. Linking a note takes it off the list and shows the next. In a window under 1024px and on a phone, a row opens the note's page, with "Suggest links" and the same switch under the words, two arrows in its bar and "Leave unlinked". Those left unlinked are one press away in the bar, each with Put back.
+
+## Health
+
+Where the graph needs work, under Views (decision 0062). Words and counts, no charts and no boxes. Nothing on it asks a model.
+
+- **Four numbers** in a line at the top, two by two on a phone: primitives, links, links per primitive, and the share of primitives with no links, each over how it has changed in 30 days. Quiet, so the lists are what the eye goes to.
+- **The lists,** in one order: primitives with no links, primitives with one link, sources whose primitives link to nothing outside the source, tags used once, primitives that repeat another, and atomic essays with no primitives. Each is a group with its count, its first four rows, and "See all" beside the count where there are more (at the edge on a phone). No links goes to Not linked yet; each of the others opens in full on a page of its own, a table as in the library, with the way back in the bar. Tags used once stay a plain list.
+- **A row** says after its title what makes it worth a look: what its one link is to, what the tag is on, what it repeats and how. It opens the thing, and its menu is the one that thing has in its own list.
+- **A list with nothing in it** is one quiet sentence under the others, with no heading.
 
 ## The note screen
 

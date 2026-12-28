@@ -4,7 +4,7 @@ import { EllipsisIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
 
 import { RowArea, type RowAreaProps, type RowSection, type RowTag, useRowArea } from "@/components/shell/row-area";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { when, whenInFull } from "@/lib/when";
 
@@ -76,21 +76,32 @@ function Sections({ label, sections, now, onRemove, removal, current, narrow = f
           {sections.map((section) => (
             <section key={section.id} aria-labelledby={section.label ? `rows-${section.id}` : undefined}>
               {section.label && (
-                <h2
-                  id={`rows-${section.id}`}
+                <div
                   className={cn(
-                    "sticky top-under-bar z-10 -ms-step-2 mb-step-1 flex h-row items-center gap-step-2 border-b bg-background px-step-2 text-ui font-medium pointer-fine:-me-step-2",
+                    "sticky top-under-bar z-10 -ms-step-2 mb-step-1 flex h-row items-center gap-step-2 border-b bg-background px-step-2 pointer-fine:-me-step-2",
+                    section.top && "max-md:h-touch",
                     pane && "lg:top-0",
                   )}
                 >
-                  <span className="truncate">{section.label}</span>
-                  <span className="text-caption font-normal text-muted-foreground tabular-nums">{section.items.length.toLocaleString("en-GB")}</span>
-                </h2>
+                  <h2 id={`rows-${section.id}`} className="flex min-w-0 items-center gap-step-2 text-ui font-medium">
+                    <span className="truncate">{section.label}</span>
+                    <span className="text-caption font-normal text-muted-foreground tabular-nums">{section.items.length.toLocaleString("en-GB")}</span>
+                  </h2>
+                  {section.top && (section.top.always || section.items.length > section.top.rows) && (
+                    <Link
+                      href={section.top.href}
+                      aria-label={`See all: ${section.label}`}
+                      className={cn(buttonVariants({ variant: "muted", size: "line" }), "max-md:-me-step-2 max-md:ms-auto")}
+                    >
+                      See all
+                    </Link>
+                  )}
+                </div>
               )}
               <ul
                 aria-label={section.label && section.label !== label ? `${label}: ${section.label}` : label}
               >
-                {section.items.map((item) => {
+                {section.items.slice(0, section.top?.rows).map((item) => {
                   const tags = fitTags(item.tags ?? []);
                   const menuOpen = held === item.id;
                   if (item.replace !== undefined) {

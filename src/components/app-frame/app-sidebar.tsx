@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ActivityIcon,
   CircleCheckIcon,
   HouseIcon,
   InboxIcon,
@@ -25,6 +26,7 @@ import { appKeys } from "@/components/command-menu/app-keys";
 import { openCommandMenu } from "@/components/command-menu/command-menu";
 import { Keys } from "@/components/command-menu/keys";
 import { KeysPanel } from "@/components/command-menu/keys-panel";
+import { health } from "@/components/health/lists";
 import { openCapture } from "@/components/inbox/editable";
 import { useInboxCount } from "@/components/inbox/inbox-count";
 import { showStatus } from "@/components/shell/bar-status";
@@ -77,6 +79,7 @@ const groups: { label: string; places: PlaceLink[] }[] = [
       { place: "tags", href: "/tags", label: "Tags", icon: TagsIcon },
       { place: "graph", href: "/graph", label: "Graph", icon: WaypointsIcon },
       { place: "not-linked", href: notLinked.href, label: notLinked.label, icon: UnlinkIcon },
+      { place: "health", href: health.href, label: health.label, icon: ActivityIcon },
     ],
   },
 ];

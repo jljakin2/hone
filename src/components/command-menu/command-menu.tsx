@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ActivityIcon,
   DownloadIcon,
   CircleHelpIcon,
   CornerDownLeftIcon,
@@ -30,6 +31,7 @@ import { appKeys } from "@/components/command-menu/app-keys";
 import { noteVisit, readFindIndex, recentKeys, useFindIndex } from "@/components/command-menu/find-store";
 import { Keys, withMod } from "@/components/command-menu/keys";
 import { openKeysPanel, touchOnly } from "@/components/command-menu/keys-panel";
+import { health } from "@/components/health/lists";
 import { holdKeys, isEditable, openCapture } from "@/components/inbox/editable";
 import { Button } from "@/components/ui/button";
 import { Command, CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command";
@@ -212,6 +214,7 @@ export function CommandMenu() {
         go("tags", "Tags", TagsIcon, "/tags"),
         go("graph", "Graph", WaypointsIcon, "/graph", "map links"),
         go("not-linked", notLinked.label, UnlinkIcon, notLinked.href, "primitives without links suggested unlinked"),
+        go("health", health.label, ActivityIcon, health.href, "graph work duplicates repeat one link tags used once numbers"),
         go("settings", "Settings", SettingsIcon, "/settings", "account preferences theme workspace"),
       ],
     },

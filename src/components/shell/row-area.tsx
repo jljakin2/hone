@@ -37,7 +37,13 @@ export type RowItem = {
   cells?: Record<string, string | number | null | undefined>;
 };
 
-export type RowSection = { id: string; label?: string; items: RowItem[] };
+export type RowSection = {
+  id: string;
+  label?: string;
+  items: RowItem[];
+  /** In a plain list, shows only the first of its rows, with a way to all of them in its heading: once there are more, or `always` where that is a page to work in. */
+  top?: { rows: number; href: string; always?: boolean };
+};
 
 /** Something a row's menu does besides opening and deleting it. */
 export type RowAction = MenuAction & {

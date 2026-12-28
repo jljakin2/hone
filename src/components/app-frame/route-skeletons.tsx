@@ -1,6 +1,8 @@
 import { PlusIcon } from "lucide-react";
 
 import { MapSkeleton } from "@/components/graph/graph";
+import { HealthListPage, HealthPage } from "@/components/health/pages";
+import { health, listHref, ownPages } from "@/components/health/lists";
 import { homeClass, HomeSkeleton } from "@/components/home-screen/home-view";
 import { exportLine, exportTitle, importLine, importTitle, PageHead } from "@/components/import/page-head";
 import { NewCapture } from "@/components/inbox/new-capture";
@@ -175,6 +177,8 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
       </Page>
     ),
   },
+  { path: health.href, page: <HealthPage /> },
+  ...ownPages.map(({ id }) => ({ path: listHref(id), page: <HealthListPage list={id} /> })),
   {
     path: "/notes/*",
     page: (

@@ -153,6 +153,7 @@ export function SidebarSkeleton() {
           <Row label="w-9" />
           <Row label="w-12" />
           <Row label="w-24" />
+          <Row label="w-12" />
         </RowGroup>
       </SidebarContent>
       <SidebarFooter aria-hidden="true">

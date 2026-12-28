@@ -62,7 +62,8 @@ export function useUndoKey() {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const newest = offers.at(-1);
-      if (!newest || event.key.toLowerCase() !== "z" || !withMod(event)) return;
+      // A list on the page may have taken the press for a delete of its own.
+      if (!newest || event.defaultPrevented || event.key.toLowerCase() !== "z" || !withMod(event)) return;
       // In a field, Mod-Z undoes typing: except in an empty one that says the cursor only rests there (`data-undo-through`).
       const field = event.target instanceof HTMLElement ? event.target.closest("input, textarea, [contenteditable]") : null;
       const resting = field instanceof HTMLTextAreaElement && field.dataset.undoThrough !== undefined && field.value === "";
