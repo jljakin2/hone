@@ -17,6 +17,7 @@ import { NameField, NameNote } from "@/components/tags/name-field";
 import { offerUndo, tellKept } from "@/components/tags/undo";
 import { items as itemsInWords } from "@/components/tags/words";
 import { parseTagName } from "@/lib/notes/note-input";
+import { forgetTag } from "@/lib/notes/tag-changes";
 import { markPieceDone } from "@/lib/pieces/actions";
 import { deleteTag, mergeTags, renameTag, restoreTag, undoMerge } from "@/lib/tags/actions";
 import { nameProblem } from "@/lib/tags/names";
@@ -121,6 +122,7 @@ export function OnceTagRows({ label, heading, tags, on }: { label: string; headi
       apply({ id: tag.id });
       const result = await saved(deleteTag(tag.id));
       if ("error" in result) return failed(result.error);
+      forgetTag(tag);
       offerUndo({
         title: `Deleted “${tag.name}”`,
         description: `It came off ${itemsInWords(tag.items)}.`,
