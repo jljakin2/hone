@@ -20,6 +20,13 @@
   --font-brand: var(--font-brand);
   --color-hone: var(--hone);
   --color-hone-foreground: var(--hone-foreground);
+  --color-shade-terracotta: var(--shade-terracotta);
+  --color-shade-amber: var(--shade-amber);
+  --color-shade-green: var(--shade-green);
+  --color-shade-blue: var(--shade-blue);
+  --color-shade-violet: var(--shade-violet);
+  --color-shade-rose: var(--shade-rose);
+  --color-shade-graphite: var(--shade-graphite);
   --color-graph-board: var(--graph-board);
   --color-graph-line: var(--graph-line);
   --color-graph-ink: var(--graph-ink);
@@ -175,17 +182,26 @@
      small dot on white; a source is neutral; an atomic essay and whatever is
      lit take the terracotta. Ink is for a lit line past the first step. */
   --graph-board: var(--background);
+  /* The seven shades a writer can choose among in Settings, and which each
+     thing on the graph has until they do. */
+  --shade-terracotta: oklch(0.62 0.13 45);
+  --shade-amber: oklch(0.7 0.105 85);
+  --shade-green: oklch(0.66 0.09 170);
+  --shade-blue: oklch(0.63 0.085 250);
+  --shade-violet: oklch(0.6 0.12 295);
+  --shade-rose: oklch(0.63 0.11 330);
+  --shade-graphite: oklch(0.5 0 0);
   --graph-line: oklch(0.6 0 0);
   --graph-ink: oklch(0.36 0 0);
   --graph-accent: oklch(0.6 0.13 45);
-  --graph-idea: oklch(0.63 0.085 250);
-  --graph-question: oklch(0.63 0.11 330);
-  --graph-quote: oklch(0.66 0.09 170);
-  --graph-story: oklch(0.7 0.105 85);
-  --graph-experiment: oklch(0.6 0.12 295);
+  --graph-idea: var(--shade-blue);
+  --graph-question: var(--shade-rose);
+  --graph-quote: var(--shade-green);
+  --graph-story: var(--shade-amber);
+  --graph-experiment: var(--shade-violet);
   --graph-plain: oklch(0.72 0 0);
-  --graph-source: oklch(0.5 0 0);
-  --graph-essay: oklch(0.62 0.13 45);
+  --graph-source: var(--shade-graphite);
+  --graph-essay: var(--shade-terracotta);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
@@ -234,14 +250,14 @@
   --graph-line: oklch(0.62 0 0);
   --graph-ink: oklch(0.86 0 0);
   --graph-accent: oklch(0.72 0.12 45);
-  --graph-idea: oklch(0.72 0.085 250);
-  --graph-question: oklch(0.72 0.105 330);
-  --graph-quote: oklch(0.74 0.085 170);
-  --graph-story: oklch(0.78 0.1 85);
-  --graph-experiment: oklch(0.7 0.115 295);
+  --shade-terracotta: oklch(0.72 0.12 45);
+  --shade-amber: oklch(0.78 0.1 85);
+  --shade-green: oklch(0.74 0.085 170);
+  --shade-blue: oklch(0.72 0.085 250);
+  --shade-violet: oklch(0.7 0.115 295);
+  --shade-rose: oklch(0.72 0.105 330);
+  --shade-graphite: oklch(0.7 0 0);
   --graph-plain: oklch(0.6 0 0);
-  --graph-source: oklch(0.7 0 0);
-  --graph-essay: oklch(0.72 0.12 45);
   --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 15%);
   /* Light enough that a focus ring at half strength still shows on the page. */

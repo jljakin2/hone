@@ -10,5 +10,6 @@
 - **Home and Inbox** stand together above Library.
 - **A page older than the last save** shows the words that landed, and the tag just ticked, for 30 seconds; after that, typing on it is set aside, never saved over them (extends 0048).
 - **Not done:** an essay written in Hone (`/pieces`) has no tags or links in the database, so it keeps its own panels. An essay kept as a note has the new one.
-- **Rejected:** colours to set per kind in Settings (the shapes left the lists instead); a menu in place of the graph's touch hold, which moves a node.
+- **The graph's colours are set in Settings:** one for Source, Primitive and Atomic Essay, from seven shades that are tokens, with a reset. Kept on the device under the writer, as the theme is, so no table. A primitive's kinds have a colour each until it is given one.
+- **Rejected:** a free colour picker (a shade must read in light and dark); a menu in place of the graph's touch hold, which moves a node.
 - **From:** Productboard (table), Linear (group rows, display menu), Dovetail (selection bar), Spellbook (short menus), Front (tag picker), Bonsai (panel), Evernote (list beside the note).

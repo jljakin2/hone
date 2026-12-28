@@ -85,7 +85,7 @@ export function EssaySteps({
       {steps.map((step) => {
         const mark = step === reached && (
           <>
-            <span aria-hidden="true" className="absolute end-1 top-1/2 size-1 -translate-y-2 rounded-full bg-graph-essay" />
+            <span aria-hidden="true" className="absolute end-1 top-1/2 size-1 -translate-y-2 rounded-full bg-graph-accent" />
             <span className="sr-only">, where you left off</span>
           </>
         );

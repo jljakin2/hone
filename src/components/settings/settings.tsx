@@ -7,6 +7,7 @@ import { useId, useState, useSyncExternalStore, useTransition } from "react";
 
 import { useMac } from "@/components/command-menu/keys";
 import { keyGroups, RowKeys } from "@/components/command-menu/keys-panel";
+import { ColourChoice, ResetColours } from "@/components/settings/colour-choice";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { leave } from "@/lib/auth/leave";
@@ -78,7 +79,7 @@ function KeyGroup({ heading, rows, marks }: ReturnType<typeof keyGroups>[number]
  * right. Only what exists is here: nothing on this page is a setting that
  * does nothing.
  */
-export function Settings({ email, workspaceName }: { email: string; workspaceName: string }) {
+export function Settings({ email, workspaceName, user }: { email: string; workspaceName: string; user: string }) {
   const { theme, setTheme } = useTheme();
   // The server cannot know the theme kept on this device: the choice is marked once the page is in the browser.
   const inBrowser = useSyncExternalStore(never, () => true, () => false);
@@ -128,6 +129,21 @@ export function Settings({ email, workspaceName }: { email: string; workspaceNam
               </Button>
             ))}
           </div>
+        </Row>
+      </Section>
+
+      <Section title="Graph colours">
+        <Row label="Source" help="A square on the graph.">
+          <ColourChoice of="source" label="Source" user={user} />
+        </Row>
+        <Row label="Primitive" help="A dot. Each kind has a colour of its own, or all of them share one.">
+          <ColourChoice of="primitive" label="Primitive" user={user} />
+        </Row>
+        <Row label="Atomic Essay" help="A hexagon.">
+          <ColourChoice of="essay" label="Atomic Essay" user={user} />
+        </Row>
+        <Row label="Hone’s own colours" help="Your colours are kept for you on this device, as the theme is.">
+          <ResetColours user={user} />
         </Row>
       </Section>
 

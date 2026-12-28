@@ -10,7 +10,7 @@ export default async function SettingsPage() {
   const { claims, workspace } = await session();
   return (
     <Page type="document" title="Settings">
-      <Settings email={claims.email ?? ""} workspaceName={workspace?.name ?? ""} />
+      <Settings email={claims.email ?? ""} workspaceName={workspace?.name ?? ""} user={claims.sub} />
     </Page>
   );
 }

@@ -246,7 +246,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     page: (
       <Page type="document" title="Settings">
         <div inert aria-busy="true">
-          <Settings email="" workspaceName="" />
+          <Settings email="" workspaceName="" user="" />
         </div>
       </Page>
     ),

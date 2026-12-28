@@ -21,6 +21,10 @@ Every list of the library is a table: Sources, Primitives, Atomic Essays, Inbox,
 - **A right click,** or a held thumb, on a row, a tag, a place in the sidebar or a node of the graph opens its menu at the pointer. The "…" of the same thing holds the same actions.
 - **A plain list,** one line and its one fact, is for a narrow pane or a short list: the tags, the primitives with no links, what Home shows.
 
+## The graph's colours
+
+The marks of the three things are told apart by shape first: a square, a dot, a hexagon. Their colours are seven shades, each a token with a value for light and one for dark. Settings gives Source, Primitive and Atomic Essay a shade each, shown in the shape it will have, with one Reset; the graph and its legend follow at once. Shapes are not a setting. Nothing outside the graph and its marks takes these colours.
+
 ## Tags
 
 One column of every tag with how many things carry it, to search, and beside it what the picked one is on, by kind. Picking one of those reads it there, under the tag's name still, with Back to the rest and "Open" for its own page. In a window under 1024px and on a phone the pane takes the list's place, with a step back.
