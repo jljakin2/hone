@@ -361,7 +361,7 @@ function LinkCard({ url, preview }: { url: string; preview?: LinkPreview }) {
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className="flex min-w-0 flex-col gap-0.5 rounded-lg border bg-background px-3 py-2 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="flex min-w-0 flex-col gap-step-1 rounded-lg border bg-background px-3 py-2 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <span className="truncate text-xs text-muted-foreground">
         {preview?.siteName ?? address.hostname.replace(/^www\./, "")}

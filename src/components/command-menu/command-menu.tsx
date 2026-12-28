@@ -526,7 +526,7 @@ export function CommandMenu() {
           </div>
           <CommandList ref={list} className="max-h-none min-h-0 flex-1 md:h-[min(30rem,calc(100dvh-24vh-5.25rem))] md:flex-none">
             {nothing && settled && (
-              <div className="flex flex-col gap-0.5 px-3 pt-step-2 pb-step-1">
+              <div className="flex flex-col gap-step-1 px-step-3 pt-step-2 pb-step-1">
                 <p className="text-ui font-medium text-pretty wrap-anywhere">Nothing matches “{query}”</p>
                 <p className="text-caption text-pretty text-muted-foreground">Search reads names and first lines, then the words inside.</p>
               </div>
@@ -554,29 +554,29 @@ export function CommandMenu() {
                     </CommandItem>
                   ),
                 )}
-                {section.note && <p className="px-2 py-1.5 text-caption text-pretty text-muted-foreground">{section.note}</p>}
+                {section.note && <p className="px-2 py-step-2 text-caption text-pretty text-muted-foreground">{section.note}</p>}
               </CommandGroup>
             ))}
             {failed && (
-              <p role="alert" className="px-2 py-1.5 text-ui text-pretty text-muted-foreground">
+              <p role="alert" className="px-2 py-step-2 text-ui text-pretty text-muted-foreground">
                 Your library could not be read, so only commands are here. Close this and open it again to retry.
               </p>
             )}
-            {searching && !index && !failed && <p className="px-2 py-1.5 text-ui text-muted-foreground">Reading your library…</p>}
+            {searching && !index && !failed && <p className="px-2 py-step-2 text-ui text-muted-foreground">Reading your library…</p>}
           </CommandList>
           <p role="status" className="sr-only">
             {searching && settled ? (nothing ? `Nothing matches ${query}` : `${total.toLocaleString("en-GB")} found`) : ""}
           </p>
           <div aria-hidden="true" className="flex h-9 shrink-0 items-center gap-step-4 border-t px-step-3 text-caption text-muted-foreground max-md:hidden pointer-coarse:hidden">
             {rows.length > 1 && (
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-step-2">
                 <Kbd>↑</Kbd>
                 <Kbd>↓</Kbd>
                 Move
               </span>
             )}
             {current && (
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-step-2">
                 <Kbd>
                   <CornerDownLeftIcon />
                 </Kbd>
@@ -584,7 +584,7 @@ export function CommandMenu() {
               </span>
             )}
             {current && hrefOf(current) && (
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-step-2">
                 <Keys keys="Mod-↵" />
                 New tab
               </span>

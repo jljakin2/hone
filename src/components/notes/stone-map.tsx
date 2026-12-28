@@ -272,12 +272,12 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
         </div>
       </div>
       {/* Where the map does not fit, as in a phone's sheet: the same stones as an outline, each linked note with the notes one step beyond it under it. */}
-      <ul aria-label={nearLabel} className="flex flex-col gap-2.5 p-3 @min-[34.5rem]:hidden">
+      <ul aria-label={nearLabel} className="flex flex-col gap-step-3 p-step-3 @min-[34.5rem]:hidden">
         {[...stones.near, ...stones.essays].map((note, index) => {
           const near = index < stones.near.length;
           const beyond = stones.far.filter((far) => far.from[0] === note.id);
           return (
-            <li key={note.id} data-stone={`near-${note.id}`} className="flex flex-col items-start gap-1.5">
+            <li key={note.id} data-stone={`near-${note.id}`} className="flex flex-col items-start gap-step-2">
               <div className="flex w-full items-center">
                 {stone(note, near ? "near" : "essay", "right", true)}
               </div>
@@ -295,16 +295,16 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
         })}
       </ul>
       <div aria-hidden="true" className="flex gap-4 px-3 pb-2 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-step-2">
           <span className="w-4 border-t border-foreground/40" />
           Linked
         </span>
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-step-2">
           <span className="w-4 border-t border-dashed border-foreground/40" />
           One step further
         </span>
         {placed.essays.length > 0 && (
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-step-2">
             <span className="h-2.5 w-3 rounded-xs border border-s-2 border-s-foreground/60" />
             Atomic essay
           </span>

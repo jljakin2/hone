@@ -41,7 +41,7 @@ export const panelClass = "pointer-events-auto rounded-xl bg-popover text-popove
 // The buttons over the graph are bigger on a phone, for a thumb.
 type Size = "sm" | "tap";
 
-const rowClass = "flex min-h-8 cursor-pointer items-center gap-2.5 rounded-md px-2 py-1 hover:bg-muted max-sm:min-h-11";
+const rowClass = "flex min-h-8 cursor-pointer items-center gap-step-2 rounded-md px-step-2 py-step-1 hover:bg-muted max-sm:min-h-11";
 
 /**
  * The graph's layers and its key: each row is one sort of node, drawn as it is
@@ -110,7 +110,7 @@ export function LayersMenu({
           ))}
         </ul>
         <Separator />
-        <p id={id} className="px-2 pt-1.5 text-xs font-medium text-pretty text-muted-foreground">
+        <p id={id} className="px-step-2 pt-step-2 text-xs font-medium text-pretty text-muted-foreground">
           Keep at full strength
         </p>
         <RadioGroup aria-labelledby={id} value={filter ?? "everything"} onValueChange={(value) => onFilter(value === "everything" ? null : (value as Filter))} className="gap-0">
@@ -123,7 +123,7 @@ export function LayersMenu({
           ))}
         </RadioGroup>
         <Separator />
-        <div className="flex items-center justify-between px-2 pt-1.5">
+        <div className="flex items-center justify-between px-step-2 pt-step-2">
           <p className="text-xs font-medium text-muted-foreground">Display</p>
           {settings.some(({ key }) => display[key] !== usual[key]) && (
             <Button size="xs" variant="muted" onClick={() => onDisplay(usual)} className="-my-1 -me-1.5">
@@ -131,9 +131,9 @@ export function LayersMenu({
             </Button>
           )}
         </div>
-        <div className="flex flex-col gap-2.5 px-2 pt-1 pb-1.5">
+        <div className="flex flex-col gap-step-3 px-step-2 pt-step-1 pb-step-2">
           {settings.map(({ key, name, min, max }) => (
-            <div key={key} className="flex flex-col gap-1.5">
+            <div key={key} className="flex flex-col gap-step-2">
               <span id={`${id}-${key}`}>{name}</span>
               <Slider aria-labelledby={`${id}-${key}`} value={[display[key]]} min={min} max={max} step={0.05} onValueChange={(value) => onDisplay({ ...display, [key]: Array.isArray(value) ? value[0] : value })} />
             </div>
@@ -147,7 +147,7 @@ export function LayersMenu({
 /** The tag or the filter that is fading the rest, with how many items it keeps and a way to let it go. */
 export function FilterPill({ name, count, clear, onClear, size }: { name: string; count: number; clear: string; onClear: () => void; size: Size }) {
   return (
-    <p className={cn(panelClass, "flex min-h-10 min-w-0 shrink items-center gap-1.5 py-1 ps-3 pe-1 text-sm")}>
+    <p className={cn(panelClass, "flex min-h-10 min-w-0 shrink items-center gap-step-2 py-1 ps-3 pe-1 text-sm")}>
       <span className="truncate font-medium">{name}</span>
       <span className="text-muted-foreground tabular-nums">{count}</span>
       <Button size={size === "tap" ? "icon-tap" : "icon-sm"} variant="muted" aria-label={clear} onClick={onClear}>
@@ -196,7 +196,7 @@ export function ZoomPill({ percent, onZoom, onFit, size }: { percent: React.Ref<
 /** "Idea", "Book" or "Atomic essay", beside its mark. */
 export function KindLine({ item }: { item: PlacedItem }) {
   return (
-    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+    <p className="flex items-center gap-step-2 text-xs text-muted-foreground">
       <ShapeMark item={item} />
       {item.label}
     </p>
@@ -323,7 +323,7 @@ export function ItemCard({
       data-map-cover={floats ? "" : undefined}
       // It has the foot of a phone's screen: the dock steps away for it.
       data-hides-dock={floats ? "" : undefined}
-      className={cn("flex flex-col text-sm outline-none", floats && cn(panelClass, "overflow-hidden p-3.5 shadow-lg"), className)}
+      className={cn("flex flex-col text-sm outline-none", floats && cn(panelClass, "overflow-hidden p-step-4 shadow-lg"), className)}
     >
       {onClose && <SheetGrip onClose={onClose} />}
       <div className="flex shrink-0 items-center justify-between">
@@ -335,10 +335,10 @@ export function ItemCard({
         )}
       </div>
       {trail.length > 1 && (
-        <nav aria-label="Path walked" className="mt-2 flex flex-col items-start gap-1.5 border-b pb-2.5 text-xs">
-          <ol className="flex w-full min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
+        <nav aria-label="Path walked" className="mt-2 flex flex-col items-start gap-step-2 border-b pb-step-3 text-xs">
+          <ol className="flex w-full min-w-0 flex-wrap items-center gap-step-1">
             {trail.map((one, at) => (
-              <li key={one.id} className="flex min-w-0 items-center gap-0.5">
+              <li key={one.id} className="flex min-w-0 items-center gap-step-1">
                 {at > 0 && <ChevronRightIcon aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />}
                 {one === item ? (
                   <span aria-current="step" className="max-w-32 truncate font-medium">
@@ -357,12 +357,12 @@ export function ItemCard({
           </Button>
         </nav>
       )}
-      <h2 id="map-card-title" className="mt-1.5 line-clamp-4 shrink-0 text-base leading-snug font-semibold tracking-tight text-pretty wrap-anywhere">
+      <h2 id="map-card-title" className="mt-step-2 line-clamp-4 shrink-0 text-base leading-snug font-semibold tracking-tight text-pretty wrap-anywhere">
         {item.title}
       </h2>
       {/* What it is and the ways on from it scroll between its title and the two actions, which are always in reach. */}
-      <div className={cn("mt-3 flex flex-col border-t pb-3", floats && "-mx-3.5 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5")}>
-        <dl className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 pt-3">
+      <div className={cn("mt-3 flex flex-col border-t pb-3", floats && "-mx-step-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-step-4")}>
+        <dl className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-x-step-3 gap-y-1.5 pt-3">
           {item.shape !== "source" && (
             <div className="col-span-2 grid grid-cols-subgrid">
               <dt className="text-muted-foreground">{item.sources.length > 1 ? "Sources" : "Source"}</dt>
@@ -434,7 +434,7 @@ export function ItemCard({
           </div>
         )}
       </div>
-      <div className={cn("flex shrink-0 gap-1.5 border-t pt-3", floats && "-mx-3.5 px-3.5")}>
+      <div className={cn("flex shrink-0 gap-step-2 border-t pt-3", floats && "-mx-step-4 px-step-4")}>
         <Button size={size} onClick={onFocus} className="flex-1">
           Focus
         </Button>

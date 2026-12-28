@@ -105,7 +105,7 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
   return (
     <DeleteContext value={remove}>
       {error && (
-        <p role="alert" className="px-5 pt-4 text-sm text-destructive">
+        <p role="alert" className="px-step-4 pt-step-4 md:px-step-5 text-sm text-destructive">
           {error}
         </p>
       )}

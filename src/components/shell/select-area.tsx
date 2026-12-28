@@ -156,6 +156,9 @@ export function SelectArea({
   );
 }
 
+// Hidden, and never on a narrow screen or under a thumb, where nothing is pointed at and "Select" in a row's menu ticks the first.
+const untilTicking = "opacity-0 focus-within:opacity-100 group-hover/reveal:opacity-100 max-md:hidden [@media(hover:none)]:invisible";
+
 /** A row's own box: there on the row pointed at or holding the cursor, and on every row once one is ticked. */
 export function Tick({ item, className }: { item: RowItem; className?: string }) {
   const { ticked, tick } = useTicks();
@@ -164,7 +167,7 @@ export function Tick({ item, className }: { item: RowItem; className?: string })
     <span
       className={cn(
         "flex items-center",
-        !ticked.size && "opacity-0 focus-within:opacity-100 group-hover/reveal:opacity-100 [@media(hover:none)]:invisible",
+        !ticked.size && untilTicking,
         className,
       )}
       onPointerDownCapture={(event) => {
@@ -185,11 +188,11 @@ export function Tick({ item, className }: { item: RowItem; className?: string })
   );
 }
 
-/** The box over a table's rows: ticks every row on the list as it is searched and filtered now, and with all of them ticked, none. */
-export function TickAll() {
+/** The box over a table's rows, there as theirs are: ticks every row on the list as it is searched and filtered now, and with all of them ticked, none. */
+export function TickAll({ className }: { className?: string }) {
   const { ticked, all, tickAll } = useTicks();
   return (
-    <span className="flex items-center">
+    <span className={cn("flex items-center", !ticked.size && untilTicking, className)}>
       <Checkbox aria-label="Select all" title={all ? "Select none" : "Select all"} checked={all} indeterminate={ticked.size > 0 && !all} onCheckedChange={() => tickAll(!all)} />
     </span>
   );

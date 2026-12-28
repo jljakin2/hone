@@ -7,7 +7,7 @@ import { TagsManager } from "@/components/tags/tags-manager";
 import { kindPlurals, kinds, sourceTypeLabels } from "@/lib/notes/kinds";
 import { isUuid } from "@/lib/notes/note-input";
 import { getTagged, listTags, type MixedNote } from "@/lib/notes/queries";
-import { getOpenings } from "@/lib/pieces/queries";
+import { getCards } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
 import { listCountedTags } from "@/lib/tags/queries";
 import { visitTime } from "@/lib/visit";
@@ -33,15 +33,15 @@ export async function TagScreen({ params }: { params: Promise<{ id: string }> })
   if (!tagged) notFound();
 
   const { tag, notes } = tagged;
-  const words = cards ? await getOpenings(supabase, notes.flatMap((note) => (note.piece ? [] : [note.id]))) : null;
+  const read = cards ? await getCards(supabase, notes.flatMap((note) => (note.piece ? [] : [note.id]))) : null;
   const shelf = (note: MixedNote) => (note.inInbox ? "inbox" : (note.kind ?? "inbox"));
   const item = (note: MixedNote) => ({
     // Every row here has this tag; those it shows are the others.
     ...noteItem(note, note.sourceType ? sourceTypeLabels[note.sourceType].one : note.source),
     tags: note.tags.filter((one) => one.id !== tag.id),
-    cells: { source: note.source, kind: noteItem(note).kind, edited: note.updatedAt },
+    cells: { source: note.source || read?.get(note.id)?.source, kind: noteItem(note).kind, edited: note.updatedAt },
     // An essay written in Hone is its claim, which is its title.
-    words: note.piece ? null : words ? (words.get(note.id) ?? "") : undefined,
+    words: note.piece ? null : read ? (read.get(note.id)?.words ?? "") : undefined,
   });
   const sections: NoteSection[] = [
     ...[...kinds, "source" as const].map((kind) => ({ id: kind as string, label: kindPlurals[kind] })),

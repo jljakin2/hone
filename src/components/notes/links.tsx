@@ -114,7 +114,7 @@ export function Links({
         {shown.length > 0 && <span className="text-xs font-normal text-muted-foreground tabular-nums">{shown.length}</span>}
       </h3>
       {shown.length > 0 ? (
-        <ul aria-label="Linked primitives" className="-mx-2 flex flex-col">
+        <ul aria-label="Linked primitives" className="flex flex-col">
           {shown.map((note) => (
             <WithMenu
               key={note.id}
@@ -124,11 +124,11 @@ export function Links({
                 [{ id: "unlink", label: "Unlink", icon: <UnlinkIcon aria-hidden="true" />, removes: true, onSelect: () => void unlink(note) }],
               ]}
             >
-              <li data-moves="" className="group/reveal relative flex items-center rounded-md hover:bg-muted/60">
+              <li data-moves="" className="group/reveal relative -mx-step-2 flex items-center rounded-md hover:bg-muted/60 md:-mx-step-5">
                 <Link
                   href={`/notes/${note.id}`}
                   title={note.title}
-                  className="min-w-0 flex-1 truncate rounded-md py-1.5 ps-2 pe-9 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-2.5"
+                  className="min-w-0 flex-1 truncate rounded-md py-step-2 ps-step-2 pe-9 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-step-3 md:px-step-5"
                 >
                   {note.title}
                 </Link>
@@ -139,7 +139,7 @@ export function Links({
                   thumb
                   aria-label={`Unlink ${note.title}`}
                   onClick={() => unlink(note)}
-                  className="absolute end-1.5 max-md:size-8"
+                  className="absolute end-0 max-md:end-step-1 max-md:size-8"
                 >
                   <XIcon />
                 </Button>
@@ -188,7 +188,7 @@ export function Links({
                   ))}
                 </CommandGroup>
               ) : (
-                <p role="status" className="px-3 py-5 text-center text-sm text-muted-foreground">
+                <p role="status" className="px-step-3 py-step-5 text-center text-sm text-muted-foreground">
                   {emptyText()}
                 </p>
               )}

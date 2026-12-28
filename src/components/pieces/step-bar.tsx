@@ -18,7 +18,7 @@ const stepClass =
 export function StepBar({ pieceId, current }: { pieceId?: string; current: Step }) {
   return (
     <nav aria-label="Steps">
-      <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
+      <ol className="flex flex-wrap items-center gap-x-step-2 gap-y-step-1 text-sm">
         {steps.map((step, i) => (
             <Fragment key={step}>
               {i > 0 && (
@@ -26,7 +26,7 @@ export function StepBar({ pieceId, current }: { pieceId?: string; current: Step 
                   <ChevronRightIcon className="size-3.5" />
                 </li>
               )}
-              <li className="flex items-center gap-1.5">
+              <li className="flex items-center gap-step-2">
                 <span aria-hidden="true" className="text-xs text-muted-foreground tabular-nums">
                   {i + 1}
                 </span>

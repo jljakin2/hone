@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 
-import { cardsClass } from "@/components/shell/cards-skeleton";
+import { cardsClass, fewCardsClass, heldCardClass } from "@/components/shell/cards-skeleton";
 import { clickThrough, type DataTableProps, MoreButton } from "@/components/shell/data-table";
 import { type RowItem, useRowArea } from "@/components/shell/row-area";
 import { SelectArea, Tick, useTicks } from "@/components/shell/select-area";
 import { Card, CardContent, CardFooter, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { sidesGround } from "@/components/shell/sides";
 import { cn } from "@/lib/utils";
 
 /**
@@ -23,6 +24,7 @@ export function CardGrid({
   opening,
   pane = false,
   withoutSource = false,
+  few = false,
   onOpen,
   onRemove,
   removal,
@@ -30,6 +32,8 @@ export function CardGrid({
 }: Omit<DataTableProps, "now" | "table" | "onSort"> & {
   /** The headings say it. */
   withoutSource?: boolean;
+  /** A few cards on a page that is not their list: three across fill its column, and all are one height, so others can take their places and nothing moves. */
+  few?: boolean;
 }) {
   return (
     <SelectArea
@@ -47,6 +51,7 @@ export function CardGrid({
             <h2
               className={cn(
                 "sticky top-under-bar z-10 mb-step-4 flex h-11 items-end gap-step-2 border-b bg-background pb-step-2 text-ui font-medium",
+                sidesGround,
                 pane && "lg:top-0",
               )}
             >
@@ -54,11 +59,11 @@ export function CardGrid({
               <span className="text-caption font-normal text-muted-foreground tabular-nums">{section.items.length.toLocaleString("en-GB")}</span>
             </h2>
           )}
-          <ul className={cardsClass}>
+          <ul className={few ? fewCardsClass : cardsClass}>
             {section.items.map((item) => (
               // A set column, so a long source is cut at the card's edge and never widens it.
               <li key={item.id} className="grid min-w-0 grid-cols-1">
-                <ItemCard item={item} opening={opening === item.id} pickable={many !== undefined} withoutSource={withoutSource} />
+                <ItemCard item={item} opening={opening === item.id} pickable={many !== undefined} withoutSource={withoutSource} held={few} />
               </li>
             ))}
           </ul>
@@ -68,34 +73,33 @@ export function CardGrid({
   );
 }
 
-function ItemCard({ item, opening, pickable, withoutSource }: { item: RowItem; opening: boolean; pickable: boolean; withoutSource: boolean }) {
-  const { follow, held } = useRowArea();
+function ItemCard({ item, opening, pickable, withoutSource, held }: { item: RowItem; opening: boolean; pickable: boolean; withoutSource: boolean; held: boolean }) {
+  const { follow, held: menuOf } = useRowArea();
   const { ticked } = useTicks();
   const source = withoutSource ? null : item.cells?.source;
   return (
     <Card
       variant="item"
       data-row={item.id}
-      data-held={held === item.id || opening || undefined}
+      data-held={menuOf === item.id || opening || undefined}
       data-ticked={ticked.has(item.id) || undefined}
       aria-busy={opening || undefined}
-      className="group/reveal pointer-coarse:select-none"
+      className={cn("group/reveal pointer-coarse:select-none", held && heldCardClass)}
       onClick={clickThrough}
     >
-      <CardTitle className="flex items-start gap-step-2">
+      {/* On the card's corners, over none of its words, so nothing makes room for them. */}
+      {pickable && <Tick item={item} className="absolute -start-step-2 -top-step-2 z-1 rounded-sm bg-background" />}
+      <MoreButton item={item} variant="chip" className="absolute -end-step-1 -top-step-2 z-1 size-6" />
+      <CardTitle>
         <Link
           data-row-link=""
           href={item.href}
           onClick={(event) => follow(event, item.id)}
-          className="min-w-0 flex-1 text-pretty rounded-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          title={held ? item.title : undefined}
+          className={cn("text-pretty rounded-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring/60", held && "line-clamp-2")}
         >
           {item.title || <span className="text-muted-foreground">{item.untitled ?? "Untitled"}</span>}
         </Link>
-        {/* Their room is always kept, so a title breaks in the same place when they come. */}
-        <span className="-me-step-2 -mt-step-1 flex shrink-0 items-center gap-step-1">
-          {pickable && <Tick item={item} className={cn(!ticked.size && "max-md:hidden")} />}
-          <MoreButton item={item} />
-        </span>
       </CardTitle>
       {item.words !== null && item.words !== "" && (
         <CardContent>
@@ -105,7 +109,7 @@ function ItemCard({ item, opening, pickable, withoutSource }: { item: RowItem; o
               <Skeleton className="h-3.5 w-3/4" />
             </span>
           ) : (
-            <p className="line-clamp-8 text-pretty wrap-anywhere">{item.words}</p>
+            <p className={cn("text-pretty wrap-anywhere", held ? "line-clamp-4" : "line-clamp-8")}>{item.words}</p>
           )}
         </CardContent>
       )}
@@ -113,7 +117,7 @@ function ItemCard({ item, opening, pickable, withoutSource }: { item: RowItem; o
         <CardFooter className="flex flex-col gap-step-1">
           {source && <p className="truncate">{source}</p>}
           {item.tags && item.tags.length > 0 && (
-            <p className="line-clamp-2 wrap-anywhere">
+            <p className={cn("wrap-anywhere", held ? "line-clamp-1" : "line-clamp-2")}>
               {item.tags.map((tag, at) => (
                 <span key={tag.id}>
                   {at > 0 && ", "}
@@ -122,7 +126,7 @@ function ItemCard({ item, opening, pickable, withoutSource }: { item: RowItem; o
               ))}
             </p>
           )}
-          {item.note && <p className="empty:hidden">{item.note}</p>}
+          {item.note && <p className={cn("empty:hidden", held && "truncate")}>{item.note}</p>}
         </CardFooter>
       )}
     </Card>

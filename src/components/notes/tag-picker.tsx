@@ -57,11 +57,11 @@ export function TagPicker({
   return (
     <div className="flex flex-col gap-1">
       {/* On a phone the chips' rows stand a thumb apart (28px and 16px). */}
-      <div ref={line} className="flex flex-wrap items-center gap-1.5 max-md:gap-y-4">
+      <div ref={line} className="flex flex-wrap items-center gap-step-2 max-md:gap-y-4">
         {selected.length > 0 && (
           <ul ref={chips} aria-label="Tags" className="contents">
             {selected.map((tag, at) => (
-              <li key={tag.id} data-moves="" className="group/reveal relative flex max-w-full min-w-0 last:me-7.5 max-md:last:me-9.5">
+              <li key={tag.id} data-moves="" className="group/reveal relative flex max-w-full min-w-0 last:me-8 max-md:last:me-10">
                 <WithMenu
                   label={`More for ${tag.name}`}
                   groups={[
@@ -123,7 +123,7 @@ export function TagPicker({
           trigger={
             selected.length ? (
               // It takes no room of its own, in the room the last chip leaves for it: the two wrap together, and the + never starts a line alone.
-              <AddButton ref={adder} aria-describedby={error ? errorId : undefined} className="-ms-7.5 max-md:-ms-9.5" />
+              <AddButton ref={adder} aria-describedby={error ? errorId : undefined} className="-ms-8 max-md:-ms-10" />
             ) : (
               <Button ref={adder} variant="muted" size="xs" aria-describedby={error ? errorId : undefined} className="-mx-2 max-md:h-8">
                 <PlusIcon data-icon="inline-start" aria-hidden="true" />

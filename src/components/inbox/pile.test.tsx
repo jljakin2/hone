@@ -136,6 +136,8 @@ beforeEach(() => {
   uploadImage.mockResolvedValue({ image: { ...anImage, id: "img1" } });
   URL.createObjectURL = vi.fn(() => "blob:local");
   vi.stubGlobal("ResizeObserver", Observer);
+  // jsdom lays nothing out; the bar asks where the caret is.
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 });
 afterEach(() => {
   cleanup();

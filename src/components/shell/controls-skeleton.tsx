@@ -28,7 +28,7 @@ export function ControlsSkeleton({
         {display && (
           <Button variant="bar" size="bar-panel" disabled aria-hidden="true" className={display === "phone" ? "md:hidden" : undefined}>
             <SlidersHorizontalIcon strokeWidth={1.5} />
-            <span className="max-md:hidden">Display</span>
+            <span className="max-md:hidden @max-[46rem]/bar:hidden">Display</span>
           </Button>
         )}
         {children}

@@ -17,7 +17,7 @@ export function UsedIn({ essays }: { essays: EssayUsing[] }) {
           <li key={essay.id}>
             <Link
               href={`/pieces/${essay.id}`}
-              className="flex min-w-0 items-baseline justify-between gap-4 rounded-md px-2 py-1.5 outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-2.5"
+              className="flex min-w-0 items-baseline justify-between gap-4 rounded-md px-step-2 py-step-2 outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-step-3"
             >
               {essay.claim ? (
                 <span className="min-w-0 truncate" title={essay.claim}>

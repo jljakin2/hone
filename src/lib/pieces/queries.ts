@@ -1,11 +1,12 @@
 import { isKind, type Kind } from "@/lib/notes/kinds";
 import { excerptOf, noteLabel } from "@/lib/notes/label";
 import { type Tag, type TagRows, tagsOf } from "@/lib/notes/queries";
+import { sourceMax } from "@/lib/notes/note-input";
 import type { StoneNote } from "@/lib/notes/stones";
 import { everyPage } from "@/lib/supabase/every-page";
 import type { createClient } from "@/lib/supabase/server";
-import { withoutLinks } from "@/lib/vault/parse";
-import { splitScaffold, wordsOnly } from "@/lib/vault/scaffold";
+import { fits, sourceSectionOf, withoutLinks } from "@/lib/vault/parse";
+import { sourceAsKept, splitScaffold, wordsOnly } from "@/lib/vault/scaffold";
 
 import type { BoardArrow } from "./board-order";
 import type { Paragraph, Sentence } from "./sentences";
@@ -348,12 +349,27 @@ export function ownWords(note: NoteText): string {
 /** How a note's own words start, for a card or a line in a list. */
 export const noteOpening = (note: NoteText): string => excerptOf(ownWords(note));
 
-/** How each of these notes' own words start, by id, for its card. A note with no words has an empty one. */
-export async function getOpenings(supabase: Client, ids: string[]): Promise<Map<string, string>> {
+/**
+ * What a card says a note is from: its source, or where that is empty the
+ * first line of the text's Source section, which can hold several. A bare
+ * address names nothing, and prose too long for a source is not one.
+ */
+export function sourceOnCard(note: NoteText): string | null {
+  const kept = note.source?.trim();
+  if (kept) return kept;
+  const said = sourceAsKept(sourceSectionOf(note.body ?? "", Infinity)?.raw ?? "");
+  return /^<?https?:\/\/\S+$/i.test(said) ? null : fits(said, sourceMax);
+}
+
+/** What the card of a note shows: how its own words start, empty where it has none, and what it is from. */
+export type CardText = { words: string; source: string | null };
+
+/** The cards of these notes, by id. */
+export async function getCards(supabase: Client, ids: string[]): Promise<Map<string, CardText>> {
   // As many as an address holds at a time.
   const some = Array.from({ length: Math.ceil(ids.length / 100) }, (_, at) => ids.slice(at * 100, (at + 1) * 100));
   const read = await Promise.all(some.map((part) => getNoteTexts(supabase, part)));
-  return new Map(read.flat().map((note) => [note.id, noteOpening(note)]));
+  return new Map(read.flat().map((note) => [note.id, { words: noteOpening(note), source: sourceOnCard(note) }]));
 }
 
 /** The words of these notes, by id, to read beside the page. */

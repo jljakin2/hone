@@ -2,7 +2,7 @@
 
 - **Chosen:** every library list is a table, in one order of weight: page title, group, column name, row title, detail. Lists with facts after the title were tried first and left most of a wide screen empty. The coloured shapes stay in the graph. Dates are a column. The column a list is grouped by is left out.
 - **Rows are ticked** and tagged, untagged or deleted together, with one Undo that puts all of them back.
-- **One Display menu** groups, sorts and filters each list, hides its columns, and shows primitives as cards with their words, to compare side by side. Not taken: picture-led cards (Going, Canva).
+- **One Display menu** groups, sorts and filters each list, hides its columns, and shows primitives as cards with their words, to compare side by side. Not taken: picture-led cards (Going, Canva). Home shows its old notes as the same cards, as [Evernote Home](https://mobbin.com/screens/5bfbb597-a662-4249-ad15-45f5612a98c2) does; not [Dovetail](https://mobbin.com/screens/b8f54d5c-c35e-4eca-a2c9-7f715484e29d)'s coloured thumbnails.
 - **Real context menus** (shadcn's, on Base UI) on rows, tag chips, the sidebar and graph nodes. The "…" is a second way to the same actions.
 - **The model waits to be asked** on Not linked yet: "Suggest links" (S), or "Suggest as I go", off by default. Until then none is shown, kept ones included. Overrules 0058.
 - **The panel is open on a computer** until closed: local graph, tags, then links. The owner overruled the "words alone" of 0046. It opens by itself from 1280px, where it covers no words.

@@ -44,7 +44,7 @@ export function NoteFrame() {
       ) : (
         <div data-note-frame-title aria-hidden="true" className="h-[calc(var(--title-size)*1.15)] w-2/3 rounded-md bg-muted" />
       )}
-      <p className="mt-3 flex h-7 items-center gap-2.5 text-sm text-muted-foreground md:mt-4">
+      <p className="mt-3 flex h-7 items-center gap-x-step-3 text-sm text-muted-foreground md:mt-4">
         {!kept && <span aria-hidden="true" className="h-3 w-56 rounded-sm bg-muted" />}
         {kept && (
           <>
@@ -59,7 +59,7 @@ export function NoteFrame() {
         )}
       </p>
       {/* The tags' line. */}
-      <div aria-hidden="true" className="mt-2.5 flex h-6 items-center gap-1.5 max-md:h-8">
+      <div aria-hidden="true" className="mt-step-3 flex h-6 items-center gap-step-2 max-md:h-8">
         {!kept && (
           <>
             <span className="h-5 w-16 rounded-full bg-muted" />
@@ -68,12 +68,12 @@ export function NoteFrame() {
         )}
       </div>
       {kept ? (
-        <p className="mt-7 min-h-40 whitespace-pre-wrap md:mt-9">
+        <p className="mt-step-6 min-h-40 whitespace-pre-wrap">
           {splitScaffold(kept.body, { title: kept.title, source: kept.source, fromVault: true, shape: kept.scaffold }).visible}
         </p>
       ) : (
         // A heading and a paragraph where the words will be, at the words' own pitch.
-        <div aria-hidden="true" className="mt-7 flex min-h-40 flex-col md:mt-9">
+        <div aria-hidden="true" className="mt-step-6 flex min-h-40 flex-col">
           <span className="my-[0.35lh] h-[0.5lh] w-40 rounded-sm bg-muted" />
           {["w-full", "w-11/12", "w-2/3"].map((width) => (
             <span key={width} className={cn("my-[0.3lh] h-[0.4lh] rounded-sm bg-muted", width)} />

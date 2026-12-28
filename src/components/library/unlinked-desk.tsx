@@ -403,7 +403,7 @@ export function UnlinkedDesk({
             event.stopPropagation();
           }}
         >
-          <div className="flex h-bar shrink-0 items-center gap-step-1 border-b px-step-3">
+          <div className="flex h-bar shrink-0 items-center gap-step-1 border-b px-step-4">
             <Button variant="muted" size="bar" disabled={!previous} aria-label={unlinkedKeys.previous.label} aria-keyshortcuts="K ArrowUp" onClick={() => goTo(previous)}>
               <ArrowUpIcon aria-hidden="true" />
               <Kbd aria-hidden="true">K</Kbd>
@@ -427,7 +427,7 @@ export function UnlinkedDesk({
               <NoteWords row={row} />
             </div>
             <div className="h-2/5 shrink-0 overflow-y-auto overscroll-contain border-t py-step-3 2xl:h-auto 2xl:w-80 2xl:border-s 2xl:border-t-0 min-[100rem]:w-md">
-              <div className="mx-auto max-w-165 px-step-5 2xl:px-step-4">
+              <div className="mx-auto max-w-165 px-step-5">
                 <SuggestedLinks
                   key={shown}
                   inPage

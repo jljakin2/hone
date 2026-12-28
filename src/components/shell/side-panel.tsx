@@ -326,7 +326,7 @@ export function SidePanel({
       )}
     >
       <OpenIfLeftOpen name={name} atFirst={atFirst} />
-      <div className="flex h-bar shrink-0 items-center justify-between ps-step-4 pe-step-2">
+      <div className="flex h-bar shrink-0 items-center justify-between ps-step-5 pe-step-4">
         <h2 className="text-ui font-medium text-balance">{title}</h2>
         <Tooltip>
           <TooltipTrigger
@@ -348,7 +348,7 @@ export function SidePanel({
           </TooltipContent>
         </Tooltip>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-step-6 overflow-y-auto overscroll-contain px-step-4 pb-step-6">
+      <div className="flex min-h-0 flex-1 flex-col gap-step-6 overflow-y-auto overscroll-contain px-step-5 pb-step-6">
         {drawn && children}
       </div>
     </aside>

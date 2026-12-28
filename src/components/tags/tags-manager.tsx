@@ -13,6 +13,7 @@ import { Page } from "@/components/shell/page";
 import { BarStatus } from "@/components/shell/bar-status";
 import { linkActions, type MenuGroups } from "@/components/shell/menu";
 import { type RowItem, Rows } from "@/components/shell/row";
+import { rowSides } from "@/components/shell/sides";
 import { TagMenuContext } from "@/components/tags/tag-pane";
 import { deskClass, listPaneClass, unlinkedBody } from "@/components/library/unlinked-frame";
 import { NameField, NameNote } from "@/components/tags/name-field";
@@ -351,7 +352,7 @@ export function TagsManager({
           ) : (
             <div ref={list} className="flex w-full flex-col" onKeyDown={onRowKey}>
               {adding && (
-                <div className="relative -ms-step-2 flex h-touch items-center gap-step-2 rounded-md bg-accent ps-step-2 pe-step-2 ring-2 ring-ring/60 ring-inset md:h-row pointer-fine:-me-step-2">
+                <div className={cn("relative flex h-touch items-center gap-step-2 rounded-md bg-accent ring-2 ring-ring/60 ring-inset md:h-row", rowSides)}>
                   <NameField
                     inRow
                     label="Name the new tag"

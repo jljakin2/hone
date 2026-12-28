@@ -92,7 +92,7 @@
   /* The one details panel beside a page, read as var(--container-details) so
      the screen can set it. One width for every
      panel at a given screen: 24rem, and on a large screen (below, at 100rem)
-     37.5rem, the least that holds the stepping stones as a map. */
+     38rem, the least that holds the stepping stones as a map. */
   --container-details: 24rem;
 
   /* Type: six roles and no other size. text-caption for metadata, counts and
@@ -290,7 +290,7 @@
 
 @media (min-width: 100rem) {
   :root {
-    --container-details: 37.5rem;
+    --container-details: 38rem;
     --container-list: 80rem;
   }
 }
@@ -382,19 +382,22 @@
 }
 
 @utility essay-column {
-  max-width: 38.75rem;
-  padding-inline: 1.25rem;
+  max-width: 39.25rem;
+  padding-inline: var(--spacing-step-4);
+  @variant md {
+    padding-inline: var(--spacing-step-5);
+  }
   padding-top: var(--spacing-step-5);
   @container essay (min-width: 52rem) {
     padding-top: var(--spacing-step-7);
   }
   @container essay (min-width: 64rem) {
-    max-width: 41.25rem;
+    max-width: 41.75rem;
     --reading-size: 1.125rem;
     --reading-leading: 1.7;
   }
   @container essay (min-width: 90rem) {
-    max-width: 46.25rem;
+    max-width: 46.75rem;
     padding-top: 4rem;
     --reading-size: 1.25rem;
     --reading-leading: 1.65;

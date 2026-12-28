@@ -281,11 +281,11 @@ export function NoteEditor({
         role="group"
         aria-label={`About this ${thing}`}
         // On a phone the line wraps before any part of it is cut to a stub.
-        className="group/reveal mt-3 flex min-h-7 items-center gap-x-2.5 text-sm text-muted-foreground max-md:flex-wrap md:mt-4"
+        className="group/reveal mt-3 flex min-h-7 items-center gap-x-step-3 text-sm text-muted-foreground max-md:flex-wrap md:mt-4"
       >
         {isSource ? (
           // Its folder in the vault says what it is; there is nothing to pick.
-          <span className="inline-flex shrink-0 items-center gap-1.5">
+          <span className="inline-flex shrink-0 items-center gap-step-2">
             {note.sourceType ? sourceTypeLabels[note.sourceType].one : kindLabels.source}
           </span>
         ) : (
@@ -358,7 +358,7 @@ export function NoteEditor({
         </KeptAside>
       ))}
 
-      <div className="mt-2.5">
+      <div className="mt-step-3">
         <TagPicker
           noteId={id}
           noteTags={note.tags ?? []}
@@ -374,7 +374,7 @@ export function NoteEditor({
         onChange={(visible) => recut({ ...latestCut.current, visible })}
         placeholder={isSource ? "What this source is, and what you made of it" : "Write, or type / for a heading, a list or a task"}
         variant="bare"
-        className="mt-7 min-h-40 md:mt-9"
+        className="mt-step-6 min-h-40"
         images={images}
         links={linksAtOpen === undefined ? null : links}
         onOpenLink={(noteId, newTab) => {
