@@ -90,7 +90,7 @@ A step bar shows the four steps. The working claim stays pinned under it on ever
 
 **4. Write.** Three columns. Left: the points in order, from the board. Middle: a free page where the writer types normally. Putting the cursor in a sentence marks it and opens a box directly under it for a second try, with two buttons, keep first and keep second, and a link to that sentence's history. Right: the cards for the current point, with a button to open the stones.
 
-**The panel.** Every step opens with the panel a note has, from 1280px: the local graph (what the essay is linked to, then what it gathered), every tag to tick, and what it is linked to, with "Link a primitive…". Arrange's Order and Write's Outline take its place while they are open, and it is there again on the next step. The page makes room: the reading column steps aside, and the list and the board give it their side. Closing any of them leaves the page with none. A phone opens it from the "…" menu.
+**The panel.** Every step opens with the panel a note has, from 1280px: the local graph (what the essay is linked to, then what it gathered), every tag to tick, and what it is linked to, with "Link a primitive…". Arrange's Order and Write's Outline take its place while they are open, and it is there again on the next step. The page makes room: Ideas, Gather and Write share one centred column with one left edge, so changing step moves nothing sideways; the column stands in the middle of what the panel leaves, and narrows where that is less than its width. The board gives the panel its side. Closing any of them leaves the page with none. A phone opens it from the "…" menu.
 
 ## Known risks
 

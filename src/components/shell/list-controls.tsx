@@ -267,8 +267,9 @@ export function ListControls({
         </div>
       )}
       <BarStatus />
+      {/* Whole or not there: a bar too short for it leaves it out. */}
       {count && (
-        <span aria-live="polite" data-found="" className={cn(countClass, "order-2 min-w-0 truncate max-md:hidden", yields)}>
+        <span aria-live="polite" data-found="" className={cn(countClass, "order-2 shrink-0 max-md:hidden @max-[46rem]/bar:hidden")}>
           {count}
         </span>
       )}

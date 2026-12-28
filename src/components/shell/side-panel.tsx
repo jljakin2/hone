@@ -242,8 +242,8 @@ export function PanelPlace({ name, atFirst = false }: { name: string; atFirst?: 
  * The one details panel (decisions 0049 and 0060): what stands beside a
  * page. A note's local graph, tags and links, an essay's outline, the board's order. On a computer
  * it stands at the page's right edge, under the bar, and the page stays in
- * use beside it; the page's column steps aside (`details-open:`) and never
- * changes width. Its button in the bar or Cmd or Ctrl+Shift+\ opens and
+ * use beside it; the page's column steps aside (`details-open:`), and an
+ * essay's narrows where the room left is less than its width. Its button in the bar or Cmd or Ctrl+Shift+\ opens and
  * closes it, the key at once and without the slide; so does the × at its
  * head, and Escape with the cursor inside it, which puts the caret back in
  * the field on the page that last had it, or on the bar's button. Each panel stays as it was left, on this device. On a phone

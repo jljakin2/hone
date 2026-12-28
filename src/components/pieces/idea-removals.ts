@@ -7,8 +7,9 @@ import { toast } from "@/components/ui/toast";
  * and the paragraph under it go with it there, and nothing could bring those
  * back. The wait is kept outside the list, and its offer is a toast of its
  * own, so the Undo follows the writer through the essay's other steps and
- * nothing else said there takes its place. A page closed meanwhile keeps the
- * idea, which is the safe way round.
+ * nothing else said there takes its place. Leaving the page ends the wait: a
+ * removal still held is kept on this device and sent then, so a reload never
+ * brings an idea back.
  */
 export type Removal<Row> = {
   pieceId: string;
@@ -48,6 +49,21 @@ function takeBack() {
   back.reverse();
   if (restore) restore(back);
   else returned.push(...back);
+}
+
+/** The page is being left, or put away on a phone, which may never come back to it: every removal goes now. */
+function sendAll() {
+  const due = [...waiting.values()];
+  if (!due.length) return;
+  for (const one of due) clearTimeout(one.timer);
+  waiting.clear();
+  say();
+  for (const one of due) one.send();
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", sendAll);
+  document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && sendAll());
 }
 
 /** Holds a removal for `wait` milliseconds, then sends it; the bar offers it back meanwhile. */

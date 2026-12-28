@@ -183,7 +183,8 @@ export async function fileCapture(id: string, kind: string, rawTitle: string): P
 
 export type ShownImage = { id: string; path: string; url: string | null; width: number; height: number };
 
-type Upload = { path: string; type: string; bytes: number; width: number; height: number };
+/** An image as it is recorded: enough to record it again. */
+export type Upload = { path: string; type: string; bytes: number; width: number; height: number };
 
 const wholeSize = (value: number, max: number) => Number.isInteger(value) && value >= 1 && value <= max;
 
@@ -237,20 +238,30 @@ export async function recordImage(
   return { image: { id: recorded.data.id, path, url: signed.data?.signedUrl ?? null, width, height } };
 }
 
-/** Deletes an image's file and its record. */
-export async function removeImage(id: string): Promise<{ error?: string }> {
+/** Deletes an image's record, and hands it back so an undo can record it again. Its file stays until `dropImage`. */
+export async function removeImage(id: string): Promise<{ error?: string; removed?: Upload }> {
   if (!isUuid(id)) return { error: unexpected };
   const supabase = await signedInClient();
 
-  const image = await supabase.from("note_images").select("storage_path").eq("id", id).maybeSingle();
+  const image = await supabase
+    .from("note_images")
+    .delete()
+    .eq("id", id)
+    .select("storage_path, content_type, byte_size, width, height")
+    .maybeSingle();
   if (image.error || !image.data) return { error: unexpected };
-
-  const removed = await supabase.storage.from(imageBucket).remove([image.data.storage_path]);
-  if (removed.error) return { error: unexpected };
-  const { error } = await supabase.from("note_images").delete().eq("id", id).select("id");
-  if (error) return { error: unexpected };
   refreshCount();
-  return {};
+  const { storage_path: path, content_type: type, byte_size: bytes, width, height } = image.data;
+  return { removed: { path, type, bytes, width, height } };
+}
+
+/** Deletes the file of an image whose undo has run out, and only if nothing records it any more. */
+export async function dropImage(path: string): Promise<void> {
+  if (typeof path !== "string") return;
+  const supabase = await signedInClient();
+  const image = await supabase.from("note_images").select("id").eq("storage_path", path).limit(1);
+  if (image.error || image.data.length) return;
+  await supabase.storage.from(imageBucket).remove([path]);
 }
 
 /** A fresh address for an image whose signed one has run out. */

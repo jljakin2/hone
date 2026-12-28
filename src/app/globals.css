@@ -350,21 +350,10 @@
   }
 }
 
-/* An essay's page, on Ideas and on Write: one centred column at the measure a
+/* An essay's page, on Ideas, Gather and Write: one centred column at the measure a
    note's page uses, read from the room the page has, not from the window.
    620px at 17px; from 64rem of page, 18px; from 90rem (a 2000px screen with
    the sidebar open), 700px of words at 20px. */
-/* Where an essay's step starts under the bar when it is a list, not the column: the same line the column starts on. */
-@utility essay-top {
-  padding-top: var(--spacing-step-5);
-  @container essay (min-width: 52rem) {
-    padding-top: var(--spacing-step-7);
-  }
-  @container essay (min-width: 90rem) {
-    padding-top: 4rem;
-  }
-}
-
 /* Cards in a list's column, two to five across by the room there is. A share of
    the width is a part of a pixel, so each is cut to whole ones and the last
    takes what is left: both edges are the column's. Rows are one height. */
@@ -393,7 +382,8 @@
 }
 
 @utility essay-column {
-  max-width: 39.25rem;
+  --essay-column: 39.25rem;
+  max-width: var(--essay-column);
   padding-inline: var(--spacing-step-4);
   @variant md {
     padding-inline: var(--spacing-step-5);
@@ -403,12 +393,12 @@
     padding-top: var(--spacing-step-7);
   }
   @container essay (min-width: 64rem) {
-    max-width: 41.75rem;
+    --essay-column: 41.75rem;
     --reading-size: 1.125rem;
     --reading-leading: 1.7;
   }
   @container essay (min-width: 90rem) {
-    max-width: 46.75rem;
+    --essay-column: 46.75rem;
     padding-top: 4rem;
     --reading-size: 1.25rem;
     --reading-leading: 1.65;
@@ -423,11 +413,15 @@ html[data-details]:not([data-details="essay"]) [data-side-panel="essay"] {
 }
 
 /* The column beside an open panel, which stands var(--container-details) wide at the page's right
-   edge: the column stands in the middle of what the panel leaves, as a note's does,
-   further aside where the two would meet, and never past the page's left edge. A phone's panel is a drawer over the page. */
+   edge: the column stands in the middle of what the panel leaves, and is no wider than that, so its
+   margins are equal at every width. A page too narrow to leave a column's worth (20rem) stays as it is,
+   under the panel. A phone's panel is a drawer over the page. */
 @utility beside-panel {
   @variant md {
-    translate: max(calc((100% - 100cqw) / 2), min(calc(var(--container-details) / -2), calc((100cqw - 100%) / 2 - var(--container-details)))) 0;
+    @container essay (min-width: 44rem) {
+      max-width: min(var(--essay-column), calc(100cqw - var(--container-details)));
+      translate: calc(var(--container-details) / -2) 0;
+    }
   }
 }
 

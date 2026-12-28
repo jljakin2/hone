@@ -50,9 +50,9 @@ const oneLine = (value: string) => value.replace(/[\r\n]+/g, " ");
  * waits beside it.
  *
  * An idea taken out leaves the screen at once and the list that is kept and
- * sent still holds it while the bar offers it back (see idea-removals): there
- * is nothing unsent in a removal that waits, and a page closed meanwhile keeps
- * the idea.
+ * sent still holds it while the bar offers it back (see idea-removals), so its
+ * card, arrows and paragraph are there to come back to. Leaving the page
+ * keeps and sends the list without it at once.
  */
 export function IdeasList({
   pieceId,
