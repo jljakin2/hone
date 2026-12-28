@@ -74,6 +74,9 @@ export function focusListSearch() {
   return focusField !== null;
 }
 
+// In a bar short of room, out of the way of what the bar says (a delete's Undo) until that is gone.
+const yields = "@max-[46rem]/bar:group-has-data-said/bar:hidden";
+
 /**
  * The page's views, as tabs at the start of the bar: the ways of looking
  * at the list. Each is a link, so a view has
@@ -93,7 +96,7 @@ export function ListViews({
 }) {
   const current = query[views.key] ?? "";
   return (
-    <nav aria-label={views.label} className="flex shrink-0 items-center gap-step-1 max-md:hidden">
+    <nav aria-label={views.label} className={cn("flex shrink-0 items-center gap-step-1 max-md:hidden", yields)}>
       {views.choices.map((view, at) => {
         const here = at === 0 ? !current : current === view.value;
         const change = { [views.key]: at === 0 ? undefined : view.value };
@@ -190,11 +193,8 @@ export function ListControls({
       ...(group ? { [group.key]: undefined } : {}),
     });
   };
-  const count = found && narrowed && (
-    <span aria-live="polite" data-found="" className="shrink-0 px-step-1 text-caption whitespace-nowrap text-muted-foreground tabular-nums">
-      <Found {...found} />
-    </span>
-  );
+  const count = found && narrowed && <Found {...found} />;
+  const countClass = "px-step-1 text-caption whitespace-nowrap text-muted-foreground tabular-nums";
 
   function type(next: string) {
     setText(next);
@@ -248,7 +248,7 @@ export function ListControls({
     <>
       {/* What the list is narrowed to grows rightward into the bar's free middle, so setting a filter moves nothing else. */}
       {set.length > 0 && (
-        <div className="ms-step-2 flex min-w-0 items-center gap-step-1 overflow-hidden max-md:hidden">
+        <div className="ms-step-2 flex min-w-0 items-center gap-step-1 overflow-hidden max-md:hidden @max-[46rem]/bar:hidden">
           {set.map(({ filter, choice }) => (
             <Button
               key={filter.key}
@@ -267,8 +267,12 @@ export function ListControls({
         </div>
       )}
       <BarStatus />
+      {count && (
+        <span aria-live="polite" data-found="" className={cn(countClass, "min-w-0 truncate max-md:hidden", yields)}>
+          {count}
+        </span>
+      )}
       <div className="flex min-w-0 shrink-0 items-center gap-step-1">
-      {count && <span className="max-md:hidden">{count}</span>}
       {search && (
         <>
           <form
@@ -335,7 +339,11 @@ export function ListControls({
                 /
               </Kbd>
             )}
-            {count && <span className="md:hidden">{count}</span>}
+            {count && (
+              <span aria-live="polite" data-found="" className={cn(countClass, "shrink-0 md:hidden")}>
+                {count}
+              </span>
+            )}
             <Button
               type="button"
               variant="ghost"
@@ -407,7 +415,7 @@ export function DisplayMenu({
   columns?: { list: string; columns: TableColumn[] };
   cards?: boolean;
   filters?: ListFilter[];
-  /** Whether a filter is set, which a dot says on a phone. */
+  /** Whether a filter is set, which a dot says where the bar has no room to name it. */
   narrowed?: boolean;
   onChange: (change: ListQuery) => void;
   /** Puts everything back as it was. Left out when nothing has been changed. */
@@ -432,8 +440,8 @@ export function DisplayMenu({
       <DropdownMenu open={menu.open} onOpenChange={menu.setOpen} onOpenChangeComplete={(open) => !open && menu.settle()}>
         <DropdownMenuTrigger render={<Button ref={button} variant="bar" size="bar-panel" aria-label="Display" className="relative" />}>
           <SlidersHorizontalIcon aria-hidden="true" strokeWidth={1.5} />
-          <span className="max-md:hidden">Display</span>
-          {narrowed && <span aria-hidden="true" className="absolute end-step-2 top-step-2 size-1.5 rounded-full bg-foreground md:hidden" />}
+          <span className="max-md:hidden @max-[46rem]/bar:hidden">Display</span>
+          {narrowed && <span aria-hidden="true" className="absolute end-step-2 top-step-2 size-1.5 rounded-full bg-foreground md:@min-[46rem]/bar:hidden" />}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
           {(views || group || sort || columns) && (
@@ -655,7 +663,7 @@ function FilterCombobox({
   );
 }
 
-/** The page's one primary action: filled, with its key. On a phone, its icon alone. */
+/** The page's one primary action: filled, with its key. On a phone and in a bar short of room, its icon alone. */
 export function BarAction({
   label,
   icon,
@@ -675,9 +683,9 @@ export function BarAction({
   return (
     <Button variant="action" size="bar-action" aria-label={label} aria-keyshortcuts={keys} className={cn("md:ms-step-1", docked && "max-md:hidden")} {...props}>
       {icon}
-      <span className={tight ? "max-lg:hidden" : "max-md:hidden"}>{label}</span>
+      <span className={tight ? "max-lg:hidden" : "max-md:hidden @max-[46rem]/bar:hidden"}>{label}</span>
       {keys && (
-        <Kbd aria-hidden="true" tone="primary" className="ms-step-1 max-md:hidden">
+        <Kbd aria-hidden="true" tone="primary" className="ms-step-1 max-md:hidden @max-[46rem]/bar:hidden">
           {keys}
         </Kbd>
       )}

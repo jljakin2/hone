@@ -99,6 +99,7 @@ export function BarStatus() {
 function Line({ status }: { status: Status }) {
   return (
     <p
+      data-said=""
       role={status.tone === "error" ? "alert" : "status"}
       className={
         status.tone === "error"

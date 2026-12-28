@@ -48,6 +48,20 @@ const alignOf = (column: TableColumn) => (column.as === "count" || column.as ===
 /** A box to tick stands outside the words, in the page's margin. A phone has none: it is there only while rows are ticked, in room they make. */
 const inMargin = "absolute inset-y-0 md:end-full md:w-step-5 max-md:start-0";
 
+// A column closed for want of room is still a pixel wide, as the "…" column is under a pointer: a fixed table reads none
+// as "share what is left". The last words of a row run on over the pixels after them, to end where the page does.
+const reach = "relative z-1 block md:pointer-fine:me-(--past) md:pointer-fine:@max-[52rem]:me-(--past-medium) md:pointer-fine:@max-lg:me-(--past-narrow)";
+
+/** How far the words of the column at `at` run on, in a wide table and in a folded one. The title is at -1. */
+function past(columns: TableColumn[], at: number): React.CSSProperties {
+  const px = (last: number) => `${last === at ? at - columns.length : 0}px`;
+  return {
+    "--past": px(columns.length - 1),
+    "--past-medium": px(columns.findLastIndex((column) => foldOf(column) === "narrow")),
+    "--past-narrow": px(-1),
+  } as React.CSSProperties;
+}
+
 const titleColumn: TableColumn = { id: "title", label: "Title", sort: "title" };
 
 /** What a row says under its title where there is no room for columns. */
@@ -132,9 +146,11 @@ function Body({
       </colgroup>
       <TableHeader className="@max-lg:hidden">
         <TableRow variant="still" className="group/reveal">
-          {[titleColumn, ...columns].map((column) => (
+          {[titleColumn, ...columns].map((column, at) => (
             <ColumnHead
               key={column.id}
+              // Each stands over the next, which has a ground of its own and would cover the end of its name.
+              style={{ ...past(columns, at - 1), zIndex: 10 + columns.length + 1 - at }}
               column={column}
               sorting={table.sorting}
               onSort={onSort}
@@ -183,6 +199,7 @@ function ColumnHead({
   pad,
   tick,
   className,
+  style,
 }: {
   column: TableColumn;
   sorting: TableSpec["sorting"];
@@ -191,14 +208,15 @@ function ColumnHead({
   /** The box over the rows' own. */
   tick?: React.ReactNode;
   className?: string;
+  style: React.CSSProperties;
 }) {
   const align = alignOf(column);
   const fold = column === titleColumn ? "never" : foldOf(column);
   if (!sorting || !column.sort) {
     return (
-      <TableHead variant="column" scope="col" textAlign={align} fold={fold} pad={pad} className={className}>
+      <TableHead variant="column" scope="col" textAlign={align} fold={fold} pad={pad} className={className} style={style}>
         {tick}
-        <span>{column.label}</span>
+        <span className={reach}>{column.label}</span>
       </TableHead>
     );
   }
@@ -218,9 +236,9 @@ function ColumnHead({
   // Its words stand over the column's, so the button's own room is taken back at that side.
   const shape = align === "end" ? "-me-step-2 flex-row-reverse" : "-ms-step-2";
   return (
-    <TableHead variant="column" scope="col" textAlign={align} fold={fold} pad={pad} aria-sort={on ? (falling ? "descending" : "ascending") : undefined} className={className}>
+    <TableHead variant="column" scope="col" textAlign={align} fold={fold} pad={pad} aria-sort={on ? (falling ? "descending" : "ascending") : undefined} className={className} style={style}>
       {tick}
-      <span>
+      <span className={reach}>
         {onSort ? (
           <Button type="button" variant="sort" size="xs" data-on={on || undefined} className={shape} onClick={() => onSort(change)}>
             {words}
@@ -289,9 +307,9 @@ function ItemRow({ item, columns, now, opening, pickable }: { item: RowItem; col
       className="group/reveal pointer-coarse:select-none"
       onClick={clickThrough}
     >
-      <TableCell size="item" tone="title" pad={ticked.size ? "ticking" : "none"}>
+      <TableCell size="item" tone="title" pad={ticked.size ? "ticking" : "none"} style={past(columns, -1)}>
         {pickable && <Tick item={item} className={inMargin} />}
-        <span className="flex min-w-0 items-center gap-step-3 @max-lg:pt-step-2">
+        <span className={cn(reach, "flex min-w-0 items-center gap-step-3 @max-lg:pt-step-2")}>
           <Link
             data-row-link=""
             href={item.href}
@@ -303,13 +321,15 @@ function ItemRow({ item, columns, now, opening, pickable }: { item: RowItem; col
           </Link>
           {item.note && <span className="min-w-0 shrink-0 text-caption text-muted-foreground empty:hidden">{item.note}</span>}
         </span>
-        <span suppressHydrationWarning className="block min-h-4 truncate pb-step-2 text-caption text-muted-foreground tabular-nums @lg:hidden">
+        <span suppressHydrationWarning className={cn(reach, "min-h-4 truncate pb-step-2 text-caption text-muted-foreground tabular-nums @lg:hidden")}>
           {under}
         </span>
       </TableCell>
-      {columns.map((column) => (
-        <TableCell key={column.id} size="item" tone="detail" textAlign={alignOf(column)} fold={foldOf(column)} pad="before">
-          <Detail column={column} item={item} now={now} />
+      {columns.map((column, at) => (
+        <TableCell key={column.id} size="item" tone="detail" textAlign={alignOf(column)} fold={foldOf(column)} pad="before" style={past(columns, at)}>
+          <span className={reach}>
+            <Detail column={column} item={item} now={now} />
+          </span>
         </TableCell>
       ))}
       <TableCell size="item" tone="detail" textAlign="end" pad="none">

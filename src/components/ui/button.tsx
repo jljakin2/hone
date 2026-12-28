@@ -41,7 +41,7 @@ const buttonVariants = cva(
         row:
           "text-muted-foreground hover:bg-background hover:text-foreground aria-expanded:bg-background aria-expanded:text-foreground",
         // A column's name, which sorts its table: the header's own quiet words, plainer still until pointed at or in use.
-        sort: "font-normal text-muted-foreground hover:bg-muted hover:text-foreground data-on:text-foreground",
+        sort: "border-0 font-normal text-muted-foreground hover:bg-muted hover:text-foreground data-on:text-foreground",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
@@ -76,8 +76,8 @@ const buttonVariants = cva(
         "bar-tab": "h-control gap-step-1 px-step-2 text-ui max-md:h-touch max-md:px-step-1 max-md:min-w-touch",
         // A quiet control in the bar with its name beside its icon: the icon alone, a thumb wide, on a phone.
         "bar-panel": "h-control gap-step-1 px-step-2 text-ui max-md:size-touch max-md:px-0 [&_svg:not([class*='size-'])]:size-4",
-        // The bar's one primary action: its icon alone on a phone.
-        "bar-action": "h-control gap-step-1 px-step-2 text-ui max-md:size-touch max-md:px-0 md:has-[kbd]:pe-step-1",
+        // The bar's one primary action: its icon alone on a phone, and in a bar as short of room as a small window's beside the sidebar.
+        "bar-action": "h-control gap-step-1 px-step-2 text-ui max-md:size-touch max-md:px-0 md:has-[kbd]:pe-step-1 @max-[46rem]/bar:has-[kbd]:pe-step-2",
         // An icon in the page's bar: a thumb's 44px on a phone, the control height on a computer.
         "icon-bar": "size-touch md:size-control",
         icon: "size-8",

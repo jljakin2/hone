@@ -81,6 +81,8 @@ export function PageBar({
   spread?: boolean;
 }) {
   const Title = heading ? "h1" : "p";
+  // A list's bar is full of its controls: a sentence about the save is a row under them at any width, as on a phone.
+  const full = !spread && title === undefined;
   return (
     <header
       data-page-bar=""
@@ -89,9 +91,12 @@ export function PageBar({
         // Under a phone's notch the bar's ground runs to the top of the screen and its row starts below it.
         "sticky top-0 z-20 flex shrink-0 border-b bg-background pt-(--safe-top)",
         // A phone's bar has no room for a sentence about the save on any page: it grows by a row for one, as an essay's does.
+        // `bar` is measured by its own width, not the window's: beside the sidebar it is shorter, and its controls close up.
         spread
           ? "flex-col contain-inline-size"
-          : "h-[calc(var(--spacing-bar)+var(--safe-top))] items-center max-md:h-auto max-md:flex-col max-md:items-stretch",
+          : full
+            ? "group/bar @container/bar flex-col"
+            : "h-[calc(var(--spacing-bar)+var(--safe-top))] items-center max-md:h-auto max-md:flex-col max-md:items-stretch",
       )}
     >
       <div className="absolute start-0 top-(--safe-top) z-10 flex h-bar items-center md:start-step-2">
@@ -103,7 +108,7 @@ export function PageBar({
         className={cn(
           "relative flex min-w-0 items-center gap-step-2 pe-step-2",
           // The bar is 3rem with its line on every page: here the line is the header's, under this row.
-          spread ? "-mb-px h-bar w-full shrink-0 ps-11 md:pe-step-3" : "h-full max-md:-mb-px max-md:h-bar max-md:shrink-0",
+          spread ? "-mb-px h-bar w-full shrink-0 ps-11 md:pe-step-3" : full ? "-mb-px h-bar shrink-0" : "h-full max-md:-mb-px max-md:h-bar max-md:shrink-0",
           spread ? "" : type === "canvas" ? cn("w-full", clearOfToggle) : cn(listColumn, wordsInset, "md:pe-step-5"),
         )}
       >
@@ -135,7 +140,7 @@ export function PageBar({
             {status && <BarStatus />}
             {children}
             {/* Whether the writer's words are saved, said in one place on every page. */}
-            <SaveStatus />
+            <SaveStatus compact={full} />
           </>
         )}
         {end && (
@@ -148,7 +153,7 @@ export function PageBar({
       <div
         className={cn(
           "grid grid-rows-[0fr] transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none has-[[data-line]]:grid-rows-[1fr]",
-          !spread && "md:hidden",
+          !spread && !full && "md:hidden",
         )}
       >
         <div data-save-line="" className="min-h-0 overflow-hidden" />
