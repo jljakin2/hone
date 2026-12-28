@@ -10,6 +10,7 @@ import { primitiveKinds } from "./kinds";
 import { firstLine, noteLabel } from "./label";
 import { isUuid, parseTagName, titleMax, titlePattern } from "./note-input";
 import { getLinkedNotes, listTags, resolveNoteLinks, type Tag } from "./queries";
+import { readSnapshots } from "./snapshot";
 import type { StoneNote } from "./stones";
 import { tagNamed } from "./tag-named";
 
@@ -22,6 +23,25 @@ function refreshNotes() {
 /** What a deleted note took with it, handed back so an undo can put it all back. */
 export type DeletedNote = { snapshot: Json; images: string[] };
 
+/** The image files a snapshot names. */
+function imagesIn(snapshot: Json): string[] {
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot) || !Array.isArray(snapshot.images)) return [];
+  return snapshot.images.flatMap((image) =>
+    image && typeof image === "object" && !Array.isArray(image) && typeof image.storage_path === "string" ? [image.storage_path] : [],
+  );
+}
+
+/**
+ * Reads what deleting these notes would hand back, for the page to keep before
+ * it asks for the delete: an answer that never arrives then takes nothing with
+ * it. Notes that are not there are left out.
+ */
+export async function readNotes(ids: string[]): Promise<{ id: string; note: DeletedNote }[]> {
+  if (!Array.isArray(ids) || ids.length > askMax || !ids.every(isUuid)) throw new Error("Not a list of notes.");
+  const read = await readSnapshots(await signedInClient(), ids.map((id) => id.toLowerCase()));
+  return read.map(({ id, snapshot }) => ({ id, note: { snapshot, images: imagesIn(snapshot) } }));
+}
+
 /**
  * Deletes a note in one step, with its tags, links and place in any piece,
  * and hands back what went (decision 0016). Its image files stay until the
@@ -33,15 +53,7 @@ export async function deleteNote(id: string): Promise<{ error?: string; deleted?
   const supabase = await signedInClient();
   const { data, error } = await supabase.rpc("delete_note", { note: id.toLowerCase() });
   if (error || !data) return { error: "That didn't delete. Try again." };
-  const images =
-    typeof data === "object" && !Array.isArray(data) && Array.isArray(data.images)
-      ? data.images.flatMap((image) =>
-          image && typeof image === "object" && !Array.isArray(image) && typeof image.storage_path === "string"
-            ? [image.storage_path]
-            : [],
-        )
-      : [];
-  return { deleted: { snapshot: data, images } };
+  return { deleted: { snapshot: data, images: imagesIn(data) } };
 }
 
 // More than a page asks for at once, so one request cannot run without end.

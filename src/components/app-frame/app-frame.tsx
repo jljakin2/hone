@@ -71,7 +71,9 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
           <FrameCapture>{children}</FrameCapture>
         </Suspense>
         {/* A deleted note's toast, with its Undo, at the foot of whatever page the writer is back on. */}
-        <NoteToasts />
+        <Suspense fallback={null}>
+          <NoteToasts />
+        </Suspense>
       </SidebarInset>
       <DoneMoment />
       <CommandMenu />

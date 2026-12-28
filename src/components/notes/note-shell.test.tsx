@@ -6,11 +6,15 @@ import { openScope } from "@/lib/kept-store";
 
 const replace = vi.fn();
 const push = vi.fn();
-const deleteNote = vi.fn();
-const restoreNote = vi.fn();
+const refresh = vi.fn();
+const readNotes = vi.fn();
+const deleteNotes = vi.fn();
+const restoreNotes = vi.fn();
+const notesHere = vi.fn();
 const dropNoteImages = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push }) }));
-vi.mock("@/lib/notes/actions", () => ({ deleteNote, restoreNote, dropNoteImages }));
+const router = { replace, push, refresh };
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => router }));
+vi.mock("@/lib/notes/actions", () => ({ readNotes, deleteNotes, restoreNotes, notesHere, dropNoteImages }));
 
 const { NoteShell, undoFor, useDeleteNote } = await import("./note-shell");
 const { NoteToasts } = await import("./note-delete");
@@ -44,8 +48,12 @@ beforeEach(() => {
   fetchMock.mockReset();
   fetchMock.mockResolvedValue(Response.json({}));
   vi.stubGlobal("fetch", fetchMock);
-  deleteNote.mockResolvedValue({ deleted: { snapshot: { note: { id } }, images: ["w1/n/a.png"] } });
-  restoreNote.mockResolvedValue({});
+  sessionStorage.clear();
+  const taken = [{ id, note: { snapshot: { note: { id } }, images: ["w1/n/a.png"] } }];
+  readNotes.mockReset().mockResolvedValue(taken);
+  deleteNotes.mockReset().mockResolvedValue({ deleted: taken });
+  restoreNotes.mockReset().mockResolvedValue({ restored: 1 });
+  notesHere.mockReset().mockResolvedValue([]);
   replace.mockReset();
   push.mockReset();
   dropNoteImages.mockReset();
@@ -69,7 +77,7 @@ describe("deleting a note", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^Undo/ }));
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(restoreNote).toHaveBeenCalledWith({ note: { id } });
+    expect(restoreNotes).toHaveBeenCalledWith([{ note: { id } }]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).fields).toEqual(unsaved);
     expect(push).toHaveBeenCalledWith(`/notes/${id}`);
@@ -81,12 +89,12 @@ describe("deleting a note", () => {
     fireEvent.click(screen.getByText("Delete"));
     await act(() => vi.advanceTimersByTimeAsync(undoFor + 1000));
     expect(dropNoteImages).toHaveBeenCalledWith(id, ["w1/n/a.png"]);
-    expect(restoreNote).not.toHaveBeenCalled();
+    expect(restoreNotes).not.toHaveBeenCalled();
   });
 
   it("an undo the server refuses says so and is offered again, with the words still to send", async () => {
     noteStore.keep(id, unsaved);
-    restoreNote.mockResolvedValueOnce({ error: "That didn't come back. Try again." });
+    restoreNotes.mockResolvedValueOnce({ restored: 0 });
     renderShell();
     fireEvent.click(screen.getByText("Delete"));
     await act(() => vi.advanceTimersByTimeAsync(0));
@@ -102,8 +110,31 @@ describe("deleting a note", () => {
     expect(push).toHaveBeenCalledWith(`/notes/${id}`);
   });
 
+  // The undo was pressed, the page reloaded before the restore was sent, and what was deleted had been kept in memory alone.
+  it("an undo cut off by a reload is finished by the page that opens next", async () => {
+    renderShell();
+    fireEvent.click(screen.getByText("Delete"));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    restoreNotes.mockReturnValueOnce(new Promise(() => {}));
+    fireEvent.click(screen.getByRole("button", { name: /^Undo/ }));
+    const kept = { ...sessionStorage };
+    cleanup();
+    vi.resetModules();
+    restoreNotes.mockClear();
+    for (const [key, value] of Object.entries(kept)) sessionStorage.setItem(key, value as string);
+
+    (await import("@/lib/kept-store")).openScope("u1:w1");
+    const { NoteToasts: After } = await import("./note-delete");
+    render(<After />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(restoreNotes).toHaveBeenCalledWith([{ note: { id } }]);
+    expect(refresh).toHaveBeenCalled();
+    expect(Object.keys(sessionStorage)).toEqual([]);
+  });
+
   it("a delete that fails brings the note back and says so", async () => {
-    deleteNote.mockResolvedValue({ error: "nope" });
+    deleteNotes.mockResolvedValue({ deleted: [], stopped: true });
+    notesHere.mockResolvedValue([id]);
     renderShell();
     fireEvent.click(screen.getByText("Delete"));
     await act(() => vi.advanceTimersByTimeAsync(0));

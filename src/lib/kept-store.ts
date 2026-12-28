@@ -83,6 +83,11 @@ export function onScope(listener: () => void): () => void {
   return () => scopeListeners.delete(listener);
 }
 
+/** Tells when the writer signs out, as the stores here are told. */
+export function onSignOut(listener: () => void) {
+  stores.add({ clear: listener, opened: () => undefined });
+}
+
 /** The scope the app around the page has open now, if it is there. */
 export function openedScope(): string | null {
   return current;

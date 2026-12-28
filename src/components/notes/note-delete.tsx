@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect } from "react";
 
 import { Keys, withMod } from "@/components/command-menu/keys";
+import { useKeptDeletes } from "@/components/library/delete-undo";
 import { undoFor } from "@/components/tags/undo";
 import { createToasts, Toaster, ToastStack } from "@/components/ui/toast";
 import { expectOn } from "@/lib/motion";
-import { dropNoteImages, restoreNote, type DeletedNote } from "@/lib/notes/actions";
-import { capital, type Thing } from "@/lib/notes/kinds";
+import { comeBack, keep, type Kept, settleLeft, stand, type Taken, timeLeft, watch } from "@/lib/notes/kept-deletes";
+import { capital } from "@/lib/notes/kinds";
 import type { NoteFields } from "@/lib/notes/note-save";
 
 import { noteStore } from "./note-store";
@@ -23,14 +25,19 @@ const undoWords = (
   </>
 );
 
-/** What went: the note as it was, and any words of it this browser had not managed to save. */
-export type Gone = DeletedNote & { id: string; thing: Thing; unsaved?: NoteFields };
-
 /** The name a note is expected back under, once its delete is undone. */
 export const noteBack = (noteId: string) => `note:${noteId}`;
 
 // The undo on offer, for Mod-Z. One at a time: a newer delete takes its place and stands.
 let offer: { toastId: string; run: () => void } | null = null;
+
+/** Sends the words of a note that is back which a failing save never got there. */
+function sendWords({ id }: Taken, words: NoteFields | undefined) {
+  const latest = noteStore.kept().find((kept) => kept.id === id)?.value ?? words;
+  if (!latest) return;
+  noteStore.keep(id, latest);
+  void noteStore.save(id, latest);
+}
 
 /**
  * Says the note is deleted in a toast, with an Undo that Mod-Z also presses,
@@ -38,41 +45,32 @@ let offer: { toastId: string; run: () => void } | null = null;
  * of it, sends again any words a failing save never got there, and then
  * `reopen` opens it. Left alone, the delete stands and its image files go.
  */
-export function offerNoteUndo(gone: Gone, reopen: () => void) {
+export function offerNoteUndo(gone: Kept, note: Taken, reopen: () => void, timeout = undoFor) {
   let undone = false;
-  const stands = () => {
-    if (undone) return;
-    if (gone.images.length) void dropNoteImages(gone.id, gone.images);
-  };
   const run = () => {
+    if (undone) return;
     undone = true;
-    expectOn(noteBack(gone.id));
+    expectOn(noteBack(note.id));
+    // Kept as asked back before anything else, so a reload from here on finishes it.
+    gone.undoing = true;
+    keep(gone);
     toasts.close(toastId);
     if (offer?.toastId === toastId) offer = null;
-    void restoreNote(gone.snapshot).then(
-      (result) => {
-        if (result.error) {
-          toasts.add({ title: result.error, type: "error", timeout: undoFor });
-          offerNoteUndo(gone, reopen);
-          return;
-        }
-        // The latest words: those a failing save never got there.
-        const words = noteStore.kept().find((kept) => kept.id === gone.id)?.value ?? gone.unsaved;
-        if (words) {
-          noteStore.keep(gone.id, words);
-          void noteStore.save(gone.id, words);
-        }
-        reopen();
-      },
-      () => offerNoteUndo(gone, reopen),
-    );
+    void comeBack(gone).then((left) => {
+      if (left.length) return notBack(gone, note, reopen);
+      sendWords(note, gone.page?.words);
+      reopen();
+    });
   };
   const toastId = toasts.add({
-    title: `${capital(gone.thing)} deleted`,
-    timeout: undoFor,
+    title: `${capital(gone.page?.thing ?? "primitive")} deleted`,
+    timeout,
     onClose: () => {
       if (offer?.toastId === toastId) offer = null;
-      stands();
+      if (undone) return;
+      // One asked back that has not come yet goes on being asked for.
+      if (gone.undoing) void watch(gone);
+      else stand(gone);
     },
     actionProps: {
       onClick: run,
@@ -80,6 +78,11 @@ export function offerNoteUndo(gone: Gone, reopen: () => void) {
     },
   });
   offer = { toastId, run };
+}
+
+function notBack(gone: Kept, note: Taken, reopen: () => void) {
+  toasts.add({ title: "That didn't come back. Try again.", type: "error", timeout: undoFor });
+  offerNoteUndo(gone, note, reopen);
 }
 
 /** Says what was unlinked in the same place, with the same Undo and its key: it stands over the panel, which is a sheet on a phone. */
@@ -102,6 +105,27 @@ export function offerUnlinkUndo(title: string, undo: () => void) {
 
 /** In the app's frame: where a deleted note's toast shows, at the foot of whatever page is on screen, and Mod-Z for its Undo. */
 export function NoteToasts() {
+  const router = useRouter();
+  // A note deleted from its own page just before a reload: its undo is finished, or offered for the rest of its time.
+  const takeUp = useCallback(
+    async (gone: Kept) => {
+      const [note] = gone.taken;
+      const reopen = () => {
+        const href = `/notes/${note.id}`;
+        // The router keeps saying a page is not here until its address changes, so the note's own is loaded again.
+        if (window.location.pathname === href) return void noteStore.whenSaved(note.id).then(() => window.location.reload());
+        router.push(href);
+        router.refresh();
+      };
+      const left = await settleLeft(gone);
+      if (left.length) return gone.undoing ? notBack(gone, note, reopen) : offerNoteUndo(gone, note, reopen, timeLeft(gone, undoFor));
+      if (!gone.undoing) return;
+      sendWords(note, gone.page?.words);
+      router.refresh();
+    },
+    [router],
+  );
+  useKeptDeletes(takeUp);
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (!offer || event.key.toLowerCase() !== "z" || !withMod(event)) return;
