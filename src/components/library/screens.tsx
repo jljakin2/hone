@@ -402,7 +402,7 @@ export async function SourcesList({ searchParams }: { searchParams: SearchParams
 
   if (!all.length) {
     return (
-      <ListEmpty action={<EmptyAction href="/import">Import a vault</EmptyAction>}>
+      <ListEmpty plant="sprig" action={<EmptyAction href="/import">Import a vault</EmptyAction>}>
         The books, articles and talks your primitives come from are listed here.
       </ListEmpty>
     );

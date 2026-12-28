@@ -38,7 +38,7 @@ export function Graph({ graph, places }: { graph: GraphData; places: Place[] }) 
 
   if (!graph.items.length) {
     return (
-      <ListEmpty centred action={<EmptyAction href="/import">Import a vault</EmptyAction>}>
+      <ListEmpty centred plant="sprig" action={<EmptyAction href="/import">Import a vault</EmptyAction>}>
         Your sources, primitives and atomic essays appear here, with a line for every link between them.
       </ListEmpty>
     );

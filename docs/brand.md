@@ -37,7 +37,7 @@ The app is ink on grey. There is **one accent: highlighter amber**, `--hone` wit
 - It never means anything alone: whatever sits on it carries a text label saying it is from Hone.
 - **Nothing the writer wrote is ever amber.** The amber marks Hone's voice, so the writer can always tell their thinking from an offer.
 - Ink on amber is about 11:1 in light; in dark the amber deepens to ochre and the soft white text on it is about 4.7:1.
-- Red stays for destruction and errors. Green is kept for the garden accent, later.
+- Red stays for destruction and errors. Green belongs to the garden's small painted plants (decision 0066), and is never an interface colour. No plant is amber.
 
 ## Type
 
