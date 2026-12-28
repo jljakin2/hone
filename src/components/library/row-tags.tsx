@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 import { type PickedTag, TagDialog } from "@/components/library/tag-dialog";
 import { showStatus } from "@/components/shell/bar-status";
 import type { MenuAction } from "@/components/shell/menu";
-import type { RowItem, RowTag } from "@/components/shell/row-area";
+import { type RowItem, rowOf, type RowTag } from "@/components/shell/row-area";
 import { readTags, tagNotes, untagNotes } from "@/lib/notes/actions";
 
 /** Says something in the bar for a moment, or an error until the next thing is said. */
@@ -123,7 +123,7 @@ export function useRowTags({ rows, tags }: { rows: RowItem[]; tags?: PickedTag[]
           router.refresh();
         }}
         // Back to the row the tags are on.
-        onClosed={() => document.querySelector<HTMLElement>(`[data-row="${last.current}"] a[data-row-link]`)?.focus()}
+        onClosed={() => last.current && rowOf(document, last.current)?.focus()}
       />
     ),
   };

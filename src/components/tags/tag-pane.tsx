@@ -8,6 +8,7 @@ import { createContext, use, useEffect, useMemo, useRef, useState } from "react"
 import { type NoteRow, NoteRows, type NoteSection } from "@/components/library/note-rows";
 import { NoteWords } from "@/components/library/note-words";
 import type { PickedTag } from "@/components/library/tag-dialog";
+import { CardsFrame } from "@/components/shell/cards-frame";
 import { TableSkeleton } from "@/components/shell/data-table";
 import { DisplayMenu, type ListChoice } from "@/components/shell/list-controls";
 import { ListEmpty } from "@/components/shell/list-empty";
@@ -24,6 +25,29 @@ const columns: TableColumn[] = [
   { id: "tags", label: "Other tags", as: "tags" },
   { id: "edited", label: "Last edited", as: "date", sort: "edited", falls: true },
 ];
+
+const kindColumn: TableColumn = { id: "kind", label: "Kind" };
+
+const group: ListChoice = {
+  key: "group",
+  label: "Group",
+  choices: [
+    { value: "kind", label: "Kind" },
+    { value: "source", label: "Source" },
+  ],
+};
+
+/** The same rows under each source they came from, by its name, and the rest last. */
+function bySource(sections: NoteSection[]): NoteSection[] {
+  const under = new Map<string, NoteRow[]>();
+  for (const row of sections.flatMap((section) => section.items)) {
+    const source = String(row.cells?.source ?? "").trim();
+    under.set(source, [...(under.get(source) ?? []), row]);
+  }
+  return [...under]
+    .sort(([a], [b]) => Number(!a) - Number(!b) || a.localeCompare(b))
+    .map(([source, items]) => ({ id: `source-${source}`, label: source || "No source", items }));
+}
 
 const sort: ListChoice = {
   key: "sort",
@@ -56,6 +80,7 @@ export function TagPane({
   tags,
   essays,
   hidden,
+  cards,
 }: {
   tag: PickedTag;
   sections: NoteSection[];
@@ -64,6 +89,8 @@ export function TagPane({
   essays: { id: string; claim: string }[];
   /** The columns the writer has hidden, as the server read them. */
   hidden: string[];
+  /** Whether they see them as cards, as the server read it. */
+  cards: boolean;
 }) {
   const reading = useSearchParams().get("note");
   const rows = sections.flatMap((section) => section.items);
@@ -71,7 +98,9 @@ export function TagPane({
   const router = useRouter();
   const [query, setQuery] = useState<ListQuery>({});
   const change = (next: ListQuery) => setQuery((now) => ({ ...now, ...next }));
-  const sorted = useMemo(() => sections.map((section) => ({ ...section, items: sortRows(section.items, columns, query, "title") })), [query, sections]);
+  const grouped = query.group === "source";
+  const shownColumns = grouped ? [kindColumn, ...columns.slice(1)] : columns;
+  const sorted = useMemo(() => (query.group ? bySource(sections) : sections).map((section) => ({ ...section, items: sortRows(section.items, columns, query, "title") })), [query, sections]);
   const groups = use(TagMenuContext)(tag.id);
   const pane = useRef<HTMLDivElement>(null);
 
@@ -108,7 +137,7 @@ export function TagPane({
           <span className="text-ui text-muted-foreground tabular-nums">{rows.length.toLocaleString("en-GB")}</span>
           <span className="flex-1" />
           {rows.length > 0 && (
-            <DisplayMenu query={query} sort={sort} columns={{ list: "tagged", columns }} onChange={change} onReset={query.sort || query.order ? () => setQuery({}) : undefined} />
+            <DisplayMenu query={query} group={group} sort={sort} columns={{ list: "tagged", columns: shownColumns }} cards onChange={change} onReset={query.group || query.sort || query.order ? () => setQuery({}) : undefined} />
           )}
           <MenuButton
             label={`More for ${tag.name}`}
@@ -141,7 +170,7 @@ export function TagPane({
               if (piece) router.push(piece.href);
               else show(id);
             }}
-            table={{ list: "tagged", columns, hidden, sorting: { path: `/tags/${tag.id}`, query, first: "title" } }}
+            table={{ list: "tagged", columns: shownColumns, hidden, cards: { sent: cards, bySource: grouped }, sorting: { path: `/tags/${tag.id}`, query, first: "title" } }}
             onSort={change}
           />
         ) : (
@@ -199,7 +228,9 @@ export function TagPaneSkeleton() {
         <Skeleton className="h-5 w-32" />
       </div>
       <div className={cn(bodyClass, "lg:px-step-5")}>
-        <TableSkeleton heading />
+        <CardsFrame list="tagged">
+          <TableSkeleton heading />
+        </CardsFrame>
       </div>
     </div>
   );

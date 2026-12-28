@@ -24,3 +24,7 @@ export const columnsCookie = (list: string) => `hidden_columns_${list}`;
 export const hiddenFrom = (value: string | undefined): string[] => (value ? value.split(".").filter((id) => /^[a-z]+$/.test(id)) : []);
 
 export const hiddenValue = (hidden: string[]): string => hidden.join(".");
+
+/** Whether a list is seen as a table or as cards. */
+export const viewCookie = (list: string) => `view_${list}`;
+export const cardsValue = "cards";

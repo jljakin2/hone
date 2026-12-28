@@ -25,6 +25,8 @@ export type RowItem = {
   /** Something the writer has to know, such as a save that has not gone through. Shown on a phone too. */
   note?: React.ReactNode;
   tags?: RowTag[];
+  /** On a card: how its own words start. Null where it has none to show, and left out until they are read. */
+  words?: string | null;
   /** The date the list is in the order of. Given only where it is in the order of one. */
   at?: string;
   /** In a list with no dates, the quiet fact at a row's right end, such as how many things carry a tag. */
@@ -50,6 +52,20 @@ export type RowAction = MenuAction & {
   /** Choosing takes the row from the list, so the cursor goes to the next one. */
   takes?: boolean;
 };
+
+/**
+ * An item's row among some. In a list grouped by tag an item can stand under
+ * several headings: then the one holding the cursor, or else one on the screen,
+ * so the cursor never jumps to a copy far off.
+ */
+export function rowOf(root: ParentNode | null, id: string): HTMLAnchorElement | null {
+  const rows = [...(root?.querySelectorAll<HTMLAnchorElement>(`[data-row="${id}"] a[data-row-link]`) ?? [])];
+  const seen = (row: Element) => {
+    const { top, bottom } = row.getBoundingClientRect();
+    return bottom >= 0 && top <= window.innerHeight;
+  };
+  return rows.find((row) => row === document.activeElement) ?? rows.find(seen) ?? rows[0] ?? null;
+}
 
 export function modKey(event: React.KeyboardEvent) {
   return (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
@@ -133,7 +149,7 @@ export function RowArea({
   const after = useRef<HTMLElement | null>(null);
 
   const links = () => [...(list.current?.querySelectorAll<HTMLAnchorElement>("a[data-row-link]") ?? [])];
-  const linkOf = (id: string) => list.current?.querySelector<HTMLAnchorElement>(`[data-row="${id}"] a[data-row-link]`) ?? null;
+  const linkOf = (id: string) => rowOf(list.current, id);
   const itemOf = (element: Element | null) => {
     const id = element?.closest("[data-row]")?.getAttribute("data-row");
     return all.find((item) => item.id === id);
@@ -178,11 +194,17 @@ export function RowArea({
     onOpen(id);
   }
 
-  /** Deletes a row and puts the cursor on the one after it, so the keys go on down the list. */
-  function remove(item: RowItem) {
+  /** The row after an item's, or before it, that is not the item's own under another heading. */
+  function beyond(item: RowItem) {
     const rows = links();
     const at = rows.indexOf(linkOf(item.id)!);
-    const next = rows[at + 1] ?? rows[at - 1] ?? null;
+    const other = (row: HTMLElement) => row.closest("[data-row]")?.getAttribute("data-row") !== item.id;
+    return rows.slice(at + 1).find(other) ?? rows.slice(0, Math.max(at, 0)).findLast(other) ?? null;
+  }
+
+  /** Deletes a row and puts the cursor on the one after it, so the keys go on down the list. */
+  function remove(item: RowItem) {
+    const next = beyond(item);
     after.current = next;
     onRemove?.(item);
     next?.focus();
@@ -190,9 +212,7 @@ export function RowArea({
 
   /** The row after this one, for the cursor when an action takes the row from the list. */
   function leave(item: RowItem) {
-    const rows = links();
-    const at = rows.indexOf(linkOf(item.id)!);
-    after.current = rows[at + 1] ?? rows[at - 1] ?? null;
+    after.current = beyond(item);
   }
 
   /** All a row's menu holds, for the pointer's and the button's alike. */

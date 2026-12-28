@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownUpIcon, ArrowUpDownIcon, ChevronRightIcon, Columns3Icon, LayoutListIcon, ListFilterIcon, Rows3Icon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
+import { ArrowDownUpIcon, ArrowUpDownIcon, ChevronRightIcon, Columns3Icon, LayoutGridIcon, LayoutListIcon, ListFilterIcon, Rows3Icon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -10,7 +10,6 @@ import { BarStatus } from "@/components/shell/bar-status";
 import { Found } from "@/components/shell/count";
 import { EmptyAction } from "@/components/shell/list-empty";
 import { useMenu } from "@/components/shell/menu";
-import { hideColumns, useHiddenColumns } from "@/components/shell/use-columns";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Combobox,
@@ -39,7 +38,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
-import type { TableColumn } from "@/lib/list-columns";
+import { hideColumns, showAsCards, useCards, useHiddenColumns } from "@/components/shell/use-columns";
+import { cardsValue, type TableColumn } from "@/lib/list-columns";
 import { listHref, type ListQuery, reversed } from "@/lib/list-query";
 
 export type { ListQuery };
@@ -132,6 +132,7 @@ export function ListControls({
   sort,
   views,
   columns,
+  cards,
   focusSearch = false,
   found,
   onChange,
@@ -153,6 +154,8 @@ export function ListControls({
   views?: ListChoice;
   /** The columns of the list's table, to hide and show, and the name they are remembered under. */
   columns?: { list: string; columns: TableColumn[] };
+  /** The list can be seen as cards too. The choice is remembered under its columns' name. */
+  cards?: boolean;
   /** Arrived by Search: start with the cursor in the field. */
   focusSearch?: boolean;
   /** The page's one primary action. */
@@ -367,6 +370,7 @@ export function ListControls({
           group={group}
           sort={sort}
           columns={columns}
+          cards={cards}
           filters={filters}
           narrowed={set.length > 0}
           onChange={go}
@@ -390,6 +394,7 @@ export function DisplayMenu({
   group,
   sort,
   columns,
+  cards = false,
   filters = [],
   narrowed = false,
   onChange,
@@ -400,6 +405,7 @@ export function DisplayMenu({
   group?: ListChoice;
   sort?: ListChoice;
   columns?: { list: string; columns: TableColumn[] };
+  cards?: boolean;
   filters?: ListFilter[];
   /** Whether a filter is set, which a dot says on a phone. */
   narrowed?: boolean;
@@ -408,6 +414,7 @@ export function DisplayMenu({
   onReset?: () => void;
 }) {
   const menu = useMenu();
+  const asCards = useCards(cards ? columns?.list : undefined);
   const button = useRef<HTMLButtonElement>(null);
   // The filter whose list to type into is open.
   const [searching, setSearching] = useState<string | null>(null);
@@ -433,6 +440,7 @@ export function DisplayMenu({
             <DropdownMenuGroup>
               {/* On a computer the views are tabs in the bar. */}
               {views && choice(views, <LayoutListIcon aria-hidden="true" />, "md:hidden")}
+              {cards && columns && <ViewSub list={columns.list} cards={asCards} />}
               {group && choice(group, <Rows3Icon aria-hidden="true" />)}
               {sort && choice(sort, <ArrowDownUpIcon aria-hidden="true" />)}
               {sort && (
@@ -441,7 +449,7 @@ export function DisplayMenu({
                   Reverse the order
                 </DropdownMenuCheckboxItem>
               )}
-              {columns && <ColumnsSub {...columns} />}
+              {columns && !asCards && <ColumnsSub {...columns} />}
             </DropdownMenuGroup>
           )}
           {filters.length > 0 && (
@@ -498,6 +506,31 @@ export function DisplayMenu({
           />
         ))}
     </>
+  );
+}
+
+const viewChoice: ListChoice = {
+  key: "view",
+  label: "View",
+  choices: [
+    { value: "table", label: "Table" },
+    { value: cardsValue, label: "Cards" },
+  ],
+};
+
+/** Whether the list is a table or cards, remembered for the list. Cards show words, which the server sends only for them. */
+function ViewSub({ list, cards }: { list: string; cards: boolean }) {
+  const router = useRouter();
+  return (
+    <ChoiceSub
+      icon={<LayoutGridIcon aria-hidden="true" />}
+      choice={viewChoice}
+      value={cards ? cardsValue : "table"}
+      onChange={(value) => {
+        showAsCards(list, value === cardsValue);
+        router.refresh();
+      }}
+    />
   );
 }
 

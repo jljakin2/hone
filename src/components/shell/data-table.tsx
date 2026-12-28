@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { type RowAreaProps, type RowItem, type RowSection, type RowTag, useRowArea } from "@/components/shell/row-area";
 import { type ManyActions, SelectArea, Tick, useTicks } from "@/components/shell/select-area";
+import { CardsSkeleton } from "@/components/shell/cards-skeleton";
 import { useHiddenColumns } from "@/components/shell/use-columns";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -20,6 +21,8 @@ export type TableSpec = {
   columns: TableColumn[];
   /** The columns hidden when the server read the page. */
   hidden?: string[];
+  /** The list can be seen as cards too: whether it was when the server read the page, and whether its headings say the source. */
+  cards?: { sent: boolean; bySource?: boolean };
   /** The list's own sort, the one its Display menu sets. Left out where the order is the view. */
   sorting?: {
     path: string;
@@ -338,7 +341,9 @@ function TagWords({ tags }: { tags: RowTag[] }) {
 export function TableSkeleton({ rows = 14, heading = false }: { rows?: number; heading?: boolean }) {
   const widths = ["w-2/5", "w-1/3", "w-1/4", "w-2/5", "w-1/3", "w-1/5", "w-1/3"];
   return (
-    <div aria-hidden="true" className="@container">
+    <>
+    <CardsSkeleton className="hidden in-data-cards:block" />
+    <div aria-hidden="true" className="@container in-data-cards:hidden">
       <div className="h-row border-b @max-xl:hidden" />
       {heading && (
         <div className="flex h-11 items-end border-b pb-step-3">
@@ -351,5 +356,6 @@ export function TableSkeleton({ rows = 14, heading = false }: { rows?: number; h
         </div>
       ))}
     </div>
+    </>
   );
 }

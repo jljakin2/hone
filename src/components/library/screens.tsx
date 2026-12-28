@@ -9,13 +9,13 @@ import { BarAction, type Choice, ClearSearch, ListControls, type ListChoice, typ
 import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { Count } from "@/components/shell/count";
 import type { TableSpec } from "@/components/shell/data-table";
-import { columnsCookie, hiddenFrom, type TableColumn } from "@/lib/list-columns";
+import { cardsValue, columnsCookie, hiddenFrom, type TableColumn, viewCookie } from "@/lib/list-columns";
 import { inDirection, listHref, type ListQuery, reversed } from "@/lib/list-query";
 import { kindLabels, kindPlurals, primitiveKinds, sourceTypeLabels, sourceTypes, type Kind } from "@/lib/notes/kinds";
 import { looseEndsParam, param } from "@/lib/notes/note-input";
 import { readLeftUnlinked } from "@/lib/notes/not-linked";
 import { countPrimitives, listNotes, listSources, listTags, type ListedNote, type MixedNote, type TabledNote } from "@/lib/notes/queries";
-import { listPieces } from "@/lib/pieces/queries";
+import { getOpenings, listPieces } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
 import { visitTime } from "@/lib/visit";
 
@@ -55,7 +55,7 @@ const primitivesPath = "/notecards";
 
 const primitiveViews: ListChoice = {
   key: "show",
-  label: "View",
+  label: "Show",
   choices: [
     { value: "", label: "All" },
     { value: looseEndsParam, label: "Loose ends" },
@@ -68,6 +68,7 @@ const primitiveGroup: ListChoice = {
   choices: [
     { value: "kind", label: "Kind" },
     { value: "source", label: "Source" },
+    { value: "tag", label: "Tag" },
     { value: "none", label: "None" },
   ],
 };
@@ -103,6 +104,9 @@ function primitiveColumns(query: ListQuery): TableColumn[] {
 
 /** The columns of a list the writer has hidden, so the page comes without them. */
 export const hiddenColumns = async (list: string) => hiddenFrom((await cookies()).get(columnsCookie(list))?.value);
+
+/** Whether the writer sees a list as cards, so the page comes with its words. */
+export const seenAsCards = async (list: string) => (await cookies()).get(viewCookie(list))?.value === cardsValue;
 
 const kindChoices: Choice[] = primitiveKinds.map((kind) => ({ value: kind, label: kindLabels[kind] }));
 
@@ -204,6 +208,7 @@ export async function PrimitivesControls({ searchParams }: { searchParams: Searc
       sort={query.show ? undefined : primitiveSort}
       views={primitiveViews}
       columns={{ list: "primitives", columns: primitiveColumns(query) }}
+      cards
       focusSearch={focusSearch}
       found={{ shown: notes.length, all }}
     >
@@ -257,8 +262,11 @@ export async function PrimitivesList({ searchParams }: { searchParams: SearchPar
     );
   }
 
+  const cards = await seenAsCards("primitives");
+  const words = cards ? await getOpenings(await createClient(), notes.map((note) => note.id)) : null;
   const item = (note: TabledNote): NoteRow => ({
     ...noteItem(note),
+    words: words ? (words.get(note.id) ?? "") : undefined,
     cells: { kind: note.kind && kindLabels[note.kind], source: note.source, links: note.links, written: note.writtenAt, edited: note.updatedAt },
   });
   const sorted = query.show ? notes : sortPrimitives(notes, query);
@@ -270,6 +278,13 @@ export async function PrimitivesList({ searchParams }: { searchParams: SearchPar
       ...named.map((source, at) => ({ id: `source-${at}`, label: source, items: sorted.filter((note) => note.source?.trim() === source).map(item) })),
       { id: "no-source", label: "No source", items: sorted.filter((note) => !note.source?.trim()).map(item) },
     ];
+  } else if (query.group === "tag") {
+    // Under each tag it has, so a tag's primitives are all in one place.
+    const named = tags.filter((tag) => notes.some((note) => note.tags.some((one) => one.id === tag.id)));
+    sections = [
+      ...named.map((tag) => ({ id: `tag-${tag.id}`, label: tag.name, items: sorted.filter((note) => note.tags.some((one) => one.id === tag.id)).map(item) })),
+      { id: "no-tag", label: "No tag", items: sorted.filter((note) => !note.tags.length).map(item) },
+    ];
   } else {
     sections = primitiveKinds.map((kind) => ({ id: kind, label: kindPlurals[kind], items: sorted.filter((note) => note.kind === kind).map(item) }));
   }
@@ -278,6 +293,7 @@ export async function PrimitivesList({ searchParams }: { searchParams: SearchPar
     list: "primitives",
     columns: primitiveColumns(query),
     hidden: await hiddenColumns("primitives"),
+    cards: { sent: cards, bySource: !query.show && query.group === "source" },
     sorting: query.show ? undefined : { path: primitivesPath, query, first: "title" },
   };
   return <NoteRows label={query.show ? "Loose ends" : "Primitives"} sections={sections} now={now} tags={tags} essays={essays} table={table} />;

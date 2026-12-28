@@ -152,7 +152,7 @@ export function usePanel() {
 const never = () => () => {};
 
 /** Whether this is the page the server sent, as it was sent: true there and while React takes it up, false ever after. */
-function useFromServer() {
+export function useFromServer() {
   return useSyncExternalStore(never, () => false, () => true);
 }
 

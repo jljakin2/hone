@@ -284,6 +284,11 @@
   }
 }
 
+/* A list seen as cards takes the page's width, its bar and its title with it. */
+[data-cards] {
+  --container-list: 110rem;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

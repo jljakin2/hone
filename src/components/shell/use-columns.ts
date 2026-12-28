@@ -2,7 +2,7 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 
-import { columnsCookie, hiddenFrom, hiddenValue } from "@/lib/list-columns";
+import { cardsValue, columnsCookie, hiddenFrom, hiddenValue, viewCookie } from "@/lib/list-columns";
 
 const listeners = new Set<() => void>();
 
@@ -22,9 +22,19 @@ export function useHiddenColumns(list: string, sent: string[] = []): string[] {
   return useMemo(() => hiddenFrom(value), [value]);
 }
 
-/** Hides these columns of a list and shows its others, from now on. */
-export function hideColumns(list: string, hidden: string[]) {
+function keep(name: string, value: string) {
   // A year, so the choice outlasts the session.
-  document.cookie = `${columnsCookie(list)}=${hiddenValue(hidden)}; path=/; max-age=31536000; samesite=lax`;
+  document.cookie = `${name}=${value}; path=/; max-age=31536000; samesite=lax`;
   for (const listener of listeners) listener();
 }
+
+/** Hides these columns of a list and shows its others, from now on. */
+export const hideColumns = (list: string, hidden: string[]) => keep(columnsCookie(list), hiddenValue(hidden));
+
+/** Whether the writer sees a list as cards. `sent` is what the server read, for the first paint. */
+export function useCards(list: string | undefined, sent = false): boolean {
+  return useSyncExternalStore(subscribe, () => list !== undefined && read(viewCookie(list)) === cardsValue, () => sent);
+}
+
+/** Shows a list as cards or as a table, from now on. */
+export const showAsCards = (list: string, cards: boolean) => keep(viewCookie(list), cards ? cardsValue : "table");
