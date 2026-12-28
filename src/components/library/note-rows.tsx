@@ -8,8 +8,10 @@ import { useDeleteUndo } from "@/components/library/delete-undo";
 import { say, useRowTags } from "@/components/library/row-tags";
 import type { PickedTag } from "@/components/library/tag-dialog";
 import { setGone } from "@/components/shell/count";
+import { CardGrid } from "@/components/shell/card-grid";
 import { DataTable, type TableSpec } from "@/components/shell/data-table";
 import { type RowAction, type RowItem, Rows, type RowSection } from "@/components/shell/row";
+import { useCards } from "@/components/shell/use-columns";
 import { setKind } from "@/lib/notes/actions";
 import type { ListQuery } from "@/lib/list-query";
 import { kindLabels, primitiveKinds, type Kind } from "@/lib/notes/kinds";
@@ -68,6 +70,7 @@ export function NoteRows({
   extra?: (row: NoteRow) => RowAction[];
 }) {
   const router = useRouter();
+  const cards = useCards(table?.cards && table.list, table?.cards?.sent);
   // Deleted here and not yet gone from the list the server sends.
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   // A row's kind, changed here and not yet in the list the server sends.
@@ -89,7 +92,7 @@ export function NoteRows({
     settled: () => router.refresh(),
   });
 
-  const gone = rows.filter((row) => hidden.has(row.id)).length;
+  const gone = new Set(rows.flatMap((row) => (hidden.has(row.id) ? [row.id] : []))).size;
   // The bar's counts go down with the row, before the server is asked again.
   useEffect(() => {
     setGone(gone);
@@ -163,22 +166,19 @@ export function NoteRows({
     .filter((section) => section.items.length > 0);
 
   const all = { label, sections: shown, now, onRemove: remove, actions, onOpen: onOpen ?? beside?.onOpen };
+  const many = (items: RowItem[]) => [
+    ...tagging.many(items),
+    // A capture is deleted from the inbox, where what it holds can be seen.
+    ...(items.every((item) => item.removable)
+      ? [{ id: "delete", label: "Delete", icon: <Trash2Icon aria-hidden="true" />, keys: "Mod-⌫", removes: true, onSelect: () => remove(items) }]
+      : []),
+  ];
   return (
     <>
-      {table ? (
-        <DataTable
-          {...all}
-          pane={pane}
-          table={table}
-          onSort={onSort}
-          many={(items) => [
-            ...tagging.many(items),
-            // A capture is deleted from the inbox, where what it holds can be seen.
-            ...(items.every((item) => item.removable)
-              ? [{ id: "delete", label: "Delete", icon: <Trash2Icon aria-hidden="true" />, keys: "Mod-⌫", removes: true, onSelect: () => remove(items) }]
-              : []),
-          ]}
-        />
+      {table && cards ? (
+        <CardGrid label={label} sections={shown} onRemove={remove} actions={actions} onOpen={all.onOpen} pane={pane} many={many} withoutSource={table.cards?.bySource} />
+      ) : table ? (
+        <DataTable {...all} pane={pane} table={table} onSort={onSort} many={many} />
       ) : (
         <Rows {...all} current={beside?.current} narrow={beside !== undefined} pane={pane || beside !== undefined} />
       )}

@@ -15,7 +15,7 @@ export type ManyActions = (items: RowItem[]) => MenuAction[];
 type Ticks = {
   ticked: ReadonlySet<string>;
   /** Ticks a row or takes its tick off; with `range`, every row from the last one ticked to it. */
-  tick: (id: string, on: boolean, range: boolean) => void;
+  tick: (item: RowItem, on: boolean, range: boolean) => void;
 };
 
 const TicksContext = createContext<Ticks>({ ticked: new Set(), tick: () => undefined });
@@ -40,22 +40,25 @@ export function SelectArea({
   ...area
 }: RowAreaProps & { items: RowItem[]; many?: ManyActions; className?: string; children: React.ReactNode }) {
   const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
-  const from = useRef<string | null>(null);
+  // The row last ticked: which item, and which of its rows where it stands under several headings.
+  const from = useRef<{ id: string; nth: number } | null>(null);
   const root = useRef<HTMLDivElement>(null);
 
-  const chosen = items.filter((item) => asked.has(item.id));
+  // Each once, however many headings it stands under.
+  const chosen = [...new Map(items.filter((item) => asked.has(item.id)).map((item) => [item.id, item])).values()];
   const ticked = new Set(chosen.map((item) => item.id));
 
-  function tick(id: string, on: boolean, range: boolean) {
-    const start = range ? items.findIndex((item) => item.id === from.current) : -1;
-    const end = items.findIndex((item) => item.id === id);
-    const run = start < 0 ? [id] : items.slice(Math.min(start, end), Math.max(start, end) + 1).map((item) => item.id);
+  function tick(item: RowItem, on: boolean, range: boolean) {
+    const last = from.current;
+    const start = range && last ? items.indexOf(items.filter((one) => one.id === last.id)[last.nth]) : -1;
+    const end = items.indexOf(item);
+    const run = start < 0 || end < 0 ? [item.id] : items.slice(Math.min(start, end), Math.max(start, end) + 1).map((item) => item.id);
     const next = new Set(ticked);
     for (const one of run) {
       if (on) next.add(one);
       else next.delete(one);
     }
-    from.current = id;
+    from.current = { id: item.id, nth: end < 0 ? 0 : items.slice(0, end).filter((one) => one.id === item.id).length };
     setAsked(next);
   }
 
@@ -73,7 +76,7 @@ export function SelectArea({
                 const next = items.slice(last + 1).find((item) => !ticked.has(item.id)) ?? items.findLast((item) => !ticked.has(item.id));
                 action.onSelect?.();
                 clear();
-                if (next) root.current?.querySelector<HTMLElement>(`[data-row="${next.id}"] a[data-row-link]`)?.focus();
+                if (next) root.current?.querySelectorAll<HTMLElement>("[data-row] a[data-row-link]")[items.indexOf(next)]?.focus();
               },
             }
           : action,
@@ -95,7 +98,7 @@ export function SelectArea({
           // The way to the first tick under a thumb, which points at nothing.
           actions={(item) => [
             ...(rowActions?.(item) ?? []),
-            ...(many ? [{ id: "select", label: "Select", icon: <SquareCheckIcon aria-hidden="true" />, onSelect: () => tick(item.id, true, false) }] : []),
+            ...(many ? [{ id: "select", label: "Select", icon: <SquareCheckIcon aria-hidden="true" />, onSelect: () => tick(item, true, false) }] : []),
           ]}
           className={className}
           manyFor={(item) => (ticked.has(item.id) ? groups : undefined)}
@@ -172,7 +175,7 @@ export function Tick({ item, className }: { item: RowItem; className?: string })
       <Checkbox
         aria-label={`Select ${item.title || item.untitled || "this"}`}
         checked={ticked.has(item.id)}
-        onCheckedChange={(on) => tick(item.id, on, range.current)}
+        onCheckedChange={(on) => tick(item, on, range.current)}
       />
     </span>
   );

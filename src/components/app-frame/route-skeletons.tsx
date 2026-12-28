@@ -19,6 +19,7 @@ import { GatherSkeleton, IdeasSkeleton } from "@/components/pieces/screens";
 import { WriteSkeleton } from "@/components/pieces/write-step";
 import { Settings } from "@/components/settings/settings";
 import { TableSkeleton } from "@/components/shell/data-table";
+import { CardsFrame } from "@/components/shell/cards-frame";
 import { ControlsSkeleton } from "@/components/shell/controls-skeleton";
 import { BarAction } from "@/components/shell/list-controls";
 import { Crumb } from "@/components/shell/crumb";
@@ -129,17 +130,19 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
   {
     path: "/notecards",
     page: (
-      <Page
-        type="list"
-        title="Primitives"
-        list={
-          <ControlsSkeleton display>
-            <NewPrimitive />
-          </ControlsSkeleton>
-        }
-      >
-        <TableSkeleton heading />
-      </Page>
+      <CardsFrame list="primitives">
+        <Page
+          type="list"
+          title="Primitives"
+          list={
+            <ControlsSkeleton display>
+              <NewPrimitive />
+            </ControlsSkeleton>
+          }
+        >
+          <TableSkeleton heading />
+        </Page>
+      </CardsFrame>
     ),
   },
   { path: "/essays", page: <EssaysSkeleton /> },

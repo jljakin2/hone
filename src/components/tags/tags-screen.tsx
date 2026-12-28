@@ -1,12 +1,13 @@
 import { notFound } from "next/navigation";
 
 import type { NoteSection } from "@/components/library/note-rows";
-import { hiddenColumns, inProgress, noteItem } from "@/components/library/screens";
+import { hiddenColumns, inProgress, noteItem, seenAsCards } from "@/components/library/screens";
 import { TagPane } from "@/components/tags/tag-pane";
 import { TagsManager } from "@/components/tags/tags-manager";
 import { kindPlurals, kinds, sourceTypeLabels } from "@/lib/notes/kinds";
 import { isUuid } from "@/lib/notes/note-input";
 import { getTagged, listTags, type MixedNote } from "@/lib/notes/queries";
+import { getOpenings } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
 import { listCountedTags } from "@/lib/tags/queries";
 import { visitTime } from "@/lib/visit";
@@ -21,22 +22,26 @@ export async function TagScreen({ params }: { params: Promise<{ id: string }> })
   const id = (await params).id.toLowerCase();
   if (!isUuid(id)) notFound();
   const supabase = await createClient();
-  const [tagged, tags, essays, now, hidden] = await Promise.all([
+  const [tagged, tags, essays, now, hidden, cards] = await Promise.all([
     getTagged(supabase, id),
     listTags(supabase),
     inProgress(supabase),
     visitTime(),
     hiddenColumns("tagged"),
+    seenAsCards("tagged"),
   ]);
   if (!tagged) notFound();
 
   const { tag, notes } = tagged;
+  const words = cards ? await getOpenings(supabase, notes.flatMap((note) => (note.piece ? [] : [note.id]))) : null;
   const shelf = (note: MixedNote) => (note.inInbox ? "inbox" : (note.kind ?? "inbox"));
   const item = (note: MixedNote) => ({
     // Every row here has this tag; those it shows are the others.
     ...noteItem(note, note.sourceType ? sourceTypeLabels[note.sourceType].one : note.source),
     tags: note.tags.filter((one) => one.id !== tag.id),
-    cells: { source: note.source, edited: note.updatedAt },
+    cells: { source: note.source, kind: noteItem(note).kind, edited: note.updatedAt },
+    // An essay written in Hone is its claim, which is its title.
+    words: note.piece ? null : words ? (words.get(note.id) ?? "") : undefined,
   });
   const sections: NoteSection[] = [
     ...[...kinds, "source" as const].map((kind) => ({ id: kind as string, label: kindPlurals[kind] })),
@@ -50,5 +55,5 @@ export async function TagScreen({ params }: { params: Promise<{ id: string }> })
         .map(item),
     }))
     .filter((section) => section.items.length > 0);
-  return <TagPane key={tag.id} tag={{ id: tag.id, name: tag.name }} sections={sections} now={now} tags={tags} essays={essays} hidden={hidden} />;
+  return <TagPane key={tag.id} tag={{ id: tag.id, name: tag.name }} sections={sections} now={now} tags={tags} essays={essays} hidden={hidden} cards={cards} />;
 }

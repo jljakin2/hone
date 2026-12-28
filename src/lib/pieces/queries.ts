@@ -1,5 +1,5 @@
 import { isKind, type Kind } from "@/lib/notes/kinds";
-import { noteLabel } from "@/lib/notes/label";
+import { noteLabel, opening } from "@/lib/notes/label";
 import { type Tag, type TagRows, tagsOf } from "@/lib/notes/queries";
 import type { StoneNote } from "@/lib/notes/stones";
 import { everyPage } from "@/lib/supabase/every-page";
@@ -338,6 +338,14 @@ export function noteWords(note: NoteText): string {
     shape: note.scaffold,
   });
   return withoutLinks(visible).text;
+}
+
+/** How each of these notes' own words start, by id, for its card. A note with no words has an empty one. */
+export async function getOpenings(supabase: Client, ids: string[]): Promise<Map<string, string>> {
+  // As many as an address holds at a time.
+  const some = Array.from({ length: Math.ceil(ids.length / 100) }, (_, at) => ids.slice(at * 100, (at + 1) * 100));
+  const read = await Promise.all(some.map((part) => getNoteBodies(supabase, part)));
+  return new Map(read.flatMap((bodies) => [...bodies].map(([id, words]) => [id, opening(words)] as const)));
 }
 
 /** The words of these notes, by id, to read beside the page. */
