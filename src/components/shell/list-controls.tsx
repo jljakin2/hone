@@ -268,11 +268,11 @@ export function ListControls({
       )}
       <BarStatus />
       {count && (
-        <span aria-live="polite" data-found="" className={cn(countClass, "min-w-0 truncate max-md:hidden", yields)}>
+        <span aria-live="polite" data-found="" className={cn(countClass, "order-2 min-w-0 truncate max-md:hidden", yields)}>
           {count}
         </span>
       )}
-      <div className="flex min-w-0 shrink-0 items-center gap-step-1">
+      <div className="order-2 flex min-w-0 shrink-0 items-center gap-step-1">
       {search && (
         <>
           <form

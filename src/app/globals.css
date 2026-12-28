@@ -284,11 +284,6 @@
   }
 }
 
-/* A list seen as cards takes the page's width, its bar and its title with it. */
-[data-cards] {
-  --container-list: 110rem;
-}
-
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -370,6 +365,33 @@
   }
 }
 
+/* Cards in a list's column, two to five across by the room there is. A share of
+   the width is a part of a pixel, so each is cut to whole ones and the last
+   takes what is left: both edges are the column's. Rows are one height. */
+@utility card-grid {
+  --card: round(down, calc((100cqw - (var(--across) - 1) * var(--spacing-step-4)) / var(--across)), 1px);
+  display: grid;
+  gap: var(--spacing-step-4);
+  grid-template-columns: minmax(0, 1fr);
+  @container (min-width: 39rem) {
+    --across: 2;
+    grid-template-columns: var(--card) minmax(0, 1fr);
+    grid-auto-rows: 1fr;
+  }
+  @container (min-width: 59rem) {
+    --across: 3;
+    grid-template-columns: repeat(2, var(--card)) minmax(0, 1fr);
+  }
+  @container (min-width: 79rem) {
+    --across: 4;
+    grid-template-columns: repeat(3, var(--card)) minmax(0, 1fr);
+  }
+  @container (min-width: 99rem) {
+    --across: 5;
+    grid-template-columns: repeat(4, var(--card)) minmax(0, 1fr);
+  }
+}
+
 @utility essay-column {
   max-width: 39.25rem;
   padding-inline: var(--spacing-step-4);
@@ -401,11 +423,11 @@ html[data-details]:not([data-details="essay"]) [data-side-panel="essay"] {
 }
 
 /* The column beside an open panel, which stands var(--container-details) wide at the page's right
-   edge: where the two would meet, the column steps aside by just that much,
-   and never past the page's left edge. A phone's panel is a drawer over the page. */
+   edge: the column stands in the middle of what the panel leaves, as a note's does,
+   further aside where the two would meet, and never past the page's left edge. A phone's panel is a drawer over the page. */
 @utility beside-panel {
   @variant md {
-    translate: max(calc((100% - 100cqw) / 2), min(0px, calc((100cqw - 100%) / 2 - var(--container-details)))) 0;
+    translate: max(calc((100% - 100cqw) / 2), min(calc(var(--container-details) / -2), calc((100cqw - 100%) / 2 - var(--container-details)))) 0;
   }
 }
 

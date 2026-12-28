@@ -25,8 +25,8 @@ function onConnection(listener: () => void) {
  * The one place the app says whether the writer's words are saved. "Saved"
  * only while the server has every word on the page; plain when it does not,
  * and what happens to the words meanwhile. It
- * sits in the page's bar (components/shell/page.tsx), before the place the
- * page's own controls take at the bar's right end.
+ * sits in the page's bar (components/shell/page.tsx), before the page's
+ * own controls at the bar's right end, which it never moves.
  *
  * `compact` is for a bar with no room for a sentence, an essay's or a list's: all is well
  * (saved, saving) is a mark with its words in a tooltip, and in words only on

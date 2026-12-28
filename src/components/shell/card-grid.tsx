@@ -14,8 +14,8 @@ import { cn } from "@/lib/utils";
 /**
  * A list as cards (decision 0060), to read its things side by side: each its
  * title, how its own words start, and quiet under them its source and its
- * tags. The groups are the table's, each a heading over a grid as wide as the
- * page. Ticking, the menus and the keys are the table's too.
+ * tags. The groups are the table's, each a heading over a grid in the table's
+ * own column. Ticking, the menus and the keys are the table's too.
  */
 export function CardGrid({
   label,

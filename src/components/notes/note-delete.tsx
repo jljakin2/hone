@@ -15,6 +15,13 @@ import { noteStore } from "./note-store";
 // The toasts have a manager of their own, so the app's frame can hold them whatever page is on screen.
 const toasts = createToasts();
 
+const undoWords = (
+  <>
+    Undo
+    <Keys keys="Mod-Z" joined className="max-md:hidden" />
+  </>
+);
+
 /** What went: the note as it was, and any words of it this browser had not managed to save. */
 export type Gone = DeletedNote & { id: string; thing: Thing; unsaved?: NoteFields };
 
@@ -64,13 +71,26 @@ export function offerNoteUndo(gone: Gone, reopen: () => void) {
     },
     actionProps: {
       onClick: run,
-      children: (
-        <>
-          Undo
-          <Keys keys="Mod-Z" joined className="max-md:hidden" />
-        </>
-      ),
+      children: undoWords,
     },
+  });
+  offer = { toastId, run };
+}
+
+/** Says what was unlinked in the same place, with the same Undo and its key: it stands over the panel, which is a sheet on a phone. */
+export function offerUnlinkUndo(title: string, undo: () => void) {
+  const run = () => {
+    toasts.close(toastId);
+    undo();
+  };
+  const toastId: string = toasts.add({
+    title: "Unlinked",
+    description: title,
+    timeout: undoFor,
+    onClose: () => {
+      if (offer?.toastId === toastId) offer = null;
+    },
+    actionProps: { onClick: run, children: undoWords },
   });
   offer = { toastId, run };
 }
