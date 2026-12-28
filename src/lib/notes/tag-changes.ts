@@ -79,3 +79,18 @@ export function tagChangeSaved(noteId: string, key: string, id?: string) {
 export function dropTagChange(noteId: string, key: string) {
   write(noteId, heldTagChanges(noteId).filter((one) => one.key !== key));
 }
+
+/** A tag deleted in this tab comes back on no note it was just put on. */
+export function forgetTag(tag: { id: string; name: string }) {
+  const start = place("");
+  if (!start) return;
+  try {
+    const notes = Object.keys(window.sessionStorage).flatMap((key) => (key.startsWith(start) ? [key.slice(start.length)] : []));
+    for (const noteId of notes) {
+      const other = (one: TagChange) => (one.id === undefined ? one.name.toLowerCase() !== tag.name.toLowerCase() : one.id !== tag.id);
+      write(noteId, heldTagChanges(noteId).filter(other));
+    }
+  } catch {
+    // No storage, so nothing is held.
+  }
+}

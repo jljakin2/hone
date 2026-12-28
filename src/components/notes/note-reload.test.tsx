@@ -227,3 +227,51 @@ describe("words typed just before a tag is ticked and the page reloaded", () => 
     expect(row.body).toBe("Start. Newest words.");
   });
 });
+
+describe("a tag changed just before the page went", () => {
+  const vaultNote = async (line: string) => {
+    row = { ...row, body: `${line}\n\nStart.`, scaffold: undefined };
+    const { shapeOf } = await vi.importActual<typeof import("@/lib/vault/scaffold")>("@/lib/vault/scaffold");
+    row.scaffold = shapeOf(row.body, { title: row.title, source: "" });
+  };
+  /** Changes the tag, and loses both its answer and its second sending. */
+  async function changeAndFail() {
+    await load(readNow());
+    tagsAnswer = false;
+    await tick();
+    window.dispatchEvent(new Event("pagehide"));
+    await settle();
+    const refuse = async () => ({ error: "That didn't save. Try again." });
+    actions.addTag.mockImplementation(refuse);
+    actions.removeTag.mockImplementation(refuse);
+    await load(readNow());
+    await act(() => vi.advanceTimersByTimeAsync(300));
+  }
+
+  it("leaves a vault note's Tags line without a tag that did not save the second time either", async () => {
+    await vaultNote("Tags: [[habits|#habits]]");
+    await changeAndFail();
+    expect(hasTag()).toBe(false);
+    expect(row.body).toBe("Tags: [[habits|#habits]]\n\nStart.");
+  });
+
+  it("keeps the tag on that line when taking it off did not save the second time either", async () => {
+    await vaultNote("Tags: [[craft|#craft]]");
+    tagged.add(craft.id);
+    await changeAndFail();
+    expect(hasTag()).toBe(true);
+    expect(row.body).toContain("#craft");
+  });
+
+  it("does not show a tag deleted since", async () => {
+    await load(readNow());
+    await tick();
+    await settle();
+    expect(tagged.has(craft.id)).toBe(true);
+    const { forgetTag } = await import("@/lib/notes/tag-changes");
+    forgetTag(craft);
+    tagged.clear();
+    await load(readNow());
+    expect(hasTag()).toBe(false);
+  });
+});

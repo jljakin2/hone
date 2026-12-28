@@ -20,6 +20,7 @@ import { offerUndo, tellKept } from "@/components/tags/undo";
 import { items, number } from "@/components/tags/words";
 import { inDirection } from "@/lib/list-query";
 import { parseTagName } from "@/lib/notes/note-input";
+import { forgetTag } from "@/lib/notes/tag-changes";
 import { createTag, deleteTag, type KeptNote, mergeTags, renameTag, restoreTag, undoMerge } from "@/lib/tags/actions";
 import { nameProblem } from "@/lib/tags/names";
 import type { CountedTag } from "@/lib/tags/queries";
@@ -200,6 +201,7 @@ export function TagsManager({
       apply({ type: "delete", id: tag.id });
       const result = await deleteTag(tag.id);
       if ("error" in result) return setProblem({ id: null, message: result.error });
+      forgetTag(tag);
       if (tag.id === picked) router.replace("/tags");
       offerUndo({
         title: `Deleted “${tag.name}”`,
