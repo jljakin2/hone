@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { noteWords } from "@/lib/pieces/queries";
+import { noteOpening, noteWords } from "@/lib/pieces/queries";
 import { everyPage } from "@/lib/supabase/every-page";
 import type { Database } from "@/lib/supabase/database.types";
 import type { Client } from "@/lib/supabase/signed-in";
@@ -65,7 +65,7 @@ function offered(note: FoundNote): SuggestedLink {
     id: note.id,
     title: noteLabel({ title: note.title, body: words }),
     thing: thingOf(isKind(note.kind) ? note.kind : null, note.in_inbox),
-    opening: opening(words),
+    opening: noteOpening(note),
     words,
     cut: note.cut,
   };

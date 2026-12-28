@@ -101,6 +101,7 @@ export function OnceTagRows({ label, heading, tags, on }: { label: string; headi
       apply({ id: source.id });
       const result = await saved(mergeTags(source.id, target.id));
       if ("error" in result) return failed(result.error);
+      forgetTag(source);
       const { undo } = result;
       if (!undo) return;
       offerUndo({

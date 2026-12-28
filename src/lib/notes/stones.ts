@@ -86,7 +86,6 @@ export const labelWidth = 144;
 const centreLabelWidth = 112;
 const maxLines = 3;
 const lineHeight = 16;
-const centreX = mapWidth / 2;
 // The centre stone's widest, and the gap between it and each side.
 const centreHalf = 68;
 const gutter = 20;
@@ -167,6 +166,9 @@ export function placeStones({ centre, near, essays, far }: Stones, measured: Rec
     side: (i % 2 === 0 ? "right" : "left") as Side,
     far: far.filter((farStone) => farStone.from[0] === stone.id),
   }));
+  // One stone alone is on the right of this note: the two are then centred together, and do not lean to that side.
+  const reach = groups.length === 1 ? gutter + Math.max(nearWidth, groups[0].far.length ? farIndent + farWidth : 0) : 0;
+  const centreX = (mapWidth - reach) / 2;
   const nearHeight = ({ id, title }: StoneNote) => measured[id] ?? labelLines(title) * lineHeight + 10;
   const farHeight = ({ id, title }: StoneNote) => measured[id] ?? labelLines(title) * lineHeight + 4;
   const groupHeight = (group: (typeof groups)[number]) =>

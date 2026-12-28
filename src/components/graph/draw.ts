@@ -257,7 +257,7 @@ function lines(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
     let tone = look.tone;
     // What is pointed at or picked keeps its own lines at any zoom; the rest fade under it.
     if (lit) tone *= 1 - (step ? 1 : 1 - faded) * dim;
-    else if (bright && !(bright[a] && bright[b])) tone *= hushed;
+    else if (bright && !bright[a] && !bright[b]) tone *= hushed;
     const level = Math.round(tone * 24);
     if (!level) continue;
     const key = Math.round(look.wide * 8) * 32 + level;

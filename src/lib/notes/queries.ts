@@ -83,7 +83,7 @@ export async function listNotes(supabase: Client, filters: NoteFilters): Promise
           ? ", linked_a:note_links!note_links_note_a_workspace_id_fkey(note_a), linked_b:note_links!note_links_note_b_workspace_id_fkey(note_b), gathered:piece_notes(piece_id), beside:piece_links(piece_id)"
           : inbox
             ? ""
-            : ", links_a:note_links!note_links_note_a_workspace_id_fkey(count), links_b:note_links!note_links_note_b_workspace_id_fkey(count)"
+            : ", links_a:note_links!note_links_note_a_workspace_id_fkey(count), links_b:note_links!note_links_note_b_workspace_id_fkey(count), links_essay:piece_links(count)"
       }`,
     )
     .eq("in_inbox", inbox);
@@ -115,6 +115,7 @@ export async function listNotes(supabase: Client, filters: NoteFilters): Promise
       tags: TagRows;
       links_a?: { count: number }[];
       links_b?: { count: number }[];
+      links_essay?: { count: number }[];
     }[],
     { merge: false }
   >();
@@ -127,7 +128,7 @@ export async function listNotes(supabase: Client, filters: NoteFilters): Promise
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     source: row.source,
-    links: (row.links_a?.[0]?.count ?? 0) + (row.links_b?.[0]?.count ?? 0),
+    links: (row.links_a?.[0]?.count ?? 0) + (row.links_b?.[0]?.count ?? 0) + (row.links_essay?.[0]?.count ?? 0),
     // As the year of days on Home counts it: a vault file's own day, or when it was made in Hone.
     writtenAt: row.written_day ?? row.created_at,
     tags: tagsOf(row.tags),

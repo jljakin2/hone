@@ -16,17 +16,20 @@ type Ticks = {
   ticked: ReadonlySet<string>;
   /** Ticks a row or takes its tick off; with `range`, every row from the last one ticked to it. */
   tick: (item: RowItem, on: boolean, range: boolean) => void;
+  /** Whether every row there is, is ticked. */
+  all: boolean;
+  tickAll: (on: boolean) => void;
 };
 
-const TicksContext = createContext<Ticks>({ ticked: new Set(), tick: () => undefined });
+const TicksContext = createContext<Ticks>({ ticked: new Set(), tick: () => undefined, all: false, tickAll: () => undefined });
 
 export const useTicks = () => use(TicksContext);
 
 /**
  * Rows that can be ticked, several at a time, whether they are drawn as a
  * table or as cards. A box comes up on the row pointed at and all of them
- * stay once one is ticked. Shift and a click ticks a range, Cmd or Ctrl+A all
- * of them, and Escape none. While any is ticked a bar at the foot of the list
+ * stay once one is ticked. Shift and a click ticks a range, Cmd or Ctrl+A or
+ * the box in a table's headings all of them, and Escape none. While any is ticked a bar at the foot of the list
  * says how many and what can be done to them; a right click on a ticked row
  * offers the same. Only rows on the screen count: one that a search or a
  * filter has taken off the list is left alone, tick or no tick.
@@ -63,6 +66,7 @@ export function SelectArea({
   }
 
   const clear = () => setAsked(new Set());
+  const tickAll = (on: boolean) => setAsked(new Set(on ? items.map((item) => item.id) : []));
 
   /** What removes the rows takes their ticks with it and puts the cursor on the row after them. */
   const actions: MenuAction[] = !many || !chosen.length
@@ -90,7 +94,7 @@ export function SelectArea({
   ];
 
   return (
-    <TicksContext value={{ ticked, tick }}>
+    <TicksContext value={{ ticked, tick, tickAll, all: items.length > 0 && items.every((item) => ticked.has(item.id)) }}>
       <div ref={root} data-ticking={ticked.size > 0 || undefined}>
         <RowArea
           {...area}
@@ -106,7 +110,7 @@ export function SelectArea({
             if ((event.target as Element).closest("input:not([type=checkbox]), textarea")) return;
             if (many && modKey(event) && event.key.toLowerCase() === "a") {
               event.preventDefault();
-              setAsked(new Set(items.map((item) => item.id)));
+              tickAll(true);
             } else if (ticked.size && event.key === "Escape") {
               event.preventDefault();
               clear();
@@ -177,6 +181,16 @@ export function Tick({ item, className }: { item: RowItem; className?: string })
         checked={ticked.has(item.id)}
         onCheckedChange={(on) => tick(item, on, range.current)}
       />
+    </span>
+  );
+}
+
+/** The box over a table's rows: ticks every row on the list as it is searched and filtered now, and with all of them ticked, none. */
+export function TickAll() {
+  const { ticked, all, tickAll } = useTicks();
+  return (
+    <span className="flex items-center">
+      <Checkbox aria-label="Select all" title={all ? "Select none" : "Select all"} checked={all} indeterminate={ticked.size > 0 && !all} onCheckedChange={() => tickAll(!all)} />
     </span>
   );
 }

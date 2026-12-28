@@ -4,7 +4,7 @@ import { ArrowDownIcon, ArrowUpIcon, EllipsisIcon } from "lucide-react";
 import Link from "next/link";
 
 import { type RowAreaProps, type RowItem, type RowSection, type RowTag, useRowArea } from "@/components/shell/row-area";
-import { type ManyActions, SelectArea, Tick, useTicks } from "@/components/shell/select-area";
+import { type ManyActions, SelectArea, Tick, TickAll, useTicks } from "@/components/shell/select-area";
 import { CardsSkeleton } from "@/components/shell/cards-skeleton";
 import { useHiddenColumns } from "@/components/shell/use-columns";
 import { Button } from "@/components/ui/button";
@@ -129,7 +129,9 @@ function Body({
       </colgroup>
       <TableHeader className="@max-xl:hidden">
         <TableRow variant="still">
-          <TableHead variant="column" pad="none" className={cn("sticky top-under-bar", top)} />
+          <TableHead variant="column" pad="none" className={cn("sticky top-under-bar", top)}>
+            {pickable && sections.some((section) => section.items.length > 0) && <TickAll />}
+          </TableHead>
           {[titleColumn, ...columns].map((column) => (
             <ColumnHead key={column.id} column={column} sorting={table.sorting} onSort={onSort} className={cn("sticky top-under-bar", top)} />
           ))}

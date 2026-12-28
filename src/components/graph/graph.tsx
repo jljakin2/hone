@@ -32,7 +32,7 @@ export function MapSkeleton({ children }: { children?: React.ReactNode }) {
  * is linked to. The writer links two notes on it by hand (decision 0061).
  */
 export function Graph({ graph, places }: { graph: GraphData; places: Place[] }) {
-  const { shown, change } = useLinks(graph);
+  const { shown, fresh, change } = useLinks(graph);
   const items = useMemo(() => placeItems(shown, places), [shown, places]);
   const ties = useMemo(() => new Set(graph.ties.map((pair) => pair.join())), [graph]);
 
@@ -50,6 +50,7 @@ export function Graph({ graph, places }: { graph: GraphData; places: Place[] }) 
         tags={graph.tags}
         read={places}
         tied={(a, b) => ties.has(pairOf(a.id, b.id).join())}
+        fresh={fresh}
         onLink={(a, b) => change(true, a, b)}
         onUnlink={(a, b) => change(false, a, b)}
       />

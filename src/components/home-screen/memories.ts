@@ -1,7 +1,7 @@
 import { type DatedNote, listDatedNotes } from "@/lib/notes/queries";
 import { isKind, noteLine } from "@/lib/notes/kinds";
-import { noteLabel, opening } from "@/lib/notes/label";
-import { noteTextColumns, noteWords } from "@/lib/pieces/queries";
+import { noteLabel } from "@/lib/notes/label";
+import { noteOpening, noteTextColumns, noteWords } from "@/lib/pieces/queries";
 import type { Client } from "@/lib/supabase/signed-in";
 
 import { isDay } from "./days";
@@ -33,7 +33,7 @@ export async function readMemories(supabase: Client, ids: string[]): Promise<Mem
         title: noteLabel({ title: note.title, body: words }),
         kind: noteLine(kind),
         source: note.source?.trim() || null,
-        words: opening(words),
+        words: noteOpening(note),
       };
       return [note.id, memory];
     }),

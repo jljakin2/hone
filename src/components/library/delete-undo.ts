@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 
 import { isEditable } from "@/components/inbox/editable";
-import { isSaid, showStatus, type Status } from "@/components/shell/bar-status";
+import { isSaid, offerStatus, showStatus, type Status } from "@/components/shell/bar-status";
+import { currentScope, onScope } from "@/lib/kept-store";
 import { deleteNotes, dropNoteImages, restoreNotes, type DeletedNote } from "@/lib/notes/actions";
 
 /** How long an undo stays offered, as on a note's own page. */
@@ -11,9 +12,29 @@ const undoFor = 6000;
 
 type Item = { id: string; kind: string };
 
-/** What one delete took: the notes gone, in the order they went, once each is known. */
-type Gone = { ids: string[]; deleted: Promise<Taken[]>; /** Taken back before all had gone: the rest stay. */ stop: { now: boolean } };
 type Taken = { id: string; note: DeletedNote };
+/** What one delete took: the notes gone, in the order they went, once each is known. */
+type Gone = {
+  ids: string[];
+  deleted: Promise<Taken[]>;
+  /** Taken back before all had gone: the rest stay. */
+  stop: { now: boolean };
+  /** The page it was done on. */
+  path: string;
+  /** The list it was done from, or null for one offered again after a reload. */
+  from: Screen | null;
+};
+
+/** A list that deletes, as it is drawn now. */
+type Screen = {
+  hide: (ids: string[]) => void;
+  /** Puts rows back: after an undo, or when their delete did not go through. */
+  show: (ids: string[]) => void;
+  /** Reads the list again: the delete stands, or its notes are back. */
+  settled?: () => void;
+  /** On a page where Z takes back the last thing done: Z and Mod-Z press this Undo while the bar offers it, and are the page's otherwise. */
+  plainKey?: boolean;
+};
 
 // How many notes go in one request, and about how many letters of them come back in one: a request holds a million.
 const perAsk = 20;
@@ -56,138 +77,202 @@ async function restoreAll(taken: Taken[]): Promise<Taken[]> {
 
 const saidOf = (items: Item[]) => (items.length === 1 ? `${items[0].kind} deleted.` : `${items.length.toLocaleString("en-GB")} deleted.`);
 
-/**
- * Deleting notes from a list, one or many: they go from the list at once, the
- * bar says so and offers Undo for six seconds, and Mod-Z presses that Undo,
- * which puts back every one of them. Left alone, the delete stands and the
- * notes' image files go. The list hides and shows the rows itself, through
- * `hide` and `show`.
- */
-export function useDeleteUndo({
-  hide,
-  show,
-  settled,
-  plainKey = false,
-}: {
-  hide: (ids: string[]) => void;
-  /** Puts rows back: after an undo, or when their delete did not go through. */
-  show: (ids: string[]) => void;
-  /** The undo has run out and the delete stands. */
-  settled?: () => void;
-  /** On a page where Z takes back the last thing done: Z and Mod-Z press this Undo while the bar offers it, and are the page's otherwise. */
-  plainKey?: boolean;
-}) {
-  const pending = useRef<Gone | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const undoRef = useRef<() => void>(() => undefined);
-  const said = useRef<Status | null>(null);
-  // Notes on their way back: the page asks before it closes on them.
-  const returning = useRef(false);
+// The delete that can be taken back belongs to the page, not to the list it was
+// done from. A list is drawn afresh whenever the server sends the page again,
+// which can be the moment after a delete, and an undo that went with the old
+// list would leave the notes gone for good.
+let pending: Gone | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
+let said: Status | null = null;
+/** The lists on the page now. */
+const screens = new Set<Screen>();
 
-  // The undo has run out, or another delete took its place.
-  function finish(done: Gone) {
-    if (pending.current === done) pending.current = null;
-    void done.deleted.then((taken) => {
-      for (const { id, note } of taken) if (note.images.length) void dropNoteImages(id, note.images);
-    });
+const keptKey = "hone:deleted:";
+type Kept = { path: string; message: string; taken: Taken[] };
+
+/** Keeps what was deleted in this tab while it can be taken back, so a reload offers it again. */
+function keep(kept: Kept | null) {
+  const scope = currentScope();
+  if (!scope) return;
+  try {
+    if (kept) window.sessionStorage.setItem(keptKey + scope, JSON.stringify(kept));
+    else window.sessionStorage.removeItem(keptKey + scope);
+  } catch {
+    // No room, or no storage: the undo is still offered on this page.
   }
+}
 
-  function offer(message: string, tone?: "error") {
-    said.current = { message, tone, undo: () => undoRef.current(), keys: plainKey ? "Z" : undefined };
-    showStatus(said.current);
+/** Offers again, once, what a reload cut off. */
+function revive() {
+  const scope = currentScope();
+  if (pending || !scope) return;
+  let kept: Kept | null = null;
+  try {
+    kept = JSON.parse(window.sessionStorage.getItem(keptKey + scope) ?? "null") as Kept | null;
+  } catch {
+    // Nothing that can be read.
   }
+  if (!kept || kept.path !== window.location.pathname) return;
+  const { taken, message, path } = kept;
+  pending = { ids: taken.map((one) => one.id), deleted: Promise.resolve(taken), stop: { now: false }, path, from: null };
+  for (const screen of screens) screen.hide(pending.ids);
+  offer(message);
+  runOut(pending);
+}
 
-  function undo() {
-    const done = pending.current;
-    if (!done) return;
-    clearTimeout(timer.current);
-    pending.current = null;
-    done.stop.now = true;
-    const many = done.ids.length > 1;
-    showStatus(many ? { message: "Putting them back…" } : null);
-    show(done.ids);
-    // The cursor goes to the first row that came back.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-row="${done.ids[0]}"] a[data-row-link]`)?.focus()),
-    );
-    returning.current = true;
-    void done.deleted.then(async (taken) => {
+// Notes on their way out or back: the page asks before it closes on them.
+let moving = 0;
+function guard(event: BeforeUnloadEvent) {
+  event.preventDefault();
+}
+function whileMoving(work: Promise<unknown>) {
+  if (!moving++) window.addEventListener("beforeunload", guard);
+  void work.finally(() => {
+    if (!--moving) window.removeEventListener("beforeunload", guard);
+  });
+}
+
+/** Mod-Z takes the delete back while its Undo is offered. In a field it undoes typing. */
+function key(event: KeyboardEvent) {
+  if (!pending || event.defaultPrevented || event.key.toLowerCase() !== "z" || event.shiftKey || event.altKey) return;
+  if (pending.from?.plainKey ? !isSaid(said) : !(event.metaKey || event.ctrlKey)) return;
+  if (isEditable(event.target)) return;
+  event.preventDefault();
+  undo();
+}
+
+function offer(message: string, tone?: "error") {
+  said = { message, tone, undo, keys: pending?.from?.plainKey ? "Z" : undefined };
+  offerStatus(said);
+  // Before the page's own Z, whichever of the two began to listen first.
+  window.addEventListener("keydown", key, true);
+}
+
+function withdraw() {
+  clearTimeout(timer);
+  said = null;
+  offerStatus(null);
+  window.removeEventListener("keydown", key, true);
+}
+
+/** The delete stands: its undo has run out, another took its place, or the writer went to another page. */
+function finish() {
+  const done = pending;
+  if (!done) return;
+  pending = null;
+  withdraw();
+  keep(null);
+  void done.deleted.then((taken) => {
+    for (const { id, note } of taken) if (note.images.length) void dropNoteImages(id, note.images);
+  });
+}
+
+/** The lists to tell about a delete: those on the page, and last the one it was done from, which knows its rows. */
+const listsOf = (gone: Gone) => [...[...screens].filter((screen) => screen !== gone.from), ...(gone.from ? [gone.from] : [])];
+const showAgain = (gone: Gone, ids: string[]) => listsOf(gone).forEach((screen) => screen.show(ids));
+const settle = (gone: Gone) => listsOf(gone).findLast((screen) => screen.settled)?.settled?.();
+
+function runOut(gone: Gone) {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    if (pending !== gone) return;
+    finish();
+    settle(gone);
+  }, undoFor);
+}
+
+function undo() {
+  const done = pending;
+  if (!done) return;
+  pending = null;
+  withdraw();
+  done.stop.now = true;
+  const many = done.ids.length > 1;
+  showStatus(many ? { message: "Putting them back…" } : null);
+  showAgain(done, done.ids);
+  // The cursor goes to the first row that came back.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-row="${done.ids[0]}"] a[data-row-link]`)?.focus()),
+  );
+  whileMoving(
+    done.deleted.then(async (taken) => {
       const left = await restoreAll(taken);
-      returning.current = false;
+      if (many) showStatus((now) => (now?.message === "Putting them back…" ? null : now));
       if (!left.length) {
-        if (many) showStatus((now) => (now?.message === "Putting them back…" ? null : now));
+        if (!pending) keep(null);
+        // The page may have been read while they were gone.
+        settle(done);
         return;
       }
       // What did not come back is kept, with its Undo, until it does.
       const ids = left.map((one) => one.id);
-      hide(ids);
-      if (pending.current) return showStatus({ message: "That didn't come back. Try again.", tone: "error" });
-      pending.current = { ids, deleted: Promise.resolve(left), stop: { now: false } };
-      offer(many ? `${ids.length.toLocaleString("en-GB")} didn't come back. Try again.` : "That didn't come back. Try again.", "error");
-    });
-  }
+      for (const screen of listsOf(done)) screen.hide(ids);
+      if (pending) return showStatus({ message: "That didn't come back. Try again.", tone: "error" });
+      pending = { ...done, ids, deleted: Promise.resolve(left), stop: { now: false } };
+      const message = many ? `${ids.length.toLocaleString("en-GB")} didn't come back. Try again.` : "That didn't come back. Try again.";
+      keep({ path: done.path, message, taken: left });
+      offer(message, "error");
+    }),
+  );
+}
+
+function remove(from: Screen, items: Item[]) {
+  if (!items.length) return;
+  finish();
+  const ids = items.map((item) => item.id);
+  const stop = { now: false };
+  const next: Gone = { ids, deleted: deleteAll(ids, stop), stop, path: window.location.pathname, from };
+  pending = next;
+  from.hide(ids);
+  offer(saidOf(items));
+  whileMoving(next.deleted);
+  void next.deleted.then((taken) => {
+    const gone = new Set(taken.map((one) => one.id));
+    const kept = ids.filter((id) => !gone.has(id));
+    if (kept.length) showAgain(next, kept);
+    if (pending !== next) return;
+    next.ids = ids.filter((id) => gone.has(id));
+    if (!taken.length) {
+      pending = null;
+      withdraw();
+      showStatus({ message: "That didn't delete. Try again.", tone: "error" });
+      return;
+    }
+    if (kept.length) offer(`${taken.length.toLocaleString("en-GB")} deleted. ${kept.length.toLocaleString("en-GB")} didn't delete.`, "error");
+    keep({ path: next.path, message: `${taken.length === 1 && items.length === 1 ? saidOf(items) : `${taken.length.toLocaleString("en-GB")} deleted.`}`, taken });
+    runOut(next);
+  });
+}
+
+/**
+ * Deleting notes from a list, one or many: they go from the list at once, the
+ * bar says so and offers Undo for six seconds, and Mod-Z presses that Undo,
+ * which puts back every one of them. The offer outlives the list being drawn
+ * afresh and a reload of the page. Left alone, or on going to another page,
+ * the delete stands and the notes' image files go. The list hides and shows
+ * the rows itself, through `hide` and `show`.
+ */
+export function useDeleteUndo({ hide, show, settled, plainKey = false }: Screen) {
+  const [screen] = useState<Screen>(() => ({ hide, show, settled, plainKey }));
 
   useEffect(() => {
-    undoRef.current = undo;
+    Object.assign(screen, { hide, show, settled, plainKey });
   });
 
   useEffect(() => {
-    const guard = (event: BeforeUnloadEvent) => {
-      if (returning.current) event.preventDefault();
-    };
-    window.addEventListener("beforeunload", guard);
-    return () => window.removeEventListener("beforeunload", guard);
-  }, []);
-
-  useEffect(() => {
-    // Mod-Z takes the delete back while its Undo is offered. In a field it undoes typing.
-    function key(event: KeyboardEvent) {
-      if (!pending.current || event.key.toLowerCase() !== "z" || event.shiftKey || event.altKey) return;
-      if (plainKey ? !isSaid(said.current) : !(event.metaKey || event.ctrlKey)) return;
-      if (isEditable(event.target)) return;
-      event.preventDefault();
-      undoRef.current();
-    }
-    // Before the page's own Z, whichever of the two began to listen first.
-    window.addEventListener("keydown", key, plainKey);
-    // Leaving the list while the undo is offered lets the delete stand.
+    screens.add(screen);
+    // Drawn afresh while a delete can be taken back: the page may have been read before the notes went.
+    if (pending && pending.path === window.location.pathname) screen.hide(pending.ids);
+    revive();
+    const stop = onScope(revive);
     return () => {
-      window.removeEventListener("keydown", key, plainKey);
-      clearTimeout(timer.current);
-      if (pending.current) finish(pending.current);
-      // The page round the list may have just said something of its own.
-      showStatus((now) => (plainKey && now !== said.current ? now : null));
+      stop();
+      screens.delete(screen);
+      if (pending && pending.path !== window.location.pathname) finish();
+      // Another page's bar does not say what was said on this one, but for a page that keeps its own words there.
+      if (!screen.plainKey) showStatus(null);
     };
-  }, [plainKey]);
+  }, [screen]);
 
-  return function remove(what: Item | Item[]) {
-    const items = Array.isArray(what) ? what : [what];
-    if (!items.length) return;
-    clearTimeout(timer.current);
-    if (pending.current) finish(pending.current);
-    const ids = items.map((item) => item.id);
-    const stop = { now: false };
-    const next: Gone = { ids, deleted: deleteAll(ids, stop), stop };
-    pending.current = next;
-    hide(ids);
-    offer(saidOf(items));
-    void next.deleted.then((taken) => {
-      const gone = new Set(taken.map((one) => one.id));
-      const kept = ids.filter((id) => !gone.has(id));
-      if (kept.length) show(kept);
-      if (pending.current !== next) return;
-      next.ids = ids.filter((id) => gone.has(id));
-      if (!taken.length) {
-        pending.current = null;
-        showStatus({ message: "That didn't delete. Try again.", tone: "error" });
-        return;
-      }
-      if (kept.length) offer(`${taken.length.toLocaleString("en-GB")} deleted. ${kept.length.toLocaleString("en-GB")} didn't delete.`, "error");
-      timer.current = setTimeout(() => {
-        finish(next);
-        showStatus((now) => (now === said.current ? null : now));
-        settled?.();
-      }, undoFor);
-    });
-  };
+  return (what: Item | Item[]) => remove(screen, Array.isArray(what) ? what : [what]);
 }

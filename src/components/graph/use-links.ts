@@ -36,6 +36,12 @@ export function useLinks(graph: Graph) {
   if (changes.graph !== graph) setChanges({ graph, made: changes.made.filter((one) => !changes.saved.includes(one)), saved: [] });
   const shown = useMemo(() => withChanges(graph, changes.made), [graph, changes.made]);
 
+  // Both ends of each link made here and not removed again.
+  const fresh = useMemo(() => {
+    const now = new Map(changes.made.map(({ pair, on }) => [pair.join(), { pair, on }]));
+    return new Set([...now.values()].flatMap(({ pair, on }) => (on ? pair : [])));
+  }, [changes.made]);
+
   const last = useRef<Promise<unknown> | null>(null);
   useEffect(
     () => () => {
@@ -75,5 +81,5 @@ export function useLinks(graph: Graph) {
     });
   }
 
-  return { shown, change };
+  return { shown, fresh, change };
 }

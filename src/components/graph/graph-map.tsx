@@ -145,7 +145,7 @@ function extentOf(sim: Sim, linked = false): Extent {
 function refusal(from: PlacedItem, to: PlacedItem): string | null {
   if (from.near.includes(to)) return "Already linked";
   // It is not a note: what it uses is picked on its own page.
-  return to.piece ? "Add to this essay in its Gather step" : null;
+  return to.piece ? "Link this from the essay’s own page" : null;
 }
 
 // Up and to the right first, clear of the title under a node.
@@ -179,6 +179,7 @@ export function GraphMap({
   tags,
   read,
   tied,
+  fresh,
   onLink,
   onUnlink,
 }: {
@@ -188,6 +189,8 @@ export function GraphMap({
   read: Place[];
   /** Whether a line is there for another reason than a link between two notes. */
   tied: (a: PlacedItem, b: PlacedItem) => boolean;
+  /** What the writer has just linked, by id: it is not faded, so the new line can be seen. */
+  fresh: ReadonlySet<string>;
   onLink: (a: PlacedItem, b: PlacedItem) => void;
   onUnlink: (a: PlacedItem, b: PlacedItem) => void;
 }) {
@@ -242,8 +245,10 @@ export function GraphMap({
     if (!filter && !tagId) return null;
     const kept = Uint8Array.from(items, (item) => Number((!filter || passes(filter, item)) && (!tagId || item.tagIds.includes(tagId))));
     // With nothing to keep, as once everything is linked, nothing fades.
-    return kept.includes(1) ? kept : null;
-  }, [items, filter, tagId]);
+    if (!kept.includes(1)) return null;
+    // What was just linked is no longer "not linked", and stays clear with its new line.
+    return kept.map((one, at) => one || Number(fresh.has(items[at].id)));
+  }, [items, filter, tagId, fresh]);
 
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -1163,8 +1168,8 @@ export function GraphMap({
       </WithMenu>
 
       <div ref={panels} inert={focused !== null} className={cn("pointer-events-none absolute inset-0 transition-opacity duration-200", focused && "opacity-0")}>
-        {/* The graph's one cluster of controls: find, layers, and on a computer the zoom, which a phone keeps by the thumb. */}
-        <div data-map-covers className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-2">
+        {/* The graph's one cluster of controls: find, layers, and on a computer the zoom, which a phone keeps by the thumb. It stops short of the open details. */}
+        <div data-map-covers className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-2 md:details-open:end-[calc(var(--container-details)+0.75rem)]">
           <MapSearch items={items} tags={tags} onPick={fly} onTag={(one) => setTag(one.id)} />
           <LayersMenu items={items} off={off} onOff={setOff} filter={filter} onFilter={strengthen} display={display} onDisplay={set} size={control} />
           {!narrow && zoomPill}

@@ -305,7 +305,7 @@ export function ItemCard({
   onEndTrail: () => void;
   onTag: (tag: GraphTag) => void;
   onFocus: () => void;
-  /** Starts a link from it. Not given for an essay written in Hone, which takes what it uses in its Gather step. */
+  /** Starts a link from it. Not given for an essay written in Hone, which is linked from its own page. */
   onLink?: () => void;
   /** Given where the card floats over the graph, as a phone's sheet does; in the shell's details panel the panel closes itself. */
   onClose?: () => void;

@@ -20,7 +20,8 @@ import { findRepeats } from "./repeats";
 
 export type HealthNote = MixedNote & { source: string | null; sourceId: string | null; fromVault: boolean; writtenDay: string | null };
 
-type Link = { a: string; b: string; createdAt: string; imported: boolean };
+/** `essay`: `a` is an essay written in Hone, which is not among the notes. */
+type Link = { a: string; b: string; createdAt: string; imported: boolean; essay?: true };
 
 /** A filed primitive, as the Primitives page counts them. */
 const isPrimitive = (note: HealthNote | undefined) => note !== undefined && !note.inInbox && primitiveKinds.some((kind) => kind === note.kind);
@@ -28,7 +29,7 @@ const isPrimitive = (note: HealthNote | undefined) => note !== undefined && !not
 // The numbers and the lists read the same notes and links once a request.
 const readGraph = cache(async () => {
   const supabase = await createClient();
-  const [rows, linkRows] = await Promise.all([
+  const [rows, linkRows, essayRows] = await Promise.all([
     everyPage((from, to) =>
       supabase
         .from("notes")
@@ -57,6 +58,9 @@ const readGraph = cache(async () => {
     everyPage((from, to) =>
       supabase.from("note_links").select("note_a, note_b, created_at, imported").order("note_a").order("note_b").range(from, to),
     ),
+    everyPage((from, to) =>
+      supabase.from("piece_links").select("piece_id, note_id, created_at").order("piece_id").order("note_id").range(from, to),
+    ),
   ]);
   const listed = await mixed(supabase, rows);
   const notes = new Map(
@@ -72,9 +76,12 @@ const readGraph = cache(async () => {
     ]),
   );
   // A primitive's tie to its own source is not a link: its page names the source under the title.
-  const links = linkRows
-    .map((row): Link => ({ a: row.note_a, b: row.note_b, createdAt: row.created_at, imported: row.imported }))
-    .filter(({ a, b }) => notes.get(a)?.sourceId !== b && notes.get(b)?.sourceId !== a);
+  const links = [
+    ...linkRows
+      .map((row): Link => ({ a: row.note_a, b: row.note_b, createdAt: row.created_at, imported: row.imported }))
+      .filter(({ a, b }) => notes.get(a)?.sourceId !== b && notes.get(b)?.sourceId !== a),
+    ...essayRows.map((row): Link => ({ a: row.piece_id, b: row.note_id, createdAt: row.created_at, imported: false, essay: true })),
+  ];
   return { notes, links, primitives: [...notes.values()].filter(isPrimitive) };
 });
 
@@ -120,7 +127,7 @@ export async function readNumbers(): Promise<{ now: Numbers; before: Numbers }> 
     before: count(
       primitives.filter((note) => old.has(note.id)),
       // A link is no older than the two it ties.
-      links.filter(({ a, b, imported, createdAt }) => old.has(a) && old.has(b) && (imported || dayOf(createdAt) <= since)),
+      links.filter(({ a, b, imported, createdAt, essay }) => (essay || old.has(a)) && old.has(b) && (imported || dayOf(createdAt) <= since)),
     ),
   };
 }
@@ -128,7 +135,7 @@ export async function readNumbers(): Promise<{ now: Numbers; before: Numbers }> 
 /** Everything that needs attention but the repeats, which need every primitive's words. */
 export const readLists = cache(async () => {
   const supabase = await createClient();
-  const [{ notes, links, primitives }, left, tags, pieces, gathered, linked] = await Promise.all([
+  const [{ notes, links, primitives }, left, tags, pieces, gathered] = await Promise.all([
     readGraph(),
     readLeftUnlinked(supabase),
     listCountedTags(supabase),
@@ -136,13 +143,14 @@ export const readLists = cache(async () => {
     everyPage((from, to) =>
       supabase.from("piece_notes").select("piece_id, note_id").order("piece_id").order("note_id").range(from, to),
     ),
-    everyPage((from, to) =>
-      supabase.from("piece_links").select("piece_id, note_id").order("piece_id").order("note_id").range(from, to),
-    ),
   ]);
   const ties = tiesOf(links);
   const tiedTo = (note: HealthNote) => ties.get(note.id) ?? [];
-  const onePiece = new Set([...gathered, ...linked].flatMap(({ piece_id, note_id }) => (isPrimitive(notes.get(note_id)) ? [piece_id] : [])));
+  const onePiece = new Set([
+    ...gathered.flatMap(({ piece_id, note_id }) => (isPrimitive(notes.get(note_id)) ? [piece_id] : [])),
+    ...links.flatMap(({ a, b, essay }) => (essay && isPrimitive(notes.get(b)) ? [a] : [])),
+  ]);
+  const claims = new Map(pieces.map(({ id, claim }) => [id, claim.trim() || "No claim yet"]));
 
   const fromSource = new Map<string, HealthNote[]>();
   for (const note of primitives) {
@@ -157,7 +165,7 @@ export const readLists = cache(async () => {
     noLinks: primitives.filter((note) => !ties.has(note.id) && !left.has(note.id)),
     oneLink: primitives.flatMap((note) => {
       const [to, ...others] = tiedTo(note);
-      return to && !others.length ? [{ note, to: notes.get(to)?.title }] : [];
+      return to && !others.length ? [{ note, to: notes.get(to)?.title ?? claims.get(to) }] : [];
     }),
     closedSources: [...fromSource]
       .flatMap(([id, own]) => {

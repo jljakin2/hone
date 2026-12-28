@@ -219,6 +219,7 @@ export function TagsManager({
       apply({ type: "merge", source: source.id, target: target.id, items: total });
       const result = await mergeTags(source.id, target.id);
       if ("error" in result) return setProblem({ id: null, message: result.error });
+      forgetTag(source);
       if (source.id === picked) router.replace(`/tags/${target.id}`);
       const { undo: token } = result;
       if (!token) return;

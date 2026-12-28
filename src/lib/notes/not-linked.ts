@@ -5,17 +5,19 @@ import { isKind, primitiveKinds } from "./kinds";
 import { noteLabel } from "./label";
 import { type ListedNote, type Tag, tagsOf } from "./queries";
 
-/** Says of a primitive whether anything is linked to it. Its own source is not counted: its page names it under the title, not among the links. */
+/** Says of a primitive whether anything is linked to it, an essay written in Hone among them. Its own source is not counted: its page names it under the title, not among the links. */
 async function readLinks(supabase: Client): Promise<(note: { id: string; source_id: string | null }) => boolean> {
-  const rows = await everyPage((from, to) =>
-    supabase.from("note_links").select("note_a, note_b").order("note_a").order("note_b").range(from, to),
-  );
+  const [rows, essays] = await Promise.all([
+    everyPage((from, to) => supabase.from("note_links").select("note_a, note_b").order("note_a").order("note_b").range(from, to)),
+    everyPage((from, to) => supabase.from("piece_links").select("piece_id, note_id").order("piece_id").order("note_id").range(from, to)),
+  ]);
+  const inEssay = new Set(essays.map((row) => row.note_id));
   const linked = new Map<string, string[]>();
   for (const { note_a, note_b } of rows) {
     linked.set(note_a, [...(linked.get(note_a) ?? []), note_b]);
     linked.set(note_b, [...(linked.get(note_b) ?? []), note_a]);
   }
-  return (note) => (linked.get(note.id) ?? []).some((other) => other !== note.source_id);
+  return (note) => inEssay.has(note.id) || (linked.get(note.id) ?? []).some((other) => other !== note.source_id);
 }
 
 /** The primitives the writer has left unlinked. None on a database that does not have the table yet. */

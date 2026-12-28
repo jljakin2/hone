@@ -83,7 +83,7 @@ export function MapSearch({ items, tags, onPick, onTag }: { items: PlacedItem[];
         event.preventDefault();
         input.current?.focus();
       }}
-      className={cn(panelClass, "relative min-w-0 flex-1 p-1 sm:w-72 sm:flex-none")}
+      className={cn(panelClass, "relative min-w-52 flex-1 p-1 sm:w-72 sm:flex-none")}
     >
       <Command
         variant="inline"
@@ -113,7 +113,7 @@ export function MapSearch({ items, tags, onPick, onTag }: { items: PlacedItem[];
           placeholder="Find a title or tag"
           className="max-sm:h-11"
         />
-        {!text && <Kbd className="absolute end-2.5 top-1/2 -translate-y-1/2 max-md:hidden">F</Kbd>}
+        {!text && <Kbd className="absolute end-2.5 top-1/2 -translate-y-1/2 max-md:hidden pointer-coarse:hidden">F</Kbd>}
         {searching && (
           <div className={cn(panelClass, "absolute inset-x-0 top-full z-20 mt-2 p-1 sm:w-88")}>
             <CommandList>

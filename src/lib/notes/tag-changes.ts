@@ -80,7 +80,7 @@ export function dropTagChange(noteId: string, key: string) {
   write(noteId, heldTagChanges(noteId).filter((one) => one.key !== key));
 }
 
-/** A tag deleted in this tab comes back on no note it was just put on. */
+/** A tag deleted in this tab, or merged into another, comes back on no note it was just put on. */
 export function forgetTag(tag: { id: string; name: string }) {
   const start = place("");
   if (!start) return;

@@ -4,7 +4,7 @@ import { type Tag, type TagRows, tagsOf } from "@/lib/notes/queries";
 import type { StoneNote } from "@/lib/notes/stones";
 import { everyPage } from "@/lib/supabase/every-page";
 import type { createClient } from "@/lib/supabase/server";
-import { withoutLinks } from "@/lib/vault/parse";
+import { sourceSectionOf, withoutLinks } from "@/lib/vault/parse";
 import { splitScaffold } from "@/lib/vault/scaffold";
 
 import type { BoardArrow } from "./board-order";
@@ -340,18 +340,32 @@ export function noteWords(note: NoteText): string {
   return withoutLinks(visible).text;
 }
 
+/**
+ * How a note's own words start, for a card or a line in a list. Its page keeps
+ * a closing Source section in view when it says something the note's source
+ * does not; run into the words here it would read as one of them, so it goes.
+ */
+export function noteOpening(note: NoteText): string {
+  const section = note.source_path ? sourceSectionOf(note.body ?? "") : null;
+  return opening(noteWords(section?.closing ? { ...note, body: note.body!.slice(0, section.start) } : note));
+}
+
 /** How each of these notes' own words start, by id, for its card. A note with no words has an empty one. */
 export async function getOpenings(supabase: Client, ids: string[]): Promise<Map<string, string>> {
   // As many as an address holds at a time.
   const some = Array.from({ length: Math.ceil(ids.length / 100) }, (_, at) => ids.slice(at * 100, (at + 1) * 100));
-  const read = await Promise.all(some.map((part) => getNoteBodies(supabase, part)));
-  return new Map(read.flatMap((bodies) => [...bodies].map(([id, words]) => [id, opening(words)] as const)));
+  const read = await Promise.all(some.map((part) => getNoteTexts(supabase, part)));
+  return new Map(read.flat().map((note) => [note.id, noteOpening(note)]));
 }
 
 /** The words of these notes, by id, to read beside the page. */
 export async function getNoteBodies(supabase: Client, ids: string[]): Promise<Map<string, string>> {
-  if (!ids.length) return new Map();
+  return new Map((await getNoteTexts(supabase, ids)).map((note) => [note.id, noteWords(note)]));
+}
+
+async function getNoteTexts(supabase: Client, ids: string[]) {
+  if (!ids.length) return [];
   const { data, error } = await supabase.from("notes").select(`id, ${noteTextColumns}`).in("id", ids);
   if (error) throw error;
-  return new Map(data.map((note) => [note.id, noteWords(note)]));
+  return data;
 }

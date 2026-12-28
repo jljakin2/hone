@@ -21,6 +21,8 @@ export type GraphItem = {
   href: string;
   /** Written in Hone, so its place hangs off a piece and not a note. */
   piece: boolean;
+  /** An essay written in Hone is linked to it. What one only gathered does not count. */
+  essayLinked: boolean;
   /** The writer has said it is to stay without links (decision 0058). */
   leftUnlinked: boolean;
 };
@@ -97,7 +99,7 @@ export function placeItems(graph: Graph, places: Place[]): PlacedItem[] {
       r: 0,
       rank: 0,
       near: [],
-      unlinked: Boolean(item.kind) && !item.leftUnlinked && !partners.get(item.id)?.some((other) => other !== item.sourceId),
+      unlinked: Boolean(item.kind) && !item.leftUnlinked && !item.essayLinked && !partners.get(item.id)?.some((other) => other !== item.sourceId),
       sources: [],
       primitives: [],
       essays: [],

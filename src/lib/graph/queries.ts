@@ -28,6 +28,8 @@ export async function getGraph(supabase: Client): Promise<Graph> {
   for (const { note_id, tag_id } of noteTags) tagsOf.set(note_id, [...(tagsOf.get(note_id) ?? []), tag_id]);
   for (const { piece_id, tag_id } of pieceTags) tagsOf.set(piece_id, [...(tagsOf.get(piece_id) ?? []), tag_id]);
 
+  const essayLinked = new Set(pieceLinks.map((link) => link.note_id));
+
   const items: GraphItem[] = [
     ...notes.map((note): GraphItem => {
       const kind = isKind(note.kind) ? note.kind : null;
@@ -42,6 +44,7 @@ export async function getGraph(supabase: Client): Promise<Graph> {
         tagIds: tagsOf.get(note.id) ?? [],
         href: `/notes/${note.id}`,
         piece: false,
+        essayLinked: essayLinked.has(note.id),
         leftUnlinked: left.has(note.id),
       };
     }),
@@ -56,6 +59,7 @@ export async function getGraph(supabase: Client): Promise<Graph> {
         tagIds: tagsOf.get(piece.id) ?? [],
         href: `/pieces/${piece.id}`,
         piece: true,
+        essayLinked: false,
         leftUnlinked: false,
       }),
     ),
