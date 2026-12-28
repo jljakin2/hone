@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 
 import { SidebarToggle } from "@/components/app-frame/sidebar-toggle";
+import { Logo } from "@/components/brand/logo";
 import { SaveStatus } from "@/components/saving/save-status";
 import { BarStatus } from "@/components/shell/bar-status";
 
@@ -33,8 +34,11 @@ const listColumn = "mx-auto w-full max-w-(--container-list)";
 /** For a board that fills the screen: it runs on under a phone's dock, and its own tools stand clear of it by `--foot-room`. */
 export const underDock = "-mb-(--dock-room)";
 
-// Where words start: clear of the sidebar's toggle while the column reaches it.
-const wordsInset = "ps-11 xl:ps-step-5";
+// Clear of the sidebar's toggle, and of the h beside it on a phone.
+const clearOfToggle = "ps-18 md:ps-11";
+
+// Where words start: clear of those while the column reaches them.
+const wordsInset = cn(clearOfToggle, "xl:ps-step-5");
 
 /**
  * The one top bar. Left to right: the sidebar's toggle, the page's title with
@@ -91,13 +95,15 @@ export function PageBar({
     >
       <div className="absolute start-0 top-(--safe-top) z-10 flex h-bar items-center md:start-step-2">
         <SidebarToggle />
+        {/* A phone has no sidebar on screen to carry the logo. An essay's bar has no room for it beside the four steps. */}
+        {!spread && <Logo variant="mark" className="pointer-events-none -ms-step-1 h-6 md:hidden" />}
       </div>
       <div
         className={cn(
           "relative flex min-w-0 items-center gap-step-2 pe-step-2",
           // The bar is 3rem with its line on every page: here the line is the header's, under this row.
           spread ? "-mb-px h-bar w-full shrink-0 ps-11 md:pe-step-3" : "h-full max-md:-mb-px max-md:h-bar max-md:shrink-0",
-          spread ? "" : type === "canvas" ? "w-full ps-11" : cn(listColumn, wordsInset, "md:pe-step-5"),
+          spread ? "" : type === "canvas" ? cn("w-full", clearOfToggle) : cn(listColumn, wordsInset, "md:pe-step-5"),
         )}
       >
         {title !== undefined && (

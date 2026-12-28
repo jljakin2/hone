@@ -21,7 +21,7 @@
   --color-hone: var(--hone);
   --color-hone-foreground: var(--hone-foreground);
   --color-shade-terracotta: var(--shade-terracotta);
-  --color-shade-amber: var(--shade-amber);
+  --color-shade-olive: var(--shade-olive);
   --color-shade-green: var(--shade-green);
   --color-shade-blue: var(--shade-blue);
   --color-shade-violet: var(--shade-violet);
@@ -180,12 +180,12 @@
      on the page's ground, and thin grey lines. A primitive's dot takes its
      kind's colour, calm and a little muted, each dark enough to be seen as a
      small dot on white; a source is neutral; an atomic essay and whatever is
-     lit take the terracotta. Ink is for a lit line past the first step. */
+     lit take the terracotta. None is near Hone's amber. Ink is for a lit line past the first step. */
   --graph-board: var(--background);
   /* The seven shades a writer can choose among in Settings, and which each
      thing on the graph has until they do. */
   --shade-terracotta: oklch(0.62 0.13 45);
-  --shade-amber: oklch(0.7 0.105 85);
+  --shade-olive: oklch(0.7 0.105 115);
   --shade-green: oklch(0.66 0.09 170);
   --shade-blue: oklch(0.63 0.085 250);
   --shade-violet: oklch(0.6 0.12 295);
@@ -197,7 +197,7 @@
   --graph-idea: var(--shade-blue);
   --graph-question: var(--shade-rose);
   --graph-quote: var(--shade-green);
-  --graph-story: var(--shade-amber);
+  --graph-story: var(--shade-olive);
   --graph-experiment: var(--shade-violet);
   --graph-plain: oklch(0.72 0 0);
   --graph-source: var(--shade-graphite);
@@ -251,7 +251,7 @@
   --graph-ink: oklch(0.86 0 0);
   --graph-accent: oklch(0.72 0.12 45);
   --shade-terracotta: oklch(0.72 0.12 45);
-  --shade-amber: oklch(0.78 0.1 85);
+  --shade-olive: oklch(0.78 0.1 115);
   --shade-green: oklch(0.74 0.085 170);
   --shade-blue: oklch(0.72 0.085 250);
   --shade-violet: oklch(0.7 0.115 295);

@@ -55,8 +55,8 @@ export function AuthForm({
     return (
       <AuthFrame heading="Check your email">
         <p className="text-body text-pretty text-muted-foreground">
-          We sent a link to <span className="font-medium wrap-anywhere text-foreground">{state.checkEmail}</span>. Open it to finish
-          making your account.
+          Open the link sent to <span className="font-medium wrap-anywhere text-foreground">{state.checkEmail}</span> to finish making
+          your account.
         </p>
         <Link href="/sign-in" className={buttonVariants({ variant: "outline", size: "tap", className: "w-full" })}>
           Back to sign in
@@ -166,24 +166,28 @@ export function FormAlert({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * The door: the logo with its line, the page's name, then one column. It
- * starts a fixed way down the screen, not in its middle, so nothing above the
- * button moves when a line is added under the fields.
+ * The door, where the rebellion is loud; inside the app it is quiet
+ * (docs/brand.md). On a computer the logo and its line fill one half of the
+ * page and the form stands in the other, a hairline between them; on a phone
+ * they stand over the form. The form starts a fixed way down the screen, not
+ * in its middle, so nothing above the button moves when a line is added under
+ * the fields.
  */
 function AuthFrame({ heading, about, children }: { heading: string; about?: string; children: React.ReactNode }) {
   return (
-    <main className="flex flex-1 justify-center px-step-5 pt-[max(var(--spacing-step-6),14vh)] pb-step-6">
-      <div className="flex w-full max-w-80 flex-col gap-step-5">
-        {/* The door is where the rebellion is loud; inside the app it is quiet (docs/brand.md). */}
-        <div className="flex flex-col items-center gap-step-2">
-          <Logo variant="wordmark" className="h-12" />
-          <p className="font-brand text-2xl leading-tight">Join the rebellion.</p>
+    <main className="flex flex-1 flex-col lg:grid lg:grid-cols-2">
+      <div className="mx-auto flex w-full max-w-92 flex-col gap-step-4 px-step-5 pt-[max(var(--spacing-step-6),8vh)] lg:mx-0 lg:max-w-none lg:justify-between lg:border-e lg:p-step-7 2xl:p-20">
+        <Logo variant="wordmark" className="h-12 self-start lg:h-16 2xl:h-20" />
+        <p className="font-brand text-4xl leading-none tracking-tight text-balance lg:text-8xl 2xl:text-9xl">Join the rebellion.</p>
+      </div>
+      <div className="flex justify-center px-step-5 pt-step-6 pb-step-6 lg:pt-[28vh]">
+        <div className="flex w-full max-w-80 flex-col gap-step-5">
+          <div className="flex flex-col gap-step-1">
+            <h1 className="text-title text-balance">{heading}</h1>
+            {about && <p className="text-ui text-pretty text-muted-foreground">{about}</p>}
+          </div>
+          {children}
         </div>
-        <div className="flex flex-col gap-step-1 pt-step-2">
-          <h1 className="text-title text-balance">{heading}</h1>
-          {about && <p className="text-ui text-pretty text-muted-foreground">{about}</p>}
-        </div>
-        {children}
       </div>
     </main>
   );

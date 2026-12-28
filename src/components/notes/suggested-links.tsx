@@ -4,6 +4,7 @@ import { ChevronRightIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 
+import { SuggestedByHone } from "@/components/brand/highlight";
 import { Keys } from "@/components/command-menu/keys";
 import { ReadView } from "@/components/editor/formatted";
 import { usePanel } from "@/components/shell/side-panel";
@@ -302,18 +303,20 @@ export function SuggestedLinks({
 
   const Heading = inPage ? "h2" : "h4";
   const askButton = (
-    <Button variant={inPage ? "outline" : "muted"} size="sm" aria-keyshortcuts={keys && "S"} onClick={() => askFor(true)} className="max-md:h-11">
+    <Button variant="outline" size="sm" aria-keyshortcuts={keys && "S"} onClick={() => askFor(true)} className="max-md:h-11">
       Suggest links
       {keys && <Kbd aria-hidden="true">S</Kbd>}
     </Button>
   );
-  if (!shown.length && !acted && !dismissed && !error) {
-    if (state === "looking") return null;
-    if (state === "quiet") return askButton;
-  }
+  if (state === "looking" && !shown.length && !acted && !dismissed && !error) return null;
 
   return (
     <div ref={root} tabIndex={-1} className="flex basis-full flex-col gap-1 pt-1 outline-none">
+      {!shown.length && (
+        <Heading className="flex h-7 items-center text-ui font-medium max-md:h-11">
+          <SuggestedByHone />
+        </Heading>
+      )}
       {shown.length > 0 ? (
         <Collapsible
           open={open}
@@ -323,13 +326,14 @@ export function SuggestedLinks({
           }}
         >
           <Heading className="flex text-balance">
-            <CollapsibleTrigger render={<Button variant="link" size="sm" className="group/fold -ms-1.5 max-md:h-11" />}>
+            <CollapsibleTrigger render={<Button variant="link" size="sm" className="group/fold -ms-2.5 max-md:h-11" />}>
+              {/* First, so it stays where it is as the arrow comes and goes. */}
+              <SuggestedByHone />
               <ChevronRightIcon
-                data-icon="inline-start"
+                data-icon="inline-end"
                 aria-hidden="true"
-                className="transition-transform group-aria-expanded/fold:rotate-90 motion-reduce:transition-none rtl:-scale-x-100"
+                className="ms-step-1 transition-transform group-aria-expanded/fold:rotate-90 motion-reduce:transition-none rtl:-scale-x-100"
               />
-              Suggested by Hone
             </CollapsibleTrigger>
           </Heading>
           <CollapsibleContent>

@@ -18,14 +18,13 @@ function credentials(formData: FormData) {
 }
 
 const missing = { error: "Enter your email and a password." };
-const unexpected = "Something went wrong. Try again.";
 const tooMany = "Too many tries for now. Wait a few minutes and try again.";
 
 function signInMessage(code: string | undefined) {
   if (code === "invalid_credentials") return "That email and password don't match.";
   if (code === "email_not_confirmed") return "Confirm your email first. The link is in your inbox.";
   if (code === "over_request_rate_limit") return tooMany;
-  return unexpected;
+  return "You weren't signed in. Try again.";
 }
 
 function signUpMessage(code: string | undefined) {
@@ -33,10 +32,10 @@ function signUpMessage(code: string | undefined) {
     return "There is already an account with that email. Sign in instead.";
   }
   if (code === "email_address_invalid") {
-    return "We can't send mail to that address. Check it, or use another.";
+    return "That address can't receive mail. Check it, or use another.";
   }
   if (code === "over_email_send_rate_limit" || code === "over_request_rate_limit") return tooMany;
-  return unexpected;
+  return "Your account wasn't made. Try again.";
 }
 
 export async function signIn(_state: AuthState, formData: FormData): Promise<AuthState> {

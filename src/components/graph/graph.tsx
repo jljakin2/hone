@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 
+import { LoadingMark } from "@/components/brand/logo";
 import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { type Graph as GraphData, pairOf, type Place, placeItems } from "@/lib/graph/graph";
 
@@ -15,9 +16,11 @@ export function MapSkeleton({ children }: { children?: React.ReactNode }) {
     <div className="absolute inset-0 flex items-center justify-center bg-graph-board p-6" aria-busy="true">
       {children ?? (
         // Said only if the graph is slow to come, so a quick one never blinks words.
-        <p role="status" className="text-ui text-muted-foreground motion-safe:animate-in motion-safe:fill-mode-backwards motion-safe:delay-700 motion-safe:fade-in">
-          Loading the graph
-        </p>
+        <LoadingMark>
+          <p role="status" className="text-ui text-muted-foreground">
+            Loading the graph
+          </p>
+        </LoadingMark>
       )}
     </div>
   );

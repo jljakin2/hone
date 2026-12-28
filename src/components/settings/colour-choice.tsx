@@ -8,7 +8,7 @@ import type { Layer } from "@/lib/graph/graph";
 
 const fills: Record<Shade, string> = {
   terracotta: "fill-shade-terracotta",
-  amber: "fill-shade-amber",
+  olive: "fill-shade-olive",
   green: "fill-shade-green",
   blue: "fill-shade-blue",
   violet: "fill-shade-violet",
@@ -18,7 +18,7 @@ const fills: Record<Shade, string> = {
 
 const names: Record<Shade, string> = {
   terracotta: "Terracotta",
-  amber: "Amber",
+  olive: "Olive",
   green: "Green",
   blue: "Blue",
   violet: "Violet",

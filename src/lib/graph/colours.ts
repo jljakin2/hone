@@ -1,7 +1,7 @@
 // The colours the writer has picked for the graph, in place of Hone's own.
 // Kept in this browser under the writer they are for, as the theme is kept.
 
-export const shades = ["terracotta", "amber", "green", "blue", "violet", "rose", "graphite"] as const;
+export const shades = ["terracotta", "olive", "green", "blue", "violet", "rose", "graphite"] as const;
 
 /** A shade is a token of globals.css, one value in the light and one in the dark. */
 export type Shade = (typeof shades)[number];
