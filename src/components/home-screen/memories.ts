@@ -1,13 +1,15 @@
-import { type DatedNote, listDatedNotes } from "@/lib/notes/queries";
-import { isKind, noteLine } from "@/lib/notes/kinds";
+import type { NoteRow } from "@/components/library/note-rows";
+import { noteItem } from "@/components/library/screens";
+import { type DatedNote, listDatedNotes, tagsOf } from "@/lib/notes/queries";
+import { isKind } from "@/lib/notes/kinds";
 import { noteLabel } from "@/lib/notes/label";
 import { noteOpening, noteTextColumns, noteWords } from "@/lib/pieces/queries";
 import type { Client } from "@/lib/supabase/signed-in";
 
 import { isDay } from "./days";
 
-/** Something the writer wrote, with how it starts, to come across again. */
-export type Memory = { id: string; title: string; kind: string; source: string | null; words: string };
+/** Something the writer wrote, to come across again: the card it has in its own list. */
+export type Memory = NoteRow;
 
 // Ids travel in the address of the request, which can only be so long.
 const idsAtOnce = 100;
@@ -18,7 +20,7 @@ export async function readMemories(supabase: Client, ids: string[]): Promise<Mem
     Array.from({ length: Math.ceil(ids.length / idsAtOnce) }, async (_, part) => {
       const { data, error } = await supabase
         .from("notes")
-        .select(`id, kind, ${noteTextColumns}`)
+        .select(`id, kind, created_at, updated_at, ${noteTextColumns}, tags:note_tags(tags(id, name))`)
         .in("id", ids.slice(part * idsAtOnce, (part + 1) * idsAtOnce));
       if (error) throw error;
       return data;
@@ -26,14 +28,19 @@ export async function readMemories(supabase: Client, ids: string[]): Promise<Mem
   );
   const read = new Map(
     parts.flat().map((note) => {
-      const kind = isKind(note.kind) ? note.kind : null;
-      const words = noteWords(note);
+      const source = note.source?.trim() || null;
       const memory: Memory = {
-        id: note.id,
-        title: noteLabel({ title: note.title, body: words }),
-        kind: noteLine(kind),
-        source: note.source?.trim() || null,
+        ...noteItem({
+          id: note.id,
+          title: noteLabel({ title: note.title, body: noteWords(note) }),
+          kind: isKind(note.kind) ? note.kind : null,
+          source,
+          tags: tagsOf(note.tags),
+          createdAt: note.created_at,
+          updatedAt: note.updated_at,
+        }),
         words: noteOpening(note),
+        cells: { source },
       };
       return [note.id, memory];
     }),

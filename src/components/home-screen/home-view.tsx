@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { SharedDeletes } from "@/components/library/shared-deletes";
+import { HeldCardsSkeleton } from "@/components/shell/cards-skeleton";
 import { Rows } from "@/components/shell/row";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -10,7 +12,7 @@ import { stepHref } from "@/lib/pieces/step";
 import { dayInWords, type Days, measures, type Period, periodsOf } from "./days";
 import { Drawn } from "./drawn";
 import type { Memory } from "./memories";
-import { MemoryCard, MemoryCardSkeleton } from "./memory-card";
+import { MemoryCards, type MenuNeeds } from "./memory-cards";
 import { Section } from "./section";
 import { YearGrid, YearGridSkeleton } from "./year-grid";
 
@@ -75,52 +77,36 @@ function Progress({ periods }: { periods?: Period[] }) {
 /** Something written around today in an earlier year. */
 export type Past = Memory & { day: string; yearsAgo: number };
 
-/** How many from one day stand open. */
+/** How many from one day are shown at once. */
 const atFirst = 3;
 
-function PastDays({ exact, past }: { exact: boolean; past: Past[] }) {
-  const days = [...new Set(past.map(({ day }) => day))];
+/** What was written around today in earlier years, as cards. Each says in its last quiet line how long ago that was. */
+function PastDays({ exact, past, ...menu }: { exact: boolean; past: Past[] } & MenuNeeds) {
+  const title = exact || !past.length ? "On this day" : "Around this day";
+  const cards = past.map(({ day, yearsAgo, ...memory }, at) => ({
+    waits: past.slice(0, at).filter((one) => one.day === day).length >= atFirst,
+    card: { ...memory, note: `${yearsAgo} ${yearsAgo === 1 ? "year" : "years"} ago, ${dayInWords(day)}` },
+  }));
+  const [shown, more] = [false, true].map((waits) => cards.filter((one) => one.waits === waits).map(({ card }) => card));
   return (
-    <Section id="home-past" title={exact || !past.length ? "On this day" : "Around this day"}>
+    <Section id="home-past" title={title} count={past.length}>
       {!past.length && (
         <p className="text-ui text-pretty text-muted-foreground">Nothing written this week in an earlier year.</p>
       )}
-      <div className="flex flex-col gap-step-4">
-        {days.map((day) => {
-          const written = past.filter((item) => item.day === day);
-          const [{ yearsAgo }] = written;
-          return (
-            <div key={day} className="flex flex-col">
-              <p className="flex gap-step-2 text-caption text-muted-foreground">
-                <span className="font-medium text-foreground">
-                  {yearsAgo} {yearsAgo === 1 ? "year" : "years"} ago
-                </span>
-                <time dateTime={day}>{dayInWords(day)}</time>
-              </p>
-              {written.slice(0, atFirst).map((item) => (
-                <MemoryCard key={item.id} memory={item} />
-              ))}
-              {written.length > atFirst && (
-                <Collapsible>
-                  <CollapsibleTrigger render={<Button type="button" variant="muted" size="line" className="-ms-step-2" />}>
-                    {written.length - atFirst} more from this day
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    {written.slice(atFirst).map((item) => (
-                      <MemoryCard key={item.id} memory={item} />
-                    ))}
-                  </CollapsibleContent>
-                </Collapsible>
-              )}
-            </div>
-          );
-        })}
-      </div>
+      {shown.length > 0 && <MemoryCards label={title} sections={[{ id: "home-past-shown", items: shown }]} {...menu} />}
+      {more.length > 0 && (
+        <Collapsible>
+          <CollapsibleTrigger render={<Button type="button" variant="muted" size="line" className="-ms-step-2" />}>
+            {more.length} more
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <MemoryCards label={`More, ${title.toLowerCase()}`} sections={[{ id: "home-past-more", items: more }]} {...menu} />
+          </CollapsibleContent>
+        </Collapsible>
+      )}
     </Section>
   );
 }
-
-const pairClass = "grid gap-x-step-7 gap-y-step-6 md:grid-cols-2";
 
 /**
  * Home: what the writer has done, then what they once wrote. The year of days
@@ -133,14 +119,15 @@ export function HomeView({
   piece,
   past,
   drawn,
+  ...menu
 }: {
   days: Days;
   today: string;
   /** The essay in progress that was changed last. */
   piece: PieceSummary | undefined;
   past: { exact: boolean; found: Past[] };
-  drawn: { first: Memory[]; more: boolean };
-}) {
+  drawn: { first: Memory[]; of: number };
+} & MenuNeeds) {
   return (
     <>
       <YearGrid days={days} today={today} />
@@ -166,32 +153,25 @@ export function HomeView({
           ]}
         />
       )}
-      <div className={pairClass}>
-        <PastDays exact={past.exact} past={past.found} />
-        {drawn.first.length > 0 && (
-          // Read again, the page has drawn again: what was shuffled to before may be gone or renamed by now.
-          <Drawn key={drawn.first.map(({ id, title }) => `${id} ${title}`).join()} first={drawn.first} more={drawn.more} />
-        )}
-      </div>
+      <SharedDeletes>
+        <PastDays exact={past.exact} past={past.found} {...menu} />
+        {drawn.first.length > 0 && <Drawn first={drawn.first} of={drawn.of} {...menu} />}
+      </SharedDeletes>
     </>
   );
 }
 
-/** Home's place while it is read: the grid with its days empty, the numbers with none in them, and the old notes' lines. */
+/** Home's place while it is read: the grid with its days empty, the numbers with none in them, and the old notes' cards. */
 export function HomeSkeleton() {
   return (
     <div aria-hidden="true" className="contents">
       <YearGridSkeleton />
       <Progress />
-      <div className={pairClass}>
-        {["On this day", "From your primitives"].map((title) => (
-          <Section key={title} id={title} title={title}>
-            <MemoryCardSkeleton />
-            <MemoryCardSkeleton />
-            <MemoryCardSkeleton />
-          </Section>
-        ))}
-      </div>
+      {["On this day", "From your primitives"].map((title) => (
+        <Section key={title} id={title} title={title}>
+          <HeldCardsSkeleton cards={atFirst} />
+        </Section>
+      ))}
     </div>
   );
 }

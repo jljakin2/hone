@@ -47,6 +47,7 @@ export function NoteRows({
   table,
   onSort,
   deletes,
+  cards: asCards,
 }: {
   label: string;
   sections: NoteSection[];
@@ -73,6 +74,8 @@ export function NoteRows({
   extra?: (row: NoteRow) => RowAction[];
   /** On a page of several lists, which share one undo: what has been deleted from any of them, and the way to delete. */
   deletes?: Deletes;
+  /** Always cards, and none to tick: a few notes to read on a page that is not their list. "held" keeps each one height, for places where others take their turn. */
+  cards?: "plain" | "held";
 }) {
   const router = useRouter();
   const cards = useCards(table?.cards && table.list, table?.cards?.sent);
@@ -182,7 +185,9 @@ export function NoteRows({
   ];
   return (
     <>
-      {table && cards ? (
+      {asCards ? (
+        <CardGrid label={label} sections={shown} onRemove={remove} actions={actions} onOpen={all.onOpen} few held={asCards === "held"} />
+      ) : table && cards ? (
         <CardGrid label={label} sections={shown} onRemove={remove} actions={actions} onOpen={all.onOpen} pane={pane} many={many} withoutSource={table.cards?.bySource} />
       ) : table ? (
         <DataTable {...all} pane={pane} table={table} onSort={onSort} many={many} />

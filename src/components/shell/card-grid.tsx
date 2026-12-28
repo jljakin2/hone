@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { cardsClass } from "@/components/shell/cards-skeleton";
+import { cardsClass, fewCardsClass, heldCardClass } from "@/components/shell/cards-skeleton";
 import { clickThrough, type DataTableProps, MoreButton } from "@/components/shell/data-table";
 import { type RowItem, useRowArea } from "@/components/shell/row-area";
 import { SelectArea, Tick, useTicks } from "@/components/shell/select-area";
@@ -23,6 +23,8 @@ export function CardGrid({
   opening,
   pane = false,
   withoutSource = false,
+  few = false,
+  held = false,
   onOpen,
   onRemove,
   removal,
@@ -30,6 +32,10 @@ export function CardGrid({
 }: Omit<DataTableProps, "now" | "table" | "onSort"> & {
   /** The headings say it. */
   withoutSource?: boolean;
+  /** A few cards on a page that is not their list: three across fill its column. */
+  few?: boolean;
+  /** Every card one height whatever it says, so others can take their places and nothing moves. */
+  held?: boolean;
 }) {
   return (
     <SelectArea
@@ -54,11 +60,11 @@ export function CardGrid({
               <span className="text-caption font-normal text-muted-foreground tabular-nums">{section.items.length.toLocaleString("en-GB")}</span>
             </h2>
           )}
-          <ul className={cardsClass}>
+          <ul className={few ? fewCardsClass : cardsClass}>
             {section.items.map((item) => (
               // A set column, so a long source is cut at the card's edge and never widens it.
               <li key={item.id} className="grid min-w-0 grid-cols-1">
-                <ItemCard item={item} opening={opening === item.id} pickable={many !== undefined} withoutSource={withoutSource} />
+                <ItemCard item={item} opening={opening === item.id} pickable={many !== undefined} withoutSource={withoutSource} held={held} />
               </li>
             ))}
           </ul>
@@ -68,18 +74,18 @@ export function CardGrid({
   );
 }
 
-function ItemCard({ item, opening, pickable, withoutSource }: { item: RowItem; opening: boolean; pickable: boolean; withoutSource: boolean }) {
-  const { follow, held } = useRowArea();
+function ItemCard({ item, opening, pickable, withoutSource, held }: { item: RowItem; opening: boolean; pickable: boolean; withoutSource: boolean; held: boolean }) {
+  const { follow, held: menuOf } = useRowArea();
   const { ticked } = useTicks();
   const source = withoutSource ? null : item.cells?.source;
   return (
     <Card
       variant="item"
       data-row={item.id}
-      data-held={held === item.id || opening || undefined}
+      data-held={menuOf === item.id || opening || undefined}
       data-ticked={ticked.has(item.id) || undefined}
       aria-busy={opening || undefined}
-      className="group/reveal pointer-coarse:select-none"
+      className={cn("group/reveal pointer-coarse:select-none", held && heldCardClass)}
       onClick={clickThrough}
     >
       <CardTitle className="flex items-start gap-step-2">
@@ -87,7 +93,8 @@ function ItemCard({ item, opening, pickable, withoutSource }: { item: RowItem; o
           data-row-link=""
           href={item.href}
           onClick={(event) => follow(event, item.id)}
-          className="min-w-0 flex-1 text-pretty rounded-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          title={held ? item.title : undefined}
+          className={cn("min-w-0 flex-1 text-pretty rounded-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring/60", held && "line-clamp-2")}
         >
           {item.title || <span className="text-muted-foreground">{item.untitled ?? "Untitled"}</span>}
         </Link>
@@ -105,7 +112,7 @@ function ItemCard({ item, opening, pickable, withoutSource }: { item: RowItem; o
               <Skeleton className="h-3.5 w-3/4" />
             </span>
           ) : (
-            <p className="line-clamp-8 text-pretty wrap-anywhere">{item.words}</p>
+            <p className={cn("text-pretty wrap-anywhere", held ? "line-clamp-4" : "line-clamp-8")}>{item.words}</p>
           )}
         </CardContent>
       )}
@@ -113,7 +120,7 @@ function ItemCard({ item, opening, pickable, withoutSource }: { item: RowItem; o
         <CardFooter className="flex flex-col gap-step-1">
           {source && <p className="truncate">{source}</p>}
           {item.tags && item.tags.length > 0 && (
-            <p className="line-clamp-2 wrap-anywhere">
+            <p className={cn("wrap-anywhere", held ? "line-clamp-1" : "line-clamp-2")}>
               {item.tags.map((tag, at) => (
                 <span key={tag.id}>
                   {at > 0 && ", "}
