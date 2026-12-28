@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-import { Logo } from "@/components/brand/logo";
+import { LoadingMark, Logo } from "@/components/brand/logo";
 import { PageBar } from "@/components/shell/page";
 import {
   Sidebar,
@@ -139,18 +139,20 @@ export function SidebarSkeleton() {
         <SidebarGroup>
           <SidebarMenu>
             <Row label="w-12" />
+            <Row label="w-12" />
           </SidebarMenu>
         </SidebarGroup>
         <RowGroup>
-          <Row label="w-12" />
           <Row label="w-14" />
           <Row label="w-20" />
           <Row label="w-24">
             <EssayRows />
           </Row>
-          <Row label="w-9" />
         </RowGroup>
         <RowGroup>
+          <Row label="w-9" />
+          <Row label="w-12" />
+          <Row label="w-24" />
           <Row label="w-12" />
         </RowGroup>
       </SidebarContent>
@@ -163,12 +165,14 @@ export function SidebarSkeleton() {
   );
 }
 
-/** The page while the writer's session is read: its bar, empty, where the page's own bar will be. */
+/** The page while the writer's session is read, where its own shape is not known: its bar, empty, and the h. */
 export function PageSkeleton() {
   return (
     <>
       <PageBar type="canvas" title="" heading={false} />
-      <div aria-busy="true" className="flex-1" />
+      <div aria-busy="true" className="flex flex-1 items-center justify-center">
+        <LoadingMark />
+      </div>
     </>
   );
 }

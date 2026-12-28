@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowLeftIcon } from "lucide-react";
+import { ArrowLeftIcon, FocusIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { linkActions, WithMenu } from "@/components/shell/menu";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -204,13 +205,18 @@ export function FocusView({
 
   const card = (one: PlacedItem, side: Side) => (
     <li key={one.id} className={side === "below" ? "w-full @3xl:w-52" : undefined}>
-      <ShapeCard data-focus-item={one.id} data-focus-side={side} onClick={() => onFocus(one)}>
-        <ShapeMark item={one} className="mt-px" />
-        <span className="flex min-w-0 flex-col gap-1">
-          <span className="line-clamp-3 leading-snug font-medium wrap-anywhere">{one.title}</span>
-          <span className="text-xs text-muted-foreground">{noteOf(one)}</span>
-        </span>
-      </ShapeCard>
+      <WithMenu
+        label={`More for ${one.title}`}
+        groups={[[{ id: "focus", label: "Focus", icon: <FocusIcon aria-hidden="true" />, onSelect: () => onFocus(one) }], linkActions(one.href)]}
+      >
+        <ShapeCard data-focus-item={one.id} data-focus-side={side} onClick={() => onFocus(one)}>
+          <ShapeMark item={one} className="mt-px" />
+          <span className="flex min-w-0 flex-col gap-1">
+            <span className="line-clamp-3 leading-snug font-medium wrap-anywhere">{one.title}</span>
+            <span className="text-xs text-muted-foreground">{noteOf(one)}</span>
+          </span>
+        </ShapeCard>
+      </WithMenu>
     </li>
   );
 

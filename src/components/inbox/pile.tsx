@@ -8,10 +8,10 @@ import { PlusIcon, ShapesIcon } from "lucide-react";
 
 import { warmEditor } from "@/components/editor/load";
 import { showStatus } from "@/components/shell/bar-status";
-import { BarAction, ListControls, type ListQuery } from "@/components/shell/list-controls";
+import { BarAction, type ListChoice, ListControls, type ListQuery } from "@/components/shell/list-controls";
+import { useNow } from "@/components/shell/use-now";
 import { useDeleteUndo } from "@/components/library/delete-undo";
 import { Count } from "@/components/shell/count";
-import { markOf } from "@/components/shell/mark";
 import { Page } from "@/components/shell/page";
 import type { RowAction, RowItem } from "@/components/shell/row";
 import { kindLabels, kinds } from "@/lib/notes/kinds";
@@ -44,7 +44,7 @@ import {
 import { imageFiles, isEditable, onOpenCapture, typeIntoCapture } from "./editable";
 import { heldImages, holdImage, releaseImage, warmImages, type HeldImage } from "./image-store";
 import { showInboxCount, useServedInboxCount } from "./inbox-count";
-import { InboxList } from "./inbox-list";
+import { inboxColumns, InboxList } from "./inbox-list";
 import { PileContext, type Card, type CardImage, type PileActions } from "./pile-context";
 import { doneSending, prepareImage, startSending, uploadImage } from "./upload";
 
@@ -175,12 +175,22 @@ export function InboxCapture({ workspaceId, children }: { workspaceId?: string; 
   );
 }
 
+const inboxSort: ListChoice = {
+  key: "sort",
+  label: "Sort",
+  choices: [
+    { value: "added", label: "Date added" },
+    { value: "title", label: "Title" },
+  ],
+};
+
 /** The inbox's own page: its bar, with search and the one action, and the list. */
 function InboxView({ children }: { children?: React.ReactNode }) {
   const inbox = useContext(InboxContext)!;
   const { view, openComposer, open, error, status, arrived, shown, openItem, opening, discard, actions } = inbox;
   // What the list is narrowed to. Kept here, not in the address: the captures are in the browser.
   const [query, setQuery] = useState<ListQuery>({});
+  const now = useNow();
   useLayoutEffect(view, [view]);
 
   // Arriving by `?new` opens the capture.
@@ -212,10 +222,14 @@ function InboxView({ children }: { children?: React.ReactNode }) {
   // A capture is deleted from its row as a note is from any list, with the same undo.
   const backs = useRef(new Map<string, () => void>());
   const remove = useDeleteUndo({
-    hide: (id) => backs.current.set(id, discard(id)),
-    show: (id) => {
-      backs.current.get(id)?.();
-      backs.current.delete(id);
+    hide: (ids) => {
+      for (const id of ids) backs.current.set(id, discard(id));
+    },
+    show: (ids) => {
+      for (const id of ids) {
+        backs.current.get(id)?.();
+        backs.current.delete(id);
+      }
     },
   });
   // Filed from its row with the kind picked, under the title it has or its own first line.
@@ -225,7 +239,7 @@ function InboxView({ children }: { children?: React.ReactNode }) {
       label: "File as",
       icon: <ShapesIcon aria-hidden="true" />,
       takes: true,
-      choices: kinds.map((kind) => ({ value: kind as string, label: kindLabels[kind], mark: markOf({ kind }) })),
+      choices: kinds.map((kind) => ({ value: kind as string, label: kindLabels[kind] })),
       onChoose: (value) => {
         const kind = kinds.find((one) => one === value);
         if (kind) actions.file(item.id, kind, "", () => whenSaved(item.id));
@@ -248,6 +262,8 @@ function InboxView({ children }: { children?: React.ReactNode }) {
           path="/inbox"
           query={query}
           search="Search the inbox"
+          sort={inboxSort}
+          columns={{ list: "inbox", columns: inboxColumns }}
           found={{ shown: found.length, all: shown.length }}
           onChange={setQuery}
         >
@@ -264,6 +280,9 @@ function InboxView({ children }: { children?: React.ReactNode }) {
         onRemove={remove}
         actions={rowActions}
         opening={opening}
+        query={query}
+        now={now}
+        onSort={(change) => setQuery((asked) => ({ ...asked, ...change }))}
       >
         {children}
       </InboxList>
@@ -411,11 +430,15 @@ function useInboxState({
   // Whether the server's pile has come, so the inbox's count can be told.
   const [arrived, setArrived] = useState(false);
   const receive = useCallback(
-    (cards: PileCard[], id: string) => {
+    (pile: PileCard[], id: string) => {
       workspace.resolve(id);
       setArrived(true);
       // The store is told each copy the server sent, so a save can tell if one changed somewhere else.
-      for (const card of cards) seen(card.id, card.body, card.createdAt);
+      // Where this device's words are newer than the copy sent, they are the ones shown.
+      const cards = pile.map((card) => {
+        const kept = seen(card.id, card.body, card.createdAt);
+        return kept === undefined || kept === card.body ? card : { ...card, body: kept };
+      });
       setEntries((current) => {
         const sent = new Map(cards.map((card) => [card.id, card]));
         // Gone from the server's pile, as one filed on its own page is, unless it may not be there yet.

@@ -27,3 +27,16 @@ export function Logo({ variant, className }: { variant: keyof typeof drawings; c
     </svg>
   );
 }
+
+/**
+ * The h in the middle of a page that is still loading, over the words that say
+ * so, if there are any. It waits a moment, so a quick page never blinks it.
+ */
+export function LoadingMark({ children }: { children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-step-3 text-center motion-safe:animate-in motion-safe:fill-mode-backwards motion-safe:delay-700 motion-safe:fade-in">
+      <Logo variant="mark" className="h-6" />
+      {children}
+    </div>
+  );
+}

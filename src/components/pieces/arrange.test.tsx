@@ -7,7 +7,7 @@ import { showPanel } from "@/components/shell/side-panel";
 
 import { Arrange, type PlacedCard } from "./arrange";
 import type { ArrangeItem, CardNode } from "./board-card";
-import { essayPanels } from "./essay-bar";
+import { essayPanels } from "./essay-panels";
 
 // The order is in a panel the bar opens, and the cards still waiting are behind Add card: both are opened here, as the writer would.
 function open() {

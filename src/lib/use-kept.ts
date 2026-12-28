@@ -67,8 +67,8 @@ export function useKept<T extends object>(store: Store<T>, id: string, loaded: T
     const opened = store.open(id, latest.current);
     if (opened.kept) {
       show(opened.kept);
-      // Words the server refused for good wait for the writer to change them.
-      if (!store.refusalOf(id)) void store.save(id, opened.kept);
+      // Words the server has are only shown; those it refused for good wait for the writer to change them.
+      if (!opened.landed && !store.refusalOf(id)) void store.save(id, opened.kept);
     }
     setAside(opened.aside);
     const stopAside = store.onAside(id, (current) => {

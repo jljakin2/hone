@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 
 import { problemText } from "./arrange-order";
 import { ClaimField } from "./claim-field";
-import { essayPanels } from "./essay-bar";
+import { essayPanels } from "./essay-panels";
 import { EssayPage } from "./essay-page";
 import { noteFromPiece } from "./gathered-notes";
 import { ParagraphEditor } from "./paragraph-editor";

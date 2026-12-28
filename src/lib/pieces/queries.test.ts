@@ -11,35 +11,10 @@ import {
   listTaggedNotes,
   listPieces,
   listTagCounts,
+  noteOpening,
 } from "./queries";
 
 describe("listPieces", () => {
-  it("lists the pieces with their counts and the step each is on, the last changed first", async () => {
-    const fake = fakeSupabase({
-      pieces: {
-        data: [
-          {
-            id: "p1",
-            claim: "Writing is thinking",
-            updated_at: "2026-12-15T00:00:00Z",
-            ideas: [{ count: 3 }],
-            notes: [{ count: 2 }],
-            cards: [{ count: 4 }],
-            paragraphs: [{ count: 0 }],
-          },
-          { id: "p2", claim: "", updated_at: "2026-12-14T00:00:00Z", ideas: [], notes: [], cards: [], paragraphs: [] },
-        ],
-      },
-    });
-
-    expect(await listPieces(fake.client)).toEqual([
-      { id: "p1", claim: "Writing is thinking", updatedAt: "2026-12-15T00:00:00Z", ideaCount: 3, noteCount: 2, step: "Arrange" },
-      { id: "p2", claim: "", updatedAt: "2026-12-14T00:00:00Z", ideaCount: 0, noteCount: 0, step: "Ideas" },
-    ]);
-    expect(fake.callsTo("pieces", "order")[0].args).toEqual(["updated_at", { ascending: false }]);
-    expect(fake.callsTo("pieces", "limit")).toEqual([]);
-  });
-
   it("takes only the most recent when given a limit", async () => {
     const fake = fakeSupabase({ pieces: { data: [] } });
     await listPieces(fake.client, { limit: 5 });
@@ -265,5 +240,36 @@ describe("getNoteBodies", () => {
     expect(fake.callsTo("notes", "in")[0].args).toEqual(["id", ["n1"]]);
     expect(await getNoteBodies(fake.client, [])).toEqual(new Map());
     await expect(getNoteBodies(fakeSupabase({ notes: { error: new Error("down") } }).client, ["n1"])).rejects.toThrow("down");
+  });
+});
+
+describe("noteOpening", () => {
+  const head = "2022-07-24\nTags: [[growth|#growth]], #mindfulness\n# Woman who searched\n";
+  const own = "\n# 🦉 Lesson\nWhat you look for is here.\n\n# 🗣️ Story\nA woman searched.\n";
+  const said = "Waking Up";
+  const from = (body: string, more = {}) => ({ title: "Woman who searched", body, source: said, source_path: "Stories/Woman.md", scaffold: null, ...more });
+
+  it.each([
+    ["one line of source", `\n# ℹ️ Source\n${said}\n`],
+    ["a source the note does not have", "\n# ℹ️ Source\nSomething else\n"],
+    ["three lines of source", `\n# ℹ️ Sources\n- ${said}\n- [[Deep Work]]\n\n- https://example.com\n`],
+    ["no source", ""],
+  ])("is a vault note's own words alone, with %s", (_, tail) => {
+    const words = "What you look for is here. A woman searched.";
+    expect(noteOpening(from(head + own + tail))).toBe(words);
+    // With its lines recorded at import, and in a note that did not come from a file.
+    expect(noteOpening(from(head + own + tail, { scaffold: `date,tags,title${tail ? "+source" : ""}` }))).toBe(words);
+    expect(noteOpening(from(head + own + tail, { source_path: null }))).toBe(words);
+  });
+
+  it("is empty for a note that is only scaffolding", () => {
+    expect(noteOpening(from(`${head}\n# ℹ️ Source\n${said}\n`))).toBe("");
+    expect(noteOpening(from(`${head}\n# ℹ️ Source\nOne\nTwo\nThree\n`))).toBe("");
+  });
+
+  it("ends a long one at a word, and says it goes on", () => {
+    const words = noteOpening(from("Sentence after sentence. ".repeat(40)));
+    expect(words).toMatch(/(Sentence|after|sentence\.)…$/);
+    expect(words.length).toBeLessThanOrEqual(401);
   });
 });

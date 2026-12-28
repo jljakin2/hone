@@ -1,6 +1,5 @@
 import Link from "next/link";
 
-import { Mark } from "@/components/shell/mark";
 import { cn } from "@/lib/utils";
 
 import type { Memory } from "./memories";
@@ -23,10 +22,7 @@ export function MemoryCard({ memory, held = false }: { memory: Memory; held?: bo
         </Link>
       </h3>
       {memory.words && <p className="line-clamp-3 shrink-0 text-ui text-pretty text-muted-foreground">{memory.words}</p>}
-      <p className="flex min-w-0 items-center gap-step-1 text-caption text-muted-foreground">
-        <Mark of={memory.mark} className="size-3" />
-        <span className="truncate">{memory.source ? `${memory.kind} · ${memory.source}` : memory.kind}</span>
-      </p>
+      <p className="truncate text-caption text-muted-foreground">{memory.source ? `${memory.kind} · ${memory.source}` : memory.kind}</p>
     </article>
   );
 }

@@ -211,7 +211,7 @@ describe("with no answer", () => {
     const fetched = gatewayAnswers(refusal(403));
     const { client, kept, asks } = database({ found: [] });
     for (const times of [1, 2]) {
-      expect(await search(client)).toEqual({ notes: [], picked: false, spent: false });
+      expect(await search(client)).toEqual({ notes: [], picked: false, spent: false, failed: true });
       expect(fetched).toHaveBeenCalledTimes(times);
       expect(asks()).toBe(0);
     }
@@ -224,7 +224,13 @@ describe("with no answer", () => {
 
   it("says when that is because the day's asks are spent", async () => {
     modelSays('{"notes":[3]}');
-    expect(await search(database({ asksLeft: false, found: [] }).client)).toEqual({ notes: [], picked: false, spent: true });
+    expect(await search(database({ asksLeft: false, found: [] }).client)).toEqual({ notes: [], picked: false, spent: true, failed: false });
+  });
+
+  it("does not call finding nothing a failure, with no model to ask or when the model picks none", async () => {
+    expect(await search(database({ found: [] }).client, { reachable: false })).toEqual({ notes: [], picked: false, spent: false, failed: false });
+    modelSays('{"notes":[]}');
+    expect(await search(database({ found: [] }).client)).toEqual({ notes: [], picked: true });
   });
 
   it.each([

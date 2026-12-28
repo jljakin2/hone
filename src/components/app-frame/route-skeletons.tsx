@@ -1,27 +1,33 @@
 import { PlusIcon } from "lucide-react";
 
 import { MapSkeleton } from "@/components/graph/graph";
+import { HealthListPage, HealthPage } from "@/components/health/pages";
+import { health, listHref, ownPages } from "@/components/health/lists";
 import { homeClass, HomeSkeleton } from "@/components/home-screen/home-view";
 import { exportLine, exportTitle, importLine, importTitle, PageHead } from "@/components/import/page-head";
 import { NewCapture } from "@/components/inbox/new-capture";
 import { NewPrimitive } from "@/components/library/new-primitive";
 import { NotLinkedSkeleton } from "@/components/library/not-linked";
-import { ImportSources, TagSkeleton } from "@/components/library/screens";
-import { unlinkedBody } from "@/components/library/unlinked-frame";
+import { ImportSources } from "@/components/library/screens";
+import { deskClass, listPaneClass, unlinkedBody } from "@/components/library/unlinked-frame";
 import { NoteBarEnd } from "@/components/notes/note-bar-end";
 import { NoteFrame } from "@/components/notes/note-frame";
 import { ArrangeSkeleton } from "@/components/pieces/arrange-step";
 import { EssayActionsSkeleton, EssaySteps } from "@/components/pieces/essay-bar";
+import { essayPanels } from "@/components/pieces/essay-panels";
 import { EssayPage } from "@/components/pieces/essay-page";
 import { StartEssay } from "@/components/pieces/essays-view";
 import { GatherSkeleton, IdeasSkeleton } from "@/components/pieces/screens";
 import { WriteSkeleton } from "@/components/pieces/write-step";
 import { Settings } from "@/components/settings/settings";
+import { TableSkeleton } from "@/components/shell/data-table";
+import { CardsFrame } from "@/components/shell/cards-frame";
 import { ControlsSkeleton } from "@/components/shell/controls-skeleton";
 import { BarAction } from "@/components/shell/list-controls";
 import { Crumb } from "@/components/shell/crumb";
 import { Page, PageBar, PageBody } from "@/components/shell/page";
 import { RowsSkeleton } from "@/components/shell/row";
+import { PanelPlace } from "@/components/shell/side-panel";
 import { leftUnlinked, notLinked } from "@/lib/notes/note-input";
 
 /**
@@ -39,12 +45,12 @@ export function EssaysSkeleton() {
       type="list"
       title="Atomic Essays"
       list={
-        <ControlsSkeleton views>
+        <ControlsSkeleton display>
           <StartEssay />
         </ControlsSkeleton>
       }
     >
-      <RowsSkeleton />
+      <TableSkeleton heading />
     </Page>
   );
 }
@@ -58,24 +64,30 @@ function EssayBarSkeleton() {
   );
 }
 
-/** `path` is an address, with `*` for one part of it that varies. The first that fits is shown. */
 /** The Tags page before its tags have come. */
 export function TagsSkeleton() {
   return (
     <Page
       type="list"
+      bar="canvas"
+      className={unlinkedBody}
       title="Tags"
       list={
-        <ControlsSkeleton sort>
+        <ControlsSkeleton display>
           <BarAction label="New tag" icon={<PlusIcon aria-hidden="true" />} disabled />
         </ControlsSkeleton>
       }
     >
-      <RowsSkeleton />
+      <div className={deskClass}>
+        <div className={listPaneClass}>
+          <RowsSkeleton />
+        </div>
+      </div>
     </Page>
   );
 }
 
+/** `path` is an address, with `*` for one part of it that varies. The first that fits is shown. */
 export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
   {
     path: "/",
@@ -97,7 +109,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
           </ControlsSkeleton>
         }
       >
-        <RowsSkeleton />
+        <TableSkeleton />
       </Page>
     ),
   },
@@ -108,34 +120,36 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
         type="list"
         title="Sources"
         list={
-          <ControlsSkeleton filters={["Type"]} sort>
+          <ControlsSkeleton display>
             <ImportSources />
           </ControlsSkeleton>
         }
       >
-        <RowsSkeleton />
+        <TableSkeleton heading />
       </Page>
     ),
   },
   {
     path: "/notecards",
     page: (
-      <Page
-        type="list"
-        title="Primitives"
-        list={
-          <ControlsSkeleton filters={["Kind", "Tag"]} sort views>
-            <NewPrimitive />
-          </ControlsSkeleton>
-        }
-      >
-        <RowsSkeleton />
-      </Page>
+      <CardsFrame list="primitives">
+        <Page
+          type="list"
+          title="Primitives"
+          list={
+            <ControlsSkeleton display>
+              <NewPrimitive />
+            </ControlsSkeleton>
+          }
+        >
+          <TableSkeleton heading />
+        </Page>
+      </CardsFrame>
     ),
   },
   { path: "/essays", page: <EssaysSkeleton /> },
   { path: "/tags", page: <TagsSkeleton /> },
-  { path: "/tags/*", page: <TagSkeleton /> },
+  { path: "/tags/*", page: <TagsSkeleton /> },
   {
     path: "/graph",
     page: (
@@ -157,16 +171,19 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     page: (
       <Page
         type="list"
-        title={
-          <Crumb href={notLinked.href} title={leftUnlinked.label}>
-            {notLinked.label}
-          </Crumb>
+        title={leftUnlinked.label}
+        views={
+          <span className="text-ui">
+            <Crumb href={notLinked.href}>{notLinked.label}</Crumb>
+          </span>
         }
       >
         <RowsSkeleton />
       </Page>
     ),
   },
+  { path: health.href, page: <HealthPage /> },
+  ...ownPages.map(({ id }) => ({ path: listHref(id), page: <HealthListPage list={id} /> })),
   {
     path: "/notes/*",
     page: (
@@ -191,6 +208,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     page: (
       <>
         <EssayBarSkeleton />
+        <PanelPlace name={essayPanels.details} atFirst />
         <EssayPage className="gap-step-5">
           <IdeasSkeleton />
         </EssayPage>
@@ -202,7 +220,8 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     page: (
       <>
         <EssayBarSkeleton />
-        <div className="@container/essay flex flex-1 flex-col">
+        <PanelPlace name={essayPanels.details} atFirst />
+        <div className="@container/essay flex flex-1 flex-col md:details-open:pe-(--container-details)">
           <div className="essay-top flex flex-1 flex-col">
             <PageBody type="list" className="gap-step-4 pt-0">
               <GatherSkeleton />
@@ -217,6 +236,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     page: (
       <>
         <EssayBarSkeleton />
+        <PanelPlace name={essayPanels.details} atFirst />
         <PageBody type="canvas">
           <ArrangeSkeleton />
         </PageBody>
@@ -228,6 +248,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     page: (
       <>
         <EssayBarSkeleton />
+        <PanelPlace name={essayPanels.details} atFirst />
         <WriteSkeleton />
       </>
     ),
@@ -238,7 +259,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     page: (
       <Page type="document" title="Settings">
         <div inert aria-busy="true">
-          <Settings email="" workspaceName="" />
+          <Settings email="" workspaceName="" user="" />
         </div>
       </Page>
     ),

@@ -87,7 +87,7 @@ export function YearGrid({ days, today }: { days: Days; today: string }) {
   return (
     <section aria-labelledby="home-year" className="flex flex-col gap-step-4">
       <div className="flex flex-col gap-x-step-5 gap-y-step-2 md:min-h-control md:flex-row md:items-center md:justify-between">
-        <h2 id="home-year" aria-live="polite" className="text-title text-balance tabular-nums">
+        <h2 id="home-year" aria-live="polite" className="text-ui font-normal text-balance text-muted-foreground tabular-nums">
           {primitives ? primitives.toLocaleString("en-GB") : "No"} {primitives === 1 ? "primitive" : "primitives"} written {span}
         </h2>
         {years.length > 0 && (
@@ -181,8 +181,8 @@ export function YearGridSkeleton() {
   return (
     <div className="flex flex-col gap-step-4">
       <div className="flex flex-col gap-y-step-2 md:h-control md:justify-center">
-        <div className="flex h-7 items-center">
-          <div className="h-5 w-64 rounded-md bg-muted" />
+        <div className="flex h-5 items-center">
+          <div className="h-3.5 w-56 rounded-md bg-muted" />
         </div>
         <div className="h-touch md:hidden" />
       </div>

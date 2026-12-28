@@ -40,6 +40,8 @@ const tables = [
   "pieces",
   "piece_ideas",
   "piece_notes",
+  "piece_tags",
+  "piece_links",
   "board_cards",
   "board_arrows",
   "piece_paragraphs",
@@ -790,6 +792,79 @@ test.describe("row-level security and the database's rules", () => {
     await asFirst.rpc("restore_note", { snapshot: deleted.data }).throwOnError();
     expect((await marked())!.map((row) => row.note_id).sort()).toEqual([firstNotes[2], lone].sort());
     await admin.from("notes").delete().eq("id", lone);
+  });
+
+  test("R24 a second account cannot read, add to, move or take off the tags and links of the first account's essay, and they come through a delete and its undo of the note or the tag, and a merge and its undo", async () => {
+    const admin = adminClient();
+    const [near] = await seedNotes(first.id, [{ title: "Beside the essay", kind: "idea" }]);
+    const essay = await asFirst.from("pieces").insert({ workspace_id: firstWorkspaceId, claim: "Tied essay" }).select("id").single();
+    if (essay.error) throw essay.error;
+    const piece_id = essay.data.id;
+    const made = await asFirst.from("tags").insert({ workspace_id: firstWorkspaceId, name: "essay-only" }).select("id").single();
+    if (made.error) throw made.error;
+    const tag_id = made.data.id;
+    await asFirst.from("piece_tags").insert({ piece_id, tag_id, workspace_id: firstWorkspaceId }).throwOnError();
+    await asFirst.from("piece_links").insert({ piece_id, note_id: near, workspace_id: firstWorkspaceId }).throwOnError();
+    const ties = async () => ({
+      tags: (await admin.from("piece_tags").select("*").eq("piece_id", piece_id).throwOnError()).data,
+      links: (await admin.from("piece_links").select("*").eq("piece_id", piece_id).throwOnError()).data,
+    });
+    const before = await ties();
+    expect(before.tags).toEqual([expect.objectContaining({ tag_id, workspace_id: firstWorkspaceId })]);
+    expect(before.links).toEqual([expect.objectContaining({ note_id: near, workspace_id: firstWorkspaceId })]);
+
+    // Read.
+    expect((await asSecond.from("piece_tags").select("tag_id")).data).toEqual([]);
+    expect((await asSecond.from("piece_links").select("note_id")).data).toEqual([]);
+    expect((await anonClient().from("piece_tags").select("tag_id")).data ?? []).toEqual([]);
+    expect((await anonClient().from("piece_links").select("note_id")).data ?? []).toEqual([]);
+
+    // Take off, or move to another. No one changes a row: it is made or removed.
+    expect((await asSecond.from("piece_tags").delete().eq("piece_id", piece_id).select()).data ?? []).toEqual([]);
+    expect((await asSecond.from("piece_links").delete().eq("piece_id", piece_id).select()).data ?? []).toEqual([]);
+    for (const client of [asFirst, asSecond]) {
+      expect((await client.from("piece_tags").update({ tag_id: tagId }).eq("piece_id", piece_id)).error).not.toBeNull();
+      expect((await client.from("piece_links").update({ note_id: firstNotes[0] }).eq("piece_id", piece_id)).error).not.toBeNull();
+    }
+
+    // Add to it, from either workspace, or tie their own essay to what is not theirs.
+    const own = await asSecond.from("pieces").insert({ workspace_id: secondWorkspaceId, claim: "Theirs" }).select("id").single();
+    if (own.error) throw own.error;
+    for (const workspace_id of [firstWorkspaceId, secondWorkspaceId]) {
+      expect((await asSecond.from("piece_tags").insert({ piece_id, tag_id: tagId, workspace_id })).error).not.toBeNull();
+      expect((await asSecond.from("piece_links").insert({ piece_id, note_id: firstNotes[0], workspace_id })).error).not.toBeNull();
+      expect((await asSecond.from("piece_links").insert({ piece_id, note_id: secondNotes[0], workspace_id })).error).not.toBeNull();
+      expect((await asSecond.from("piece_tags").insert({ piece_id: own.data.id, tag_id, workspace_id })).error).not.toBeNull();
+      expect((await asSecond.from("piece_links").insert({ piece_id: own.data.id, note_id: near, workspace_id })).error).not.toBeNull();
+    }
+    expect(await ties()).toEqual(before);
+
+    // The note deleted and put back is still linked to it.
+    const note = await asFirst.rpc("delete_note", { note: near }).throwOnError();
+    expect((await ties()).links).toEqual([]);
+    await asFirst.rpc("restore_note", { snapshot: note.data }).throwOnError();
+    expect(await ties()).toEqual(before);
+
+    // The tag counts it, and brings it back.
+    const counted = await asFirst.rpc("tags_with_counts").throwOnError();
+    expect((counted.data as { id: string; items: number }[]).find((tag) => tag.id === tag_id)).toMatchObject({ items: 1 });
+    const gone = await asFirst.rpc("delete_tag", { p_tag: tag_id }).throwOnError();
+    expect((await ties()).tags).toEqual([]);
+    await asFirst.rpc("restore_tag", { snapshot: gone.data }).throwOnError();
+    expect(await ties()).toEqual(before);
+
+    // Merged into another, it carries that one; undone, its own again.
+    const other = await asFirst.from("tags").insert({ workspace_id: firstWorkspaceId, name: "essay-other" }).select("id").single();
+    if (other.error) throw other.error;
+    const merged = await asFirst.rpc("merge_tags", { p_source: tag_id, p_target: other.data.id }).throwOnError();
+    expect(merged.data).toMatchObject({ moved: 1, already: 0, items: 1 });
+    expect((await ties()).tags).toEqual([expect.objectContaining({ tag_id: other.data.id })]);
+    await asFirst.rpc("undo_merge", { p_undo: (merged.data as { undo: string }).undo }).throwOnError();
+    expect(await ties()).toEqual(before);
+
+    await admin.from("pieces").delete().in("id", [piece_id, own.data.id]);
+    await admin.from("notes").delete().eq("id", near);
+    await admin.from("tags").delete().in("id", [tag_id, other.data.id]);
   });
 
   test("R6 another account cannot see, open, add to, change or delete the capture, its image or its preview", async () => {

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
-import { useRoomBeside, usePanel } from "@/components/shell/side-panel";
+import { useOpensHere, usePanel } from "@/components/shell/side-panel";
 import { showStatus, type Status } from "@/components/shell/bar-status";
 import { leaveUnlinked, linkNotes, putBackUnlinked, type LinkResult } from "@/lib/notes/actions";
 import type { Thing } from "@/lib/notes/kinds";
@@ -12,6 +12,7 @@ import { fromNotLinked, notLinked } from "@/lib/notes/note-input";
 import type { StoneNote } from "@/lib/notes/stones";
 
 import { goOnTo } from "./step-through";
+import { SuggestAsIGo, useSuggestAsIGo } from "./suggest-as-i-go";
 import { SuggestedLinks } from "./suggested-links";
 
 let quiet: ReturnType<typeof setTimeout>;
@@ -38,13 +39,14 @@ function sayLeft(noteId: string, open: (noteId: string) => void) {
 }
 
 /**
- * Under the words of a note opened from "Not linked yet", on a phone or in a
- * narrow window: its suggestions, where the details open on arrival would
- * cover the note. They step aside while the details, which have them too, are open.
+ * Under the words of a note opened from "Not linked yet", where its details do
+ * not open with it: on a phone, in a narrow window, or once the writer has
+ * closed them. They step aside while the details, which have them too, are open.
  */
 export function PageSuggestions({ noteId, thing, linked }: { noteId: string; thing: Thing; linked: StoneNote[] }) {
-  const room = useRoomBeside();
+  const opensHere = useOpensHere("note");
   const panelOpen = usePanel() !== null;
+  const asIGo = useSuggestAsIGo();
   const router = useRouter();
   const [error, setError] = useState<string>();
   const [leaving, startLeaving] = useTransition();
@@ -70,22 +72,26 @@ export function PageSuggestions({ noteId, thing, linked }: { noteId: string; thi
     });
   }
 
-  if (room || panelOpen) return null;
+  if (opensHere || panelOpen) return null;
   return (
     <div className="mt-step-6 border-t pt-step-4">
       <SuggestedLinks
         inPage
-        asked
+        asked={asIGo}
+        waits
         noteId={noteId}
         thing={thing}
         linked={linked}
         onAdd={({ id }) => add(id)}
       />
-      {!linked.length && (
-        <Button variant="outline" size="sm" disabled={leaving} onClick={leave} className="mt-step-3 max-md:h-11">
-          Leave unlinked
-        </Button>
-      )}
+      <div className="mt-step-3 flex flex-wrap items-center justify-between gap-step-3">
+        {!linked.length && (
+          <Button variant="outline" size="sm" disabled={leaving} onClick={leave} className="max-md:h-11">
+            Leave unlinked
+          </Button>
+        )}
+        <SuggestAsIGo className="min-h-touch" />
+      </div>
       {error && (
         <p role="alert" className="text-sm text-pretty text-destructive">
           {error}

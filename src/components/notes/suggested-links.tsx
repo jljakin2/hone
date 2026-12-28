@@ -4,6 +4,7 @@ import { ChevronRightIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 
+import { SuggestedByHone } from "@/components/brand/highlight";
 import { Keys } from "@/components/command-menu/keys";
 import { ReadView } from "@/components/editor/formatted";
 import { usePanel } from "@/components/shell/side-panel";
@@ -19,8 +20,8 @@ import { cn } from "@/lib/utils";
 
 const shownAtOnce = 3;
 
-// Folded away on one note, it stays so on the next.
-let folded = false;
+// Kept suggestions wait behind their heading. Opened or folded away on one note, they stay so on the next.
+let folded = true;
 
 async function find(noteId: string, ask: Ask): Promise<Found | null> {
   const response = await fetch("/suggested-links", {
@@ -63,6 +64,8 @@ async function takeKept(noteId: string): Promise<Found | null> {
 
 /** What the keys of the page round the suggestions do to them. Each says whether there was one to do it to. */
 export type SuggestionKeys = {
+  /** Asks for them, or opens those already kept. */
+  ask: () => void;
   /** Adds the one at this place, from 0. With `stay`, the writer is not done with this note. */
   add: (at: number, stay: boolean) => boolean;
   /** Dismisses the first. */
@@ -92,16 +95,18 @@ function putBack(notes: SuggestedLink[], note: SuggestedLink, at: number): Sugge
 
 /**
  * Under the links: a few of the writer's own notes this one might link to,
- * each shown as itself. Opening a note shows only those already kept for it;
- * otherwise they wait to be asked for, so nothing is sent by looking around.
- * The writer adds or dismisses each; Hone links nothing, and says nothing
- * about why a note is here (decision 0056).
+ * each shown as itself. Opening a note folds those already kept for it behind
+ * their heading; otherwise they wait to be asked for, so nothing is sent by
+ * looking around.
+ * The writer adds or dismisses each; Hone links nothing, and says only what
+ * the two notes share (decision 0063).
  */
 export function SuggestedLinks({
   noteId,
   thing,
   linked,
   asked = false,
+  waits = false,
   inPage = false,
   onAdd,
   keys,
@@ -112,6 +117,8 @@ export function SuggestedLinks({
   linked: StoneNote[];
   /** The way the writer came here asks for them, so they need no press. */
   asked?: boolean;
+  /** Nothing is read or shown, not even what is kept, until it is asked for (0060). */
+  waits?: boolean;
   /** Under a note's words, not in the details. */
   inPage?: boolean;
   /** Links the note, and says whether it was saved. */
@@ -126,7 +133,9 @@ export function SuggestedLinks({
   };
 }) {
   // "looking" until what is kept is known, "quiet" with nothing asked, and the rest is how an ask is going.
-  const [state, setState] = useState<"looking" | "quiet" | "searching" | "answered" | "spent" | "failed">(asked && !keys ? "searching" : "looking");
+  const [state, setState] = useState<"looking" | "quiet" | "searching" | "answered" | "spent" | "failed">(
+    asked && !keys ? "searching" : waits && !asked ? "quiet" : "looking",
+  );
   const rest = keys?.rest ?? 0;
   const [open, setOpen] = useState(() => asked || !folded);
   // The ones on offer, the rest waiting behind them.
@@ -135,8 +144,16 @@ export function SuggestedLinks({
   const [acted, setActed] = useState(false);
   const [dismissed, setDismissed] = useState<{ note: SuggestedLink; at: number }>();
   const [error, setError] = useState<string>();
+  // The switch may be turned on or off over the note.
+  const [wasAsked, setWasAsked] = useState(asked);
+  if (wasAsked !== asked) {
+    setWasAsked(asked);
+    if (asked) setOpen(true);
+  }
   // Asked for and not yet answered. Going out of view and back does not ask again after that.
   const toAsk = useRef(asked);
+  // Whether what is kept may be read: at once, or from the first ask on.
+  const reads = useRef(!waits);
   // Whether those on offer are not the model's, so are not among the kept.
   const stoodIn = useRef(false);
   // Which search is the latest: an earlier one still on its way is not listened to.
@@ -178,18 +195,23 @@ export function SuggestedLinks({
     stoodIn.current = answer?.picked === false;
     const notes = undecided(answer?.notes ?? []);
     setFound(notes);
-    // With no answer from the model and nothing found in its place, it is not known that there are none.
-    setState(answer?.picked || notes.length ? "answered" : answer?.spent ? "spent" : "failed");
+    // Finding none is an answer. Only where a model should have answered and did not is it not known that there are none.
+    setState(notes.length ? "answered" : !answer || answer.failed ? "failed" : answer.spent ? "spent" : "answered");
   }, [noteId, rest]);
+
+  useEffect(() => {
+    toAsk.current = asked;
+    if (asked) reads.current = true;
+  }, [asked]);
 
   // Afresh each time they come into view, as on coming back to this page: one may have been changed or deleted since.
   useEffect(() => {
-    if (!inView) return;
+    if (!inView || !reads.current) return;
     void load();
     return () => {
       latest.current += 1;
     };
-  }, [inView, load]);
+  }, [inView, load, asked]);
 
   // The button that was pressed is gone, so the cursor goes to the row in its place, or to what is said
   // instead, unless the writer has gone on to something else.
@@ -203,11 +225,13 @@ export function SuggestedLinks({
     if (!active || active.contains(root.current) || root.current.contains(active)) next.focus({ preventScroll: true });
   }, [found, state]);
 
-  function askFor() {
+  function askFor(pressed: boolean) {
     toAsk.current = true;
+    reads.current = true;
     setOpen(true);
     setState("searching");
-    focusAt.current = 0;
+    // A key leaves the cursor where it was.
+    if (pressed) focusAt.current = 0;
     void load();
   }
 
@@ -260,6 +284,10 @@ export function SuggestedLinks({
   }
 
   useImperativeHandle(keys?.ref, () => ({
+    ask() {
+      if (shown.length) setOpen(true);
+      else if (state !== "searching") askFor(false);
+    },
     add(at, stay) {
       if (!open || !shown[at]) return false;
       void add(shown[at], at, stay, false);
@@ -275,17 +303,20 @@ export function SuggestedLinks({
 
   const Heading = inPage ? "h2" : "h4";
   const askButton = (
-    <Button variant="muted" size="sm" onClick={askFor} className="max-md:h-11">
+    <Button variant="outline" size="sm" aria-keyshortcuts={keys && "S"} onClick={() => askFor(true)} className="max-md:h-11">
       Suggest links
+      {keys && <Kbd aria-hidden="true">S</Kbd>}
     </Button>
   );
-  if (!shown.length && !acted && !dismissed && !error) {
-    if (state === "looking") return null;
-    if (state === "quiet") return askButton;
-  }
+  if (state === "looking" && !shown.length && !acted && !dismissed && !error) return null;
 
   return (
     <div ref={root} tabIndex={-1} className="flex basis-full flex-col gap-1 pt-1 outline-none">
+      {!shown.length && (
+        <Heading className="flex h-7 items-center text-ui font-medium max-md:h-11">
+          <SuggestedByHone />
+        </Heading>
+      )}
       {shown.length > 0 ? (
         <Collapsible
           open={open}
@@ -295,13 +326,14 @@ export function SuggestedLinks({
           }}
         >
           <Heading className="flex text-balance">
-            <CollapsibleTrigger render={<Button variant="link" size="sm" className="group/fold -ms-1.5 max-md:h-11" />}>
+            <CollapsibleTrigger render={<Button variant="link" size="sm" className="group/fold -ms-2.5 max-md:h-11" />}>
+              {/* First, so it stays where it is as the arrow comes and goes. */}
+              <SuggestedByHone />
               <ChevronRightIcon
-                data-icon="inline-start"
+                data-icon="inline-end"
                 aria-hidden="true"
-                className="transition-transform group-aria-expanded/fold:rotate-90 motion-reduce:transition-none rtl:-scale-x-100"
+                className="ms-step-1 transition-transform group-aria-expanded/fold:rotate-90 motion-reduce:transition-none rtl:-scale-x-100"
               />
-              Suggested by Hone
             </CollapsibleTrigger>
           </Heading>
           <CollapsibleContent>
@@ -329,7 +361,7 @@ export function SuggestedLinks({
           <p role="alert" className="text-sm text-pretty text-muted-foreground">
             Suggestions didn&apos;t load.
           </p>
-          <Button variant="outline" size="sm" onClick={askFor} className="max-md:h-11">
+          <Button variant="outline" size="sm" onClick={() => askFor(true)} className="max-md:h-11">
             Try again
           </Button>
         </div>
@@ -343,7 +375,7 @@ export function SuggestedLinks({
               ? "Today’s suggestions are used up. More tomorrow."
               : acted
                 ? "No more suggestions."
-                : `No suggestions for this ${thing}.`}
+                : `Found no notes to suggest for this ${thing}.`}
         </p>
       )}
       {dismissed && (
@@ -371,7 +403,7 @@ export function SuggestedLinks({
   );
 }
 
-/** One note on offer: its title and how it starts, as the linked list shows one. A press opens its words in place. */
+/** One note on offer: its title, how it starts and what it shares with the open note. A press opens its words in place. */
 function Suggestion({
   note,
   addKey,
@@ -397,6 +429,9 @@ function Suggestion({
               <span className={cn("text-sm wrap-anywhere", !open && "line-clamp-2")}>{note.title}</span>
               {!open && note.opening && (
                 <span className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground">{note.opening}</span>
+              )}
+              {note.shares && note.shares.length > 0 && (
+                <span className={cn("pt-0.5 text-xs wrap-anywhere text-muted-foreground", !open && "line-clamp-2")}>{note.shares.join(" · ")}</span>
               )}
             </span>
           </CollapsibleTrigger>

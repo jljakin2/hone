@@ -83,22 +83,24 @@ export function layoutStones(
 export const mapWidth = 552;
 /** How wide a title may run before it wraps: 9rem. */
 export const labelWidth = 144;
-const centreLabelWidth = 128;
+const centreLabelWidth = 112;
 const maxLines = 3;
 const lineHeight = 16;
-const centreX = mapWidth / 2;
 // The centre stone's widest, and the gap between it and each side.
-const centreHalf = 76;
-const gutter = 24;
+const centreHalf = 68;
+const gutter = 20;
 // A near stone is its label, 10px of padding a side and a 1px border.
 const nearWidth = labelWidth + 22;
 // A far stone is its 10px dot, a 6px gap and its label, set 16px further out.
 const farWidth = labelWidth + 16;
 const farIndent = 16;
 const pad = 16;
-const nearToFar = 6;
-const farGap = 4;
+const nearToFar = 8;
+const farGap = 6;
 const groupGap = 16;
+// The map is at least this tall, and few stones spread out in it, up to so far apart.
+const leastHeight = 340;
+const groupGapMost = 72;
 
 // Rough widths of 12px Geist, erring wide: a title measured at 285px for 49
 // characters. The map measures each stone once it is drawn; this is its first
@@ -164,17 +166,21 @@ export function placeStones({ centre, near, essays, far }: Stones, measured: Rec
     side: (i % 2 === 0 ? "right" : "left") as Side,
     far: far.filter((farStone) => farStone.from[0] === stone.id),
   }));
+  // One stone alone is on the right of this note: the two are then centred together, and do not lean to that side.
+  const reach = groups.length === 1 ? gutter + Math.max(nearWidth, groups[0].far.length ? farIndent + farWidth : 0) : 0;
+  const centreX = (mapWidth - reach) / 2;
   const nearHeight = ({ id, title }: StoneNote) => measured[id] ?? labelLines(title) * lineHeight + 10;
   const farHeight = ({ id, title }: StoneNote) => measured[id] ?? labelLines(title) * lineHeight + 4;
   const groupHeight = (group: (typeof groups)[number]) =>
     nearHeight(group.stone) +
     group.far.reduce((sum, stone) => sum + (sum ? farGap : nearToFar) + farHeight(stone), 0);
-  const sideHeight = (side: Side) =>
-    groups
-      .filter((group) => group.side === side)
-      .reduce((sum, group, i) => sum + (i ? groupGap : 0) + groupHeight(group), 0);
+  const packed = (side: Side) => groups.filter((group) => group.side === side).reduce((sum, group) => sum + groupHeight(group), 0);
+  const gapsOn = (side: Side) => Math.max(0, groups.filter((group) => group.side === side).length - 1);
+  const gapOn = (side: Side) =>
+    Math.min(groupGapMost, Math.max(groupGap, (leastHeight - 2 * pad - packed(side)) / Math.max(1, gapsOn(side))));
+  const sideHeight = (side: Side) => packed(side) + gapsOn(side) * gapOn(side);
   const centreHeight = labelLines(centre.title, centreLabelWidth) * lineHeight + 8;
-  const height = Math.ceil(Math.max(sideHeight("left"), sideHeight("right"), centreHeight) + 2 * pad);
+  const height = Math.max(leastHeight, Math.ceil(Math.max(sideHeight("left"), sideHeight("right"), centreHeight) + 2 * pad));
   const centreY = height / 2;
 
   const placedNear: Placed["near"] = [];
@@ -215,7 +221,7 @@ export function placeStones({ centre, near, essays, far }: Stones, measured: Rec
         });
         y += farBox.height;
       }
-      y += groupGap;
+      y += gapOn(side);
     }
   }
 

@@ -1,8 +1,11 @@
 import { isKind, type Kind } from "@/lib/notes/kinds";
+import { excerptOf, noteLabel } from "@/lib/notes/label";
+import { type Tag, type TagRows, tagsOf } from "@/lib/notes/queries";
+import type { StoneNote } from "@/lib/notes/stones";
 import { everyPage } from "@/lib/supabase/every-page";
 import type { createClient } from "@/lib/supabase/server";
 import { withoutLinks } from "@/lib/vault/parse";
-import { splitScaffold } from "@/lib/vault/scaffold";
+import { splitScaffold, wordsOnly } from "@/lib/vault/scaffold";
 
 import type { BoardArrow } from "./board-order";
 import type { Paragraph, Sentence } from "./sentences";
@@ -20,6 +23,7 @@ export type PieceSummary = {
   step: Step;
   /** When the writer marked it done; null while it is in progress. */
   doneAt: string | null;
+  tags: Tag[];
 };
 
 export type Idea = { id: string; body: string };
@@ -59,14 +63,14 @@ export async function listPieces(
   let query = supabase
     .from("pieces")
     .select(
-      "id, claim, updated_at, done_at, ideas:piece_ideas(count), notes:piece_notes(count), cards:board_cards!board_cards_piece_id_workspace_id_fkey(count), paragraphs:piece_paragraphs!piece_paragraphs_piece_id_workspace_id_fkey(count)",
+      "id, claim, updated_at, done_at, ideas:piece_ideas(count), notes:piece_notes(count), cards:board_cards!board_cards_piece_id_workspace_id_fkey(count), paragraphs:piece_paragraphs!piece_paragraphs_piece_id_workspace_id_fkey(count), tags:piece_tags(tags(id, name))",
     )
     .order("updated_at", { ascending: false });
   if (inProgress) query = query.is("done_at", null);
   if (limit) query = query.limit(limit);
 
   const { data, error } = await query.overrideTypes<
-    { id: string; claim: string; updated_at: string; done_at: string | null; ideas: Count; notes: Count; cards: Count; paragraphs: Count }[],
+    { id: string; claim: string; updated_at: string; done_at: string | null; ideas: Count; notes: Count; cards: Count; paragraphs: Count; tags: TagRows }[],
     { merge: false }
   >();
   if (error) throw error;
@@ -79,6 +83,7 @@ export async function listPieces(
     noteCount: countOf(row.notes),
     step: stepOf({ noteCount: countOf(row.notes), cardCount: countOf(row.cards), paragraphCount: countOf(row.paragraphs) }),
     doneAt: row.done_at,
+    tags: tagsOf(row.tags),
   }));
 }
 
@@ -169,19 +174,33 @@ export async function getPieceClaim(supabase: Client, id: string): Promise<{ id:
 
 export type EssayUsing = { id: string; claim: string; done: boolean };
 
-/** The essays that gathered this note, the one last changed first. */
+/** The tags the writer put on a piece, and the notes they linked to it, the one linked last first. */
+export async function getPieceTies(supabase: Client, pieceId: string): Promise<{ tags: Tag[]; linked: StoneNote[] }> {
+  const [tags, links] = await Promise.all([
+    supabase.from("piece_tags").select("tags(id, name)").eq("piece_id", pieceId),
+    supabase
+      .from("piece_links")
+      .select("created_at, note:notes(id, title, body)")
+      .eq("piece_id", pieceId)
+      .order("created_at", { ascending: false })
+      .overrideTypes<{ note: { id: string; title: string; body: string } | null }[], { merge: false }>(),
+  ]);
+  if (tags.error) throw tags.error;
+  if (links.error) throw links.error;
+  return { tags: tagsOf(tags.data), linked: links.data.flatMap(({ note }) => (note ? [{ id: note.id, title: noteLabel(note) }] : [])) };
+}
+
+/** The essays that gathered this note or are linked to it, the one last changed first. */
 export async function listEssaysUsing(supabase: Client, noteId: string): Promise<EssayUsing[]> {
-  const { data, error } = await supabase
-    .from("piece_notes")
-    .select("piece:pieces(id, claim, updated_at, done_at)")
-    .eq("note_id", noteId)
-    .overrideTypes<
-      { piece: { id: string; claim: string; updated_at: string; done_at: string | null } | null }[],
-      { merge: false }
-    >();
-  if (error) throw error;
-  return data
-    .flatMap(({ piece }) => (piece ? [piece] : []))
+  type Row = { piece: { id: string; claim: string; updated_at: string; done_at: string | null } | null };
+  const [gathered, linked] = await Promise.all(
+    (["piece_notes", "piece_links"] as const).map((table) =>
+      supabase.from(table).select("piece:pieces(id, claim, updated_at, done_at)").eq("note_id", noteId).overrideTypes<Row[], { merge: false }>(),
+    ),
+  );
+  if (gathered.error) throw gathered.error;
+  if (linked.error) throw linked.error;
+  return [...new Map([...gathered.data, ...linked.data].flatMap(({ piece }) => (piece ? [[piece.id, piece] as const] : []))).values()]
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
     .map((piece) => ({ id: piece.id, claim: piece.claim, done: piece.done_at !== null }));
 }
@@ -321,10 +340,30 @@ export function noteWords(note: NoteText): string {
   return withoutLinks(visible).text;
 }
 
+/** A note's own words and nothing the vault put round them, its Source section included (lib/vault/scaffold.ts), with links as plain words. */
+export function ownWords(note: NoteText): string {
+  return withoutLinks(wordsOnly(note.body ?? "", { title: note.title ?? "", source: note.source ?? "", shape: note.scaffold })).text;
+}
+
+/** How a note's own words start, for a card or a line in a list. */
+export const noteOpening = (note: NoteText): string => excerptOf(ownWords(note));
+
+/** How each of these notes' own words start, by id, for its card. A note with no words has an empty one. */
+export async function getOpenings(supabase: Client, ids: string[]): Promise<Map<string, string>> {
+  // As many as an address holds at a time.
+  const some = Array.from({ length: Math.ceil(ids.length / 100) }, (_, at) => ids.slice(at * 100, (at + 1) * 100));
+  const read = await Promise.all(some.map((part) => getNoteTexts(supabase, part)));
+  return new Map(read.flat().map((note) => [note.id, noteOpening(note)]));
+}
+
 /** The words of these notes, by id, to read beside the page. */
 export async function getNoteBodies(supabase: Client, ids: string[]): Promise<Map<string, string>> {
-  if (!ids.length) return new Map();
+  return new Map((await getNoteTexts(supabase, ids)).map((note) => [note.id, noteWords(note)]));
+}
+
+async function getNoteTexts(supabase: Client, ids: string[]) {
+  if (!ids.length) return [];
   const { data, error } = await supabase.from("notes").select(`id, ${noteTextColumns}`).in("id", ids);
   if (error) throw error;
-  return new Map(data.map((note) => [note.id, noteWords(note)]));
+  return data;
 }

@@ -17,6 +17,9 @@ export type Status = {
 // A store outside React, as the sidebar's place is: the list that speaks sits
 // in the page's body, and the bar that shows it is beside it, not above it.
 let current: Status | null = null;
+// A delete's Undo has a place of its own, so nothing else said or taken away
+// in the bar can take it: without it the notes would be gone for good.
+let offered: Status | null = null;
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {
@@ -36,12 +39,23 @@ export function showStatus(status: Status | null | ((said: Status | null) => Sta
   for (const listener of listeners) listener();
 }
 
-/** Whether this is what the bar says now. */
-export const isSaid = (status: Status | null) => status !== null && status === current;
+/** Offers a delete's Undo in the bar, or with null takes it away. It stays beside whatever else the bar says, until its own list takes it away. */
+export function offerStatus(status: Status | null) {
+  if (status === offered && !(status && current)) return;
+  offered = status;
+  // The newest thing done is what the bar is about.
+  if (status) current = null;
+  for (const listener of listeners) listener();
+}
+
+const newest = () => current ?? offered;
+
+/** Whether this is the last thing the bar said. */
+export const isSaid = (status: Status | null) => status !== null && status === newest();
 
 /** What the bar would say now, for a page that says it somewhere else: an essay's bar has no room for it. */
 export function useStatus() {
-  return useSyncExternalStore(subscribe, () => current, () => null);
+  return useSyncExternalStore(subscribe, newest, () => null);
 }
 
 /** Round a bar's title that a phone has no room for beside what the bar says: it is back once that is gone. */
@@ -70,29 +84,36 @@ export function focusUndo() {
  * Mod-Z, reaches the Undo.
  */
 export function BarStatus() {
-  const status = useSyncExternalStore(subscribe, () => current, () => null);
+  const said = useSyncExternalStore(subscribe, () => current, () => null);
+  const offer = useSyncExternalStore(subscribe, () => offered, () => null);
 
   return (
-    <div className="flex min-w-0 flex-1 items-center justify-end gap-step-1 md:justify-center">
-      {status && (
-        <p
-          role={status.tone === "error" ? "alert" : "status"}
-          className={
-            status.tone === "error"
-              ? "flex min-w-0 items-center gap-step-1 truncate text-ui text-destructive"
-              : "flex min-w-0 items-center gap-step-1 truncate text-ui text-muted-foreground"
-          }
-        >
-          {/* A phone's bar is short, and high enough for two lines. */}
-          <span className="truncate max-md:line-clamp-2 max-md:leading-tight max-md:whitespace-normal">{status.message}</span>
-          {status.undo && (
-            <Button data-undo="" type="button" variant="link" size="bar" className="shrink-0" aria-keyshortcuts={`${status.keys ? `${status.keys} ` : ""}Control+Z Meta+Z`} onClick={status.undo}>
-              Undo
-              {status.keys && <Kbd aria-hidden="true">{status.keys}</Kbd>}
-            </Button>
-          )}
-        </p>
-      )}
+    <div className="flex min-w-0 flex-1 items-center justify-end gap-step-2 md:justify-center">
+      {said && <Line status={said} />}
+      {/* The plain key presses the last thing done, so it is shown on that one only. */}
+      {offer && <Line status={said ? { ...offer, keys: undefined } : offer} />}
     </div>
+  );
+}
+
+function Line({ status }: { status: Status }) {
+  return (
+    <p
+      role={status.tone === "error" ? "alert" : "status"}
+      className={
+        status.tone === "error"
+          ? "flex min-w-0 items-center gap-step-1 truncate text-ui text-destructive"
+          : "flex min-w-0 items-center gap-step-1 truncate text-ui text-muted-foreground"
+      }
+    >
+      {/* A phone's bar is short, and high enough for two lines. */}
+      <span className="truncate max-md:line-clamp-2 max-md:leading-tight max-md:whitespace-normal">{status.message}</span>
+      {status.undo && (
+        <Button data-undo="" type="button" variant="link" size="bar" className="shrink-0" aria-keyshortcuts={`${status.keys ? `${status.keys} ` : ""}Control+Z Meta+Z`} onClick={status.undo}>
+          Undo
+          {status.keys && <Kbd aria-hidden="true">{status.keys}</Kbd>}
+        </Button>
+      )}
+    </p>
   );
 }

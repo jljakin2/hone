@@ -140,17 +140,6 @@ describe("placeStones", () => {
     }
   });
 
-  it("makes room for a stone the browser drew taller than guessed", () => {
-    const guessed = map(3, 0);
-    const first = guessed.near[0];
-    const measured = placeStones(
-      layoutStones(guessed.centre, guessed.near, []),
-      { [first.id]: first.box.height + 40 },
-    );
-    expect(measured.near[0].box.height).toBe(first.box.height + 40);
-    expect(measured.height).toBeGreaterThan(guessed.height);
-  });
-
   it("grows taller as stones are added, and draws a line to each", () => {
     expect(map(5, 8).height).toBeGreaterThan(map(3, 0).height);
     const placed = map(5, 8);

@@ -1,4 +1,4 @@
-import { ChevronDownIcon } from "lucide-react";
+import { SlidersHorizontalIcon } from "lucide-react";
 
 import { BarStatus } from "@/components/shell/bar-status";
 import { Button } from "@/components/ui/button";
@@ -11,38 +11,27 @@ import { Button } from "@/components/ui/button";
  */
 export function ControlsSkeleton({
   search = true,
-  filters = [],
-  sort = false,
-  views = false,
+  display = false,
   children,
 }: {
   search?: boolean;
-  /** The filters' names, as their triggers show them. */
-  filters?: string[];
-  sort?: boolean;
-  /** Whether the page has views, which a phone keeps in the same menu as the filters. */
-  views?: boolean;
+  /** Whether the page has the Display menu. `phone` where only a phone does, for the views it keeps there. */
+  display?: boolean | "phone";
   children?: React.ReactNode;
 }) {
   return (
     <>
-      {filters.length > 0 && (
-        <div aria-hidden="true" className="invisible ms-step-2 flex shrink-0 items-center gap-step-1 max-md:hidden">
-          {filters.map((filter) => (
-            <Button key={filter} variant="bar" size="bar" tabIndex={-1}>
-              {filter}
-              <ChevronDownIcon className="size-4" />
-            </Button>
-          ))}
-        </div>
-      )}
       <BarStatus />
       <div className="flex shrink-0 items-center gap-step-1">
         {search && <div aria-hidden="true" className="h-control w-36 rounded-md bg-muted/60 max-md:hidden" />}
         {search && <div aria-hidden="true" className="size-touch md:hidden" />}
-        {sort && <div aria-hidden="true" className="size-control max-md:hidden" />}
+        {display && (
+          <Button variant="bar" size="bar-panel" disabled aria-hidden="true" className={display === "phone" ? "md:hidden" : undefined}>
+            <SlidersHorizontalIcon strokeWidth={1.5} />
+            <span className="max-md:hidden">Display</span>
+          </Button>
+        )}
         {children}
-        {(filters.length > 0 || sort || views) && <div aria-hidden="true" className="size-touch md:hidden" />}
       </div>
     </>
   );

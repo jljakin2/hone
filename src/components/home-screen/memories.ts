@@ -1,14 +1,13 @@
-import { type MarkOf, markOf } from "@/components/shell/mark";
 import { type DatedNote, listDatedNotes } from "@/lib/notes/queries";
-import { isKind, isSourceType, noteLine } from "@/lib/notes/kinds";
-import { noteLabel, opening } from "@/lib/notes/label";
-import { noteTextColumns, noteWords } from "@/lib/pieces/queries";
+import { isKind, noteLine } from "@/lib/notes/kinds";
+import { noteLabel } from "@/lib/notes/label";
+import { noteOpening, noteTextColumns, noteWords } from "@/lib/pieces/queries";
 import type { Client } from "@/lib/supabase/signed-in";
 
 import { isDay } from "./days";
 
 /** Something the writer wrote, with how it starts, to come across again. */
-export type Memory = { id: string; title: string; kind: string; mark: MarkOf; source: string | null; words: string };
+export type Memory = { id: string; title: string; kind: string; source: string | null; words: string };
 
 // Ids travel in the address of the request, which can only be so long.
 const idsAtOnce = 100;
@@ -19,7 +18,7 @@ export async function readMemories(supabase: Client, ids: string[]): Promise<Mem
     Array.from({ length: Math.ceil(ids.length / idsAtOnce) }, async (_, part) => {
       const { data, error } = await supabase
         .from("notes")
-        .select(`id, kind, source_type, ${noteTextColumns}`)
+        .select(`id, kind, ${noteTextColumns}`)
         .in("id", ids.slice(part * idsAtOnce, (part + 1) * idsAtOnce));
       if (error) throw error;
       return data;
@@ -33,9 +32,8 @@ export async function readMemories(supabase: Client, ids: string[]): Promise<Mem
         id: note.id,
         title: noteLabel({ title: note.title, body: words }),
         kind: noteLine(kind),
-        mark: markOf({ kind, sourceType: isSourceType(note.source_type) ? note.source_type : null }),
         source: note.source?.trim() || null,
-        words: opening(words),
+        words: noteOpening(note),
       };
       return [note.id, memory];
     }),

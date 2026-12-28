@@ -1,14 +1,19 @@
 "use client";
 
-import { ImageIcon, LinkIcon } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { Trash2Icon } from "lucide-react";
+import { useMemo, useSyncExternalStore } from "react";
 
+import { useRowTags } from "@/components/library/row-tags";
+import { DataTable } from "@/components/shell/data-table";
 import { ClearSearch } from "@/components/shell/list-controls";
 import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { Kbd } from "@/components/ui/kbd";
-import { type RowAction, type RowItem, Rows, type RowSection } from "@/components/shell/row";
+import type { RowAction, RowItem, RowSection } from "@/components/shell/row";
 import { urlsIn } from "@/lib/links/preview-text";
+import type { TableColumn } from "@/lib/list-columns";
+import type { ListQuery } from "@/lib/list-query";
 import { firstLine } from "@/lib/notes/label";
+import { sortRows } from "@/lib/sort-rows";
 
 import { hasAside, isRetrying, onRetrying, refusalOf } from "./capture-store";
 import type { Card } from "./pile-context";
@@ -16,13 +21,20 @@ import type { Card } from "./pile-context";
 /** What a capture is called in the list: the writer's own title, or else their first line. */
 export const captureTitle = (card: Card) => card.title.trim() || firstLine(card.body);
 
+export const inboxColumns: TableColumn[] = [
+  { id: "holds", label: "Holds" },
+  { id: "added", label: "Added", as: "date", sort: "added", falls: true },
+];
+
+const some = (count: number, one: string) => (count ? [`${count} ${count === 1 ? one : `${one}s`}`] : []);
+
 /**
- * The inbox in the one list: a row per capture, newest first (decisions 0019
- * and 0045). A row shows the writer's own title, or else their first line,
- * small marks for links and images, and when it was added; the whole row
- * opens it. Each working folder from a vault's inbox is a group under its own
- * name (0039). `children` is the server's pile streaming in, with its
- * placeholder rows.
+ * The inbox in the one table: a row per capture, newest first (decisions 0019
+ * and 0060). A row shows the writer's own title, or else their first line,
+ * the links and images it holds, and when it was caught; the whole row opens
+ * it. Each working folder from a vault's inbox is a group under its own name
+ * (0039). `children` is the server's pile streaming in, with its placeholder
+ * rows.
  */
 export function InboxList({
   cards,
@@ -33,10 +45,18 @@ export function InboxList({
   onRemove,
   actions,
   opening,
+  query,
+  now,
+  onSort,
   children,
 }: {
-  /** Deletes a capture the server has. */
-  onRemove?: (item: RowItem) => void;
+  /** How the list is sorted. */
+  query: ListQuery;
+  onSort: (change: ListQuery) => void;
+  /** The moment the dates are told from. */
+  now: number;
+  /** Deletes captures the server has. */
+  onRemove?: (items: RowItem | RowItem[]) => void;
   /** What else a row's menu does: filing the capture. */
   actions?: (item: RowItem) => RowAction[];
   cards: Card[];
@@ -51,32 +71,52 @@ export function InboxList({
   opening?: string | null;
   children?: React.ReactNode;
 }) {
-  // Told from now in the browser, where the captures are kept; the server draws none of these rows.
-  const [now] = useState(() => Date.now());
+  // One the server has not taken yet is opened and finished first.
+  const removable = (id: string) => !isRetrying(id) && refusalOf(id) === undefined;
   const item = (card: Card): RowItem => ({
     id: card.id,
     href: `/notes/${card.id}`,
     title: captureTitle(card),
     untitled: "Image",
-    mark: "capture",
     kind: "Capture",
     note: <CaptureState card={card} opening={opening === card.id} />,
-    at: card.createdAt || new Date(now).toISOString(),
-    // One the server has not taken yet is opened and finished first.
-    removable: !isRetrying(card.id) && refusalOf(card.id) === undefined,
+    cells: { holds: [...some(urlsIn(card.body).length, "link"), ...some(card.images.length, "image")].join(", "), added: card.createdAt },
+    removable: removable(card.id),
   });
+  const tagging = useRowTags({ rows: useMemo(() => [], []) });
   // Loose captures first, then each working folder brought in from a vault's inbox, by name.
   const names = [...new Set(cards.flatMap((card) => card.group ?? []))].sort((a, b) => a.localeCompare(b));
+  const sorted = (some: Card[]) => sortRows(some.map(item), inboxColumns, query, "added");
   const sections: RowSection[] = [
-    { id: "loose", items: cards.filter((card) => !card.group).map(item) },
-    ...names.map((group, at) => ({ id: `group-${at}`, label: group, items: cards.filter((card) => card.group === group).map(item) })),
+    { id: "loose", items: sorted(cards.filter((card) => !card.group)) },
+    ...names.map((group, at) => ({ id: `group-${at}`, label: group, items: sorted(cards.filter((card) => card.group === group)) })),
   ].filter((section) => section.items.length > 0);
 
   return (
     <>
       {sections.length > 0 && (
-        <Rows label="Inbox" sections={sections} now={now} onOpen={onOpen} onRemove={onRemove} actions={actions} opening={opening} />
+        <DataTable
+          label="Inbox"
+          sections={sections}
+          now={now}
+          table={{ list: "inbox", columns: inboxColumns, sorting: { path: "/inbox", query, first: "added" } }}
+          onSort={onSort}
+          onOpen={onOpen}
+          onRemove={onRemove}
+          actions={actions}
+          opening={opening}
+          many={(items) =>
+            // Nothing is done to one whose words the server does not have yet.
+            items.every((item) => removable(item.id))
+              ? [
+                  ...tagging.many(items),
+                  { id: "delete", label: "Delete", icon: <Trash2Icon aria-hidden="true" />, keys: "Mod-⌫", removes: true, onSelect: () => onRemove?.(items) },
+                ]
+              : []
+          }
+        />
       )}
+      {tagging.dialog}
       {arrived &&
         !cards.length &&
         (searched ? (
@@ -103,10 +143,9 @@ export function InboxList({
 }
 
 /**
- * The row's one quiet fact: a save that never can go through, or words set
- * aside for a copy changed elsewhere, said where the eye already is;
- * otherwise small marks for what the capture holds. A save still on its way
- * is said once for the page, in the bar.
+ * What the writer has to know about a capture, after its title: a save that
+ * never can go through, or words set aside for a copy changed elsewhere. A
+ * save still on its way is said once for the page, in the bar.
  */
 function CaptureState({ card, opening }: { card: Card; opening: boolean }) {
   const refusal = useSyncExternalStore(onRetrying, () => refusalOf(card.id), () => undefined);
@@ -114,23 +153,5 @@ function CaptureState({ card, opening }: { card: Card; opening: boolean }) {
   if (opening) return "Opening…";
   if (refusal) return <span className="text-destructive">{refusal}</span>;
   if (aside) return "Changed in two places. Both are kept. Open it to choose.";
-  const links = urlsIn(card.body).length;
-  const images = card.images.length;
-  if (!links && !images) return null;
-  return (
-    <span className="flex items-center gap-step-2">
-      {links > 0 && (
-        <>
-          <LinkIcon aria-hidden="true" className="size-3.5" strokeWidth={1.5} />
-          <span className="sr-only">{links === 1 ? "Has a link" : `Has ${links} links`}</span>
-        </>
-      )}
-      {images > 0 && (
-        <>
-          <ImageIcon aria-hidden="true" className="size-3.5" strokeWidth={1.5} />
-          <span className="sr-only">{images === 1 ? "Has an image" : `Has ${images} images`}</span>
-        </>
-      )}
-    </span>
-  );
+  return null;
 }

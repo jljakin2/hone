@@ -127,6 +127,19 @@ export function splitScaffold(
   return { head, visible, tail };
 }
 
+/**
+ * A text's own words, for a card or a line in a list: what `splitScaffold`
+ * leaves, without a Source section it keeps in view, however many lines that
+ * has. The page shows such a section, so nothing on it is hidden from the
+ * writer; run into the words of an excerpt it would read as one of them. For
+ * the same reason a note made in Hone is read as a vault's file is.
+ */
+export function wordsOnly(body: string, note: { title: string; source: string | null; shape?: string | null }): string {
+  const { visible } = splitScaffold(body, { ...note, fromVault: true });
+  const section = sourceSectionOf(visible, Infinity);
+  return section ? visible.slice(0, section.start) + visible.slice(section.end) : visible;
+}
+
 /** Which lines of a vault file's text are its scaffolding, to keep with the note: "date,tags,title+source", or "" for none. */
 export function shapeOf(body: string, note: { title: string; source: string | null }): string {
   return cut(body, note, null).shape;

@@ -9,7 +9,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { byWeight, type GraphTag, type PlacedItem } from "@/lib/graph/graph";
 import { cn } from "@/lib/utils";
 
-import { panelClass } from "./map-panels";
+import { overGraph, panelClass } from "./map-panels";
 import { ShapeMark } from "./shape";
 
 const most = { tags: 3, items: 7, used: 8 };
@@ -62,7 +62,7 @@ export function MapSearch({ items, tags, onPick, onTag }: { items: PlacedItem[];
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "f" || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      if (isEditable(event.target) || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+      if (isEditable(event.target) || overGraph()) return;
       event.preventDefault();
       input.current?.select();
     };
@@ -83,7 +83,7 @@ export function MapSearch({ items, tags, onPick, onTag }: { items: PlacedItem[];
         event.preventDefault();
         input.current?.focus();
       }}
-      className={cn(panelClass, "relative min-w-0 flex-1 p-1 sm:w-72 sm:flex-none")}
+      className={cn(panelClass, "relative min-w-52 flex-1 p-1 sm:w-72 sm:flex-none")}
     >
       <Command
         variant="inline"
@@ -113,7 +113,7 @@ export function MapSearch({ items, tags, onPick, onTag }: { items: PlacedItem[];
           placeholder="Find a title or tag"
           className="max-sm:h-11"
         />
-        {!text && <Kbd className="absolute end-2.5 top-1/2 -translate-y-1/2 max-md:hidden">F</Kbd>}
+        {!text && <Kbd className="absolute end-2.5 top-1/2 -translate-y-1/2 max-md:hidden pointer-coarse:hidden">F</Kbd>}
         {searching && (
           <div className={cn(panelClass, "absolute inset-x-0 top-full z-20 mt-2 p-1 sm:w-88")}>
             <CommandList>

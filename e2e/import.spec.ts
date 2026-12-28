@@ -109,7 +109,7 @@ test("A16 the import page shows where to find a vault and names a folder picked 
   ]);
 
   await page.getByRole("link", { name: "Open Primitives" }).click();
-  await page.getByRole("list", { name: "Primitives" }).getByRole("link", { name: /Small habits/ }).click();
+  await page.getByRole("table", { name: "Primitives" }).getByRole("link", { name: /Small habits/ }).click();
   // At this width the panel names what is linked once, in the stepping stones' outline: each linked note, with the notes one step on under it.
   const linked = (await openDetails(page)).getByRole("list", { name: "Linked to this primitive" });
   await expect(linked.locator(":scope > li > div").getByRole("link")).toHaveText(["Compounding", "Deep work", "Welcome"]);

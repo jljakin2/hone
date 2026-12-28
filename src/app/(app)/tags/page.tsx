@@ -1,16 +1,10 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 
-import { TagsSkeleton } from "@/components/app-frame/route-skeletons";
-import { TagsScreen } from "@/components/tags/tags-screen";
+import { NoTagPane } from "@/components/tags/tag-pane";
 
 export const metadata: Metadata = { title: "Tags · Hone" };
 
-/** Every tag, in the shell's list: the bar holds the title, the search, the order and New tag. */
+/** No tag picked yet. The list itself is the layout's; a phone shows only that. */
 export default function TagsPage() {
-  return (
-    <Suspense fallback={<TagsSkeleton />}>
-      <TagsScreen />
-    </Suspense>
-  );
+  return <NoTagPane />;
 }

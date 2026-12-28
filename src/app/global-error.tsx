@@ -1,5 +1,6 @@
 "use client";
 
+import { Logo } from "@/components/brand/logo";
 import { LoadFailed } from "@/components/saving/load-failed";
 
 import "./globals.css";
@@ -9,7 +10,8 @@ export default function GlobalError({ retry }: { error: unknown; retry: () => vo
   return (
     <html lang="en" className="h-full antialiased">
       <body className="flex min-h-full flex-col">
-        <main className="flex flex-1 items-center justify-center p-6">
+        <main className="flex flex-1 flex-col items-center justify-center gap-step-5 p-step-5">
+          <Logo variant="mark" className="h-6" />
           <LoadFailed retry={retry} />
         </main>
       </body>

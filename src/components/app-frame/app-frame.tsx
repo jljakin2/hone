@@ -13,6 +13,7 @@ import {
   SidebarSkeleton,
   sidebarPieces,
 } from "@/components/app-frame/frame-skeleton";
+import { PaintGraphColours } from "@/components/graph/graph-colours";
 import { CaptureKey } from "@/components/inbox/capture-key";
 import { CaptureScope } from "@/components/inbox/capture-scope";
 import { InboxCapture } from "@/components/inbox/pile";
@@ -87,6 +88,7 @@ export async function FrameCapture({ children }: { children?: React.ReactNode })
   return (
     <>
       <CaptureKey />
+      <PaintGraphColours user={claims.sub} />
       {/* Without a workspace, as when the server did not answer, the capture still keeps the writer's words. */}
       <CaptureScope user={claims.sub} workspace={workspace?.id} />
       {workspace && <SendKeptNotes scope={`${claims.sub}:${workspace.id}`} />}

@@ -7,7 +7,8 @@ import { Crumb } from "@/components/shell/crumb";
 import { RowsSkeleton } from "@/components/shell/row";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isUuid } from "@/lib/notes/note-input";
-import { getLinksFrom, listFinishedEssays } from "@/lib/notes/queries";
+import { columnsCookie, hiddenFrom } from "@/lib/list-columns";
+import { getLinksFrom, listFinishedEssays, listTags } from "@/lib/notes/queries";
 import { nearMax } from "@/lib/notes/stones";
 import {
   getPiece,
@@ -34,13 +35,15 @@ import { IdeasList } from "./ideas-list";
 
 export async function Pieces() {
   const supabase = await createClient();
-  const [pieces, finished, cookieStore] = await Promise.all([listPieces(supabase), listFinishedEssays(supabase), cookies()]);
+  const [pieces, finished, tags, cookieStore] = await Promise.all([listPieces(supabase), listFinishedEssays(supabase), listTags(supabase), cookies()]);
   const now = await visitTime();
   return (
     <EssaysViews
       pieces={pieces}
       finished={finished}
       initial={viewFrom(cookieStore.get(essaysViewCookie)?.value)}
+      tags={tags}
+      hidden={hiddenFrom(cookieStore.get(columnsCookie("essays"))?.value)}
       now={now}
     />
   );

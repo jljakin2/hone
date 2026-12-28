@@ -57,7 +57,6 @@ export async function Home() {
       piece={piece}
       past={{ exact, found: past }}
       drawn={{ first, more: notes.filter(isPrimitive).length > drawnAtOnce }}
-      now={now}
     />
   );
 }

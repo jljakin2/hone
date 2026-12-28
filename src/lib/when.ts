@@ -8,6 +8,8 @@ const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const day = (at: Date) => `${at.getUTCDate()} ${months[at.getUTCMonth()]}`;
 const whole = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" });
 
+const wholeDay = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
+
 const minute = 60_000;
 const hour = 60 * minute;
 const aDay = 24 * hour;
@@ -27,5 +29,7 @@ export function when(iso: string, now: number): string {
 /** The same moment in full, for a tooltip. */
 export function whenInFull(iso: string): string {
   const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? "" : `${whole.format(at)} UTC`;
+  if (Number.isNaN(at.getTime())) return "";
+  // A day, such as a vault file's own, has no time to tell.
+  return iso.length === 10 ? wholeDay.format(at) : `${whole.format(at)} UTC`;
 }

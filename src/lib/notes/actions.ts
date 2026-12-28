@@ -9,8 +9,9 @@ import { imageBucket } from "./images";
 import { primitiveKinds } from "./kinds";
 import { firstLine, noteLabel } from "./label";
 import { isUuid, parseTagName, titleMax, titlePattern } from "./note-input";
-import { getLinkedNotes, resolveNoteLinks } from "./queries";
+import { getLinkedNotes, listTags, resolveNoteLinks, type Tag } from "./queries";
 import type { StoneNote } from "./stones";
+import { tagNamed } from "./tag-named";
 
 const unexpected = "That didn't save. Try again.";
 
@@ -41,6 +42,35 @@ export async function deleteNote(id: string): Promise<{ error?: string; deleted?
         )
       : [];
   return { deleted: { snapshot: data, images } };
+}
+
+// More than a page asks for at once, so one request cannot run without end.
+const askMax = 100;
+
+/**
+ * Deletes several notes, one after another, so what each hands back holds
+ * what was still there when it went. The first that will not go stops the rest.
+ */
+export async function deleteNotes(ids: string[]): Promise<{ deleted: { id: string; note: DeletedNote }[]; stopped?: true }> {
+  if (!Array.isArray(ids) || ids.length > askMax) return { deleted: [], stopped: true };
+  const deleted: { id: string; note: DeletedNote }[] = [];
+  for (const id of ids) {
+    const result = await deleteNote(id);
+    if (!result.deleted) return { deleted, stopped: true };
+    deleted.push({ id, note: result.deleted });
+  }
+  return { deleted };
+}
+
+/** Puts back notes in the order given, the last deleted first, so their links to each other come back too. Says how many did, up to the first that would not. */
+export async function restoreNotes(snapshots: Json[]): Promise<{ restored: number }> {
+  if (!Array.isArray(snapshots) || snapshots.length > askMax) return { restored: 0 };
+  let restored = 0;
+  for (const snapshot of snapshots) {
+    if ((await restoreNote(snapshot)).error) break;
+    restored += 1;
+  }
+  return { restored };
 }
 
 /** Puts back a note deleteNote took, all of it or none of it. */
@@ -111,19 +141,6 @@ export async function addTag(noteId: string, tagId: string): Promise<TagResult> 
   return tagNote(await signedInClient(), noteId, tagId);
 }
 
-/** A tag of the same name, in any case, is the same tag. */
-async function findTag(supabase: Client, workspace: string, name: string) {
-  const { data, error } = await supabase
-    .from("tags")
-    .select("id, name")
-    .eq("workspace_id", workspace)
-    // ilike reads % and _ as wildcards. PostgREST also reads * as %, and has
-    // no escape for it, so the exact name is checked below.
-    .ilike("name", name.replace(/[\\%_]/g, "\\$&"));
-  if (error) return { error };
-  return { tag: data.find((tag) => tag.name.toLowerCase() === name.toLowerCase()) };
-}
-
 /** Makes a new tag in the note's workspace and puts it on the note. */
 export async function createTag(noteId: string, rawName: string): Promise<TagResult> {
   const name = parseTagName(rawName);
@@ -134,20 +151,7 @@ export async function createTag(noteId: string, rawName: string): Promise<TagRes
   if (note.error) return { error: unexpected };
   const workspace = note.data.workspace_id;
 
-  let found = await findTag(supabase, workspace, name);
-  if (found.error) return { error: unexpected };
-  let tag = found.tag;
-  if (!tag) {
-    const created = await supabase.from("tags").insert({ workspace_id: workspace, name }).select("id, name").single();
-    // 23505: the same name was made a moment ago, perhaps in another tab.
-    if (created.error?.code === "23505") {
-      found = await findTag(supabase, workspace, name);
-      if (found.error) return { error: unexpected };
-      tag = found.tag;
-    } else if (!created.error) {
-      tag = created.data;
-    }
-  }
+  const tag = await tagNamed(supabase, workspace, name);
   if (!tag) return { error: unexpected };
 
   const result = await tagNote(supabase, noteId, tag.id);
@@ -165,7 +169,82 @@ export async function removeTag(noteId: string, tagId: string): Promise<TagResul
   return {};
 }
 
+// As many ids as an address can hold.
+const idsPerRead = 100;
+
+function* hundreds(ids: string[]) {
+  for (let at = 0; at < ids.length; at += idsPerRead) yield ids.slice(at, at + idsPerRead);
+}
+
+const idsOf = (ids: unknown): string[] =>
+  Array.isArray(ids) ? [...new Set(ids.filter((id): id is string => typeof id === "string" && isUuid(id)).map((id) => id.toLowerCase()))].slice(0, 5000) : [];
+
+/** Puts one tag on several notes, and essays written in Hone, made if it is only a name yet. Those that have it keep it. */
+export async function tagNotes(rawIds: string[], which: { id: string } | { name: string }, rawPieceIds: string[] = []): Promise<TagResult> {
+  const ids = idsOf(rawIds);
+  const pieceIds = idsOf(rawPieceIds);
+  const name = "name" in which ? parseTagName(which.name) : null;
+  if ("name" in which && !name) return { error: "Tags need a name under 60 characters." };
+  if (!(ids.length + pieceIds.length) || ("id" in which && !isUuid(which.id))) return { error: unexpected };
+
+  const supabase = await signedInClient();
+  const workspace = await workspaceId(supabase);
+  const tag = "id" in which ? { id: which.id, name: "" } : await tagNamed(supabase, workspace, name!);
+  if (!tag) return { error: unexpected };
+  for (const some of hundreds(ids)) {
+    const { error } = await supabase
+      .from("note_tags")
+      .upsert(some.map((note_id) => ({ note_id, tag_id: tag.id, workspace_id: workspace })), { onConflict: "note_id,tag_id", ignoreDuplicates: true });
+    if (error) return { error: unexpected };
+  }
+  for (const some of hundreds(pieceIds)) {
+    const { error } = await supabase
+      .from("piece_tags")
+      .upsert(some.map((piece_id) => ({ piece_id, tag_id: tag.id, workspace_id: workspace })), { onConflict: "piece_id,tag_id", ignoreDuplicates: true });
+    if (error) return { error: unexpected };
+  }
+  refreshNotes();
+  return { tag };
+}
+
+/** Takes one tag off several notes, and essays written in Hone. */
+export async function untagNotes(rawIds: string[], tagId: string, rawPieceIds: string[] = []): Promise<TagResult> {
+  const ids = idsOf(rawIds);
+  const pieceIds = idsOf(rawPieceIds);
+  if (!(ids.length + pieceIds.length) || !isUuid(tagId)) return { error: unexpected };
+  const supabase = await signedInClient();
+  for (const some of hundreds(ids)) {
+    const { error } = await supabase.from("note_tags").delete().eq("tag_id", tagId).in("note_id", some);
+    if (error) return { error: unexpected };
+  }
+  for (const some of hundreds(pieceIds)) {
+    const { error } = await supabase.from("piece_tags").delete().eq("tag_id", tagId).in("piece_id", some);
+    if (error) return { error: unexpected };
+  }
+  refreshNotes();
+  return {};
+}
+
+/** Every tag the writer has, and those on each of these notes: for a list that does not hold them, such as the inbox. */
+export async function readTags(rawIds: string[]): Promise<{ tags: Tag[]; on: Record<string, Tag[]> }> {
+  const supabase = await signedInClient();
+  const tags = await listTags(supabase);
+  const on: Record<string, Tag[]> = {};
+  for (const some of hundreds(idsOf(rawIds))) {
+    const { data, error } = await supabase.from("note_tags").select("note_id, tag_id").in("note_id", some);
+    if (error) throw error;
+    for (const { note_id, tag_id } of data) {
+      const tag = tags.find((one) => one.id === tag_id);
+      if (tag) (on[note_id] ??= []).push(tag);
+    }
+  }
+  return { tags, on };
+}
+
 export type LinkResult = { error?: string };
+
+/** When a link was made and whether an import made it: kept through an undo, since Home counts the links the writer made each day. */
+export type LinkMade = { created_at: string; imported: boolean };
 
 /**
  * A link has no direction, so each pair is stored once, smaller id first.
@@ -176,8 +255,8 @@ function linkPair(noteId: string, otherId: string) {
   return one < other ? { note_a: one, note_b: other } : { note_a: other, note_b: one };
 }
 
-/** `quietly` leaves the page that asked as it is: it shows the change itself, and reading it again would hold up the next one. */
-export async function linkNotes(noteId: string, otherId: string, quietly = false): Promise<LinkResult & { already?: true }> {
+/** `quietly` leaves the page that asked as it is: it shows the change itself, and reading it again would hold up the next one. `made` puts back a link unlinkNotes took. */
+export async function linkNotes(noteId: string, otherId: string, quietly = false, made?: LinkMade): Promise<LinkResult & { already?: true }> {
   if (!isUuid(noteId) || !isUuid(otherId) || noteId.toLowerCase() === otherId.toLowerCase()) {
     return { error: unexpected };
   }
@@ -188,7 +267,7 @@ export async function linkNotes(noteId: string, otherId: string, quietly = false
 
   const { error } = await supabase
     .from("note_links")
-    .insert({ ...linkPair(noteId, otherId), workspace_id: note.data.workspace_id });
+    .insert({ ...linkPair(noteId, otherId), workspace_id: note.data.workspace_id, ...(made && { created_at: made.created_at, imported: made.imported }) });
   // 23505: the notes are already linked, which is what was asked for.
   if (error && error.code !== "23505") return { error: unexpected };
 
@@ -196,16 +275,16 @@ export async function linkNotes(noteId: string, otherId: string, quietly = false
   return error ? { already: true } : {};
 }
 
-export async function unlinkNotes(noteId: string, otherId: string, quietly = false): Promise<LinkResult> {
+export async function unlinkNotes(noteId: string, otherId: string, quietly = false): Promise<LinkResult & { made?: LinkMade }> {
   if (!isUuid(noteId) || !isUuid(otherId)) return { error: unexpected };
 
   const supabase = await signedInClient();
   const { note_a, note_b } = linkPair(noteId, otherId);
-  const { error } = await supabase.from("note_links").delete().eq("note_a", note_a).eq("note_b", note_b);
+  const { data, error } = await supabase.from("note_links").delete().eq("note_a", note_a).eq("note_b", note_b).select("created_at, imported").maybeSingle();
   if (error) return { error: unexpected };
 
   if (!quietly) refreshNotes();
-  return {};
+  return data ? { made: data } : {};
 }
 
 const findMax = 8;
@@ -234,7 +313,21 @@ export async function findNotesToLink(rawNoteId: string, rawQuery: string): Prom
 
   const supabase = await signedInClient();
   const linked = await getLinkedNotes(supabase, noteId);
-  const leaveOut = `(${[noteId, ...linked.map((note) => note.id)].join(",")})`;
+  return { notes: await findByTitle(supabase, query, [noteId, ...linked.map((note) => note.id)]) };
+}
+
+/** As findNotesToLink, for an essay written in Hone. */
+export async function findNotesForPiece(rawPieceId: string, rawQuery: string): Promise<{ notes: StoneNote[] }> {
+  const query = rawQuery.trim().slice(0, titleMax);
+  if (!isUuid(rawPieceId) || !query) return { notes: [] };
+  const supabase = await signedInClient();
+  const linked = await supabase.from("piece_links").select("note_id").eq("piece_id", rawPieceId);
+  if (linked.error) throw linked.error;
+  return { notes: await findByTitle(supabase, query, [rawPieceId, ...linked.data.map((link) => link.note_id)]) };
+}
+
+async function findByTitle(supabase: Client, query: string, without: string[]): Promise<StoneNote[]> {
+  const leaveOut = `(${without.join(",")})`;
   const pattern = titlePattern(query);
   const [titled, untitled] = await Promise.all([
     supabase.from("notes").select("id, title").not("id", "in", leaveOut).ilike("title", pattern).order("title").limit(findMax),
@@ -254,10 +347,7 @@ export async function findNotesToLink(rawNoteId: string, rawQuery: string): Prom
   const byFirstLine = untitled.data
     .filter((note) => firstLine(note.body).toLowerCase().includes(typed))
     .map((note) => ({ id: note.id, title: noteLabel(note) }));
-  const notes = [...titled.data, ...byFirstLine]
-    .sort((a, b) => a.title.localeCompare(b.title))
-    .slice(0, findMax);
-  return { notes };
+  return [...titled.data, ...byFirstLine].sort((a, b) => a.title.localeCompare(b.title)).slice(0, findMax);
 }
 
 /** Never offers one note on another's page again. */

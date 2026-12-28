@@ -1,8 +1,6 @@
-import { markOf } from "@/components/shell/mark";
 import { isKind, isSourceType, kindLabels, sourceTypeLabels, thingOf } from "@/lib/notes/kinds";
 import { firstLine } from "@/lib/notes/label";
 import { listPieces, noteTextColumns, noteWords } from "@/lib/pieces/queries";
-import { steps } from "@/lib/pieces/step";
 import { everyPage } from "@/lib/supabase/every-page";
 import type { createClient } from "@/lib/supabase/server";
 import { listCountedTags } from "@/lib/tags/queries";
@@ -13,8 +11,6 @@ type Client = Awaited<ReturnType<typeof createClient>>;
 
 // A second line is for telling two things apart, not for reading.
 const lineMax = 140;
-
-const stepMarks = ["step-1", "step-2", "step-3", "step-4"] as const;
 
 /** The first line of a note's words that says something: a heading over them, such as a template's "Quote", only names what follows. */
 const firstSentence = (words: string) => firstLine(words.replace(/^[^\S\n]*#{1,6}[^\S\n].*$/gm, "")) || firstLine(words);
@@ -67,7 +63,6 @@ export async function readFindIndex(supabase: Client): Promise<Found[]> {
       title,
       line,
       fact,
-      mark: markOf({ kind, inInbox: note.in_inbox, sourceType: kind === "source" ? sourceType : null }),
       at: note.updated_at,
     };
   });
@@ -79,13 +74,12 @@ export async function readFindIndex(supabase: Client): Promise<Found[]> {
       href: `/pieces/${piece.id}`,
       title: piece.claim.trim(),
       fact: piece.doneAt ? "Done" : piece.step,
-      mark: piece.doneAt ? "essay" : stepMarks[steps.indexOf(piece.step)],
       at: piece.updatedAt,
     });
   }
 
   for (const tag of tags) {
-    found.push({ key: `tag-${tag.id}`, kind: "tag", href: `/tags/${tag.id}`, title: tag.name, fact: items(tag.items), mark: "tag" });
+    found.push({ key: `tag-${tag.id}`, kind: "tag", href: `/tags/${tag.id}`, title: tag.name, fact: items(tag.items) });
   }
   return found;
 }

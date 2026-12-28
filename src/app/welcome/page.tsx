@@ -56,7 +56,7 @@ export default function WelcomePage() {
     <div data-landing className="flex min-h-dvh flex-col">
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-5 py-4 md:px-8 md:py-6">
         <Link href="/" aria-label="Hone" className="rounded-sm">
-          <Logo variant="wordmark" className="h-6 md:h-7" />
+          <Logo variant="wordmark" className="h-10" />
         </Link>
         <nav className="flex items-center gap-1 md:gap-3">
           <Link href="/sign-in" className={buttonVariants({ variant: "ghost", size: "tap" })}>
@@ -140,7 +140,7 @@ export default function WelcomePage() {
         <Separator />
         <div className="flex flex-col gap-4 pt-8 md:flex-row md:items-end md:justify-between">
           <div className="flex flex-col gap-3">
-            <Logo variant="wordmark" className="h-8 self-start" />
+            <Logo variant="wordmark" className="h-10 self-start" />
             <p className="max-w-xs text-sm text-muted-foreground text-pretty">
               A writing tool that makes you think. It never writes for you.
             </p>

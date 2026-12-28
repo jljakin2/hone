@@ -32,10 +32,10 @@ import { ideasStore } from "./piece-store";
 
 // A row of the page's list, as the shell draws one (decision 0045): a thumb's
 // height on a phone, the row's on a computer, growing with an idea that wraps.
-// Its mark hangs in the margin before the words; the row, not the field, shows
+// Its mark sits before the words; the row, not the field, shows
 // the pointer and the cursor.
 const rowClass =
-  "group/row relative flex min-h-touch items-center rounded-md ps-step-5 has-[textarea:focus-visible]:bg-accent pointer-fine:hover:bg-accent/60 pointer-fine:has-[textarea:focus-visible]:bg-accent md:-ms-8 md:-me-step-2 md:min-h-row md:ps-8 md:pe-step-2";
+  "group/row relative flex min-h-touch items-center rounded-md ps-step-5 has-[textarea:focus-visible]:bg-accent pointer-fine:hover:bg-accent/60 pointer-fine:has-[textarea:focus-visible]:bg-accent md:-ms-step-2 md:-me-step-2 md:min-h-row md:ps-8 md:pe-step-2";
 
 // The mark sits on the first line of the words, whatever their size: it has the field's own padding and line height.
 const markClass =

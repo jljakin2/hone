@@ -18,10 +18,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { capital, type Thing } from "@/lib/notes/kinds";
-import { notLinked } from "@/lib/notes/note-input";
 import { cn } from "@/lib/utils";
 
 import { useDeleteNote } from "./note-shell";
+import { NoteTagsProvider } from "./note-tags";
 
 // The panel's name in the shell's store, and so where this device keeps whether it was left open.
 const panelName = "note";
@@ -56,7 +56,7 @@ export function NotePageFrame({ children }: { children: React.ReactNode }) {
       </BarEnd>
       <div data-note-frame="" className={pageClass}>
         <div className={columnClass}>{children}</div>
-        <PanelPlace name={panelName} from={notLinked.from} />
+        <PanelPlace name={panelName} atFirst />
       </div>
     </>
   );
@@ -92,11 +92,10 @@ export function useNoteHandle(handle: NoteHandle) {
 
 /**
  * The page of one primitive, source or capture: its title and words in one
- * reading column in the middle of the page, and nothing beside them. What it
- * is tied to (its links, the atomic essays that use it, a source's
- * primitives) is one press away, in the shell's details panel, which the
- * column makes room for by moving over, never by changing width, so no line
- * of the words breaks anew. Left open, it is open on the next note too.
+ * reading column, and beside them on a computer the shell's details panel:
+ * the local graph, every tag, then what it is linked to (0060). The column
+ * makes room for it by moving over, never by changing width, so no line of
+ * the words breaks anew. Closed, it stays closed on the next note too.
  */
 export function NotePage({
   noteId,
@@ -121,19 +120,21 @@ export function NotePage({
 
   return (
     <DetailsContext value={{ open, count, toggle, editor, setEditor }}>
-      <BarEnd>
-        {steps}
-        <DetailsToggle />
-        {noteId && <NoteMenu />}
-      </BarEnd>
-      <div data-note-page="" className={pageClass}>
-        <div data-note-column="" className={columnClass}>
-          {children}
+      <NoteTagsProvider>
+        <BarEnd>
+          {steps}
+          <DetailsToggle />
+          {noteId && <NoteMenu />}
+        </BarEnd>
+        <div data-note-page="" className={pageClass}>
+          <div data-note-column="" className={columnClass}>
+            {children}
+          </div>
+          <SidePanel name={panelName} title="Details" atFirst>
+            {details}
+          </SidePanel>
         </div>
-        <SidePanel name={panelName} title="Details" from={notLinked.from}>
-          {details}
-        </SidePanel>
-      </div>
+      </NoteTagsProvider>
     </DetailsContext>
   );
 }
