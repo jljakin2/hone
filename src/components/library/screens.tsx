@@ -1,5 +1,6 @@
 import { DownloadIcon } from "lucide-react";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { cache } from "react";
 
 import { NewPrimitive, NoPrimitives } from "@/components/library/new-primitive";
@@ -7,11 +8,13 @@ import { type NoteRow, NoteRows, type NoteSection } from "@/components/library/n
 import { BarAction, type Choice, ClearSearch, ListControls, type ListChoice, type ListFilter, ListViews } from "@/components/shell/list-controls";
 import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { Count } from "@/components/shell/count";
-import { listHref, type ListQuery } from "@/lib/list-query";
+import type { TableSpec } from "@/components/shell/data-table";
+import { columnsCookie, hiddenFrom, type TableColumn } from "@/lib/list-columns";
+import { inDirection, listHref, type ListQuery, reversed } from "@/lib/list-query";
 import { kindLabels, kindPlurals, primitiveKinds, sourceTypeLabels, sourceTypes, type Kind } from "@/lib/notes/kinds";
 import { looseEndsParam, param } from "@/lib/notes/note-input";
 import { readLeftUnlinked } from "@/lib/notes/not-linked";
-import { countPrimitives, listNotes, listSources, listTags, type ListedNote, type MixedNote } from "@/lib/notes/queries";
+import { countPrimitives, listNotes, listSources, listTags, type ListedNote, type MixedNote, type TabledNote } from "@/lib/notes/queries";
 import { listPieces } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
 import { visitTime } from "@/lib/visit";
@@ -74,10 +77,32 @@ const primitiveSort: ListChoice = {
   label: "Sort",
   choices: [
     { value: "title", label: "Title" },
+    { value: "kind", label: "Kind" },
+    { value: "source", label: "Source" },
+    { value: "links", label: "Most links" },
+    { value: "written", label: "Date written" },
     { value: "edited", label: "Last edited" },
-    { value: "added", label: "Date added" },
   ],
 };
+
+/** The columns of the Primitives, without the one the list is grouped by: its headings say that. */
+function primitiveColumns(query: ListQuery): TableColumn[] {
+  const kind: TableColumn = { id: "kind", label: "Kind", sort: "kind" };
+  const source: TableColumn = { id: "source", label: "Source", wide: true, sort: "source" };
+  const tags: TableColumn = { id: "tags", label: "Tags", as: "tags" };
+  // Loose ends have no links, and come the longest untouched first.
+  if (query.show) return [kind, source, tags, { id: "edited", label: "Last edited", as: "date" }];
+  return [
+    ...(query.group ? [kind] : []),
+    ...(query.group === "source" ? [] : [source]),
+    tags,
+    { id: "links", label: "Links", as: "count", sort: "links", falls: true },
+    { id: "written", label: "Written", as: "date", sort: "written", falls: true },
+  ];
+}
+
+/** The columns of a list the writer has hidden, so the page comes without them. */
+export const hiddenColumns = async (list: string) => hiddenFrom((await cookies()).get(columnsCookie(list))?.value);
 
 const kindChoices: Choice[] = primitiveKinds.map((kind) => ({ value: kind, label: kindLabels[kind] }));
 
@@ -85,15 +110,24 @@ const kindChoices: Choice[] = primitiveKinds.map((kind) => ({ value: kind, label
 const chosen = ({ key, choices }: ListChoice, params: Awaited<SearchParams>) =>
   choices.slice(1).find((choice) => choice.value === param(params[key]))?.value;
 
-/** The date a row shows: the one its list is in the order of, and none where it is in the order of something else. */
-const dateFor = (sort: string | undefined, dates: { createdAt: string; updatedAt: string }) =>
-  sort === "edited" ? dates.updatedAt : sort === "added" ? dates.createdAt : undefined;
+/** Whether the address asks for the order the other way about. */
+const orderOf = (params: Awaited<SearchParams>) => (param(params.order) === reversed ? reversed : undefined);
 
-/** Puts a list, already by title, in the order asked for. */
-function inOrder<Item extends { title: string; createdAt: string; updatedAt: string }>(items: Item[], sort: string | undefined): Item[] {
-  if (sort === "edited") return [...items].sort(lastChangedFirst);
-  if (sort === "added") return [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || byTitle(a, b));
-  return [...items].sort(byTitle);
+// A primitive with no source comes after those with one.
+const bySource = (a: TabledNote, b: TabledNote) =>
+  Number(!a.source?.trim()) - Number(!b.source?.trim()) || (a.source ?? "").localeCompare(b.source ?? "");
+const kindOrder = (note: TabledNote) => primitiveKinds.findIndex((kind) => kind === note.kind);
+
+function sortPrimitives(notes: TabledNote[], query: ListQuery): TabledNote[] {
+  const by: Record<string, (a: TabledNote, b: TabledNote) => number> = {
+    kind: (a, b) => kindOrder(a) - kindOrder(b),
+    source: bySource,
+    links: (a, b) => b.links - a.links,
+    written: (a, b) => b.writtenAt.localeCompare(a.writtenAt),
+    edited: lastChangedFirst,
+  };
+  const first = by[query.sort ?? ""];
+  return inDirection([...notes].sort((a, b) => first?.(a, b) || byTitle(a, b)), query);
 }
 
 // The bar and the list read the same primitives once a request.
@@ -104,7 +138,7 @@ const readPrimitives = cache(async (key: string) => {
   const looseEnds = query.show === looseEndsParam;
   // A primitive the writer has left unlinked is not a loose end.
   const left = looseEnds ? readLeftUnlinked(supabase) : null;
-  const still = async (notes: ListedNote[]) => {
+  const still = async (notes: TabledNote[]) => {
     const ids = await left;
     return ids ? notes.filter((note) => !ids.has(note.id)) : notes;
   };
@@ -135,6 +169,7 @@ async function primitives(searchParams: SearchParams) {
     q: param(params.q)?.trim() || undefined,
     group: chosen(primitiveGroup, params),
     sort: chosen(primitiveSort, params),
+    order: orderOf(params),
   };
   const read = await readPrimitives(JSON.stringify(query));
   // A tag that is gone is dropped from the address the controls build on.
@@ -168,6 +203,7 @@ export async function PrimitivesControls({ searchParams }: { searchParams: Searc
       group={query.show ? undefined : primitiveGroup}
       sort={query.show ? undefined : primitiveSort}
       views={primitiveViews}
+      columns={{ list: "primitives", columns: primitiveColumns(query) }}
       focusSearch={focusSearch}
       found={{ shown: notes.length, all }}
     >
@@ -176,8 +212,8 @@ export async function PrimitivesControls({ searchParams }: { searchParams: Searc
   );
 }
 
-/** A note as a row. Its date is passed only where the list is in the order of one. */
-export const noteItem = (note: ListedNote | MixedNote, meta?: string | null, at?: string): NoteRow => {
+/** A note as a row. `meta` is the one fact a plain list says after its title. */
+export const noteItem = (note: ListedNote | MixedNote, meta?: string | null): NoteRow => {
   const mixed = "inInbox" in note ? note : undefined;
   const primitive = !mixed?.inInbox && primitiveKinds.some((kind) => kind === note.kind);
   return {
@@ -193,7 +229,6 @@ export const noteItem = (note: ListedNote | MixedNote, meta?: string | null, at?
           : "Primitive",
     meta: meta ?? undefined,
     tags: note.tags,
-    at,
     // A capture is filed or deleted from the inbox, where what it holds can be seen.
     removable: !mixed?.inInbox,
     primitive: primitive ? note.kind : undefined,
@@ -220,10 +255,11 @@ export async function PrimitivesList({ searchParams }: { searchParams: SearchPar
     );
   }
 
-  const item = (note: ListedNote) =>
-    // The heading says the source where they are grouped by it.
-    noteItem(note, query.group === "source" ? undefined : note.source, query.show ? note.updatedAt : dateFor(query.sort, note));
-  const sorted = query.show ? notes : inOrder(notes, query.sort);
+  const item = (note: TabledNote): NoteRow => ({
+    ...noteItem(note),
+    cells: { kind: note.kind && kindLabels[note.kind], source: note.source, links: note.links, written: note.writtenAt, edited: note.updatedAt },
+  });
+  const sorted = query.show ? notes : sortPrimitives(notes, query);
   let sections: NoteSection[];
   if (query.show || query.group === "none") sections = [{ id: "primitives", items: sorted.map(item) }];
   else if (query.group === "source") {
@@ -236,7 +272,13 @@ export async function PrimitivesList({ searchParams }: { searchParams: SearchPar
     sections = primitiveKinds.map((kind) => ({ id: kind, label: kindPlurals[kind], items: sorted.filter((note) => note.kind === kind).map(item) }));
   }
   sections = sections.filter((section) => section.items.length > 0);
-  return <NoteRows label={query.show ? "Loose ends" : "Primitives"} sections={sections} now={now} tags={tags} essays={essays} />;
+  const table: TableSpec = {
+    list: "primitives",
+    columns: primitiveColumns(query),
+    hidden: await hiddenColumns("primitives"),
+    sorting: query.show ? undefined : { path: primitivesPath, query, first: "title" },
+  };
+  return <NoteRows label={query.show ? "Loose ends" : "Primitives"} sections={sections} now={now} tags={tags} essays={essays} table={table} />;
 }
 
 // Sources
@@ -258,10 +300,19 @@ const sourceSort: ListChoice = {
   choices: [
     { value: "primitives", label: "Most primitives" },
     { value: "title", label: "Title" },
+    { value: "type", label: "Type" },
     { value: "added", label: "Date added" },
     { value: "edited", label: "Last edited" },
   ],
 };
+
+const sourceColumns = (query: ListQuery): TableColumn[] => [
+  // Its headings say the type where the list is grouped by it.
+  ...(query.group ? [{ id: "type", label: "Type", sort: "type" }] : []),
+  { id: "primitives", label: "Primitives", as: "count", sort: "primitives", falls: true },
+  { id: "tags", label: "Tags", as: "tags" },
+  { id: "added", label: "Added", as: "date", sort: "added", falls: true },
+];
 
 const readSources = cache(async () => listSources(await createClient()));
 
@@ -281,6 +332,7 @@ async function sources(searchParams: SearchParams) {
     q: param(params.q)?.trim() || undefined,
     group: chosen(sourceGroup, params),
     sort: chosen(sourceSort, params),
+    order: orderOf(params),
   };
   const words = query.q?.toLowerCase().split(/\s+/) ?? [];
   const shown = all.filter(
@@ -310,6 +362,7 @@ export async function SourcesControls({ searchParams }: { searchParams: SearchPa
       ].filter((filter) => filter.choices.length > 0)}
       group={sourceGroup}
       sort={sourceSort}
+      columns={{ list: "sources", columns: sourceColumns(query) }}
       found={{ shown: shown.length, all: all.length }}
     >
       <ImportSources />
@@ -346,12 +399,20 @@ export async function SourcesList({ searchParams }: { searchParams: SearchParams
     href: `/notes/${source.id}`,
     title: source.title,
     kind: source.type ? sourceTypeLabels[source.type].one : "Source",
-    end: source.noteCount > 0 ? `${source.noteCount} ${source.noteCount === 1 ? "primitive" : "primitives"}` : undefined,
     tags: source.tags,
-    at: dateFor(query.sort, source),
+    cells: { type: source.type ? sourceTypeLabels[source.type].one : null, primitives: source.noteCount, added: source.createdAt },
     removable: true,
   });
-  const ordered = query.sort ? inOrder(shown, query.sort) : [...shown].sort((a, b) => b.noteCount - a.noteCount || byTitle(a, b));
+  type Source = (typeof shown)[number];
+  const typeOrder = (source: Source) => types.findIndex((type) => type.value === (source.type ?? "other"));
+  const by: Record<string, (a: Source, b: Source) => number> = {
+    primitives: (a, b) => b.noteCount - a.noteCount,
+    title: byTitle,
+    type: (a, b) => typeOrder(a) - typeOrder(b),
+    added: (a, b) => b.createdAt.localeCompare(a.createdAt),
+    edited: lastChangedFirst,
+  };
+  const ordered = inDirection([...shown].sort((a, b) => by[query.sort ?? "primitives"](a, b) || byTitle(a, b)), query);
 
   // Under a heading for each type, as the vault keeps them in a folder for each.
   const sections: NoteSection[] = query.group
@@ -359,5 +420,11 @@ export async function SourcesList({ searchParams }: { searchParams: SearchParams
     : types
         .map((type) => ({ id: type.value, label: type.label, items: ordered.filter((source) => (source.type ?? "other") === type.value).map(item) }))
         .filter((section) => section.items.length > 0);
-  return <NoteRows label="Sources" sections={sections} now={now} tags={await listTags(await createClient())} />;
+  const table: TableSpec = {
+    list: "sources",
+    columns: sourceColumns(query),
+    hidden: await hiddenColumns("sources"),
+    sorting: { path: sourcesPath, query, first: "primitives" },
+  };
+  return <NoteRows label="Sources" sections={sections} now={now} tags={await listTags(await createClient())} table={table} />;
 }

@@ -21,6 +21,9 @@ export type NoteSummary = {
 /** A note in a list, with when it last changed and, for a primitive, the source it names. */
 export type ListedNote = NoteSummary & { updatedAt: string; source: string | null };
 
+/** The same in a table, with how many it is linked to and when it was written. */
+export type TabledNote = ListedNote & { links: number; writtenAt: string };
+
 export type Note = NoteSummary & {
   body: string;
   source: string | null;
@@ -62,7 +65,7 @@ export function tagsOf(rows: TagRows): Tag[] {
 
 // Row-level security limits every query here to the signed-in person's workspace.
 
-export async function listNotes(supabase: Client, filters: NoteFilters): Promise<ListedNote[]> {
+export async function listNotes(supabase: Client, filters: NoteFilters): Promise<TabledNote[]> {
   // `tagged` is a second, filtering join, so `tags` still lists every tag on the
   // note. Bodies are read only in the inbox, where a capture's first line
   // stands in for the title it does not have.
@@ -73,12 +76,14 @@ export async function listNotes(supabase: Client, filters: NoteFilters): Promise
   let query = supabase
     .from("notes")
     .select(
-      `id, title, ${inbox ? "body, " : ""}kind, source, created_at, updated_at, tags:note_tags(tags(id, name))${
+      `id, title, ${inbox ? "body, " : ""}kind, source, written_day, created_at, updated_at, tags:note_tags(tags(id, name))${
         filters.tagId ? ", tagged:note_tags!inner(tag_id)" : ""
       }${
         loose
           ? ", linked_a:note_links!note_links_note_a_workspace_id_fkey(note_a), linked_b:note_links!note_links_note_b_workspace_id_fkey(note_b), gathered:piece_notes(piece_id)"
-          : ""
+          : inbox
+            ? ""
+            : ", links_a:note_links!note_links_note_a_workspace_id_fkey(count), links_b:note_links!note_links_note_b_workspace_id_fkey(count)"
       }`,
     )
     .eq("in_inbox", inbox);
@@ -104,9 +109,12 @@ export async function listNotes(supabase: Client, filters: NoteFilters): Promise
       body?: string;
       kind: string | null;
       source: string | null;
+      written_day: string | null;
       created_at: string;
       updated_at: string;
       tags: TagRows;
+      links_a?: { count: number }[];
+      links_b?: { count: number }[];
     }[],
     { merge: false }
   >();
@@ -119,6 +127,9 @@ export async function listNotes(supabase: Client, filters: NoteFilters): Promise
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     source: row.source,
+    links: (row.links_a?.[0]?.count ?? 0) + (row.links_b?.[0]?.count ?? 0),
+    // As the year of days on Home counts it: a vault file's own day, or when it was made in Hone.
+    writtenAt: row.written_day ?? row.created_at,
     tags: tagsOf(row.tags),
   }));
 }
@@ -269,6 +280,7 @@ type SummaryRow = {
   id: string;
   title: string;
   kind: string | null;
+  source: string | null;
   source_type: string | null;
   in_inbox: boolean;
   created_at: string;
@@ -277,7 +289,7 @@ type SummaryRow = {
 };
 
 /** A note in a list that mixes notes, sources and captures. */
-export type MixedNote = NoteSummary & { sourceType: SourceType | null; inInbox: boolean; updatedAt: string };
+export type MixedNote = NoteSummary & { source: string | null; sourceType: SourceType | null; inInbox: boolean; updatedAt: string };
 
 /** Only an untitled capture is named by its text, so only those texts are read. */
 async function mixed(supabase: Client, rows: SummaryRow[]): Promise<MixedNote[]> {
@@ -292,6 +304,7 @@ async function mixed(supabase: Client, rows: SummaryRow[]): Promise<MixedNote[]>
     id: row.id,
     title: noteLabel({ title: row.title, body: bodies.get(row.id) ?? "" }),
     kind: isKind(row.kind) ? row.kind : null,
+    source: row.source,
     sourceType: isSourceType(row.source_type) ? row.source_type : null,
     inInbox: row.in_inbox,
     createdAt: row.created_at,
@@ -300,7 +313,7 @@ async function mixed(supabase: Client, rows: SummaryRow[]): Promise<MixedNote[]>
   }));
 }
 
-const mixedColumns = "id, title, kind, source_type, in_inbox, created_at, updated_at, tags:note_tags(tags(id, name))";
+const mixedColumns = "id, title, kind, source, source_type, in_inbox, created_at, updated_at, tags:note_tags(tags(id, name))";
 
 /** A tag and everything under it, by title: notes, sources and captures. Null when there is no such tag. */
 export async function getTagged(supabase: Client, tagId: string): Promise<{ tag: Tag; notes: MixedNote[] } | null> {
@@ -378,14 +391,14 @@ export async function listSources(supabase: Client): Promise<SourceSummary[]> {
 }
 
 /** An atomic essay kept as a note: brought in from a vault, or filed as one. */
-export type FinishedEssay = { id: string; title: string; updatedAt: string; fromVault: boolean };
+export type FinishedEssay = { id: string; title: string; updatedAt: string; fromVault: boolean; tags: Tag[] };
 
 /** Every atomic essay kept as a note, the one last changed first. */
 export async function listFinishedEssays(supabase: Client): Promise<FinishedEssay[]> {
   const rows = await everyPage((from, to) =>
     supabase
       .from("notes")
-      .select("id, title, updated_at, source_path")
+      .select("id, title, updated_at, source_path, tags:note_tags(tags(id, name))")
       .eq("kind", "atomic_essay")
       .eq("in_inbox", false)
       .order("updated_at", { ascending: false })
@@ -393,7 +406,7 @@ export async function listFinishedEssays(supabase: Client): Promise<FinishedEssa
       .order("id")
       .range(from, to),
   );
-  return rows.map((row) => ({ id: row.id, title: row.title, updatedAt: row.updated_at, fromVault: row.source_path !== null }));
+  return rows.map((row) => ({ id: row.id, title: row.title, updatedAt: row.updated_at, fromVault: row.source_path !== null, tags: tagsOf(row.tags) }));
 }
 
 type LinkedNote = { id: string; title: string; body: string };

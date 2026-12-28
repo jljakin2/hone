@@ -75,7 +75,7 @@ function alone(one: PileCard) {
 
 // Hidden from assistive technology while the capture is open over it, but there.
 // An empty inbox draws no list.
-const rows = () => [...document.querySelectorAll<HTMLElement>("li[data-row]")];
+const rows = () => [...document.querySelectorAll<HTMLElement>("[data-row]")];
 const labels = () => rows().map((row) => within(row).getByRole("link", { hidden: true }).textContent);
 const captures = () => screen.getByRole("list", { name: "Captures" });
 const cardItems = () => [...captures().children] as HTMLElement[];
@@ -319,11 +319,11 @@ describe("Pile, the inbox's table and capture", () => {
     fireEvent.paste(composer(), { clipboardData: { files: [photo()], getData: () => "" } });
     await waitFor(() => expect(uploadImage).toHaveBeenCalledTimes(1));
     await close();
-    expect(within(rows()[0]).getByText("Has an image")).toBeTruthy();
+    expect(within(rows()[0]).getByText("1 image")).toBeTruthy();
     expect(labels()).toEqual(["Image"]);
     finish({ image: { ...anImage, id: "img1" } });
     await waitFor(() => expect(releaseImage).toHaveBeenCalledTimes(1));
-    expect(within(rows()[0]).getByText("Has an image")).toBeTruthy();
+    expect(within(rows()[0]).getByText("1 image")).toBeTruthy();
     expect(removeCapture).not.toHaveBeenCalled();
   });
 
@@ -333,7 +333,7 @@ describe("Pile, the inbox's table and capture", () => {
     render(inbox([card("a", { body: "Older", createdAt: "2026-12-14T00:00:00Z" })]));
     await waitFor(() => expect(rows()).toHaveLength(2));
     expect(heldImages).toHaveBeenCalledWith("u1:w1");
-    expect(within(rows()[0]).getByText("Has an image")).toBeTruthy();
+    expect(within(rows()[0]).getByText("1 image")).toBeTruthy();
     await waitFor(() => expect(releaseImage).toHaveBeenCalledWith("k1"));
     expect(holdCapture).toHaveBeenCalledWith("u1", "n1", "2026-12-16T00:00:00Z");
     expect(uploadImage).toHaveBeenCalledWith("u1", "w1", "n1", "k1", expect.anything(), expect.anything());
@@ -363,12 +363,12 @@ describe("Pile, the inbox's table and capture", () => {
       </Pile>,
     );
     await waitFor(() => expect(labels()[0]).toBe("Seen on the walk"));
-    expect(within(rows()[0]).getByText("Has an image")).toBeTruthy();
+    expect(within(rows()[0]).getByText("1 image")).toBeTruthy();
     expect(labels()[1]).toBe("Typed, not saved");
-    expect(within(rows()[1]).getByText("Has an image")).toBeTruthy();
+    expect(within(rows()[1]).getByText("1 image")).toBeTruthy();
     finish({ image: recorded });
     await waitFor(() => expect(releaseImage).toHaveBeenCalledWith("k1"));
-    expect(within(rows()[0]).getByText("Has an image")).toBeTruthy();
+    expect(within(rows()[0]).getByText("1 image")).toBeTruthy();
   });
 
   it("leaves no empty row behind when its only image cannot be kept", async () => {

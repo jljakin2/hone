@@ -40,6 +40,8 @@ const buttonVariants = cva(
         // An action on a list row, which is already filled under the pointer.
         row:
           "text-muted-foreground hover:bg-background hover:text-foreground aria-expanded:bg-background aria-expanded:text-foreground",
+        // A column's name, which sorts its table: the header's own quiet words, plainer still until pointed at or in use.
+        sort: "font-normal text-muted-foreground hover:bg-muted hover:text-foreground data-on:text-foreground",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",

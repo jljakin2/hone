@@ -16,6 +16,8 @@ export function TagDialog({
   title,
   tags,
   on,
+  removes = false,
+  loading = false,
   onToggle,
   onCreate,
   onClose,
@@ -28,6 +30,10 @@ export function TagDialog({
   tags: PickedTag[];
   /** The ids of the tags the row has. */
   on: ReadonlySet<string>;
+  /** Only takes tags off: `tags` are those there to take, and none can be made. */
+  removes?: boolean;
+  /** The tags are still being read. */
+  loading?: boolean;
   onToggle: (tag: PickedTag, add: boolean) => void;
   onCreate: (name: string) => void;
   onClose: () => void;
@@ -35,6 +41,7 @@ export function TagDialog({
   const [text, setText] = useState("");
   const name = text.trim();
   const known = tags.some((tag) => tag.name.toLowerCase() === name.toLowerCase());
+  const ask = removes ? `Remove a tag from ${title ?? "this"}` : `Add a tag to ${title ?? "this"}`;
   return (
     <CommandDialog
       open={title !== null}
@@ -45,20 +52,20 @@ export function TagDialog({
         onClosed();
       }}
       title={`Tags on ${title ?? "this"}`}
-      description="Choose a tag to add it or take it off."
+      description={removes ? "Choose a tag to take it off." : "Choose a tag to add it or take it off."}
       className="sm:max-w-md"
     >
       <Command loop>
-        <CommandInput value={text} onValueChange={setText} placeholder="Add a tag" aria-label={`Add a tag to ${title ?? "this"}`} />
+        <CommandInput value={text} onValueChange={setText} placeholder={removes ? "Remove a tag" : "Add a tag"} aria-label={ask} />
         <CommandList className="max-h-[min(20rem,50dvh)]">
-          <CommandEmpty>No tag by that name.</CommandEmpty>
+          <CommandEmpty>{loading ? "Reading the tags…" : removes && !tags.length ? "No tags to remove." : "No tag by that name."}</CommandEmpty>
           <CommandGroup heading={title ?? undefined}>
             {tags.map((tag) => (
               <CommandItem key={tag.id} value={tag.name} data-checked={on.has(tag.id)} onSelect={() => onToggle(tag, !on.has(tag.id))}>
                 <span className="truncate">{tag.name}</span>
               </CommandItem>
             ))}
-            {name && !known && (
+            {name && !known && !removes && !loading && (
               <CommandItem
                 value={`${name} create`}
                 onSelect={() => {

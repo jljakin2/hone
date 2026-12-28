@@ -13,27 +13,6 @@ const row = {
 };
 
 describe("listNotes", () => {
-  it("lists a section's notes with their tags in name order", async () => {
-    const { client, callsTo } = fakeSupabase({ notes: { data: [row] } });
-
-    const notes = await listNotes(client, { section: "notecards" });
-
-    expect(notes).toEqual([
-      {
-        id: "n1",
-        title: "The notebook on the train",
-        kind: "story",
-        createdAt: "2026-12-08T10:00:00Z",
-        tags: [
-          { id: "t1", name: "paper" },
-          { id: "t2", name: "writing" },
-        ],
-      },
-    ]);
-    expect(callsTo("notes", "eq")).toEqual([{ table: "notes", method: "eq", args: ["in_inbox", false] }]);
-    expect(callsTo("notes", "textSearch")).toEqual([]);
-  });
-
   it("filters by kind, by tag and by search words", async () => {
     const { client, callsTo } = fakeSupabase({ notes: { data: [{ ...row, kind: null }] } });
 

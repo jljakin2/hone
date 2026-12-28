@@ -18,6 +18,7 @@ import { deskClass, listPaneClass, unlinkedBody } from "@/components/library/unl
 import { NameField, NameNote } from "@/components/tags/name-field";
 import { offerUndo, tellKept } from "@/components/tags/undo";
 import { items, number } from "@/components/tags/words";
+import { inDirection } from "@/lib/list-query";
 import { parseTagName } from "@/lib/notes/note-input";
 import { createTag, deleteTag, type KeptNote, mergeTags, renameTag, restoreTag, undoMerge } from "@/lib/tags/actions";
 import { nameProblem } from "@/lib/tags/names";
@@ -36,7 +37,6 @@ const sorts: ListChoice = {
   choices: [
     { value: "used", label: "Most used" },
     { value: "name", label: "Name" },
-    { value: "unused", label: "Least used" },
   ],
 };
 
@@ -94,9 +94,12 @@ export function TagsManager({
 
   const typed = (query.q ?? "").toLowerCase();
   const sort = query.sort ?? "used";
-  const visible = shown
-    .filter((tag) => !typed || tag.name.toLowerCase().includes(typed))
-    .sort(sort === "name" ? byName : (a, b) => (sort === "used" ? b.items - a.items : a.items - b.items) || byName(a, b));
+  const visible = inDirection(
+    shown
+      .filter((tag) => !typed || tag.name.toLowerCase().includes(typed))
+      .sort(sort === "name" ? byName : (a, b) => b.items - a.items || byName(a, b)),
+    query,
+  );
 
   const rowLink = (id: string) => list.current?.querySelector<HTMLElement>(`[data-row="${id}"] a[data-row-link]`);
 

@@ -3,17 +3,37 @@
 import { ArrowLeftIcon, ChevronLeftIcon, EllipsisIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { createContext, use, useEffect, useRef } from "react";
+import { createContext, use, useEffect, useMemo, useRef, useState } from "react";
 
 import { type NoteRow, NoteRows, type NoteSection } from "@/components/library/note-rows";
 import { NoteWords } from "@/components/library/note-words";
 import type { PickedTag } from "@/components/library/tag-dialog";
+import { TableSkeleton } from "@/components/shell/data-table";
+import { DisplayMenu, type ListChoice } from "@/components/shell/list-controls";
 import { ListEmpty } from "@/components/shell/list-empty";
 import { linkActions, MenuButton, type MenuGroups } from "@/components/shell/menu";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { RowsSkeleton } from "@/components/shell/row";
+import type { TableColumn } from "@/lib/list-columns";
+import type { ListQuery } from "@/lib/list-query";
+import { sortRows } from "@/lib/sort-rows";
 import { cn } from "@/lib/utils";
+
+const columns: TableColumn[] = [
+  { id: "source", label: "Source", wide: true, sort: "source" },
+  { id: "tags", label: "Other tags", as: "tags" },
+  { id: "edited", label: "Last edited", as: "date", sort: "edited", falls: true },
+];
+
+const sort: ListChoice = {
+  key: "sort",
+  label: "Sort",
+  choices: [
+    { value: "title", label: "Title" },
+    { value: "source", label: "Source" },
+    { value: "edited", label: "Last edited" },
+  ],
+};
 
 /** What can be done to a tag, as its row in the list beside the pane offers it. */
 export const TagMenuContext = createContext<(id: string) => MenuGroups>(() => []);
@@ -32,16 +52,22 @@ export function TagPane({
   now,
   tags,
   essays,
+  hidden,
 }: {
   tag: PickedTag;
   sections: NoteSection[];
   now: number;
   tags: PickedTag[];
   essays: { id: string; claim: string }[];
+  /** The columns the writer has hidden, as the server read them. */
+  hidden: string[];
 }) {
   const reading = useSearchParams().get("note");
   const rows = sections.flatMap((section) => section.items);
   const row = rows.find((one) => one.id === reading);
+  const [query, setQuery] = useState<ListQuery>({});
+  const change = (next: ListQuery) => setQuery((now) => ({ ...now, ...next }));
+  const sorted = useMemo(() => sections.map((section) => ({ ...section, items: sortRows(section.items, columns, query, "title") })), [query, sections]);
   const groups = use(TagMenuContext)(tag.id);
   const pane = useRef<HTMLDivElement>(null);
 
@@ -77,6 +103,9 @@ export function TagPane({
           <h2 className="min-w-0 truncate text-title">{tag.name}</h2>
           <span className="text-ui text-muted-foreground tabular-nums">{rows.length.toLocaleString("en-GB")}</span>
           <span className="flex-1" />
+          {rows.length > 0 && (
+            <DisplayMenu query={query} sort={sort} columns={{ list: "tagged", columns }} onChange={change} onReset={query.sort || query.order ? () => setQuery({}) : undefined} />
+          )}
           <MenuButton
             label={`More for ${tag.name}`}
             groups={groups}
@@ -94,9 +123,19 @@ export function TagPane({
         </div>
       )}
       {/* Kept while one of them is read, so an undo on offer stays on offer. */}
-      <div hidden={row !== undefined} className={cn(!row && bodyClass, "lg:px-step-5 lg:pt-step-3 lg:pb-step-6")}>
+      <div hidden={row !== undefined} className={cn(!row && bodyClass, "lg:px-step-5 lg:pb-step-6")}>
         {rows.length ? (
-          <NoteRows label={`Tagged ${tag.name}`} pane sections={sections} now={now} tags={tags} essays={essays} onOpen={show} />
+          <NoteRows
+            label={`Tagged ${tag.name}`}
+            pane
+            sections={sorted}
+            now={now}
+            tags={tags}
+            essays={essays}
+            onOpen={show}
+            table={{ list: "tagged", columns, hidden, sorting: { path: `/tags/${tag.id}`, query, first: "title" } }}
+            onSort={change}
+          />
         ) : (
           <ListEmpty>Nothing has this tag yet. Add it from a primitive’s own page.</ListEmpty>
         )}
@@ -151,8 +190,8 @@ export function TagPaneSkeleton() {
       <div className={headClass}>
         <Skeleton className="h-5 w-32" />
       </div>
-      <div className={cn(bodyClass, "lg:px-step-5 lg:pt-step-3")}>
-        <RowsSkeleton heading />
+      <div className={cn(bodyClass, "lg:px-step-5")}>
+        <TableSkeleton heading />
       </div>
     </div>
   );

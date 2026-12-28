@@ -10,13 +10,16 @@ Undesigned beyond that. The first card settles it. Expect a left sidebar with th
 
 ## Lists
 
-Every list is read in one order of weight (decision 0060): the page's title, then its groups, then its rows.
+Every list of the library is a table: Sources, Primitives, Atomic Essays, Inbox, and what a tag is on. It is read in one order of weight (decision 0060): the page's title, then its groups, then the columns' names, then a row's title, then its details.
 
 - **The title** is in the page and the largest thing on it, with how many there are quiet beside it. The bar over it holds only controls.
-- **A group** is its name and its count on a thin line, with no fill, and stays at the top while its rows pass.
-- **A row** is one line in regular weight. What else it says (a fact, a count, its tags) follows straight after the title, not at the far edge; on a phone and in a narrow pane the count is at the edge. The list is 60rem wide, and 80rem on a large screen. No coloured shapes: those are the graph's. A date shows only while the list is in the order of one.
-- **Display** is the one menu in the bar that groups, sorts and filters a list. What is filtered shows in the bar, each with a way to take it off.
+- **The columns** are named once, in the quietest words on the page, on a line that stays at the top. They are aligned down the page and spread over the list's width, 60rem and 80rem on a large screen; counts and dates are at the right. A click on a name sorts by it, and again turns the order about: the same sort the Display menu sets. The column a list is grouped by is left out, since its headings say it.
+- **A group** is its name and its count on a line across the table, and stays under the columns' names while its rows pass.
+- **A row** is one line: its title in regular weight, its details smaller and quieter. A click anywhere on it opens it. No coloured shapes: those are the graph's. Where there is no room for columns, as on a phone, a row is its title over one quiet line, and nothing scrolls sideways.
+- **Ticking rows.** A box comes up in the margin of the row pointed at, and all of them stay once one is ticked. Shift and a click ticks a range, Cmd or Ctrl+A all that are listed, Escape none; on a phone "Select" in a row's menu ticks the first. A bar at the foot of the list says how many, with Add tag, Remove tag and Delete, and a right click on a ticked row offers the same. One Undo brings back everything a delete took. A row a search or a filter has taken off the list is never touched.
+- **Display** is the one menu in the bar that groups, sorts and filters a list, and hides and shows its columns, which is remembered for each list. What is filtered shows in the bar, each with a way to take it off.
 - **A right click,** or a held thumb, on a row, a tag, a place in the sidebar or a node of the graph opens its menu at the pointer. The "…" of the same thing holds the same actions.
+- **A plain list,** one line and its one fact, is for a narrow pane or a short list: the tags, the primitives with no links, what Home shows.
 
 ## Tags
 

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 
 import type { NoteSection } from "@/components/library/note-rows";
-import { inProgress, noteItem } from "@/components/library/screens";
+import { hiddenColumns, inProgress, noteItem } from "@/components/library/screens";
 import { TagPane } from "@/components/tags/tag-pane";
 import { TagsManager } from "@/components/tags/tags-manager";
 import { kindPlurals, kinds, sourceTypeLabels } from "@/lib/notes/kinds";
@@ -21,15 +21,22 @@ export async function TagScreen({ params }: { params: Promise<{ id: string }> })
   const id = (await params).id.toLowerCase();
   if (!isUuid(id)) notFound();
   const supabase = await createClient();
-  const [tagged, tags, essays, now] = await Promise.all([getTagged(supabase, id), listTags(supabase), inProgress(supabase), visitTime()]);
+  const [tagged, tags, essays, now, hidden] = await Promise.all([
+    getTagged(supabase, id),
+    listTags(supabase),
+    inProgress(supabase),
+    visitTime(),
+    hiddenColumns("tagged"),
+  ]);
   if (!tagged) notFound();
 
   const { tag, notes } = tagged;
   const shelf = (note: MixedNote) => (note.inInbox ? "inbox" : (note.kind ?? "inbox"));
   const item = (note: MixedNote) => ({
     // Every row here has this tag; those it shows are the others.
-    ...noteItem(note, note.sourceType ? sourceTypeLabels[note.sourceType].one : undefined),
+    ...noteItem(note, note.sourceType ? sourceTypeLabels[note.sourceType].one : note.source),
     tags: note.tags.filter((one) => one.id !== tag.id),
+    cells: { source: note.source, edited: note.updatedAt },
   });
   const sections: NoteSection[] = [
     ...[...kinds, "source" as const].map((kind) => ({ id: kind as string, label: kindPlurals[kind] })),
@@ -43,5 +50,5 @@ export async function TagScreen({ params }: { params: Promise<{ id: string }> })
         .map(item),
     }))
     .filter((section) => section.items.length > 0);
-  return <TagPane key={tag.id} tag={{ id: tag.id, name: tag.name }} sections={sections} now={now} tags={tags} essays={essays} />;
+  return <TagPane key={tag.id} tag={{ id: tag.id, name: tag.name }} sections={sections} now={now} tags={tags} essays={essays} hidden={hidden} />;
 }

@@ -7,7 +7,7 @@ import { workspaceIdOf } from "./notes";
 // The inbox's parts, as a writer finds them.
 export const capture = (page: Page) => page.getByRole("textbox", { name: "New capture" });
 /** The inbox's captures, newest first, without its placeholder rows. */
-export const rows = (page: Page) => page.getByRole("main").locator("li[data-row]");
+export const rows = (page: Page) => page.getByRole("main").locator("[data-row]");
 export const imagesIn = (scope: Locator | Page) => scope.getByRole("img", { name: "Image in this capture" });
 
 /** The photo button, as a phone's camera or a computer's file picker answers it. */

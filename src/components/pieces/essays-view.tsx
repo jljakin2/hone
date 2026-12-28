@@ -1,11 +1,13 @@
 "use client";
 
-import { CircleCheckIcon, CircleDashedIcon, PlusIcon } from "lucide-react";
+import { CircleCheckIcon, CircleDashedIcon, PlusIcon, TagIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { useDeleteUndo } from "@/components/library/delete-undo";
+import { useRowTags } from "@/components/library/row-tags";
+import type { PickedTag } from "@/components/library/tag-dialog";
 import { showStatus } from "@/components/shell/bar-status";
 import { Count } from "@/components/shell/count";
 
@@ -19,7 +21,7 @@ import type { PieceSummary } from "@/lib/pieces/queries";
 import { type EssaysView, essaysViewCookie, viewFrom } from "@/lib/pieces/view";
 
 import { PieceBoard } from "./piece-board";
-import { NoEssays, PieceList } from "./piece-list";
+import { essayColumns, NoEssays, PieceList } from "./piece-list";
 
 const views: ListChoice = {
   key: "view",
@@ -45,6 +47,7 @@ const sort: ListChoice = {
   label: "Sort",
   choices: [
     { value: "title", label: "Title" },
+    { value: "step", label: "Step" },
     { value: "edited", label: "Last edited" },
   ],
 };
@@ -77,11 +80,17 @@ export function EssaysViews({
   pieces,
   finished,
   initial,
+  tags,
+  hidden: hiddenColumns,
   now,
 }: {
   pieces: PieceSummary[];
   finished: FinishedEssay[];
   initial: EssaysView;
+  /** Every tag the writer has. */
+  tags: PickedTag[];
+  /** The table's columns the writer has hidden, as the server read them. */
+  hidden: string[];
   /** The moment the dates are told from. */
   now: number;
 }) {
@@ -95,21 +104,20 @@ export function EssaysViews({
   // Deleted here and not yet gone from what the server sent.
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const remove = useDeleteUndo({
-    hide: (id) => setHidden((ids) => new Set(ids).add(id)),
-    show: (id) =>
-      setHidden((ids) => {
-        const next = new Set(ids);
-        next.delete(id);
-        return next;
-      }),
+    hide: (ids) => setHidden((now) => new Set([...now, ...ids])),
+    show: (ids) => setHidden((now) => new Set([...now].filter((id) => !ids.includes(id)))),
     settled: () => router.refresh(),
   });
   const kept = finished.filter((essay) => !hidden.has(essay.id));
+  const tagging = useRowTags({
+    rows: useMemo(() => finished.map(({ id, title, tags }) => ({ id, title, tags, href: `/notes/${id}`, kind: "Atomic essay" })), [finished]),
+    tags,
+  });
 
   // An essay written in Hone is marked done, or taken back up, from its row, as from its own steps.
   function actions(item: RowItem): RowAction[] {
     const piece = pieces.find((one) => one.id === item.id);
-    if (!piece) return [];
+    if (!piece) return [{ id: "tag", label: "Add tag…", icon: <TagIcon aria-hidden="true" />, onSelect: () => tagging.open(item) }];
     const done = piece.doneAt !== null;
     return [
       {
@@ -150,6 +158,7 @@ export function EssaysViews({
           // The board has its own columns, in the order of the steps.
           group={board ? undefined : group}
           sort={board ? undefined : sort}
+          columns={board ? undefined : { list: "essays", columns: essayColumns(query.group) }}
           found={{ shown, all }}
           onChange={change}
         >
@@ -170,8 +179,28 @@ export function EssaysViews({
       ) : board ? (
         <PieceBoard pieces={shownPieces} finished={shownFinished} />
       ) : (
-        <PieceList pieces={shownPieces} finished={shownFinished} now={now} group={query.group} sort={query.sort} onRemove={remove} actions={actions} />
+        <PieceList
+          pieces={shownPieces}
+          finished={shownFinished}
+          now={now}
+          query={query}
+          hidden={hiddenColumns}
+          tagsOf={tagging.tagsOf}
+          onSort={(next) => change({ ...query, ...next })}
+          onRemove={remove}
+          actions={actions}
+          many={(items) =>
+            // An essay written in Hone has no tags and no delete yet, so nothing is offered that would pass it by.
+            items.every((item) => item.removable)
+              ? [
+                  ...tagging.many(items),
+                  { id: "delete", label: "Delete", icon: <Trash2Icon aria-hidden="true" />, keys: "Mod-⌫", removes: true, onSelect: () => remove(items) },
+                ]
+              : []
+          }
+        />
       )}
+      {tagging.dialog}
     </Page>
   );
 }

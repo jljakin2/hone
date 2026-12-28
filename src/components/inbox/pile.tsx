@@ -8,7 +8,8 @@ import { PlusIcon, ShapesIcon } from "lucide-react";
 
 import { warmEditor } from "@/components/editor/load";
 import { showStatus } from "@/components/shell/bar-status";
-import { BarAction, ListControls, type ListQuery } from "@/components/shell/list-controls";
+import { BarAction, type ListChoice, ListControls, type ListQuery } from "@/components/shell/list-controls";
+import { useNow } from "@/components/shell/use-now";
 import { useDeleteUndo } from "@/components/library/delete-undo";
 import { Count } from "@/components/shell/count";
 import { Page } from "@/components/shell/page";
@@ -43,7 +44,7 @@ import {
 import { imageFiles, isEditable, onOpenCapture, typeIntoCapture } from "./editable";
 import { heldImages, holdImage, releaseImage, warmImages, type HeldImage } from "./image-store";
 import { showInboxCount, useServedInboxCount } from "./inbox-count";
-import { InboxList } from "./inbox-list";
+import { inboxColumns, InboxList } from "./inbox-list";
 import { PileContext, type Card, type CardImage, type PileActions } from "./pile-context";
 import { doneSending, prepareImage, startSending, uploadImage } from "./upload";
 
@@ -174,12 +175,22 @@ export function InboxCapture({ workspaceId, children }: { workspaceId?: string; 
   );
 }
 
+const inboxSort: ListChoice = {
+  key: "sort",
+  label: "Sort",
+  choices: [
+    { value: "added", label: "Date added" },
+    { value: "title", label: "Title" },
+  ],
+};
+
 /** The inbox's own page: its bar, with search and the one action, and the list. */
 function InboxView({ children }: { children?: React.ReactNode }) {
   const inbox = useContext(InboxContext)!;
   const { view, openComposer, open, error, status, arrived, shown, openItem, opening, discard, actions } = inbox;
   // What the list is narrowed to. Kept here, not in the address: the captures are in the browser.
   const [query, setQuery] = useState<ListQuery>({});
+  const now = useNow();
   useLayoutEffect(view, [view]);
 
   // Arriving by `?new` opens the capture.
@@ -211,10 +222,14 @@ function InboxView({ children }: { children?: React.ReactNode }) {
   // A capture is deleted from its row as a note is from any list, with the same undo.
   const backs = useRef(new Map<string, () => void>());
   const remove = useDeleteUndo({
-    hide: (id) => backs.current.set(id, discard(id)),
-    show: (id) => {
-      backs.current.get(id)?.();
-      backs.current.delete(id);
+    hide: (ids) => {
+      for (const id of ids) backs.current.set(id, discard(id));
+    },
+    show: (ids) => {
+      for (const id of ids) {
+        backs.current.get(id)?.();
+        backs.current.delete(id);
+      }
     },
   });
   // Filed from its row with the kind picked, under the title it has or its own first line.
@@ -247,6 +262,8 @@ function InboxView({ children }: { children?: React.ReactNode }) {
           path="/inbox"
           query={query}
           search="Search the inbox"
+          sort={inboxSort}
+          columns={{ list: "inbox", columns: inboxColumns }}
           found={{ shown: found.length, all: shown.length }}
           onChange={setQuery}
         >
@@ -263,6 +280,9 @@ function InboxView({ children }: { children?: React.ReactNode }) {
         onRemove={remove}
         actions={rowActions}
         opening={opening}
+        query={query}
+        now={now}
+        onSort={(change) => setQuery((asked) => ({ ...asked, ...change }))}
       >
         {children}
       </InboxList>

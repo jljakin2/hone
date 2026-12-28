@@ -28,6 +28,7 @@ A test must fail if the assistant ever returns prose for the writer to keep. Tha
   - **Atomic essays.** The owner's own thinking, pieced together from primitives and his own thoughts, each about the size of one index card.
 - **Inbox.** The quick dump for when the writer is out and hears or thinks of something.
 - **Tags.** The writer picks from the tags they already have, and can add new ones. Tags are one searchable list, and picking one shows what it is on beside the list, without leaving it. A tag is never a note and never a node in the graph.
+- **Lists are tables** (decided 2026-12-28). A list of sources, primitives, essays or captures is a real table. Cleaning up is done in it: several rows selected at once, and a right-click menu wherever one would be expected.
 - **Links.** A link is a link. There are no link types.
 - **Tying a note back.** The point of a new note is to connect it to as many relevant notes as possible, including ones that cut against it. The writer's order is: think of connections from memory, then look under tags, then walk the graph. Suggestions from Hone are available alongside; nothing is locked.
 - **Stepping stones.** The graph is local: the current note or piece in the middle and its linked notes two steps out, with readable labels. Picking two notes starts a piece from them. 

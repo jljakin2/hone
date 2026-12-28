@@ -5,7 +5,7 @@ import { NewPrimitive } from "@/components/library/new-primitive";
 import { PrimitivesControls, PrimitivesCount, PrimitivesList, PrimitivesViews } from "@/components/library/screens";
 import { ControlsSkeleton } from "@/components/shell/controls-skeleton";
 import { Page } from "@/components/shell/page";
-import { RowsSkeleton } from "@/components/shell/row";
+import { TableSkeleton } from "@/components/shell/data-table";
 
 export const metadata: Metadata = { title: "Primitives · Hone" };
 
@@ -37,7 +37,7 @@ export default function NotecardsPage({ searchParams }: PageProps<"/notecards">)
         </Suspense>
       }
     >
-      <Suspense fallback={<RowsSkeleton heading />}>
+      <Suspense fallback={<TableSkeleton heading />}>
         <PrimitivesList searchParams={searchParams} />
       </Suspense>
     </Page>

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownUpIcon, ChevronRightIcon, LayoutListIcon, ListFilterIcon, Rows3Icon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
+import { ArrowDownUpIcon, ArrowUpDownIcon, ChevronRightIcon, Columns3Icon, LayoutListIcon, ListFilterIcon, Rows3Icon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -10,6 +10,7 @@ import { BarStatus } from "@/components/shell/bar-status";
 import { Found } from "@/components/shell/count";
 import { EmptyAction } from "@/components/shell/list-empty";
 import { useMenu } from "@/components/shell/menu";
+import { hideColumns, useHiddenColumns } from "@/components/shell/use-columns";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Combobox,
@@ -21,6 +22,7 @@ import {
 } from "@/components/ui/combobox";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -37,7 +39,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
-import { listHref, type ListQuery } from "@/lib/list-query";
+import type { TableColumn } from "@/lib/list-columns";
+import { listHref, type ListQuery, reversed } from "@/lib/list-query";
 
 export type { ListQuery };
 
@@ -128,6 +131,7 @@ export function ListControls({
   group,
   sort,
   views,
+  columns,
   focusSearch = false,
   found,
   onChange,
@@ -147,6 +151,8 @@ export function ListControls({
   sort?: ListChoice;
   /** The page's views, for the menu on a phone. */
   views?: ListChoice;
+  /** The columns of the list's table, to hide and show, and the name they are remembered under. */
+  columns?: { list: string; columns: TableColumn[] };
   /** Arrived by Search: start with the cursor in the field. */
   focusSearch?: boolean;
   /** The page's one primary action. */
@@ -177,7 +183,7 @@ export function ListControls({
     go({
       q: undefined,
       ...Object.fromEntries(filters.map((filter) => [filter.key, undefined])),
-      ...(sort ? { [sort.key]: undefined } : {}),
+      ...(sort ? { [sort.key]: undefined, order: undefined } : {}),
       ...(group ? { [group.key]: undefined } : {}),
     });
   };
@@ -354,16 +360,17 @@ export function ListControls({
         </>
       )}
 
-      {(filters.length > 0 || group || sort || views) && (
+      {(filters.length > 0 || group || sort || views || columns) && (
         <DisplayMenu
           query={query}
           views={views}
           group={group}
           sort={sort}
+          columns={columns}
           filters={filters}
           narrowed={set.length > 0}
           onChange={go}
-          onReset={narrowed || [group, sort].some((choice) => choice && query[choice.key]) ? clear : undefined}
+          onReset={narrowed || (sort && query.order) || [group, sort].some((choice) => choice && query[choice.key]) ? clear : undefined}
         />
       )}
       {children}
@@ -377,13 +384,14 @@ export function ListControls({
  * its order, and what it is narrowed to (Linear's display menu). A filter
  * with a long list of choices, such as every tag, opens a list to type into.
  */
-function DisplayMenu({
+export function DisplayMenu({
   query,
   views,
   group,
   sort,
-  filters,
-  narrowed,
+  columns,
+  filters = [],
+  narrowed = false,
   onChange,
   onReset,
 }: {
@@ -391,9 +399,10 @@ function DisplayMenu({
   views?: ListChoice;
   group?: ListChoice;
   sort?: ListChoice;
-  filters: ListFilter[];
+  columns?: { list: string; columns: TableColumn[] };
+  filters?: ListFilter[];
   /** Whether a filter is set, which a dot says on a phone. */
-  narrowed: boolean;
+  narrowed?: boolean;
   onChange: (change: ListQuery) => void;
   /** Puts everything back as it was. Left out when nothing has been changed. */
   onReset?: () => void;
@@ -407,7 +416,7 @@ function DisplayMenu({
       icon={icon}
       choice={one}
       value={query[one.key] ?? one.choices[0].value}
-      onChange={(value) => onChange({ [one.key]: value === one.choices[0].value ? undefined : value })}
+      onChange={(value) => onChange({ [one.key]: value === one.choices[0].value ? undefined : value, ...(one === sort ? { order: undefined } : {}) })}
       className={className}
     />
   );
@@ -420,17 +429,24 @@ function DisplayMenu({
           {narrowed && <span aria-hidden="true" className="absolute end-step-2 top-step-2 size-1.5 rounded-full bg-foreground md:hidden" />}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
-          {(views || group || sort) && (
+          {(views || group || sort || columns) && (
             <DropdownMenuGroup>
               {/* On a computer the views are tabs in the bar. */}
               {views && choice(views, <LayoutListIcon aria-hidden="true" />, "md:hidden")}
               {group && choice(group, <Rows3Icon aria-hidden="true" />)}
               {sort && choice(sort, <ArrowDownUpIcon aria-hidden="true" />)}
+              {sort && (
+                <DropdownMenuCheckboxItem checked={query.order === reversed} onCheckedChange={(on) => onChange({ order: on ? reversed : undefined })}>
+                  <ArrowUpDownIcon aria-hidden="true" />
+                  Reverse the order
+                </DropdownMenuCheckboxItem>
+              )}
+              {columns && <ColumnsSub {...columns} />}
             </DropdownMenuGroup>
           )}
           {filters.length > 0 && (
             <>
-              {(group || sort) && <DropdownMenuSeparator />}
+              {(group || sort || columns) && <DropdownMenuSeparator />}
               <DropdownMenuGroup>
                 <DropdownMenuLabel>Filter</DropdownMenuLabel>
                 {filters.map((filter) => {
@@ -482,6 +498,36 @@ function DisplayMenu({
           />
         ))}
     </>
+  );
+}
+
+/** A table's columns, each to hide or show, remembered for the list. The title is always there, and is not among them. */
+function ColumnsSub({ list, columns }: { list: string; columns: TableColumn[] }) {
+  const hidden = useHiddenColumns(list);
+  const shown = columns.filter((column) => !hidden.includes(column.id)).length;
+  return (
+    <DropdownMenuSub>
+      {/* A phone's rows have no columns, but the line under each title leaves out the same ones. */}
+      <DropdownMenuSubTrigger>
+        <Columns3Icon aria-hidden="true" />
+        Columns
+        <DropdownMenuValue>{shown === columns.length ? "All" : `${shown} of ${columns.length}`}</DropdownMenuValue>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Columns</DropdownMenuLabel>
+          {columns.map((column) => (
+            <DropdownMenuCheckboxItem
+              key={column.id}
+              checked={!hidden.includes(column.id)}
+              onCheckedChange={(on) => hideColumns(list, on ? hidden.filter((id) => id !== column.id) : [...hidden, column.id])}
+            >
+              {column.label}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   );
 }
 

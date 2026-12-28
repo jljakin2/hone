@@ -8,3 +8,9 @@ export function listHref(path: string, query: ListQuery, change: ListQuery = {})
   const search = params.toString();
   return search ? `${path}?${search}` : path;
 }
+
+/** The value of `order` in a query whose sort runs the other way about. */
+export const reversed = "reversed";
+
+/** Turns a sorted list about, where its query asks for that. */
+export const inDirection = <Item>(sorted: Item[], query: ListQuery): Item[] => (query.order === reversed ? [...sorted].reverse() : sorted);

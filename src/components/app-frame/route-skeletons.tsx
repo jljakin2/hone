@@ -17,6 +17,7 @@ import { StartEssay } from "@/components/pieces/essays-view";
 import { GatherSkeleton, IdeasSkeleton } from "@/components/pieces/screens";
 import { WriteSkeleton } from "@/components/pieces/write-step";
 import { Settings } from "@/components/settings/settings";
+import { TableSkeleton } from "@/components/shell/data-table";
 import { ControlsSkeleton } from "@/components/shell/controls-skeleton";
 import { BarAction } from "@/components/shell/list-controls";
 import { Crumb } from "@/components/shell/crumb";
@@ -44,7 +45,7 @@ export function EssaysSkeleton() {
         </ControlsSkeleton>
       }
     >
-      <RowsSkeleton heading />
+      <TableSkeleton heading />
     </Page>
   );
 }
@@ -103,7 +104,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
           </ControlsSkeleton>
         }
       >
-        <RowsSkeleton />
+        <TableSkeleton />
       </Page>
     ),
   },
@@ -119,7 +120,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
           </ControlsSkeleton>
         }
       >
-        <RowsSkeleton heading />
+        <TableSkeleton heading />
       </Page>
     ),
   },
@@ -135,7 +136,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
           </ControlsSkeleton>
         }
       >
-        <RowsSkeleton heading />
+        <TableSkeleton heading />
       </Page>
     ),
   },

@@ -178,18 +178,18 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   await expect(page.getByRole("button", { name: "Remove Thinking" })).toBeVisible();
   // Found by text search, which only Postgres runs.
   await page.goto("/notecards");
-  const list = page.getByRole("list", { name: "Primitives" });
-  await expect(list.getByRole("listitem")).toHaveCount(4);
+  const list = page.getByRole("table", { name: "Primitives" });
+  await expect(list.locator("[data-row]")).toHaveCount(4);
   await page.getByRole("searchbox", { name: "Search primitives" }).fill("notebook");
   await page.getByRole("searchbox", { name: "Search primitives" }).press("Enter");
   await expect(page).toHaveURL(/q=notebook/);
-  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(list.locator("[data-row]")).toHaveCount(2);
   await expect(list.getByText("Two stops of writing by hand")).toBeVisible();
   await expect(list.getByText("Paper is where thinking happens")).toBeVisible();
   await page.getByRole("searchbox", { name: "Search primitives" }).fill("drafts");
   await page.getByRole("searchbox", { name: "Search primitives" }).press("Enter");
   await expect(page).toHaveURL(/q=drafts/);
-  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list.locator("[data-row]")).toHaveCount(1);
 
   await list.getByRole("link", { name: /Why my drafts stall/ }).click();
   // Renamed, then Back: the list kept for Back shows the new title.

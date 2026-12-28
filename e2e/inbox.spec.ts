@@ -126,14 +126,13 @@ test("A3 words, a link and pasted, picked and dropped images go in one capture, 
 
   const row = rows(page).first();
   await expect(titleOf(row)).toHaveText("Seen on the walk https://example.com/hone-e2e/walk");
-  await expect(row.getByText("Has a link")).toBeAttached();
-  await expect(row.getByText("Has 2 images")).toBeAttached();
+  await expect(row.getByText("1 link, 2 images", { exact: true })).toBeAttached();
 
   // Dropped anywhere on the page with the capture closed, an image is a row of its own.
   await dropImage(page, "dropped.png");
   await expect(rows(page)).toHaveCount(2);
   await expect(titleOf(rows(page).first())).toHaveText("Image");
-  await expect(rows(page).first().getByText("Has an image")).toBeAttached();
+  await expect(rows(page).first().getByText("1 image", { exact: true })).toBeAttached();
 
   const workspace = await workspaceIdOf(signedIn.id);
   await expect.poll(async () => (await imageFilesUnder([workspace])).length).toBe(3);
@@ -142,7 +141,7 @@ test("A3 words, a link and pasted, picked and dropped images go in one capture, 
     .poll(async () => (await adminClient().from("note_images").select("id").eq("workspace_id", workspace)).data?.length)
     .toBe(3);
   await page.reload();
-  await expect(rows(page).nth(1).getByText("Has 2 images")).toBeAttached();
+  await expect(rows(page).nth(1).getByText("1 link, 2 images", { exact: true })).toBeAttached();
 
   // Opened, the capture shows its images, read back from where they are stored.
   await titleOf(rows(page).nth(1)).click();
@@ -167,7 +166,7 @@ test("A4 an image picked just before a reload comes back in its row, recorded, w
   await page.keyboard.press("Escape");
   await page.reload();
 
-  await expect(rows(page).first().getByText("Has an image")).toBeAttached();
+  await expect(rows(page).first().getByText("1 image", { exact: true })).toBeAttached();
   const workspace = await workspaceIdOf(signedIn.id);
   const recorded = async () =>
     (await adminClient().from("note_images").select("id").eq("workspace_id", workspace)).data?.length;
@@ -176,7 +175,7 @@ test("A4 an image picked just before a reload comes back in its row, recorded, w
 
   await page.reload();
   await expect(rows(page)).toHaveCount(1);
-  await expect(rows(page).first().getByText("Has an image")).toBeAttached();
+  await expect(rows(page).first().getByText("1 image", { exact: true })).toBeAttached();
   expect(await notesOf(signedIn.id)).toHaveLength(1);
   expect(await imageFilesUnder([workspace])).toHaveLength(1);
 });
