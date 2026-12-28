@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import { noteWords } from "@/lib/pieces/queries";
 import { everyPage } from "@/lib/supabase/every-page";
+import type { Database } from "@/lib/supabase/database.types";
 import type { Client } from "@/lib/supabase/signed-in";
 
 import { isKind, thingOf, type Thing } from "./kinds";
@@ -31,14 +32,14 @@ export type Ask = "kept" | "now";
 
 const foundAtOnce = 12;
 /** The most notes sent in one ask: past it, the latest changed. */
-const vaultMax = 2000;
+export const vaultMax = 2000;
 /** With more notes than this changed since the last ask, all of them are sent again. */
 const changesMax = 100;
 /** How much of its own words each note is sent with, and the open one. */
-const startMax = 300;
+export const startMax = 300;
 const openMax = 6000;
 /** The writer has suggestions within 20 seconds, so the model has a little less. */
-const answerWithin = 18_000;
+export const answerWithin = 18_000;
 /** With less than this left there is no use in asking. */
 const answerLeast = 3000;
 /** How long giving an ask back may hold up what is found in the model's place. */
@@ -71,6 +72,9 @@ function offered(note: FoundNote): SuggestedLink {
 type Candidate = ShownNote & { id: string; passedOver: boolean };
 type Candidates = { open: ShownNote; hash: string; seenAt: string; notes: Candidate[]; others: number };
 
+/** A row as `link_candidates` gives it. */
+export type CandidateRow = Database["public"]["Functions"]["link_candidates"]["Returns"][number];
+
 /**
  * The open note and the notes the model may pick from, oldest first so the
  * list reads the same from one ask to the next: every note, or those changed
@@ -84,10 +88,19 @@ async function gatherCandidates(supabase: Client, noteId: string, limit: number,
       .order("id")
       .range(from, to),
   );
+  return candidatesFrom(rows, noteId);
+}
+
+/**
+ * What the model is shown of the rows `link_candidates` found, in their
+ * order. `start` is how much of each note goes with it: the app passes none,
+ * and the evals in `evals/` change it.
+ */
+export function candidatesFrom(rows: CandidateRow[], noteId: string, start = startMax): Candidates | null {
   const own = rows.find((note) => note.id === noteId);
   if (!own) return null;
 
-  const shown = (note: (typeof rows)[number]): ShownNote => {
+  const shown = (note: CandidateRow): ShownNote => {
     const words = noteWords(note).trim();
     return { title: noteLabel({ title: note.title, body: words }), words };
   };
@@ -103,11 +116,14 @@ async function gatherCandidates(supabase: Client, noteId: string, limit: number,
       .filter((note) => note.kind !== "source")
       .map((note) => {
         const { title, words } = shown(note);
-        return { id: note.id, passedOver: note.passed_over, title, words: opening(words).slice(0, startMax) };
+        return { id: note.id, passedOver: note.passed_over, title, words: opening(words, start) };
       }),
     others: rows.length - 1,
   };
 }
+
+/** The places on the list never to be picked: the open note itself, and what is settled on it. */
+export const neverPicked = (from: Candidates) => new Set(from.notes.flatMap((note, at) => (note.passedOver ? [at] : [])));
 
 /**
  * Asks the model, and keeps what it picked. "failed" when nothing was asked,
@@ -115,7 +131,7 @@ async function gatherCandidates(supabase: Client, noteId: string, limit: number,
  * any other may have been paid for.
  */
 async function askAndKeep(supabase: Client, noteId: string, from: Candidates, among: "all" | "changed", within: number): Promise<"kept" | "spent" | "failed"> {
-  const never = new Set(from.notes.flatMap((note, at) => (note.passedOver ? [at] : [])));
+  const never = neverPicked(from);
   let picks: number[] = [];
   if (never.size < from.notes.length) {
     if (within < answerLeast) return "failed";
