@@ -64,10 +64,11 @@ function past(columns: TableColumn[], at: number): React.CSSProperties {
 
 const titleColumn: TableColumn = { id: "title", label: "Title", sort: "title" };
 
-/** What a row says under its title where there is no room for columns. */
-function brief(item: RowItem, columns: TableColumn[], now: number): string {
-  return columns
+/** What a row says under its title where there is no room for columns: its words, which can be cut, and its date, which is not. */
+function brief(item: RowItem, columns: TableColumn[], now: number): { words: string; date: string } {
+  const said = (dates: boolean) => columns
     .flatMap((column) => {
+      if ((column.as === "date") !== dates) return [];
       const value = column.as === "tags" ? item.tags?.map((tag) => tag.name).join(", ") : item.cells?.[column.id];
       if (!value) return [];
       if (column.as === "date") return [when(String(value), now)];
@@ -75,6 +76,7 @@ function brief(item: RowItem, columns: TableColumn[], now: number): string {
       return [String(value)];
     })
     .join(" · ");
+  return { words: said(false), date: said(true) };
 }
 
 export type DataTableProps = RowAreaProps & {
@@ -321,8 +323,11 @@ function ItemRow({ item, columns, now, opening, pickable }: { item: RowItem; col
           </Link>
           {item.note && <span className="min-w-0 shrink-0 text-caption text-muted-foreground empty:hidden">{item.note}</span>}
         </span>
-        <span suppressHydrationWarning className={cn(reach, "min-h-4 truncate pb-step-2 text-caption text-muted-foreground tabular-nums @lg:hidden")}>
-          {under}
+        <span className={cn(reach, "flex min-h-4 pb-step-2 text-caption text-muted-foreground tabular-nums @lg:hidden")}>
+          <span className="min-w-0 truncate">{under.words}</span>
+          <span suppressHydrationWarning className="shrink-0 whitespace-pre">
+            {under.words && under.date ? ` · ${under.date}` : under.date}
+          </span>
         </span>
       </TableCell>
       {columns.map((column, at) => (

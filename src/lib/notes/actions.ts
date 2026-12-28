@@ -73,6 +73,14 @@ export async function restoreNotes(snapshots: Json[]): Promise<{ restored: numbe
   return { restored };
 }
 
+/** Which of these notes there are now, for a page that kept what was deleted and cannot tell what has come back since. */
+export async function notesHere(ids: string[]): Promise<string[]> {
+  if (!Array.isArray(ids) || ids.length > askMax || !ids.every(isUuid)) throw new Error("Not a list of notes.");
+  const { data, error } = await (await signedInClient()).from("notes").select("id").in("id", ids);
+  if (error) throw error;
+  return data.map((note) => note.id);
+}
+
 /** Puts back a note deleteNote took, all of it or none of it. */
 export async function restoreNote(snapshot: Json): Promise<{ error?: string }> {
   const supabase = await signedInClient();

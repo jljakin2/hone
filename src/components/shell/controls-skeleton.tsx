@@ -22,7 +22,7 @@ export function ControlsSkeleton({
   return (
     <>
       <BarStatus />
-      <div className="flex shrink-0 items-center gap-step-1">
+      <div className="order-2 flex shrink-0 items-center gap-step-1">
         {search && <div aria-hidden="true" className="h-control w-36 rounded-md bg-muted/60 max-md:hidden" />}
         {search && <div aria-hidden="true" className="size-touch md:hidden" />}
         {display && (

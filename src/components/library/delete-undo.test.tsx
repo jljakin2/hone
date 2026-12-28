@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Button } from "@/components/ui/button";
 
-const { deleteNotes, dropNoteImages, restoreNotes } = vi.hoisted(() => ({ deleteNotes: vi.fn(), dropNoteImages: vi.fn(), restoreNotes: vi.fn() }));
-vi.mock("@/lib/notes/actions", () => ({ deleteNotes, dropNoteImages, restoreNotes }));
+const { deleteNotes, dropNoteImages, notesHere, restoreNotes } = vi.hoisted(() => ({ deleteNotes: vi.fn(), dropNoteImages: vi.fn(), notesHere: vi.fn(), restoreNotes: vi.fn() }));
+vi.mock("@/lib/notes/actions", () => ({ deleteNotes, dropNoteImages, notesHere, restoreNotes }));
 
 const settled = vi.fn();
 
@@ -43,6 +43,7 @@ describe("the undo of a delete", () => {
     window.sessionStorage.clear();
     window.history.replaceState(null, "", "/primitives");
     deleteNotes.mockImplementation(async (ids: string[]) => ({ deleted: ids.map((id) => ({ id, note: { snapshot: { id }, images: [] } })) }));
+    notesHere.mockResolvedValue([]);
     restoreNotes.mockImplementation(async (all: unknown[]) => ({ restored: all.length }));
   });
   afterEach(cleanup);
@@ -100,6 +101,34 @@ describe("the undo of a delete", () => {
     await waitFor(() => expect(rows()).toEqual(["d"]));
     await act(async () => fireEvent.click(undo()));
     expect(restoreNotes).toHaveBeenCalledWith([{ id: "c" }, { id: "b" }, { id: "a" }]);
+  });
+
+  // An undo cut off by a reload hid notes the server had, and said they did not come back.
+  it("never hides, after a reload, a note the server has, and finishes an undo the reload cut off", async () => {
+    const { List: Before, BarStatus: Bar } = await load();
+    const before = render(<><Bar /><Before /></>);
+    await act(async () => fireEvent.click(screen.getByText("Delete")));
+    // The page goes with the undo still on its way.
+    restoreNotes.mockReturnValueOnce(new Promise(() => {}));
+    await act(async () => fireEvent.click(undo()));
+    const kept = { ...window.sessionStorage };
+    before.unmount();
+    for (const [key, value] of Object.entries(kept)) window.sessionStorage.setItem(key, value as string);
+
+    // The server had put one back, and the rest come now.
+    const there = new Set(["c"]);
+    notesHere.mockImplementation(async (ids: string[]) => ids.filter((id) => there.has(id)));
+    restoreNotes.mockImplementation(async (all: { id: string }[]) => {
+      for (const { id } of all) there.add(id);
+      return { restored: all.length };
+    });
+    const { List: After, BarStatus } = await load();
+    render(<><BarStatus /><After /></>);
+    await waitFor(() => expect(settled).toHaveBeenCalled());
+    expect(restoreNotes).toHaveBeenLastCalledWith([{ id: "b" }, { id: "a" }]);
+    expect(rows()).toEqual(["a", "b", "c", "d"]);
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(Object.keys(window.sessionStorage).filter((key) => key.startsWith("hone:deleted:"))).toEqual([]);
   });
 
   it("goes when the writer goes to another page", async () => {
