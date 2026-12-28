@@ -1,4 +1,4 @@
-import { noteTextColumns, noteWords } from "@/lib/pieces/queries";
+import { noteTextColumns, ownWords } from "@/lib/pieces/queries";
 import { wordsOf } from "@/lib/search/find";
 import type { Client } from "@/lib/supabase/signed-in";
 
@@ -55,7 +55,7 @@ const broken = /[\p{L}\p{M}]*\p{M}[\p{L}\p{M}]*/gu;
 
 /** How often each word that could be quoted is used. */
 function wordCounts(note: FactRow): Map<string, number> {
-  const words = noteWords({ ...note, body: note.body.replace(embeds, " ") }).slice(0, wordsRead);
+  const words = ownWords({ ...note, body: note.body.replace(embeds, " ") }).slice(0, wordsRead);
   const text = `${note.title}\n${words}`.replace(addresses, " ").normalize("NFC").replace(broken, " ");
   const counts = new Map<string, number>();
   for (const word of wordsOf(text)) {

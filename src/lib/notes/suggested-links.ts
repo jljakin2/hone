@@ -25,9 +25,10 @@ export type SuggestedLink = {
 /**
  * What to offer, and whether it is what the model picked, which is kept, and
  * not what the database found in its place. `spent` when that is because the
- * day's asks are used up.
+ * day's asks are used up, `failed` when a model that could be reached gave no
+ * answer. With neither, an empty list means there are none.
  */
-export type SuggestedLinks = { notes: SuggestedLink[]; picked: boolean; spent?: boolean };
+export type SuggestedLinks = { notes: SuggestedLink[]; picked: boolean; spent?: boolean; failed?: boolean };
 
 /** What is wanted: only the picks already kept, as when a note is opened, or an answer, as when the writer asks. */
 export type Ask = "kept" | "now";
@@ -183,6 +184,8 @@ export async function findSuggestedLinks(
   ]);
   let kept = picked.data ?? [];
   let spent = false;
+  // A model that could be reached has not answered. With none to reach, the database's own search is the whole ask.
+  let failed = reachable;
 
   // An error here is a database without these tables yet, or one that did not answer.
   if (!picked.error && !asked.error) {
@@ -196,6 +199,7 @@ export async function findSuggestedLinks(
         const from = some ?? (await gatherCandidates(supabase, noteId, vaultMax));
         const outcome = from && (await askAndKeep(supabase, noteId, from, some ? "changed" : "all", answerWithin - (Date.now() - started)));
         spent = outcome === "spent";
+        failed = outcome === "failed" || !outcome;
         if (outcome === "kept") {
           const now = await keptPicks();
           if (now.data) return { notes: now.data.map(offered), picked: true };
@@ -209,7 +213,7 @@ export async function findSuggestedLinks(
   }
 
   const { data, error } = await supabase.rpc("suggest_links", { p_note: noteId, p_limit: foundAtOnce });
-  if (error) return kept.length ? { notes: kept.map(offered), picked: false, spent } : null;
+  if (error) return kept.length ? { notes: kept.map(offered), picked: false, spent, failed } : null;
   const more = data.filter((note) => !kept.some((one) => one.id === note.id));
-  return { notes: [...kept, ...more].map(offered), picked: false, spent };
+  return { notes: [...kept, ...more].map(offered), picked: false, spent, failed };
 }

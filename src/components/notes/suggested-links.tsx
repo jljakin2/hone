@@ -195,8 +195,8 @@ export function SuggestedLinks({
     stoodIn.current = answer?.picked === false;
     const notes = undecided(answer?.notes ?? []);
     setFound(notes);
-    // With no answer from the model and nothing found in its place, it is not known that there are none.
-    setState(answer?.picked || notes.length ? "answered" : answer?.spent ? "spent" : "failed");
+    // Finding none is an answer. Only where a model should have answered and did not is it not known that there are none.
+    setState(notes.length ? "answered" : !answer || answer.failed ? "failed" : answer.spent ? "spent" : "answered");
   }, [noteId, rest]);
 
   useEffect(() => {
@@ -375,7 +375,7 @@ export function SuggestedLinks({
               ? "Today’s suggestions are used up. More tomorrow."
               : acted
                 ? "No more suggestions."
-                : `No suggestions for this ${thing}.`}
+                : `Found no notes to suggest for this ${thing}.`}
         </p>
       )}
       {dismissed && (

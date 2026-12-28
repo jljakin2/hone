@@ -340,11 +340,13 @@ export function noteWords(note: NoteText): string {
   return withoutLinks(visible).text;
 }
 
-/** How a note's own words start, for a card or a line in a list: nothing the vault put round them (lib/vault/scaffold.ts). */
-export function noteOpening(note: NoteText): string {
-  const words = wordsOnly(note.body ?? "", { title: note.title ?? "", source: note.source ?? "", shape: note.scaffold });
-  return excerptOf(withoutLinks(words).text);
+/** A note's own words and nothing the vault put round them, its Source section included (lib/vault/scaffold.ts), with links as plain words. */
+export function ownWords(note: NoteText): string {
+  return withoutLinks(wordsOnly(note.body ?? "", { title: note.title ?? "", source: note.source ?? "", shape: note.scaffold })).text;
 }
+
+/** How a note's own words start, for a card or a line in a list. */
+export const noteOpening = (note: NoteText): string => excerptOf(ownWords(note));
 
 /** How each of these notes' own words start, by id, for its card. A note with no words has an empty one. */
 export async function getOpenings(supabase: Client, ids: string[]): Promise<Map<string, string>> {
