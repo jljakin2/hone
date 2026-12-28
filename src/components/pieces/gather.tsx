@@ -13,7 +13,7 @@ import { StoneMap } from "@/components/notes/stone-map";
 import { showStatus } from "@/components/shell/bar-status";
 import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { Rows, type RowItem } from "@/components/shell/row";
-import { showPanel, usePanel } from "@/components/shell/side-panel";
+import { closePanel, showPanel, usePanel } from "@/components/shell/side-panel";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -45,7 +45,7 @@ import type {
 } from "@/lib/pieces/queries";
 
 import { saveInOrder } from "./attempt";
-import { essayPanels } from "./essay-bar";
+import { essayPanels } from "./essay-panels";
 import { FoundPrimitive, moveThroughRows } from "./found-primitive";
 import { gatherHref, noteFromPiece } from "./gathered-notes";
 
@@ -267,7 +267,7 @@ function Finder({
   const tagsId = useId();
   const notesId = useId();
 
-  useEffect(() => () => showPanel(null), []);
+  useEffect(() => () => closePanel(essayPanels.finder), []);
 
   const typed = query.trim();
   useEffect(() => {

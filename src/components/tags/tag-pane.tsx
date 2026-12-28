@@ -2,7 +2,7 @@
 
 import { ArrowLeftIcon, ChevronLeftIcon, EllipsisIcon } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { createContext, use, useEffect, useMemo, useRef, useState } from "react";
 
 import { type NoteRow, NoteRows, type NoteSection } from "@/components/library/note-rows";
@@ -35,6 +35,9 @@ const sort: ListChoice = {
   ],
 };
 
+// An essay written in Hone has steps, not one text to read here: it opens on its own page.
+const isPiece = (row: NoteRow) => row.href.startsWith("/pieces/");
+
 /** What can be done to a tag, as its row in the list beside the pane offers it. */
 export const TagMenuContext = createContext<(id: string) => MenuGroups>(() => []);
 
@@ -64,7 +67,8 @@ export function TagPane({
 }) {
   const reading = useSearchParams().get("note");
   const rows = sections.flatMap((section) => section.items);
-  const row = rows.find((one) => one.id === reading);
+  const row = rows.find((one) => one.id === reading && !isPiece(one));
+  const router = useRouter();
   const [query, setQuery] = useState<ListQuery>({});
   const change = (next: ListQuery) => setQuery((now) => ({ ...now, ...next }));
   const sorted = useMemo(() => sections.map((section) => ({ ...section, items: sortRows(section.items, columns, query, "title") })), [query, sections]);
@@ -132,7 +136,11 @@ export function TagPane({
             now={now}
             tags={tags}
             essays={essays}
-            onOpen={show}
+            onOpen={(id) => {
+              const piece = rows.find((one) => one.id === id && isPiece(one));
+              if (piece) router.push(piece.href);
+              else show(id);
+            }}
             table={{ list: "tagged", columns, hidden, sorting: { path: `/tags/${tag.id}`, query, first: "title" } }}
             onSort={change}
           />

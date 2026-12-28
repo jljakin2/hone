@@ -26,7 +26,7 @@ vi.mock("@/components/shell/bar-status", () => ({
 }));
 
 const { showPanel } = await import("@/components/shell/side-panel");
-const { essayPanels } = await import("./essay-bar");
+const { essayPanels } = await import("./essay-panels");
 const { Gather } = await import("./gather");
 const { gatherHref, noteFromPiece } = await import("./gathered-notes");
 

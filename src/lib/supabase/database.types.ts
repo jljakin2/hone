@@ -654,6 +654,43 @@ export type Database = {
           },
         ];
       };
+      piece_links: {
+        Row: {
+          created_at: string;
+          note_id: string;
+          piece_id: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          note_id: string;
+          piece_id: string;
+          workspace_id: string;
+        };
+        Update: {
+          created_at?: string;
+          note_id?: string;
+          piece_id?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "piece_links_note_id_workspace_id_fkey";
+            columns: ["note_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "notes";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "piece_links_piece_id_workspace_id_fkey";
+            columns: ["piece_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "pieces";
+            referencedColumns: ["id", "workspace_id"];
+          },
+        ];
+      };
       piece_notes: {
         Row: {
           created_at: string;
@@ -743,6 +780,43 @@ export type Database = {
             columns: ["piece_id", "workspace_id"];
             isOneToOne: false;
             referencedRelation: "pieces";
+            referencedColumns: ["id", "workspace_id"];
+          },
+        ];
+      };
+      piece_tags: {
+        Row: {
+          created_at: string;
+          piece_id: string;
+          tag_id: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          piece_id: string;
+          tag_id: string;
+          workspace_id: string;
+        };
+        Update: {
+          created_at?: string;
+          piece_id?: string;
+          tag_id?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "piece_tags_piece_id_workspace_id_fkey";
+            columns: ["piece_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "pieces";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "piece_tags_tag_id_workspace_id_fkey";
+            columns: ["tag_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "tags";
             referencedColumns: ["id", "workspace_id"];
           },
         ];

@@ -24,6 +24,19 @@ export type NoteTags = {
   create: (name: string) => void;
 };
 
+/** Where a change to the tags goes: the note, or an essay written in Hone. */
+export type TagSaves = {
+  add: (id: string, tagId: string) => Promise<TagResult>;
+  remove: (id: string, tagId: string) => Promise<TagResult>;
+  create: (id: string, name: string) => Promise<TagResult>;
+};
+
+const onNote: TagSaves = {
+  add: (id, tagId) => addTag(id, tagId),
+  remove: (id, tagId) => removeTag(id, tagId),
+  create: (id, name) => createTag(id, name),
+};
+
 /**
  * The tags on one note. Each change shows at once and is saved behind it; one
  * that fails undoes only itself. `onChange` hears each change as it is made,
@@ -35,10 +48,12 @@ export function useNoteTags({
   noteTags,
   allTags,
   onChange,
+  saves = onNote,
 }: {
   noteId: string;
   noteTags: Tag[];
   allTags: CountedTag[];
+  saves?: TagSaves;
   onChange?: (name: string, on: boolean) => void;
 }): NoteTags {
   const [tags, setTags] = useState(allTags);
@@ -87,9 +102,9 @@ export function useNoteTags({
         const tag = id === undefined ? undefined : { id, name };
         if (tag) (on ? put : take)(tag);
         if (done) continue;
-        if (!tag) save({ name, on }, createTag(noteId, name), () => {}, made);
-        else if (on) save({ ...tag, on }, addTag(noteId, tag.id), () => take(tag));
-        else save({ ...tag, on }, removeTag(noteId, tag.id), () => put(tag));
+        if (!tag) save({ name, on }, saves.create(noteId, name), () => {}, made);
+        else if (on) save({ ...tag, on }, saves.add(noteId, tag.id), () => take(tag));
+        else save({ ...tag, on }, saves.remove(noteId, tag.id), () => put(tag));
       }
     };
     void Promise.resolve().then(putBack);
@@ -109,7 +124,7 @@ export function useNoteTags({
       put(tag);
       count(tag.id, 1);
       heard.current?.(tag.name, true);
-      save({ ...plain(tag), on: true }, addTag(noteId, tag.id), () => {
+      save({ ...plain(tag), on: true }, saves.add(noteId, tag.id), () => {
         take(tag);
         count(tag.id, -1);
         heard.current?.(tag.name, false);
@@ -119,7 +134,7 @@ export function useNoteTags({
       take(tag);
       count(tag.id, -1);
       heard.current?.(tag.name, false);
-      save({ ...plain(tag), on: false }, removeTag(noteId, tag.id), () => {
+      save({ ...plain(tag), on: false }, saves.remove(noteId, tag.id), () => {
         put(tag);
         count(tag.id, 1);
         heard.current?.(tag.name, true);
@@ -127,7 +142,7 @@ export function useNoteTags({
     },
     create(name) {
       heard.current?.(name, true);
-      save({ name, on: true }, createTag(noteId, name), () => heard.current?.(name, false), made);
+      save({ name, on: true }, saves.create(noteId, name), () => heard.current?.(name, false), made);
     },
   };
 }
@@ -231,7 +246,11 @@ const nothing = () => {};
 
 /** In the panel: every tag, to tick on and off. What is under the title follows, and the other way round. */
 export function TagSection({ noteTags, allTags }: { noteTags: Tag[]; allTags: CountedTag[] }) {
-  const shared = use(SharedContext);
+  return <TagPanel shared={use(SharedContext)} noteTags={noteTags} allTags={allTags} />;
+}
+
+/** The same, for tags that are shown nowhere else on the page. */
+export function TagPanel({ shared, noteTags = [], allTags = [] }: { shared: NoteTags | null; noteTags?: Tag[]; allTags?: CountedTag[] }) {
   const [query, setQuery] = useState("");
   // On none to begin with. The list would go to its first tag as it opens, and scroll the panel down to it.
   const [at, setAt] = useState("none");

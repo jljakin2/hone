@@ -40,6 +40,7 @@ const pieceRow = (piece: PieceSummary, group: string | undefined): RowItem => ({
   title: piece.claim,
   untitled: "No claim yet",
   kind: "Atomic essay",
+  tags: piece.tags,
   cells: { step: piece.doneAt === null ? piece.step : doneIn(group), edited: piece.updatedAt },
 });
 
@@ -98,7 +99,7 @@ export function PieceList({
   const columns = essayColumns(group);
   const rows = (essays: (PieceSummary | FinishedEssay)[]) =>
     sortRows(
-      essays.map((essay) => ("claim" in essay ? pieceRow(essay, group) : { ...finishedRow(essay, group), tags: tagsOf(essay.id) })),
+      essays.map((essay) => ({ ...("claim" in essay ? pieceRow(essay, group) : finishedRow(essay, group)), tags: tagsOf(essay.id) })),
       columns,
       query,
       "title",

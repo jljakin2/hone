@@ -16,6 +16,9 @@ export const say = (message: string, tone?: "error") => {
   if (!tone) setTimeout(() => showStatus((now) => (now?.message === message ? null : now)), 3000);
 };
 
+// An essay written in Hone is kept apart from the notes.
+const isPiece = (row: RowItem) => row.href.startsWith("/pieces/");
+
 const byName = (a: RowTag, b: RowTag) => a.name.localeCompare(b.name);
 
 type Asked = { ids: string[]; how: "one" | "add" | "remove"; title: string };
@@ -37,6 +40,7 @@ export function useRowTags({ rows, tags }: { rows: RowItem[]; tags?: PickedTag[]
   const [read, setRead] = useState<{ tags: PickedTag[] } | null>(null);
   const last = useRef<string | undefined>(undefined);
 
+  const pieces = new Set(rows.filter(isPiece).map((row) => row.id));
   const own = new Map(rows.map((row) => [row.id, row.tags ?? []]));
   const tagsOf = (id: string) => changed.tags.get(id) ?? own.get(id) ?? [];
   const put = (next: Iterable<readonly [string, RowTag[]]>) => setChanged((now) => ({ ...now, tags: new Map([...now.tags, ...next]) }));
@@ -58,6 +62,8 @@ export function useRowTags({ rows, tags }: { rows: RowItem[]; tags?: PickedTag[]
     );
   }
 
+  const split = (ids: string[]) => [ids.filter((id) => !pieces.has(id)), ids.filter((id) => pieces.has(id))] as const;
+
   function change(tag: RowTag, add: boolean) {
     const ids = (asked?.ids ?? []).filter((id) => tagsOf(id).some((one) => one.id === tag.id) !== add);
     if (!ids.length) return;
@@ -67,12 +73,14 @@ export function useRowTags({ rows, tags }: { rows: RowItem[]; tags?: PickedTag[]
       put(before);
       say("That didn't save. Try again.", "error");
     };
-    void (add ? tagNotes(ids, { id: tag.id }) : untagNotes(ids, tag.id)).then((result) => result.error && back(), back);
+    const [notes, essays] = split(ids);
+    void (add ? tagNotes(notes, { id: tag.id }, essays) : untagNotes(notes, tag.id, essays)).then((result) => result.error && back(), back);
   }
 
   function create(name: string) {
     const ids = asked?.ids ?? [];
-    void tagNotes(ids, { name }).then(
+    const [notes, essays] = split(ids);
+    void tagNotes(notes, { name }, essays).then(
       ({ tag, error }) => {
         if (!tag) return say(error ?? "That didn't save. Try again.", "error");
         put(ids.map((id) => [id, [...tagsOf(id).filter((one) => one.id !== tag.id), tag].sort(byName)] as const));

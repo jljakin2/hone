@@ -50,7 +50,7 @@ import {
   cardName,
   itemKey,
 } from "./board-card";
-import { essayPanels } from "./essay-bar";
+import { essayPanels } from "./essay-panels";
 import { OrderEdge } from "./order-edge";
 
 export type PlacedCard = { id: string; item: ArrangeItem; x: number; y: number };
@@ -157,7 +157,8 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
   });
   const [removing, setRemoving] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string>();
-  const beside = usePanel() === essayPanels.order;
+  const panel = usePanel();
+  const beside = panel === essayPanels.order || panel === essayPanels.details;
   const boardRef = useRef<HTMLElement>(null);
 
   // The latest cards, for saves that run after the writer stops moving one.
@@ -402,7 +403,7 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
     frame(1);
     boardRef.current?.setAttribute("data-framed", "");
   });
-  // And again when the order takes its side of the page or gives it back, so no card is left under it.
+  // And again when a panel takes its side of the page or gives it back, so no card is left under it.
   const wasBeside = useRef(beside);
   useEffect(() => {
     if (wasBeside.current === beside) return;
@@ -442,7 +443,7 @@ function ArrangeBoard({ pieceId, items, cards, arrows }: ArrangeProps) {
         ref={boardRef}
         aria-label="Board"
         data-beside={beside || undefined}
-        // The board gives the order its side of the page while it is open, so no card is under it.
+        // The board gives an open panel its side of the page while it is open, so no card is under it.
         className="absolute inset-0 overflow-hidden md:data-beside:end-(--container-details)"
         onDragOver={(event) => {
           if (!event.dataTransfer.types.includes(trayDragType)) return;

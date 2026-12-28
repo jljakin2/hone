@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import type { EssayUsing } from "@/lib/pieces/queries";
 
-/** In the details: the atomic essays that gathered this note, each opening its essay. Nothing while there are none. */
+/** In the details: the atomic essays that gathered this note or are linked to it, each opening its essay. Nothing while there are none. */
 export function UsedIn({ essays }: { essays: EssayUsing[] }) {
   if (!essays.length) return null;
 

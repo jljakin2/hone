@@ -12,18 +12,21 @@ import { type Graph, type GraphItem, pairOf, type Place, type PrimitiveKind } fr
  * written in Hone among them. A capture waits off the graph until it is filed.
  */
 export async function getGraph(supabase: Client): Promise<Graph> {
-  const [notes, noteTags, tags, noteLinks, pieces, pieceNotes, left] = await Promise.all([
+  const [notes, noteTags, tags, noteLinks, pieces, pieceNotes, pieceTags, pieceLinks, left] = await Promise.all([
     everyPage((from, to) => supabase.from("notes").select("id, title, kind, source_type, source_id").eq("in_inbox", false).order("id").range(from, to)),
     everyPage((from, to) => supabase.from("note_tags").select("note_id, tag_id").order("note_id").order("tag_id").range(from, to)),
     everyPage((from, to) => supabase.from("tags").select("id, name").order("id").range(from, to)),
     everyPage((from, to) => supabase.from("note_links").select("note_a, note_b").order("note_a").order("note_b").range(from, to)),
     everyPage((from, to) => supabase.from("pieces").select("id, claim").order("id").range(from, to)),
     everyPage((from, to) => supabase.from("piece_notes").select("piece_id, note_id").order("piece_id").order("note_id").range(from, to)),
+    everyPage((from, to) => supabase.from("piece_tags").select("piece_id, tag_id").order("piece_id").order("tag_id").range(from, to)),
+    everyPage((from, to) => supabase.from("piece_links").select("piece_id, note_id").order("piece_id").order("note_id").range(from, to)),
     readLeftUnlinked(supabase),
   ]);
 
   const tagsOf = new Map<string, string[]>();
   for (const { note_id, tag_id } of noteTags) tagsOf.set(note_id, [...(tagsOf.get(note_id) ?? []), tag_id]);
+  for (const { piece_id, tag_id } of pieceTags) tagsOf.set(piece_id, [...(tagsOf.get(piece_id) ?? []), tag_id]);
 
   const items: GraphItem[] = [
     ...notes.map((note): GraphItem => {
@@ -50,7 +53,7 @@ export async function getGraph(supabase: Client): Promise<Graph> {
         label: kindLabels.atomic_essay,
         title: piece.claim.trim() || "No claim yet",
         sourceId: null,
-        tagIds: [],
+        tagIds: tagsOf.get(piece.id) ?? [],
         href: `/pieces/${piece.id}`,
         piece: true,
         leftUnlinked: false,
@@ -60,7 +63,7 @@ export async function getGraph(supabase: Client): Promise<Graph> {
   return {
     items,
     links: noteLinks.map(({ note_a, note_b }) => pairOf(note_a, note_b)),
-    ties: [...notes.flatMap(({ id, source_id }) => (source_id ? [pairOf(id, source_id)] : [])), ...pieceNotes.map(({ piece_id, note_id }) => pairOf(piece_id, note_id))],
+    ties: [...notes.flatMap(({ id, source_id }) => (source_id ? [pairOf(id, source_id)] : [])), ...[...pieceNotes, ...pieceLinks].map(({ piece_id, note_id }) => pairOf(piece_id, note_id))],
     tags,
   };
 }

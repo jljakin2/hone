@@ -385,6 +385,13 @@
   }
 }
 
+/* An essay's page has its details and, on two steps, a panel of the step's own.
+   Only the one named on the document stands there. */
+html[data-details="essay"] [data-side-panel]:not([data-side-panel="essay"]),
+html[data-details]:not([data-details="essay"]) [data-side-panel="essay"] {
+  display: none;
+}
+
 /* The column beside an open panel, which stands var(--container-details) wide at the page's right
    edge: where the two would meet, the column steps aside by just that much,
    and never past the page's left edge. A phone's panel is a drawer over the page. */

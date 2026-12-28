@@ -107,7 +107,7 @@ export function NoteRows({
     const row = rows.find((one) => one.id === item.id);
     if (!row) return [];
     // Anything filed can be tagged. A capture gets its tags where it is written.
-    const tag: RowAction[] = tags && row.removable ? [{ id: "tag", label: "Add tag…", icon: <TagIcon aria-hidden="true" />, onSelect: () => tagging.open(row) }] : [];
+    const tag: RowAction[] = tags && row.kind !== "Capture" ? [{ id: "tag", label: "Add tag…", icon: <TagIcon aria-hidden="true" />, onSelect: () => tagging.open(row) }] : [];
     if (row.primitive === undefined) return [...(extra?.(row) ?? []), ...tag];
     return [
       ...(extra?.(row) ?? []),

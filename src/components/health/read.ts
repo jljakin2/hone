@@ -128,7 +128,7 @@ export async function readNumbers(): Promise<{ now: Numbers; before: Numbers }> 
 /** Everything that needs attention but the repeats, which need every primitive's words. */
 export const readLists = cache(async () => {
   const supabase = await createClient();
-  const [{ notes, links, primitives }, left, tags, pieces, gathered] = await Promise.all([
+  const [{ notes, links, primitives }, left, tags, pieces, gathered, linked] = await Promise.all([
     readGraph(),
     readLeftUnlinked(supabase),
     listCountedTags(supabase),
@@ -136,10 +136,13 @@ export const readLists = cache(async () => {
     everyPage((from, to) =>
       supabase.from("piece_notes").select("piece_id, note_id").order("piece_id").order("note_id").range(from, to),
     ),
+    everyPage((from, to) =>
+      supabase.from("piece_links").select("piece_id, note_id").order("piece_id").order("note_id").range(from, to),
+    ),
   ]);
   const ties = tiesOf(links);
   const tiedTo = (note: HealthNote) => ties.get(note.id) ?? [];
-  const onePiece = new Set(gathered.flatMap(({ piece_id, note_id }) => (isPrimitive(notes.get(note_id)) ? [piece_id] : [])));
+  const onePiece = new Set([...gathered, ...linked].flatMap(({ piece_id, note_id }) => (isPrimitive(notes.get(note_id)) ? [piece_id] : [])));
 
   const fromSource = new Map<string, HealthNote[]>();
   for (const note of primitives) {
@@ -165,7 +168,11 @@ export const readLists = cache(async () => {
       .sort((a, b) => b.primitives - a.primitives || a.source.title.localeCompare(b.source.title)),
     tagsOnce: once,
     /** What each tag used once is on. */
-    tagOn: Object.fromEntries([...notes.values()].flatMap((note) => note.tags.filter((tag) => isOnce.has(tag.id)).map((tag) => [tag.id, note.title]))),
+    tagOn: Object.fromEntries(
+      [...notes.values(), ...pieces.map(({ claim, tags }) => ({ title: claim.trim() || "No claim yet", tags }))].flatMap(({ title, tags }) =>
+        tags.filter((tag) => isOnce.has(tag.id)).map((tag) => [tag.id, title]),
+      ),
+    ),
     emptyPieces: pieces.filter((piece) => !onePiece.has(piece.id)),
     /** Those kept as notes, which use a primitive by linking to it. */
     emptyEssays: [...notes.values()].filter(

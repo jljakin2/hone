@@ -9,6 +9,7 @@ import {
   PieceCrumb,
   PieceSteps,
 } from "@/components/pieces/screens";
+import { PieceDetails, PieceDetailsPlace } from "@/components/pieces/piece-details";
 import { EssayToasts } from "@/components/pieces/essay-toasts";
 import { Crumb } from "@/components/shell/crumb";
 import { PageBar } from "@/components/shell/page";
@@ -45,6 +46,9 @@ export default function PieceLayout({
         </Suspense>
       </PageBar>
       {children}
+      <Suspense fallback={<PieceDetailsPlace />}>
+        <PieceDetails params={params} />
+      </Suspense>
       <EssayToasts />
     </>
   );

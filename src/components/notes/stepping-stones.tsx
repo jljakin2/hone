@@ -26,11 +26,14 @@ export function SteppingStones({
   stones,
   thing = "primitive",
   bare = false,
+  piece = false,
 }: {
   stones: Stones;
   thing?: Thing;
   /** Inside a section that has its own heading: the map alone, named for a screen reader only. */
   bare?: boolean;
+  /** In the middle is an essay written in Hone, so there is no picking two to start another. */
+  piece?: boolean;
 }) {
   const headingId = useId();
   const statusId = useId();
@@ -91,7 +94,7 @@ export function SteppingStones({
         <h2 id={headingId} className={bare ? "sr-only" : "text-sm font-medium"}>
           Stepping stones
         </h2>
-        {near.length > 0 && !picking && (
+        {near.length > 0 && !picking && !piece && (
           <Button ref={pickButton} variant="muted" size="xs" thumb onClick={() => setPicking(true)}
             // A thumb's height on a phone, without moving the lines around it.
             className={cn("relative", bare && "-ms-2")}
@@ -110,7 +113,7 @@ export function SteppingStones({
             stones={stones}
             label="Map of what is nearby"
             centreLabel={`This ${thing}`}
-            nearLabel={`Linked to this ${thing}`}
+            nearLabel={piece ? "Linked to this atomic essay, or gathered for it" : `Linked to this ${thing}`}
             hrefFor={(id) => `/notes/${id}`}
             pick={pick}
           />
