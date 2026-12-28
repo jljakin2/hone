@@ -18,6 +18,8 @@ export type SuggestedLink = {
   words: string;
   /** Whether `words` stops before the note does. */
   cut: boolean;
+  /** Up to two facts it shares with the open note, from `withSharedFacts`. */
+  shares?: string[];
 };
 
 /**
