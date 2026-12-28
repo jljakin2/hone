@@ -4,6 +4,7 @@ import { EditorView } from "@codemirror/view";
 import { XIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
+import { iconName, KindIcon } from "@/components/shell/icons";
 import { appKeys } from "@/components/command-menu/app-keys";
 import { Keys, withMod } from "@/components/command-menu/keys";
 import { isEditable } from "@/components/inbox/editable";
@@ -293,7 +294,10 @@ export function SidePanel({
         <SheetContent showCloseButton={false}>
           {/* The same head as beside the page: the name and the close on one line. */}
           <div className="flex shrink-0 items-center justify-between gap-step-2 ps-step-4 pe-step-1">
-            <SheetTitle>{title}</SheetTitle>
+            <SheetTitle className="flex items-center gap-step-2">
+              <KindIcon name={iconName(title, "details")} />
+              {title}
+            </SheetTitle>
             <DrawerClose render={<Button variant="ghost" size="icon-tap" aria-label={`Close ${title.toLowerCase()}`} />}>
               <XIcon aria-hidden="true" />
             </DrawerClose>
@@ -327,7 +331,10 @@ export function SidePanel({
     >
       <OpenIfLeftOpen name={name} atFirst={atFirst} />
       <div className="flex h-bar shrink-0 items-center justify-between ps-step-5 pe-step-4">
-        <h2 className="text-ui font-medium text-balance">{title}</h2>
+        <h2 className="flex items-center gap-step-2 text-ui font-medium text-balance">
+          <KindIcon name={iconName(title, "details")} />
+          {title}
+        </h2>
         <Tooltip>
           <TooltipTrigger
             render={

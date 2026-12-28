@@ -600,7 +600,7 @@ function FoundRow({ row, words, onSelect }: { row: Extract<Row, { is: "found" }>
   return (
     <CommandItem value={row.value} onSelect={onSelect} className={line ? "items-start" : one.fact ? "max-md:items-start" : undefined}>
       {/* What it is: its own kind where the fact opens with one. */}
-      <KindIcon name={iconName(one.fact?.split(" · ")[0], iconName(one.kind))} className={line ? "mt-0.5" : one.fact ? "max-md:mt-0.5" : undefined} />
+      <KindIcon name={one.kind === "essay" ? "atomic essay" : iconName(one.fact?.split(" · ")[0], iconName(one.kind))} className={line ? "mt-0.5" : one.fact ? "max-md:mt-0.5" : undefined} />
       <span className="flex min-w-0 flex-1 flex-col">
         {one.title ? (
           <span className="truncate">{strong(one.title, words)}</span>

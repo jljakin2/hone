@@ -1,6 +1,6 @@
 import type { NoteRow } from "@/components/library/note-rows";
 import { noteItem } from "@/components/library/screens";
-import { type DatedNote, listDatedNotes, tagsOf } from "@/lib/notes/queries";
+import { type DatedNote, listDatedNotes, sourceTypesByTitle, tagsOf } from "@/lib/notes/queries";
 import { isKind } from "@/lib/notes/kinds";
 import { noteLabel } from "@/lib/notes/label";
 import { noteOpening, noteTextColumns, noteWords, sourceOnCard } from "@/lib/pieces/queries";
@@ -26,8 +26,10 @@ export async function readMemories(supabase: Client, ids: string[]): Promise<Mem
       return data;
     }),
   );
+  const types = await sourceTypesByTitle(supabase);
   const read = new Map(
     parts.flat().map((note) => {
+      const source = sourceOnCard(note);
       const memory: Memory = {
         ...noteItem({
           id: note.id,
@@ -39,7 +41,7 @@ export async function readMemories(supabase: Client, ids: string[]): Promise<Mem
           updatedAt: note.updated_at,
         }),
         words: noteOpening(note),
-        cells: { source: sourceOnCard(note) },
+        cells: { source, sourceType: source ? types.get(source.toLowerCase()) : undefined },
       };
       return [note.id, memory];
     }),

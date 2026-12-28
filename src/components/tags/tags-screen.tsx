@@ -40,7 +40,7 @@ export async function TagScreen({ params }: { params: Promise<{ id: string }> })
     // Every row here has this tag; those it shows are the others.
     ...noteItem(note, note.sourceType ? sourceTypeLabels[note.sourceType].one : note.source),
     tags: note.tags.filter((one) => one.id !== tag.id),
-    cells: { source: note.source || read?.get(note.id)?.source, kind: noteItem(note).kind, edited: note.updatedAt },
+    cells: { source: note.source || read?.get(note.id)?.source, sourceType: read?.get(note.id)?.sourceType, kind: noteItem(note).kind, edited: note.updatedAt },
     // An essay written in Hone is its claim, which is its title.
     words: note.piece ? null : read ? (read.get(note.id)?.words ?? "") : undefined,
   });

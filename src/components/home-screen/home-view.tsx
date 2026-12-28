@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { KindIcon } from "@/components/shell/icons";
 import { SharedDeletes } from "@/components/library/shared-deletes";
 import { HeldCardsSkeleton } from "@/components/shell/cards-skeleton";
 import { Rows } from "@/components/shell/row";
@@ -32,7 +33,9 @@ function Progress({ periods }: { periods?: Period[] }) {
       <caption className="sr-only">What you did this week, this month and this year, beside the ones before</caption>
       <thead>
         <tr className="text-caption text-muted-foreground">
-          <td className="w-1/4 md:w-2/5" />
+          <td className="w-1/4 pb-step-2 md:w-2/5">
+            <KindIcon name="progress" />
+          </td>
           {periodNames.map(({ id, name }) => (
             <th key={id} scope="col" className="pb-step-2 text-start font-normal">
               {name}

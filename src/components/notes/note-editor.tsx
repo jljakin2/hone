@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
+import { KindIcon } from "@/components/shell/icons";
 import { MarkdownField, type MarkdownFieldHandle } from "@/components/editor/markdown-field";
 import { KeptAside } from "@/components/saving/kept-aside";
 import { vaultImages } from "@/components/editor/vault-images";
@@ -286,6 +287,7 @@ export function NoteEditor({
         {isSource ? (
           // Its folder in the vault says what it is; there is nothing to pick.
           <span className="inline-flex shrink-0 items-center gap-step-2">
+            <KindIcon name={note.sourceType ?? "source"} className="size-3.5" />
             {note.sourceType ? sourceTypeLabels[note.sourceType].one : kindLabels.source}
           </span>
         ) : (

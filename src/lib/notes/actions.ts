@@ -338,10 +338,10 @@ async function findByTitle(supabase: Client, query: string, without: string[]): 
   const leaveOut = `(${without.join(",")})`;
   const pattern = titlePattern(query);
   const [titled, untitled] = await Promise.all([
-    supabase.from("notes").select("id, title").not("id", "in", leaveOut).ilike("title", pattern).order("title").limit(findMax),
+    supabase.from("notes").select("id, title, kind, source_type").not("id", "in", leaveOut).ilike("title", pattern).order("title").limit(findMax),
     supabase
       .from("notes")
-      .select("id, title, body")
+      .select("id, title, body, kind, source_type")
       .not("id", "in", leaveOut)
       .eq("title", "")
       .filter("body", "imatch", firstLineMatching(query))

@@ -56,9 +56,13 @@ export function CardGrid({
                 pane && "lg:top-0",
               )}
             >
-              {section.icon && <KindIcon name={section.icon} className="self-center" />}
-              <span className="truncate">{section.label}</span>
-              <span className="text-caption font-normal text-muted-foreground tabular-nums">{section.items.length.toLocaleString("en-GB")}</span>
+              <span className="flex min-w-0 items-center gap-step-2">
+                {section.icon && <KindIcon name={section.icon} />}
+                <span className="flex min-w-0 items-baseline gap-step-2">
+                  <span className="truncate">{section.label}</span>
+                  <span className="text-caption font-normal text-muted-foreground tabular-nums">{section.items.length.toLocaleString("en-GB")}</span>
+                </span>
+              </span>
             </h2>
           )}
           <ul className={few ? fewCardsClass : cardsClass}>
@@ -120,7 +124,7 @@ function ItemCard({ item, opening, pickable, withoutSource, held }: { item: RowI
         <CardFooter className="flex flex-col gap-step-1">
           {source && (
             <p className="flex items-center gap-step-2">
-              <KindIcon name="source" className="size-3.5" />
+              <KindIcon name={iconName(String(item.cells?.sourceType ?? ""), "source")} className="size-3.5" />
               <span className="truncate">{source}</span>
             </p>
           )}

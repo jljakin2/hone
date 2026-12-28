@@ -268,7 +268,7 @@ export async function PrimitivesList({ searchParams }: { searchParams: SearchPar
   const item = (note: TabledNote): NoteRow => ({
     ...noteItem(note),
     words: read ? (read.get(note.id)?.words ?? "") : undefined,
-    cells: { kind: note.kind && kindLabels[note.kind], source: note.source || read?.get(note.id)?.source, links: note.links, written: note.writtenAt, edited: note.updatedAt },
+    cells: { kind: note.kind && kindLabels[note.kind], source: note.source || read?.get(note.id)?.source, sourceType: read?.get(note.id)?.sourceType, links: note.links, written: note.writtenAt, edited: note.updatedAt },
   });
   const sorted = query.show ? notes : sortPrimitives(notes, query);
   let sections: NoteSection[];

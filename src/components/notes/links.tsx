@@ -4,7 +4,8 @@ import { PlusIcon, UnlinkIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useOptimistic, useState, useTransition } from "react";
 
-import { KindIcon } from "@/components/shell/icons";
+import { kindLabels } from "@/lib/notes/kinds";
+import { iconName, KindIcon } from "@/components/shell/icons";
 import { linkActions, WithMenu } from "@/components/shell/menu";
 import { Button } from "@/components/ui/button";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -31,6 +32,8 @@ const searchDelay = 150;
 
 const ofNote = { find: (id: string, typed: string) => findNotesToLink(id, typed), link: (id: string, other: string, made?: LinkMade) => linkNotes(id, other, false, made), unlink: (id: string, other: string) => unlinkNotes(id, other) };
 const ofPiece = { find: (id: string, typed: string) => findNotesForPiece(id, typed), link: (id: string, other: string, made?: LinkMade) => linkPiece(id, other, made), unlink: (id: string, other: string) => unlinkPiece(id, other) };
+
+const stoneIcon = (note: StoneNote) => iconName(note.sourceType ?? (note.kind && kindLabels[note.kind]));
 
 /**
  * In the details: what this is linked to. Every linked primitive by title,
@@ -144,7 +147,7 @@ export function Links({
                   title={note.title}
                   className="flex min-w-0 flex-1 items-center gap-step-2 rounded-md py-step-2 ps-step-2 pe-9 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-step-3 md:px-step-5"
                 >
-                  <KindIcon name="primitive" />
+                  <KindIcon name={stoneIcon(note)} />
                   <span className="min-w-0 truncate">{note.title}</span>
                 </Link>
                 <Button
@@ -196,7 +199,7 @@ export function Links({
                         setOpen(false);
                       }}
                     >
-                      <KindIcon name="primitive" />
+                      <KindIcon name={stoneIcon(note)} />
                       <span className="min-w-0 flex-1 truncate" title={note.title}>
                         {note.title}
                       </span>

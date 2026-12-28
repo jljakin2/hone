@@ -1,4 +1,5 @@
-import { isKind, type Kind } from "@/lib/notes/kinds";
+import { isKind, kindsOf, type Kind, type SourceType } from "@/lib/notes/kinds";
+import { sourceTypesByTitle } from "@/lib/notes/queries";
 import { excerptOf, noteLabel } from "@/lib/notes/label";
 import { type Tag, type TagRows, tagsOf } from "@/lib/notes/queries";
 import { sourceMax } from "@/lib/notes/note-input";
@@ -181,14 +182,14 @@ export async function getPieceTies(supabase: Client, pieceId: string): Promise<{
     supabase.from("piece_tags").select("tags(id, name)").eq("piece_id", pieceId),
     supabase
       .from("piece_links")
-      .select("created_at, note:notes(id, title, body)")
+      .select("created_at, note:notes(id, title, body, kind, source_type)")
       .eq("piece_id", pieceId)
       .order("created_at", { ascending: false })
-      .overrideTypes<{ note: { id: string; title: string; body: string } | null }[], { merge: false }>(),
+      .overrideTypes<{ note: { id: string; title: string; body: string; kind?: string | null; source_type?: string | null } | null }[], { merge: false }>(),
   ]);
   if (tags.error) throw tags.error;
   if (links.error) throw links.error;
-  return { tags: tagsOf(tags.data), linked: links.data.flatMap(({ note }) => (note ? [{ id: note.id, title: noteLabel(note) }] : [])) };
+  return { tags: tagsOf(tags.data), linked: links.data.flatMap(({ note }) => (note ? [{ id: note.id, title: noteLabel(note), ...kindsOf(note) }] : [])) };
 }
 
 /** The essays that gathered this note or are linked to it, the one last changed first. */
@@ -362,14 +363,21 @@ export function sourceOnCard(note: NoteText): string | null {
 }
 
 /** What the card of a note shows: how its own words start, empty where it has none, and what it is from. */
-export type CardText = { words: string; source: string | null };
+export type CardText = { words: string; source: string | null; sourceType?: SourceType };
 
 /** The cards of these notes, by id. */
 export async function getCards(supabase: Client, ids: string[]): Promise<Map<string, CardText>> {
   // As many as an address holds at a time.
   const some = Array.from({ length: Math.ceil(ids.length / 100) }, (_, at) => ids.slice(at * 100, (at + 1) * 100));
   const read = await Promise.all(some.map((part) => getNoteTexts(supabase, part)));
-  return new Map(read.flat().map((note) => [note.id, { words: noteOpening(note), source: sourceOnCard(note) }]));
+  const cards = read.flat().map((note) => [note.id, { words: noteOpening(note), source: sourceOnCard(note) }] as const);
+  const types = cards.some(([, card]) => card.source) ? await sourceTypesByTitle(supabase) : null;
+  return new Map(
+    cards.map(([id, card]) => {
+      const sourceType = card.source ? types?.get(card.source.toLowerCase()) : undefined;
+      return [id, { ...card, ...(sourceType && { sourceType }) }];
+    }),
+  );
 }
 
 /** The words of these notes, by id, to read beside the page. */
