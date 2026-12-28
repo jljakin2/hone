@@ -1,12 +1,13 @@
 "use client";
 
-import { ChevronRightIcon, LayersIcon, MinusIcon, PlusIcon, ScanIcon, XIcon } from "lucide-react";
+import { ChevronRightIcon, LayersIcon, MinusIcon, PlusIcon, ScanIcon, WaypointsIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Kbd } from "@/components/ui/kbd";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
@@ -31,6 +32,9 @@ const settings: { key: keyof Display; name: string; min: number; max: number }[]
   { key: "line", name: "Line thickness", min: 0.5, max: 2.5 },
   { key: "pull", name: "Pull between linked items", min: 0.4, max: 2.5 },
 ];
+
+/** Whether a dialog or a menu is open over the graph and has the keys. A toast calls itself a dialog, and takes none. */
+export const overGraph = () => document.querySelector('[role="dialog"]:not([data-slot="toast"]), [role="alertdialog"]:not([data-slot="toast"]), [role="menu"]') !== null;
 
 export const panelClass = "pointer-events-auto rounded-xl bg-popover text-popover-foreground shadow-md ring-1 shadow-foreground/5 ring-foreground/10";
 
@@ -153,6 +157,22 @@ export function FilterPill({ name, count, clear, onClear, size }: { name: string
   );
 }
 
+/** While a link is being made by hand: from what, to what, or why not to that, and the way out of it. */
+export function LinkPill({ from, to, refused, onCancel, size }: { from: string; to: string | null; refused: string | null; onCancel: () => void; size: Size }) {
+  return (
+    <div className={cn(panelClass, "flex min-h-10 max-w-120 min-w-0 items-center gap-2 py-1 ps-3 pe-1 text-sm")}>
+      <WaypointsIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      <p className="min-w-0 flex-1 truncate">
+        {refused ?? (to ? `Link to “${to}”` : `Pick what to link to “${from}”`)}
+      </p>
+      <Button size={size} variant="muted" onClick={onCancel} className="shrink-0">
+        Cancel
+        <Kbd className="max-md:hidden">Esc</Kbd>
+      </Button>
+    </div>
+  );
+}
+
 /** Out, how far in the graph is, in, and all of it. The number is written by the graph as it moves. */
 export function ZoomPill({ percent, onZoom, onFit, size }: { percent: React.Ref<HTMLSpanElement>; onZoom: (by: number) => void; onFit: () => void; size: Size }) {
   const icon = size === "tap" ? "icon-tap" : "icon";
@@ -269,6 +289,7 @@ export function ItemCard({
   onEndTrail,
   onTag,
   onFocus,
+  onLink,
   onClose,
   ref,
   className,
@@ -284,6 +305,8 @@ export function ItemCard({
   onEndTrail: () => void;
   onTag: (tag: GraphTag) => void;
   onFocus: () => void;
+  /** Starts a link from it. Not given for an essay written in Hone, which takes what it uses in its Gather step. */
+  onLink?: () => void;
   /** Given where the card floats over the graph, as a phone's sheet does; in the shell's details panel the panel closes itself. */
   onClose?: () => void;
   ref: React.Ref<HTMLElement>;
@@ -415,6 +438,11 @@ export function ItemCard({
         <Button size={size} onClick={onFocus} className="flex-1">
           Focus
         </Button>
+        {onLink && (
+          <Button size={size} variant="outline" onClick={onLink} className="flex-1">
+            Link to…
+          </Button>
+        )}
         <Link href={item.href} className={cn(buttonVariants({ size, variant: "outline" }), "flex-1")}>
           Open
         </Link>

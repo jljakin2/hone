@@ -159,6 +159,12 @@ export function makeSim(items: PlacedItem[], pull: number): Sim & { fresh: boole
   return Object.assign(sim, { fresh, added });
 }
 
+/** The same items with a link more or fewer: each stays where it is, and what was moving moves on. */
+export function carryOn(sim: Sim, was: Sim): Sim {
+  const { x, y, vx, vy, homeX, homeY, hold, moves, loose, alpha, target, grip, gripX, gripY, dropped } = was;
+  return Object.assign(sim, { x, y, vx, vy, homeX, homeY, hold, moves, loose, alpha, target, grip, gripX, gripY, dropped });
+}
+
 export const isWarm = (sim: Sim) => sim.alpha >= cool || sim.target > 0 || sim.grip >= 0;
 
 /** Lets only these nodes move. */

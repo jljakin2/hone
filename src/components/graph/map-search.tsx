@@ -9,7 +9,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { byWeight, type GraphTag, type PlacedItem } from "@/lib/graph/graph";
 import { cn } from "@/lib/utils";
 
-import { panelClass } from "./map-panels";
+import { overGraph, panelClass } from "./map-panels";
 import { ShapeMark } from "./shape";
 
 const most = { tags: 3, items: 7, used: 8 };
@@ -62,7 +62,7 @@ export function MapSearch({ items, tags, onPick, onTag }: { items: PlacedItem[];
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "f" || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      if (isEditable(event.target) || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+      if (isEditable(event.target) || overGraph()) return;
       event.preventDefault();
       input.current?.select();
     };

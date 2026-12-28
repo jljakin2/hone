@@ -15,14 +15,14 @@ export type GraphItem = {
   /** What it is, in the writer's words: "Idea", "Book", "Atomic essay". */
   label: string;
   title: string;
-  /** The source a primitive was taken from, when that source is on the graph. */
+  /** The source it was taken from, whether or not that source is on the graph. */
   sourceId: string | null;
   tagIds: string[];
   href: string;
   /** Written in Hone, so its place hangs off a piece and not a note. */
   piece: boolean;
-  /** Linked to anything at all, a capture still in the inbox included. */
-  linked: boolean;
+  /** The writer has said it is to stay without links (decision 0058). */
+  leftUnlinked: boolean;
 };
 
 export type GraphTag = { id: string; name: string };
@@ -32,9 +32,15 @@ export type GraphLink = readonly [string, string];
 
 export type Graph = {
   items: GraphItem[];
+  /** Made between two notes, one with a capture still in the inbox included. */
   links: GraphLink[];
+  /** What comes of something else: a primitive and its source, an essay written in Hone and what it uses. */
+  ties: GraphLink[];
   tags: GraphTag[];
 };
+
+/** Two ids in the order the database keeps a pair. */
+export const pairOf = (a: string, b: string): GraphLink => (a < b ? [a, b] : [b, a]);
 
 /** The centre of an item on the graph. */
 export type Place = { id: string; x: number; y: number };
@@ -64,6 +70,8 @@ export type PlacedItem = GraphItem & {
   rank: number;
   /** Everything it is linked to on the graph. */
   near: PlacedItem[];
+  /** On the "Not linked yet" list: a primitive with no link but to its own source, and not left so. */
+  unlinked: boolean;
   sources: PlacedItem[];
   primitives: PlacedItem[];
   essays: PlacedItem[];
@@ -73,6 +81,11 @@ export type PlacedItem = GraphItem & {
 export function placeItems(graph: Graph, places: Place[]): PlacedItem[] {
   const at = new Map(places.map((place) => [place.id, place]));
   const placed = new Map<string, PlacedItem>();
+  const partners = new Map<string, string[]>();
+  for (const [a, b] of graph.links) {
+    partners.set(a, [...(partners.get(a) ?? []), b]);
+    partners.set(b, [...(partners.get(b) ?? []), a]);
+  }
   for (const item of graph.items) {
     const place = at.get(item.id);
     placed.set(item.id, {
@@ -84,6 +97,7 @@ export function placeItems(graph: Graph, places: Place[]): PlacedItem[] {
       r: 0,
       rank: 0,
       near: [],
+      unlinked: Boolean(item.kind) && !item.leftUnlinked && !partners.get(item.id)?.some((other) => other !== item.sourceId),
       sources: [],
       primitives: [],
       essays: [],
@@ -93,7 +107,9 @@ export function placeItems(graph: Graph, places: Place[]): PlacedItem[] {
     from.near.push(to);
     (to.shape === "source" ? from.sources : to.shape === "essay" ? from.essays : from.primitives).push(to);
   };
-  for (const [a, b] of graph.links) {
+  // One line for each pair, however many ways the two are tied.
+  const pairs = new Map([...graph.links, ...graph.ties].map((pair) => [pair.join(), pair]));
+  for (const [a, b] of pairs.values()) {
     const [one, other] = [placed.get(a), placed.get(b)];
     if (!one || !other) continue;
     join(one, other);
@@ -148,14 +164,14 @@ export const filters = ["unlinked", "unused", "empty"] as const;
 export type Filter = (typeof filters)[number];
 
 export const filterLabels: Record<Filter, string> = {
-  unlinked: "Linked to nothing",
+  unlinked: "Not linked yet",
   unused: "Not in an atomic essay",
   empty: "Empty sources",
 };
 
 /** Whether an item stays at full strength under a filter. */
 export function passes(filter: Filter, item: PlacedItem): boolean {
-  if (filter === "unlinked") return !item.linked;
+  if (filter === "unlinked") return item.unlinked;
   if (filter === "unused") return item.shape === "primitive" && !item.essays.length;
   return item.shape === "source" && !item.primitives.length;
 }

@@ -52,6 +52,15 @@ Where the graph needs work, under Views (decision 0062). Words and counts, no ch
 - **A row** says after its title what makes it worth a look: what its one link is to, what the tag is on, what it repeats and how. It opens the thing, and its menu is the one that thing has in its own list.
 - **A list with nothing in it** is one quiet sentence under the others, with no heading.
 
+## The graph
+
+Obsidian's graph (decisions 0041 and 0052), and the place to link notes by hand (decision 0061).
+
+- **Not linked yet,** in Layers, keeps the primitives with no links at full strength, named as soon as there is room, and fades the rest. The count beside its name is the one on the page of that name. It is off until chosen, then remembered.
+- **To link two notes,** drag from the small + beside the node pointed at or picked, and let go on the other. The line is dashed after the pointer and whole once it is on a node that will take it. Dragging the node itself only moves it. "Link to…", in a node's menu and its details, does the same without a drag: the next item picked or found is the other end. Escape or Cancel stops it. While a link is being made nothing is faded.
+- **A right click on a line** offers "Remove link". A line to a primitive's source, or to an essay written in Hone, is changed on its own page, and its menu goes there.
+- **Each is undone** from a toast at the foot for eight seconds, or by Cmd or Ctrl+Z. Nothing on the graph moves when a link is made or removed.
+
 ## The note screen
 
 The words first, with what they are tied to beside them on a computer (decision 0060, which overrules the "alone" of 0046).
