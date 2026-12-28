@@ -41,13 +41,14 @@ export async function importFolder(page: Page, notes: number, folder = sampleVau
 /**
  * Opens a note's details, if they are not open already: they stay as the writer left them, and on a
  * wide window they open with the page. That is settled as the page loads, so the button is pressed
- * only once it says they are closed and they are in fact not there.
+ * until it says they are open and they are there.
  */
 export async function openDetails(page: Page) {
   const toggle = page.locator("[data-details-toggle]");
   const details = page.getByRole("complementary", { name: "Details" });
   await expect(async () => {
     if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
     await expect(details).toBeVisible({ timeout: 1000 });
   }).toPass();
   return details;
