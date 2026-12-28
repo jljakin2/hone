@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { isEditable } from "@/components/inbox/editable";
 import { isSaid, offerStatus, showStatus, type Status } from "@/components/shell/bar-status";
 import { currentScope, onScope } from "@/lib/kept-store";
+import { aboutToMove, statusLine } from "@/lib/motion";
 import { deleteNotes, dropNoteImages, restoreNotes, type DeletedNote } from "@/lib/notes/actions";
 
 /** How long the undo of a delete stays offered: long enough to do something else first and then miss the notes. */
@@ -189,6 +190,7 @@ function undo() {
   done.stop.now = true;
   const many = done.ids.length > 1;
   showStatus(many ? { message: "Putting them back…" } : null);
+  aboutToMove();
   showAgain(done, done.ids);
   // The cursor goes to the first row that came back.
   requestAnimationFrame(() =>
@@ -223,6 +225,7 @@ function remove(from: Screen, items: Item[]) {
   const stop = { now: false };
   const next: Gone = { ids, deleted: deleteAll(ids, stop), stop, path: window.location.pathname, from };
   pending = next;
+  aboutToMove({ to: statusLine });
   from.hide(ids);
   offer(saidOf(items));
   whileMoving(next.deleted);

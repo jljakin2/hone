@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createContext, use, useState } from "react";
+import { createContext, use, useLayoutEffect, useRef, useState } from "react";
 
 import { undoFor } from "@/components/tags/undo";
+import { land, lift, onScreen } from "@/lib/motion";
 import { deleteNote } from "@/lib/notes/actions";
 import type { Thing } from "@/lib/notes/kinds";
 
-import { offerNoteUndo } from "./note-delete";
+import { noteBack, offerNoteUndo } from "./note-delete";
 import { noteStore } from "./note-store";
 
 // How long an undo stays offered: as for a tag, eight seconds.
@@ -65,10 +66,17 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
   const router = useRouter();
   const [going, setGoing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const titleField = () => page.current?.querySelector<HTMLTextAreaElement>("textarea[aria-label=Title]");
+  // Back by an undo, on a page drawn afresh or on this one shown again.
+  useLayoutEffect(() => {
+    if (!going) land(noteBack(noteId), titleField());
+  });
 
   function remove(thing: Thing) {
     if (going) return;
     setError(null);
+    const send = lift(titleField());
     setGoing(true);
     // Words still on their way land first, so an undo brings back the latest.
     void noteStore
@@ -84,6 +92,7 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
           setGoing(false);
           router.push(`/notes/${noteId}`);
         });
+        send(() => onScreen("[data-slot=toast]"));
         router.replace(cameFrom(noteId) ?? listOf[thing]);
         focusPageHeading(noteId);
       })
@@ -100,7 +109,7 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
           {error}
         </p>
       )}
-      <div hidden={going} className="flex flex-1 flex-col">
+      <div ref={page} hidden={going} className="flex flex-1 flex-col">
         {children}
       </div>
     </DeleteContext>

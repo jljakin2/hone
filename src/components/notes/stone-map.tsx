@@ -1,11 +1,12 @@
 "use client";
 
 import { CheckIcon } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { linkActions, WithMenu } from "@/components/shell/menu";
 import { Stone } from "@/components/ui/stone";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { arrive, expectedNow } from "@/lib/motion";
 import { type Box, placeStones, type Side, type StoneNote, type Stones } from "@/lib/notes/stones";
 import { cn } from "@/lib/utils";
 
@@ -56,6 +57,24 @@ function centreOnOpen(canvas: HTMLDivElement | null) {
   if (canvas) canvas.scrollLeft = (canvas.scrollWidth - canvas.clientWidth) / 2;
 }
 
+/** The name a note's map is expected under, when a link just made will show on it. */
+export const stonesOf = (noteId: string) => `stones:${noteId}`;
+
+/** A stone just linked, and the lines and stones that come with it, land on the map once the server has sent them. */
+function useNewStones(stones: Stones) {
+  const map = useRef<HTMLDivElement>(null);
+  const known = useRef(new Set<string>());
+  useLayoutEffect(() => {
+    const marks = [...(map.current?.querySelectorAll("[data-stone]") ?? [])];
+    const nameOf = (mark: Element) => mark.getAttribute("data-stone")!;
+    const fresh = marks.filter((mark) => !known.current.has(nameOf(mark)));
+    known.current = new Set(marks.map(nameOf));
+    const due = fresh.length ? expectedNow(stonesOf(stones.centre.id)) : null;
+    if (due) for (const mark of fresh) arrive(mark, due.mode);
+  }, [stones]);
+  return map;
+}
+
 /**
  * The map itself: this note in the middle, the notes linked to it on its two
  * sides, joined to it by solid lines, and the notes one step further out
@@ -73,6 +92,7 @@ function centreOnOpen(canvas: HTMLDivElement | null) {
 export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick = null }: StoneMapProps) {
   const [measured, setMeasured] = useState<Record<string, number>>({});
   const placed = placeStones(stones, measured);
+  const map = useNewStones(stones);
   // Each stone's drawn height, so the map makes room for a title that wraps
   // further than guessed, as one can once the font has loaded.
   const [observer] = useState(() =>
@@ -148,7 +168,7 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
   };
 
   return (
-    <div className="@container rounded-xl border bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] bg-size-[16px_16px]">
+    <div ref={map} className="@container rounded-xl border bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] bg-size-[16px_16px]">
       <div
         ref={centreOnOpen}
         data-stone-canvas
@@ -171,6 +191,7 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
               <path
                 key={`${line.ring}-${line.to}`}
                 data-to={line.to}
+                data-stone={`${line.ring}-${line.to}`}
                 d={line.d}
                 className={line.ring === "near" ? "stroke-foreground/35" : "stroke-foreground/30"}
                 strokeWidth={line.ring === "near" ? 1.25 : 1}
@@ -211,6 +232,7 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
                 key={note.id}
                 ref={measure}
                 data-stone-id={note.id}
+                data-stone={`near-${note.id}`}
                 className={cn("absolute flex", note.side === "left" && "justify-end text-end")}
                 style={at(note.side, note.box)}
               >
@@ -239,6 +261,7 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
                 key={note.id}
                 ref={measure}
                 data-stone-id={note.id}
+                data-stone={`far-${note.id}`}
                 className={cn("absolute flex", note.side === "left" && "justify-end text-end")}
                 style={at(note.side, note.box)}
               >
@@ -254,7 +277,7 @@ export function StoneMap({ stones, label, centreLabel, nearLabel, hrefFor, pick 
           const near = index < stones.near.length;
           const beyond = stones.far.filter((far) => far.from[0] === note.id);
           return (
-            <li key={note.id} className="flex flex-col items-start gap-1.5">
+            <li key={note.id} data-stone={`near-${note.id}`} className="flex flex-col items-start gap-1.5">
               <div className="flex w-full items-center">
                 {stone(note, near ? "near" : "essay", "right", true)}
               </div>

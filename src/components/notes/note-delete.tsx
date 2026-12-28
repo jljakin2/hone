@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { Keys, withMod } from "@/components/command-menu/keys";
 import { undoFor } from "@/components/tags/undo";
 import { createToasts, Toaster, ToastStack } from "@/components/ui/toast";
+import { expectOn } from "@/lib/motion";
 import { dropNoteImages, restoreNote, type DeletedNote } from "@/lib/notes/actions";
 import { capital, type Thing } from "@/lib/notes/kinds";
 import type { NoteFields } from "@/lib/notes/note-save";
@@ -17,6 +18,9 @@ const toasts = createToasts();
 
 /** What went: the note as it was, and any words of it this browser had not managed to save. */
 export type Gone = DeletedNote & { id: string; thing: Thing; unsaved?: NoteFields };
+
+/** The name a note is expected back under, once its delete is undone. */
+export const noteBack = (noteId: string) => `note:${noteId}`;
 
 // The undo on offer, for Mod-Z. One at a time: a newer delete takes its place and stands.
 let offer: { toastId: string; run: () => void } | null = null;
@@ -35,6 +39,7 @@ export function offerNoteUndo(gone: Gone, reopen: () => void) {
   };
   const run = () => {
     undone = true;
+    expectOn(noteBack(gone.id));
     toasts.close(toastId);
     if (offer?.toastId === toastId) offer = null;
     void restoreNote(gone.snapshot).then(

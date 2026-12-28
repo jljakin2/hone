@@ -141,7 +141,7 @@ function Body({
       {sections.map((section) => (
         <TableBody key={section.id}>
           {section.label && (
-            <TableRow variant="still">
+            <TableRow variant="still" data-moves="still">
               <TableHead
                 variant="section"
                 scope="rowgroup"

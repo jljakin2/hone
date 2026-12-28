@@ -8,6 +8,8 @@
    while it was the key that opened or closed it, which does not slide. */
 @custom-variant details-open (&:where(html[data-details] *));
 @custom-variant details-instant (&:where(html[data-details-instant] *));
+/* The last thing used was a key, not a pointer (lib/motion.ts): what it does moves nothing. */
+@custom-variant by-key (&:where(html[data-by-key] *));
 
 @theme inline {
   --color-background: var(--background);
@@ -140,6 +142,15 @@
 }
 
 :root {
+  /* Motion (decision 0065). Whatever shows where a thing went takes --pace.
+     --ease-land is for what arrives or closes up, --ease-travel for what
+     crosses the page. The last two are only for an essay done: the pass being
+     drawn, and how long the moment stays. lib/motion.ts reads them too. */
+  --pace: 200ms;
+  --ease-land: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-travel: cubic-bezier(0.77, 0, 0.175, 1);
+  --pace-pass: 500ms;
+  --pace-moment: 1300ms;
   /* A phone's edges: the notch, the rounded corners and the home indicator.
      All 0 on a computer. What is pinned to an edge pads itself by these. */
   --safe-top: env(safe-area-inset-top, 0px);

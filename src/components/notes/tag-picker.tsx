@@ -9,6 +9,7 @@ import { linkActions, WithMenu } from "@/components/shell/menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useMoves } from "@/lib/motion";
 import type { CountedTag, Tag } from "@/lib/notes/queries";
 
 import { cn } from "@/lib/utils";
@@ -40,6 +41,8 @@ export function TagPicker({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const line = useRef<HTMLDivElement>(null);
+  useMoves(line);
   const chips = useRef<HTMLUListElement>(null);
   const adder = useRef<HTMLButtonElement>(null);
   const errorId = useId();
@@ -54,11 +57,11 @@ export function TagPicker({
   return (
     <div className="flex flex-col gap-1">
       {/* On a phone the chips' rows stand a thumb apart (28px and 16px). */}
-      <div className="flex flex-wrap items-center gap-1.5 max-md:gap-y-4">
+      <div ref={line} className="flex flex-wrap items-center gap-1.5 max-md:gap-y-4">
         {selected.length > 0 && (
           <ul ref={chips} aria-label="Tags" className="contents">
             {selected.map((tag, at) => (
-              <li key={tag.id} className="group/reveal relative flex max-w-full min-w-0 last:me-7.5 max-md:last:me-9.5">
+              <li key={tag.id} data-moves="" className="group/reveal relative flex max-w-full min-w-0 last:me-7.5 max-md:last:me-9.5">
                 <WithMenu
                   label={`More for ${tag.name}`}
                   groups={[
