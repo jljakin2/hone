@@ -93,7 +93,7 @@ export function useNoteTags({
   };
   const take = (tag: Tag) => setSelected((current) => current.filter((one) => one.id !== tag.id));
 
-  // The note's own text is left alone here: its hidden line went with the words it was kept with.
+  // The note's hidden line went with the words it was kept with, so it is touched here only to turn a change that failed again round.
   useEffect(() => {
     let here = true;
     const putBack = () => {
@@ -102,9 +102,13 @@ export function useNoteTags({
         const tag = id === undefined ? undefined : { id, name };
         if (tag) (on ? put : take)(tag);
         if (done) continue;
-        if (!tag) save({ name, on }, saves.create(noteId, name), () => {}, made);
-        else if (on) save({ ...tag, on }, saves.add(noteId, tag.id), () => take(tag));
-        else save({ ...tag, on }, saves.remove(noteId, tag.id), () => put(tag));
+        const back = () => {
+          if (tag) (on ? take : put)(tag);
+          heard.current?.(name, !on);
+        };
+        if (!tag) save({ name, on }, saves.create(noteId, name), back, made);
+        else if (on) save({ ...tag, on }, saves.add(noteId, tag.id), back);
+        else save({ ...tag, on }, saves.remove(noteId, tag.id), back);
       }
     };
     void Promise.resolve().then(putBack);
