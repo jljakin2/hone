@@ -3,6 +3,7 @@
 import { PlusIcon } from "lucide-react";
 import { createContext, use, useEffect, useId, useRef, useState, useTransition } from "react";
 
+import { KindIcon } from "@/components/shell/icons";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command";
 import { addTag, createTag, removeTag, type TagResult } from "@/lib/notes/actions";
 import { tagNameMax } from "@/lib/notes/note-input";
@@ -264,6 +265,7 @@ export function TagPanel({ shared, noteTags = [], allTags = [] }: { shared: Note
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-step-2">
       <h3 id={headingId} className="flex items-baseline gap-step-2 text-ui font-medium">
+        <KindIcon name="tag" className="self-center" />
         Tags
         {note.selected.length > 0 && <span className="font-normal text-muted-foreground tabular-nums">{note.selected.length}</span>}
       </h3>

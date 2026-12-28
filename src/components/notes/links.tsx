@@ -4,6 +4,7 @@ import { PlusIcon, UnlinkIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useOptimistic, useState, useTransition } from "react";
 
+import { KindIcon } from "@/components/shell/icons";
 import { linkActions, WithMenu } from "@/components/shell/menu";
 import { Button } from "@/components/ui/button";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -122,6 +123,7 @@ export function Links({
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <h3 id={headingId} className="flex items-baseline gap-2 text-sm font-medium">
+        <KindIcon name="link" className="self-center" />
         Linked
         {shown.length > 0 && <span className="text-xs font-normal text-muted-foreground tabular-nums">{shown.length}</span>}
       </h3>
@@ -140,9 +142,10 @@ export function Links({
                 <Link
                   href={`/notes/${note.id}`}
                   title={note.title}
-                  className="min-w-0 flex-1 truncate rounded-md py-step-2 ps-step-2 pe-9 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-step-3 md:px-step-5"
+                  className="flex min-w-0 flex-1 items-center gap-step-2 rounded-md py-step-2 ps-step-2 pe-9 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-step-3 md:px-step-5"
                 >
-                  {note.title}
+                  <KindIcon name="primitive" />
+                  <span className="min-w-0 truncate">{note.title}</span>
                 </Link>
                 <Button
                   variant="muted"
@@ -193,6 +196,7 @@ export function Links({
                         setOpen(false);
                       }}
                     >
+                      <KindIcon name="primitive" />
                       <span className="min-w-0 flex-1 truncate" title={note.title}>
                         {note.title}
                       </span>

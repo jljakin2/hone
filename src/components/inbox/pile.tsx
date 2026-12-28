@@ -263,7 +263,7 @@ function InboxView({ children }: { children?: React.ReactNode }) {
   return (
     <Page
       type="list"
-      title="Inbox"
+      title="Inbox" icon="inbox"
       count={arrived ? <Count all={shown.length} /> : undefined}
       list={
         <ListControls

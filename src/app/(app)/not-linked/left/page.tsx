@@ -13,7 +13,7 @@ export default function LeftUnlinkedPage() {
   return (
     <Page
       type="list"
-      title={leftUnlinked.label}
+      title={leftUnlinked.label} icon="not linked"
       views={
         <span className="text-ui">
           <Crumb href={notLinked.href}>{notLinked.label}</Crumb>

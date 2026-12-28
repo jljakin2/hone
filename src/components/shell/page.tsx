@@ -1,3 +1,4 @@
+import { type IconName, KindIcon } from "@/components/shell/icons";
 import { cn } from "@/lib/utils";
 
 import { SidebarToggle } from "@/components/app-frame/sidebar-toggle";
@@ -53,6 +54,7 @@ const listEnd = "md:pe-11 xl:pe-step-5";
 export function PageBar({
   type,
   title,
+  icon,
   views,
   children,
   heading = true,
@@ -63,6 +65,8 @@ export function PageBar({
   type: PageType;
   /** Left out where the page says it itself, as a list does. */
   title?: React.ReactNode;
+  /** The place's own icon, beside its title. */
+  icon?: IconName;
   /** The page's views, as tabs at the bar's start. */
   views?: React.ReactNode;
   /** Search, filters and sort, then one primary action, then the page's menu. */
@@ -123,6 +127,7 @@ export function PageBar({
               spread && "max-md:hidden md:flex-1 md:basis-0 md:overflow-hidden",
             )}
           >
+            {icon && <KindIcon name={icon} className="self-center" />}
             <Title data-page-title="" className={cn("min-w-0 truncate", heading ? "text-title" : "text-ui font-medium")}>
               {title}
             </Title>
@@ -183,7 +188,7 @@ const bodyClass: Record<PageType, string> = {
  * the list holds quiet beside it. Over a list with a pane beside it (`desk`)
  * it is a strip of a set height, which the panes leave room for.
  */
-function PageHead({ title, count, desk, className }: { title: React.ReactNode; count?: React.ReactNode; desk: boolean; className?: string }) {
+function PageHead({ title, icon, count, desk, className }: { icon?: IconName; title: React.ReactNode; count?: React.ReactNode; desk: boolean; className?: string }) {
   return (
     <div
       className={cn(
@@ -193,12 +198,13 @@ function PageHead({ title, count, desk, className }: { title: React.ReactNode; c
         className,
       )}
     >
-      <div className="flex min-w-0 items-baseline gap-step-3">
+      <div className="flex min-w-0 items-baseline gap-step-2">
+        {icon && <KindIcon name={icon} className="self-center" />}
         <h1 data-page-title="" className="min-w-0 text-display text-balance">
           {title}
         </h1>
         {count !== undefined && (
-          <span data-page-count="" className="shrink-0 text-body text-muted-foreground tabular-nums">
+          <span data-page-count="" className="ms-step-1 shrink-0 text-body text-muted-foreground tabular-nums">
             {count}
           </span>
         )}
@@ -230,6 +236,7 @@ export function Page({
   headClassName,
   bar,
   title,
+  icon,
   count,
   ...rest
 }: Omit<React.ComponentProps<typeof PageBar>, "children" | "status"> & {
@@ -246,10 +253,10 @@ export function Page({
   const headed = rest.type === "list" || bar === "list";
   return (
     <>
-      <PageBar {...rest} title={headed ? undefined : title} type={bar ?? rest.type} status={!list}>
+      <PageBar {...rest} title={headed ? undefined : title} icon={headed ? undefined : icon} type={bar ?? rest.type} status={!list}>
         {list ?? controls}
       </PageBar>
-      {headed && <PageHead title={title} count={count} desk={rest.type === "list" && bar === "canvas"} className={headClassName} />}
+      {headed && <PageHead title={title} icon={icon} count={count} desk={rest.type === "list" && bar === "canvas"} className={headClassName} />}
       <PageBody type={rest.type} className={className}>
         {children}
       </PageBody>

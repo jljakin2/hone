@@ -15,7 +15,7 @@ export default function NotLinkedPage() {
       type="list"
       bar="canvas"
       className={unlinkedBody}
-      title={notLinked.label}
+      title={notLinked.label} icon="not linked"
       count={
         <Suspense>
           <NotLinkedCount />

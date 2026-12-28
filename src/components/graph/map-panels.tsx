@@ -4,6 +4,7 @@ import { ChevronRightIcon, LayersIcon, MinusIcon, PlusIcon, ScanIcon, WaypointsI
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
 
+import { iconName, KindIcon } from "@/components/shell/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -103,6 +104,7 @@ export function LayersMenu({
               <label className={rowClass}>
                 <Checkbox checked={!off.has(layer)} onCheckedChange={(checked) => onOff(new Set(checked ? [...off].filter((one) => one !== layer) : [...off, layer]))} />
                 <LayerMark layer={layer} />
+                <KindIcon name={iconName(layer === "essay" ? "atomic essay" : layer)} />
                 <span className="flex-1">{layerLabels[layer]}</span>
                 <span className="text-muted-foreground tabular-nums">{counts.get(layer) ?? 0}</span>
               </label>

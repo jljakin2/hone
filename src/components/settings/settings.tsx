@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useTheme } from "next-themes";
 import { useId, useState, useSyncExternalStore, useTransition } from "react";
 
+import { type IconName, KindIcon } from "@/components/shell/icons";
 import { useMac } from "@/components/command-menu/keys";
 import { keyGroups, RowKeys } from "@/components/command-menu/keys-panel";
 import { ColourChoice, ResetColours } from "@/components/settings/colour-choice";
@@ -22,11 +23,12 @@ const themes = [
 const never = () => () => {};
 
 /** One part of the page: its name, then its rows, each under a hairline. No box. */
-function Section({ title, className, children }: { title: string; className?: string; children: React.ReactNode }) {
+function Section({ title, icon, className, children }: { title: string; icon: IconName; className?: string; children: React.ReactNode }) {
   const id = useId();
   return (
     <section aria-labelledby={id} className={cn("flex flex-col", className)}>
-      <h2 id={id} className="pb-step-2 text-body font-medium">
+      <h2 id={id} className="flex items-center gap-step-2 pb-step-2 text-body font-medium">
+        <KindIcon name={icon} />
         {title}
       </h2>
       {children}
@@ -92,7 +94,7 @@ export function Settings({ email, workspaceName, user }: { email: string; worksp
 
   return (
     <div className="flex flex-col gap-step-7 pb-step-7">
-      <Section title="Account">
+      <Section title="Account" icon="account">
         <Row label="Email" help="The account signed in on this device.">
           <Value>{email}</Value>
         </Row>
@@ -106,7 +108,7 @@ export function Settings({ email, workspaceName, user }: { email: string; worksp
         </Row>
       </Section>
 
-      <Section title="Appearance">
+      <Section title="Appearance" icon="appearance">
         <Row
           label="Theme"
           help="Light, dark, or whichever this device is set to. Kept on this device."
@@ -132,7 +134,7 @@ export function Settings({ email, workspaceName, user }: { email: string; worksp
         </Row>
       </Section>
 
-      <Section title="Graph colours">
+      <Section title="Graph colours" icon="graph colours">
         <Row label="Source" help="A square on the graph.">
           <ColourChoice of="source" label="Source" user={user} />
         </Row>
@@ -147,7 +149,7 @@ export function Settings({ email, workspaceName, user }: { email: string; worksp
         </Row>
       </Section>
 
-      <Section title="Vault">
+      <Section title="Vault" icon="vault">
         <Row
           label="Import a vault"
           help="Bring in a folder of Markdown notes, such as an Obsidian vault, with its tags, links and images."
@@ -167,7 +169,7 @@ export function Settings({ email, workspaceName, user }: { email: string; worksp
       </Section>
 
       {/* A phone has no keys. The keys that work anywhere show; the writing keys are one press away. */}
-      <Section title="Keyboard shortcuts" className="[@media(hover:none)_and_(pointer:coarse)]:hidden">
+      <Section title="Keyboard shortcuts" icon="keyboard shortcuts" className="[@media(hover:none)_and_(pointer:coarse)]:hidden">
         <KeyGroup {...first} />
         <Collapsible open={allKeys} onOpenChange={setAllKeys}>
           <CollapsibleContent>

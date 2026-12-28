@@ -1,20 +1,10 @@
 "use client";
 
-import {
-  BookIcon,
-  ChevronDownIcon,
-  FileTextIcon,
-  GraduationCapIcon,
-  LibraryIcon,
-  PenLineIcon,
-  PlusIcon,
-  PodcastIcon,
-  Trash2Icon,
-  VideoIcon,
-} from "lucide-react";
+import { ChevronDownIcon, LibraryIcon, PenLineIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
 
+import { iconName, icons, KindIcon } from "@/components/shell/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command";
 import { Input } from "@/components/ui/input";
@@ -29,13 +19,13 @@ import { cn } from "@/lib/utils";
 import { Picker } from "./picker";
 
 // The owner's order: where most of his sources are comes first.
-const groups: { type: SourceType | null; label: string; icon: typeof BookIcon }[] = [
-  { type: "book", label: sourceTypeLabels.book.many, icon: BookIcon },
-  { type: "podcast", label: sourceTypeLabels.podcast.many, icon: PodcastIcon },
-  { type: "article", label: sourceTypeLabels.article.many, icon: FileTextIcon },
-  { type: "video", label: sourceTypeLabels.video.many, icon: VideoIcon },
-  { type: "course", label: sourceTypeLabels.course.many, icon: GraduationCapIcon },
-  { type: null, label: "Other sources", icon: LibraryIcon },
+const groups: { type: SourceType | null; label: string; icon: typeof icons.book }[] = [
+  { type: "book", label: sourceTypeLabels.book.many, icon: icons.book },
+  { type: "podcast", label: sourceTypeLabels.podcast.many, icon: icons.podcast },
+  { type: "article", label: sourceTypeLabels.article.many, icon: icons.article },
+  { type: "video", label: sourceTypeLabels.video.many, icon: icons.video },
+  { type: "course", label: sourceTypeLabels.course.many, icon: icons.course },
+  { type: null, label: "Other sources", icon: icons.source },
 ];
 
 const mostShown = 60;
@@ -195,6 +185,7 @@ export function SourcePicker({
     <ChangeButton />
   ) : (
     <Button variant="muted" size="inline" aria-label={`Source: ${source}. Change`} title={source} className="-mx-1.5 min-w-0 shrink justify-start">
+      <KindIcon name="source" className="size-3.5" />
       <Said title={source} where={where} />
       <ChevronDownIcon aria-hidden="true" className="opacity-60" />
     </Button>
@@ -209,6 +200,7 @@ export function SourcePicker({
           title={linked.title}
           className={cn(buttonVariants({ variant: "muted", size: "inline" }), "-mx-1.5 min-w-0 shrink justify-start")}
         >
+          <KindIcon name={iconName(linked.type, "source")} className="me-step-2 size-3.5" />
           <Said title={linked.title} where={where} underlined />
         </Link>
       )}

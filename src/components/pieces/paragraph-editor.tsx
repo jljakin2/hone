@@ -8,7 +8,7 @@ import {
   MarkdownField,
   type MarkdownFieldHandle,
 } from "@/components/editor/markdown-field";
-import { EllipsisIcon } from "lucide-react";
+import { ArrowDownToLineIcon, ArrowUpToLineIcon, EllipsisIcon, SplitIcon } from "lucide-react";
 
 import { offerUndo } from "@/components/tags/undo";
 import { toast } from "@/components/ui/toast";
@@ -350,15 +350,17 @@ export function ParagraphEditor({
                   <DropdownMenuGroup>
                       {canJoinBefore && (
                         <DropdownMenuItem onClick={() => joinWith(index - 1)}>
+                          <ArrowUpToLineIcon aria-hidden="true" />
                           Join with the sentence before
                         </DropdownMenuItem>
                       )}
                       {canJoinNext && (
                         <DropdownMenuItem onClick={() => joinWith(index + 1)}>
+                          <ArrowDownToLineIcon aria-hidden="true" />
                           Join with the sentence after
                         </DropdownMenuItem>
                       )}
-                      {canSplit && <DropdownMenuItem onClick={splitHere}>Split at the cursor</DropdownMenuItem>}
+                      {canSplit && <DropdownMenuItem onClick={splitHere}><SplitIcon aria-hidden="true" />Split at the cursor</DropdownMenuItem>}
                   </DropdownMenuGroup>
                 </DropdownMenuContent>
               </DropdownMenu>

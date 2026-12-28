@@ -238,7 +238,7 @@ function NoteMenu() {
         <DropdownMenuContent align="end" className="w-60">
           <DropdownMenuGroup>
             <DropdownMenuItem onClick={() => toggle("key")}>
-              <PanelRightIcon />
+              <PanelRightIcon aria-hidden="true" />
               {open ? "Hide details" : "Show details"}
               {/* A phone has no such key. */}
               <DropdownMenuShortcut className="max-md:hidden">

@@ -1,10 +1,11 @@
 "use client";
 
-import { PlusIcon, TagIcon, XIcon } from "lucide-react";
+import { PlusIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 
+import { KindIcon } from "@/components/shell/icons";
 import { linkActions, WithMenu } from "@/components/shell/menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -56,13 +57,15 @@ export function TagPicker({
       {/* On a phone the chips' rows stand a thumb apart (28px and 16px). */}
       <div className="flex flex-wrap items-center gap-step-2 max-md:gap-y-4">
         {selected.length > 0 && (
+          <>
+          <KindIcon name="tag" className="size-3.5" />
           <ul ref={chips} aria-label="Tags" className="contents">
             {selected.map((tag, at) => (
               <li key={tag.id} className="group/reveal relative flex max-w-full min-w-0 last:me-8 max-md:last:me-10">
                 <WithMenu
                   label={`More for ${tag.name}`}
                   groups={[
-                    [{ id: "open", label: "Open tag", icon: <TagIcon aria-hidden="true" />, onSelect: () => router.push(`/tags/${tag.id}`) }],
+                    [{ id: "open", label: "Open tag", icon: <KindIcon name="tag" />, onSelect: () => router.push(`/tags/${tag.id}`) }],
                     linkActions(`/tags/${tag.id}`),
                     [
                       {
@@ -108,6 +111,7 @@ export function TagPicker({
               </li>
             ))}
           </ul>
+          </>
         )}
         <Picker
           open={open}

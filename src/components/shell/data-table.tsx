@@ -3,6 +3,7 @@
 import { ArrowDownIcon, ArrowUpIcon, EllipsisIcon } from "lucide-react";
 import Link from "next/link";
 
+import { iconName, KindIcon } from "@/components/shell/icons";
 import { type RowAreaProps, type RowItem, type RowSection, type RowTag, useRowArea } from "@/components/shell/row-area";
 import { type ManyActions, SelectArea, Tick, TickAll, useTicks } from "@/components/shell/select-area";
 import { CardsSkeleton } from "@/components/shell/cards-skeleton";
@@ -178,6 +179,7 @@ function Body({
                 )}
               >
                 <h2 className="flex items-baseline gap-step-2 pb-step-2">
+                  {section.icon && <KindIcon name={section.icon} className="self-center" />}
                   <span className="truncate">{section.label}</span>
                   <span className="text-caption font-normal text-muted-foreground tabular-nums">{section.items.length.toLocaleString("en-GB")}</span>
                 </h2>
@@ -312,6 +314,8 @@ function ItemRow({ item, columns, now, opening, pickable }: { item: RowItem; col
       <TableCell size="item" tone="title" pad={ticked.size ? "ticking" : "none"} style={past(columns, -1)}>
         {pickable && <Tick item={item} className={inMargin} />}
         <span className={cn(reach, "flex min-w-0 items-center gap-step-3 @max-lg:pt-step-2")}>
+          {/* The icon stands on the page's one edge, and the title one slot in from it. */}
+          <KindIcon name={iconName(item.kind)} className="-me-step-1" />
           <Link
             data-row-link=""
             href={item.href}
@@ -323,7 +327,7 @@ function ItemRow({ item, columns, now, opening, pickable }: { item: RowItem; col
           </Link>
           {item.note && <span className="min-w-0 shrink-0 text-caption text-muted-foreground empty:hidden">{item.note}</span>}
         </span>
-        <span className={cn(reach, "flex min-h-4 pb-step-2 text-caption text-muted-foreground tabular-nums @lg:hidden")}>
+        <span className={cn(reach, "flex min-h-4 pb-step-2 ps-step-5 text-caption text-muted-foreground tabular-nums @lg:hidden")}>
           <span className="min-w-0 truncate">{under.words}</span>
           <span suppressHydrationWarning className="shrink-0 whitespace-pre">
             {under.words && under.date ? ` · ${under.date}` : under.date}

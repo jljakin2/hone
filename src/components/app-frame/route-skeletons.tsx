@@ -43,7 +43,7 @@ export function EssaysSkeleton() {
   return (
     <Page
       type="list"
-      title="Atomic Essays"
+      title="Atomic Essays" icon="atomic essay"
       list={
         <ControlsSkeleton display>
           <StartEssay />
@@ -71,7 +71,7 @@ export function TagsSkeleton() {
       type="list"
       bar="canvas"
       className={unlinkedBody}
-      title="Tags"
+      title="Tags" icon="tag"
       list={
         <ControlsSkeleton display>
           <BarAction label="New tag" icon={<PlusIcon aria-hidden="true" />} disabled />
@@ -92,7 +92,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
   {
     path: "/",
     page: (
-      <Page type="list" title="Home" className={homeClass}>
+      <Page type="list" title="Home" icon="home" className={homeClass}>
         <HomeSkeleton />
       </Page>
     ),
@@ -102,7 +102,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     page: (
       <Page
         type="list"
-        title="Inbox"
+        title="Inbox" icon="inbox"
         list={
           <ControlsSkeleton>
             <NewCapture icon={<PlusIcon aria-hidden="true" />} />
@@ -118,7 +118,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     page: (
       <Page
         type="list"
-        title="Sources"
+        title="Sources" icon="source"
         list={
           <ControlsSkeleton display>
             <ImportSources />
@@ -135,7 +135,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
       <CardsFrame list="primitives">
         <Page
           type="list"
-          title="Primitives"
+          title="Primitives" icon="primitive"
           list={
             <ControlsSkeleton display>
               <NewPrimitive />
@@ -153,7 +153,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
   {
     path: "/graph",
     page: (
-      <Page type="canvas" title="Graph">
+      <Page type="canvas" title="Graph" icon="graph">
         <MapSkeleton />
       </Page>
     ),
@@ -161,7 +161,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
   {
     path: notLinked.href,
     page: (
-      <Page type="list" bar="canvas" className={unlinkedBody} title={notLinked.label}>
+      <Page type="list" bar="canvas" className={unlinkedBody} title={notLinked.label} icon="not linked">
         <NotLinkedSkeleton />
       </Page>
     ),
@@ -171,7 +171,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     page: (
       <Page
         type="list"
-        title={leftUnlinked.label}
+        title={leftUnlinked.label} icon="not linked"
         views={
           <span className="text-ui">
             <Crumb href={notLinked.href}>{notLinked.label}</Crumb>
@@ -253,7 +253,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     path: "/settings",
     // The page itself, with the two things only the session knows left blank, and out of reach until they are there.
     page: (
-      <Page type="document" title="Settings">
+      <Page type="document" title="Settings" icon="settings">
         <div inert aria-busy="true">
           <Settings email="" workspaceName="" user="" />
         </div>

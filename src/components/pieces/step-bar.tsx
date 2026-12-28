@@ -4,6 +4,7 @@ import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { Fragment } from "react";
 
+import { iconName, KindIcon } from "@/components/shell/icons";
 import { type Step, stepHref, steps } from "@/lib/pieces/step";
 
 export type { Step };
@@ -30,6 +31,7 @@ export function StepBar({ pieceId, current }: { pieceId?: string; current: Step 
                 <span aria-hidden="true" className="text-xs text-muted-foreground tabular-nums">
                   {i + 1}
                 </span>
+                <KindIcon name={iconName(step)} className="size-3.5 max-md:hidden" />
                 {pieceId ? (
                   <Link
                     href={stepHref(pieceId, step)}

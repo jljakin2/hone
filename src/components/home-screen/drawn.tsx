@@ -63,6 +63,7 @@ export function Drawn({ first, of, ...menu }: { first: Memory[]; of: number } & 
     <Section
       id="home-random"
       title="From your primitives"
+      icon="primitive"
       count={of}
       end={
         of > first.length && (

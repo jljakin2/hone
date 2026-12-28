@@ -30,7 +30,7 @@ export type MenuAction = {
   icon: React.ReactNode;
   /** The key that does it too, shown beside it. The page that passes it binds it. */
   keys?: string;
-  choices?: { value: string; label: string }[];
+  choices?: { value: string; label: string; icon?: React.ReactNode }[];
   /** The choice it is on now, ticked. */
   value?: string;
   /** Said in place of the choices when there are none. */
@@ -158,6 +158,7 @@ function Item({ action, menu }: { action: MenuAction; menu: Menu }) {
             <DropdownMenuRadioGroup value={action.value} onValueChange={choose}>
               {choices.map((choice) => (
                 <DropdownMenuRadioItem key={choice.value} value={choice.value}>
+                  {choice.icon}
                   {choice.label}
                 </DropdownMenuRadioItem>
               ))}
@@ -165,6 +166,7 @@ function Item({ action, menu }: { action: MenuAction; menu: Menu }) {
           ) : (
             choices.map((choice) => (
               <DropdownMenuItem key={choice.value} onClick={() => choose(choice.value)}>
+                {choice.icon}
                 <span className="truncate">{choice.label}</span>
               </DropdownMenuItem>
             ))

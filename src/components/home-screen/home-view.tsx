@@ -133,8 +133,8 @@ export function HomeSkeleton() {
     <div aria-hidden="true" className="contents">
       <YearGridSkeleton />
       <Progress />
-      {["On this day", "From your primitives"].map((title) => (
-        <Section key={title} id={title} title={title}>
+      {([["On this day", "on this day"], ["From your primitives", "primitive"]] as const).map(([title, icon]) => (
+        <Section key={title} id={title} title={title} icon={icon}>
           <HeldCardsSkeleton cards={atFirst} />
         </Section>
       ))}

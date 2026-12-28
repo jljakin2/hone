@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Home · Hone" };
 
 export default function HomePage() {
   return (
-    <Page type="list" title="Home" className={homeClass}>
+    <Page type="list" title="Home" icon="home" className={homeClass}>
       <Suspense fallback={<HomeSkeleton />}>
         <Home />
       </Suspense>

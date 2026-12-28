@@ -1,9 +1,10 @@
 "use client";
 
-import { TagIcon, Trash2Icon } from "lucide-react";
+import { Trash2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, use, useRef, useState } from "react";
 
+import { type IconName, KindIcon } from "@/components/shell/icons";
 import { focusUndo } from "@/components/shell/bar-status";
 import { linkActions, type MenuAction, type MenuGroups, MenuItems, useHold, useMenu } from "@/components/shell/menu";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -42,6 +43,8 @@ export type RowItem = {
 export type RowSection = {
   id: string;
   label?: string;
+  /** Beside the label: the kind or type the group is of. */
+  icon?: IconName;
   items: RowItem[];
   /** In a plain list, shows only the first of its rows, with a way to all of them in its heading: once there are more, or `always` where that is a page to work in. */
   top?: { rows: number; href: string; always?: boolean };
@@ -169,7 +172,7 @@ export function RowArea({
     setAsked({
       item,
       label: tag.name,
-      groups: [[{ id: "open", label: "Open tag", icon: <TagIcon aria-hidden="true" />, onSelect: () => router.push(href) }], linkActions(href)],
+      groups: [[{ id: "open", label: "Open tag", icon: <KindIcon name="tag" />, onSelect: () => router.push(href) }], linkActions(href)],
       button: null,
     });
     menu.setOpen(true);

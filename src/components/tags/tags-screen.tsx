@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 
+import { iconName } from "@/components/shell/icons";
 import type { NoteSection } from "@/components/library/note-rows";
 import { hiddenColumns, inProgress, noteItem, seenAsCards } from "@/components/library/screens";
 import { TagPane } from "@/components/tags/tag-pane";
@@ -44,8 +45,8 @@ export async function TagScreen({ params }: { params: Promise<{ id: string }> })
     words: note.piece ? null : read ? (read.get(note.id)?.words ?? "") : undefined,
   });
   const sections: NoteSection[] = [
-    ...[...kinds, "source" as const].map((kind) => ({ id: kind as string, label: kindPlurals[kind] })),
-    { id: "inbox", label: "In the inbox" },
+    ...[...kinds, "source" as const].map((kind) => ({ id: kind as string, label: kindPlurals[kind], icon: iconName(kind) })),
+    { id: "inbox", label: "In the inbox", icon: "inbox" as const },
   ]
     .map((section) => ({
       ...section,

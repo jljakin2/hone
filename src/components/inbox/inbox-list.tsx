@@ -89,7 +89,7 @@ export function InboxList({
   const sorted = (some: Card[]) => sortRows(some.map(item), inboxColumns, query, "added");
   const sections: RowSection[] = [
     { id: "loose", items: sorted(cards.filter((card) => !card.group)) },
-    ...names.map((group, at) => ({ id: `group-${at}`, label: group, items: sorted(cards.filter((card) => card.group === group)) })),
+    ...names.map((group, at) => ({ id: `group-${at}`, label: group, icon: "inbox" as const, items: sorted(cards.filter((card) => card.group === group)) })),
   ].filter((section) => section.items.length > 0);
 
   return (

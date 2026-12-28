@@ -12,7 +12,7 @@ export default function SourcesPage({ searchParams }: PageProps<"/sources">) {
   return (
     <Page
       type="list"
-      title="Sources"
+      title="Sources" icon="source"
       count={
         <Suspense>
           <SourcesCount searchParams={searchParams} />
