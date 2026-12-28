@@ -7,8 +7,8 @@ import { isSaid, offerStatus, showStatus, type Status } from "@/components/shell
 import { currentScope, onScope } from "@/lib/kept-store";
 import { deleteNotes, dropNoteImages, restoreNotes, type DeletedNote } from "@/lib/notes/actions";
 
-/** How long an undo stays offered, as on a note's own page. */
-const undoFor = 6000;
+/** How long the undo of a delete stays offered: long enough to do something else first and then miss the notes. */
+const undoFor = 30_000;
 
 type Item = { id: string; kind: string };
 
@@ -246,7 +246,7 @@ function remove(from: Screen, items: Item[]) {
 
 /**
  * Deleting notes from a list, one or many: they go from the list at once, the
- * bar says so and offers Undo for six seconds, and Mod-Z presses that Undo,
+ * bar says so and offers Undo for thirty seconds, and Mod-Z presses that Undo,
  * which puts back every one of them. The offer outlives the list being drawn
  * afresh and a reload of the page. Left alone, or on going to another page,
  * the delete stands and the notes' image files go. The list hides and shows

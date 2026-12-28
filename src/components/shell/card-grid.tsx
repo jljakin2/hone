@@ -56,7 +56,8 @@ export function CardGrid({
           )}
           <ul className={cardsClass}>
             {section.items.map((item) => (
-              <li key={item.id} className="grid min-w-0">
+              // A set column, so a long source is cut at the card's edge and never widens it.
+              <li key={item.id} className="grid min-w-0 grid-cols-1">
                 <ItemCard item={item} opening={opening === item.id} pickable={many !== undefined} withoutSource={withoutSource} />
               </li>
             ))}
