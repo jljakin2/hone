@@ -20,7 +20,7 @@ export type NoteSection = Omit<RowSection, "items"> & { items: NoteRow[] };
 
 type PrimitiveKind = (typeof primitiveKinds)[number];
 
-const kindChoices = primitiveKinds.map((kind) => ({ value: kind as string, label: kindLabels[kind], mark: kind }));
+const kindChoices = primitiveKinds.map((kind) => ({ value: kind as string, label: kindLabels[kind] }));
 
 const say = (message: string, tone?: "error") => {
   showStatus({ message, tone });
@@ -41,11 +41,13 @@ export function NoteRows({
   essays,
   beside,
   extra,
+  onOpen,
+  pane,
 }: {
   label: string;
   sections: NoteSection[];
   now: number;
-  /** Every tag the writer has, for a primitive's menu. */
+  /** Every tag the writer has, for a row's menu. */
   tags?: PickedTag[];
   /** The atomic essays in progress, for a primitive's menu. */
   essays?: { id: string; claim: string }[];
@@ -55,6 +57,10 @@ export function NoteRows({
     onOpen?: (id: string) => void;
     onGone: (id: string, gone: boolean) => void;
   };
+  /** Opens a row in place of following its link. */
+  onOpen?: (id: string) => void;
+  /** The list is in a pane that scrolls by itself. */
+  pane?: boolean;
   /** What else the page's rows can do, first in their menu. */
   extra?: (row: NoteRow) => RowAction[];
 }) {
@@ -101,7 +107,10 @@ export function NoteRows({
 
   function actions(item: RowItem): RowAction[] {
     const row = rows.find((one) => one.id === item.id);
-    if (!row || row.primitive === undefined) return [];
+    if (!row) return [];
+    // Anything filed can be tagged. A capture gets its tags where it is written.
+    const tag: RowAction[] = tags && row.removable ? [{ id: "tag", label: "Add tag…", icon: <TagIcon aria-hidden="true" />, onSelect: () => setTagging(row.id) }] : [];
+    if (row.primitive === undefined) return [...(extra?.(row) ?? []), ...tag];
     return [
       ...(extra?.(row) ?? []),
       {
@@ -125,7 +134,7 @@ export function NoteRows({
           });
         },
       },
-      ...(tags ? [{ id: "tag", label: "Add tag…", icon: <TagIcon aria-hidden="true" />, onSelect: () => setTagging(row.id) }] : []),
+      ...tag,
       ...(essays
         ? [
             {
@@ -153,7 +162,7 @@ export function NoteRows({
         .filter((item) => !hidden.has(item.id))
         .map((item) => {
           const kind = changed.kinds.get(item.id);
-          return { ...item, ...(kind ? { mark: kind, kind: kindLabels[kind] } : {}), tags: item.tags && tagsOf(item) };
+          return { ...item, ...(kind ? { kind: kindLabels[kind] } : {}), tags: item.tags && tagsOf(item) };
         }),
     }))
     .filter((section) => section.items.length > 0);
@@ -168,9 +177,10 @@ export function NoteRows({
         now={now}
         onRemove={remove}
         actions={actions}
-        onOpen={beside?.onOpen}
+        onOpen={onOpen ?? beside?.onOpen}
         current={beside?.current}
         narrow={beside !== undefined}
+        pane={pane || beside !== undefined}
       />
       {tags && (
         <TagDialog

@@ -5,7 +5,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import type { PieceSummary } from "@/lib/pieces/queries";
-import { stepHref, steps } from "@/lib/pieces/step";
+import { stepHref } from "@/lib/pieces/step";
 
 import { dayInWords, type Days, measures, type Period, periodsOf } from "./days";
 import { Drawn } from "./drawn";
@@ -14,10 +14,8 @@ import { MemoryCard, MemoryCardSkeleton } from "./memory-card";
 import { Section } from "./section";
 import { YearGrid, YearGridSkeleton } from "./year-grid";
 
-const stepMarks = ["step-1", "step-2", "step-3", "step-4"] as const;
-
-/** Home's parts, down the page. On a phone its words start at the page's edge, with no marks to hang before them. */
-export const homeClass = "gap-step-7 max-md:ps-step-4 max-md:pe-step-4 max-md:pt-step-4 md:pt-step-6";
+/** Home's parts, down the page. */
+export const homeClass = "gap-step-7 max-md:pe-step-4 md:pt-step-6";
 
 const periodNames = [
   { id: "week", name: "This week" },
@@ -135,7 +133,6 @@ export function HomeView({
   piece,
   past,
   drawn,
-  now,
 }: {
   days: Days;
   today: string;
@@ -143,8 +140,6 @@ export function HomeView({
   piece: PieceSummary | undefined;
   past: { exact: boolean; found: Past[] };
   drawn: { first: Memory[]; more: boolean };
-  /** The moment the essay's date is told from. */
-  now: number;
 }) {
   return (
     <>
@@ -153,8 +148,7 @@ export function HomeView({
       {piece && (
         <Rows
           label="Atomic essay in progress"
-          now={now}
-          margin={false}
+          now={0}
           sections={[
             {
               id: "home-essay",
@@ -164,10 +158,8 @@ export function HomeView({
                   href: stepHref(piece.id, piece.step),
                   title: piece.claim,
                   untitled: "No claim yet",
-                  mark: stepMarks[steps.indexOf(piece.step)],
                   kind: "Atomic essay in progress",
                   note: `Continue at ${piece.step}`,
-                  at: piece.updatedAt,
                 },
               ],
             },

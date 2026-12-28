@@ -1,0 +1,144 @@
+"use client";
+
+import { ArrowLeftIcon, ChevronLeftIcon, EllipsisIcon } from "lucide-react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { createContext, use, useEffect, useRef } from "react";
+
+import { type NoteRow, NoteRows, type NoteSection } from "@/components/library/note-rows";
+import { NoteWords } from "@/components/library/note-words";
+import type { PickedTag } from "@/components/library/tag-dialog";
+import { ListEmpty } from "@/components/shell/list-empty";
+import { linkActions, MenuButton, type MenuGroups } from "@/components/shell/menu";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { RowsSkeleton } from "@/components/shell/row";
+import { cn } from "@/lib/utils";
+
+/** What can be done to a tag, as its row in the list beside the pane offers it. */
+export const TagMenuContext = createContext<(id: string) => MenuGroups>(() => []);
+
+const headClass = "flex h-bar shrink-0 items-center gap-step-2 border-b max-lg:-mt-step-4 max-lg:mb-step-4 lg:ps-step-5 lg:pe-step-3";
+const bodyClass = "flex min-h-0 flex-1 flex-col lg:overflow-y-auto lg:overscroll-contain";
+
+/**
+ * What a tag is on, beside the list of tags (decision 0060): everything under
+ * it, by kind. Picking one reads it here, with the way back to the rest and
+ * the way to its own page, so the writer never leaves the tag to look.
+ */
+export function TagPane({
+  tag,
+  sections,
+  now,
+  tags,
+  essays,
+}: {
+  tag: PickedTag;
+  sections: NoteSection[];
+  now: number;
+  tags: PickedTag[];
+  essays: { id: string; claim: string }[];
+}) {
+  const reading = useSearchParams().get("note");
+  const rows = sections.flatMap((section) => section.items);
+  const row = rows.find((one) => one.id === reading);
+  const groups = use(TagMenuContext)(tag.id);
+  const pane = useRef<HTMLDivElement>(null);
+
+  // Next keeps the address and `useSearchParams` in step with these, with nothing read again from the server.
+  const show = (note?: string) => window.history.pushState(null, "", `/tags/${tag.id}${note ? `?note=${note}` : ""}`);
+
+  // The cursor goes into the note, and back to the row it was opened from.
+  const last = useRef<string | null>(null);
+  const open = row?.id ?? null;
+  useEffect(() => {
+    if (open) pane.current?.querySelector<HTMLElement>("[data-back]")?.focus({ preventScroll: true });
+    else if (last.current) pane.current?.querySelector<HTMLElement>(`[data-row="${last.current}"] a[data-row-link]`)?.focus();
+    last.current = open;
+  }, [open]);
+
+  return (
+    <div
+      ref={pane}
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || !row) return;
+        if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+        show();
+      }}
+    >
+      {row ? (
+        <ReadHead tag={tag} row={row} onBack={() => show()} />
+      ) : (
+        <div className={headClass}>
+          <Link href="/tags" aria-label="Back to Tags" className={cn(buttonVariants({ variant: "muted", size: "icon-bar" }), "-ms-step-2 lg:hidden")}>
+            <ChevronLeftIcon aria-hidden="true" strokeWidth={1.5} />
+          </Link>
+          <h2 className="min-w-0 truncate text-title">{tag.name}</h2>
+          <span className="text-ui text-muted-foreground tabular-nums">{rows.length.toLocaleString("en-GB")}</span>
+          <span className="flex-1" />
+          <MenuButton
+            label={`More for ${tag.name}`}
+            groups={groups}
+            trigger={
+              <Button variant="muted" size="icon-bar" aria-label={`More for ${tag.name}`}>
+                <EllipsisIcon aria-hidden="true" strokeWidth={1.5} />
+              </Button>
+            }
+          />
+        </div>
+      )}
+      {row && (
+        <div key={row.id} role="region" aria-label={row.title || "Untitled"} tabIndex={0} className={cn(bodyClass, "outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset")}>
+          <NoteWords row={row} />
+        </div>
+      )}
+      {/* Kept while one of them is read, so an undo on offer stays on offer. */}
+      <div hidden={row !== undefined} className={cn(!row && bodyClass, "lg:px-step-5 lg:pt-step-3 lg:pb-step-6")}>
+        {rows.length ? (
+          <NoteRows label={`Tagged ${tag.name}`} pane sections={sections} now={now} tags={tags} essays={essays} onOpen={show} />
+        ) : (
+          <ListEmpty>Nothing has this tag yet. Add it from a primitive’s own page.</ListEmpty>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ReadHead({ tag, row, onBack }: { tag: PickedTag; row: NoteRow; onBack: () => void }) {
+  return (
+    <div className={headClass}>
+      <Button data-back="" variant="muted" size="bar" className="-ms-step-2 min-w-0 shrink" onClick={onBack}>
+        <ArrowLeftIcon aria-hidden="true" strokeWidth={1.5} />
+        <span className="truncate">{tag.name}</span>
+      </Button>
+      <span className="flex-1" />
+      <Link href={row.href} className={buttonVariants({ variant: "outline", size: "sm" })}>
+        Open
+      </Link>
+      <MenuButton
+        label={`More for ${row.title || "this"}`}
+        groups={[linkActions(row.href)]}
+        trigger={
+          <Button variant="muted" size="icon-bar" aria-label={`More for ${row.title || "this"}`}>
+            <EllipsisIcon aria-hidden="true" strokeWidth={1.5} />
+          </Button>
+        }
+      />
+    </div>
+  );
+}
+
+/** The pane while what is in it is read. */
+export function TagPaneSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className={headClass}>
+        <Skeleton className="h-5 w-32" />
+      </div>
+      <div className={cn(bodyClass, "lg:px-step-5 lg:pt-step-3")}>
+        <RowsSkeleton heading />
+      </div>
+    </div>
+  );
+}

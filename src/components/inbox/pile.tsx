@@ -11,7 +11,6 @@ import { showStatus } from "@/components/shell/bar-status";
 import { BarAction, ListControls, type ListQuery } from "@/components/shell/list-controls";
 import { useDeleteUndo } from "@/components/library/delete-undo";
 import { Count } from "@/components/shell/count";
-import { markOf } from "@/components/shell/mark";
 import { Page } from "@/components/shell/page";
 import type { RowAction, RowItem } from "@/components/shell/row";
 import { kindLabels, kinds } from "@/lib/notes/kinds";
@@ -225,7 +224,7 @@ function InboxView({ children }: { children?: React.ReactNode }) {
       label: "File as",
       icon: <ShapesIcon aria-hidden="true" />,
       takes: true,
-      choices: kinds.map((kind) => ({ value: kind as string, label: kindLabels[kind], mark: markOf({ kind }) })),
+      choices: kinds.map((kind) => ({ value: kind as string, label: kindLabels[kind] })),
       onChoose: (value) => {
         const kind = kinds.find((one) => one === value);
         if (kind) actions.file(item.id, kind, "", () => whenSaved(item.id));

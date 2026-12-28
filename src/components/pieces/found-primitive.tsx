@@ -1,15 +1,13 @@
-import { Mark, markOf } from "@/components/shell/mark";
 import type { FoundNote } from "@/lib/pieces/queries";
 
 /**
  * A primitive in a list to pick from, as the shell's row composes one: its
- * mark, its title, how it starts as quiet words after it, and where it is
+ * title, how it starts as quiet words after it, and where it is
  * from at the far end. A title alone seldom says which note it is.
  */
 export function FoundPrimitive({ note }: { note: FoundNote }) {
   return (
     <>
-      <Mark of={markOf({ kind: note.kind })} />
       <span className="flex min-w-0 flex-1 max-md:flex-col md:items-baseline md:gap-step-2">
         <span className="min-w-0 shrink-0 truncate max-md:max-w-full md:max-w-3/5">{note.title}</span>
         {/* On a phone the second line: how it starts, cut to leave its source whole. */}

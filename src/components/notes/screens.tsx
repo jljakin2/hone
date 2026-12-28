@@ -18,6 +18,7 @@ import { SourceGroup } from "@/components/notes/source-group";
 import { SteppingStones } from "@/components/notes/stepping-stones";
 import { Links } from "@/components/notes/links";
 import { NotePage } from "@/components/notes/note-page";
+import { TagSection } from "@/components/notes/note-tags";
 import { PageSuggestions } from "@/components/notes/page-suggestions";
 import { StepThrough } from "@/components/notes/step-through";
 import { UsedIn } from "@/components/notes/used-in";
@@ -264,13 +265,14 @@ export async function NoteScreen({
 
   const thing = thingOf(note.kind, note.inInbox);
   const arrived = thing === "primitive" && param((await searchParams).from) === notLinked.from;
-  // What the page shows only when asked: what this is tied to. A source's primitives come first, being what a source is for.
+  // Beside the words: what is near this, the writer's tags, then what it is linked to.
   const details = (
     <>
+      {(listed.length > 0 || essays.length > 0) && <SteppingStones key={`stones-${note.id}`} stones={stones} thing={thing} bare />}
+      {/* A capture gets its tags once it is filed. */}
+      {!note.inInbox && <TagSection key={`tags-${note.id}`} noteTags={note.tags} allTags={tags} />}
       {fromSource && <FromSource notes={fromSource} />}
-      <Links key={note.id} noteId={note.id} linked={listed} thing={thing} arrived={arrived}>
-        {(listed.length > 0 || essays.length > 0) && <SteppingStones stones={stones} thing={thing} bare />}
-      </Links>
+      <Links key={note.id} noteId={note.id} linked={listed} thing={thing} arrived={arrived} />
       <UsedIn essays={essays} />
     </>
   );

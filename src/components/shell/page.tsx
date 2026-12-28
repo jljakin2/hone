@@ -110,11 +110,12 @@ export function PageBar({
             spread && "max-md:hidden md:flex-1 md:basis-0 md:overflow-hidden",
           )}
         >
-          <Title data-page-title="" className="min-w-0 truncate text-ui font-medium">
+          {/* The page's own name is the largest thing on it. A crumb to something open, whose name is in the page, is not. */}
+          <Title data-page-title="" className={cn("min-w-0 truncate", heading ? "text-title" : "text-ui font-medium")}>
             {title}
           </Title>
           {count !== undefined && (
-            <span data-page-count="" className="shrink-0 text-caption text-muted-foreground tabular-nums">
+            <span data-page-count="" className="shrink-0 text-ui text-muted-foreground tabular-nums">
               {count}
             </span>
           )}
@@ -156,8 +157,8 @@ export function PageBar({
 }
 
 const bodyClass: Record<PageType, string> = {
-  // A row's words start where the bar's title does; its mark hangs in the margin before them.
-  list: cn(listColumn, wordsInset, "flex flex-1 flex-col pe-step-2 pt-step-2 pb-step-7 md:pe-step-5"),
+  // A row's words start where the bar's title does. A phone's title stands clear of the sidebar's toggle, and its rows at the page's edge.
+  list: cn(listColumn, "flex flex-1 flex-col ps-step-4 pe-step-2 pt-step-4 pb-step-7 md:ps-11 md:pe-step-5 xl:ps-step-5"),
   // The reading column, on the same centre line as a list.
   document: "flex w-full flex-1 flex-col items-center gap-step-5 px-step-4 py-step-5 md:px-step-5 *:w-full *:max-w-document",
   // A canvas fills what the bar leaves and places its own panels.

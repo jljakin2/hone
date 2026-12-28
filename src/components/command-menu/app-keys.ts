@@ -19,6 +19,7 @@ export const appKeys = {
 export const unlinkedKeys = {
   next: { label: "Next primitive", keys: ["J", "↓"] },
   previous: { label: "Previous primitive", keys: ["K", "↑"] },
+  suggest: { label: "Suggest links", keys: ["S"] },
   add: { label: "Add suggestion 1, 2 or 3", keys: ["1", "2", "3"] },
   addAndStay: { label: "Add it and stay on the primitive", keys: ["Shift-1"] },
   dismiss: { label: "Dismiss the first suggestion", keys: ["X"] },

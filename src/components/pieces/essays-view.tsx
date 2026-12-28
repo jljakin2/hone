@@ -9,8 +9,8 @@ import { useDeleteUndo } from "@/components/library/delete-undo";
 import { showStatus } from "@/components/shell/bar-status";
 import { Count } from "@/components/shell/count";
 
-import { BarAction, ClearSearch, type ListChoice, ListControls, type ListQuery, ListViews } from "@/components/shell/list-controls";
-import { ListEmpty } from "@/components/shell/list-empty";
+import { BarAction, ClearSearch, type ListChoice, ListControls, type ListFilter, type ListQuery, ListViews } from "@/components/shell/list-controls";
+import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { Page } from "@/components/shell/page";
 import type { RowAction, RowItem } from "@/components/shell/row";
 import type { FinishedEssay } from "@/lib/notes/queries";
@@ -27,6 +27,34 @@ const views: ListChoice = {
   choices: [
     { value: "list", label: "List" },
     { value: "board", label: "Board" },
+  ],
+};
+
+const group: ListChoice = {
+  key: "group",
+  label: "Group",
+  choices: [
+    { value: "progress", label: "Progress" },
+    { value: "step", label: "Step" },
+    { value: "none", label: "None" },
+  ],
+};
+
+const sort: ListChoice = {
+  key: "sort",
+  label: "Sort",
+  choices: [
+    { value: "title", label: "Title" },
+    { value: "edited", label: "Last edited" },
+  ],
+};
+
+const progress: ListFilter = {
+  key: "progress",
+  label: "Progress",
+  choices: [
+    { value: "going", label: "In progress" },
+    { value: "done", label: "Done" },
   ],
 };
 
@@ -99,8 +127,8 @@ export function EssaysViews({
   const all = pieces.length + kept.length;
   const words = query.q?.toLowerCase().split(/\s+/) ?? [];
   const matches = (title: string) => words.every((word) => title.toLowerCase().includes(word));
-  const shownPieces = pieces.filter((piece) => matches(piece.claim));
-  const shownFinished = kept.filter((essay) => matches(essay.title));
+  const shownPieces = pieces.filter((piece) => matches(piece.claim) && (!query.progress || (query.progress === "done") === (piece.doneAt !== null)));
+  const shownFinished = query.progress === "going" ? [] : kept.filter((essay) => matches(essay.title));
   const shown = shownPieces.length + shownFinished.length;
   const board = query.view === "board" && all > 0 && shown > 0;
 
@@ -113,7 +141,18 @@ export function EssaysViews({
       count={<Count all={all} />}
       views={all > 0 && <ListViews path="/essays" query={query} views={views} onChange={change} />}
       list={
-        <ListControls path="/essays" query={query} search="Search atomic essays" views={views} found={{ shown, all }} onChange={change}>
+        <ListControls
+          path="/essays"
+          query={query}
+          search="Search atomic essays"
+          views={views}
+          filters={[progress]}
+          // The board has its own columns, in the order of the steps.
+          group={board ? undefined : group}
+          sort={board ? undefined : sort}
+          found={{ shown, all }}
+          onChange={change}
+        >
           <StartEssay />
         </ListControls>
       }
@@ -121,13 +160,17 @@ export function EssaysViews({
       {!all ? (
         <NoEssays />
       ) : !shown ? (
-        <ListEmpty action={<ClearSearch />}>
-          Nothing matches “{query.q}”.
-        </ListEmpty>
+        query.q ? (
+          <ListEmpty action={<ClearSearch />}>Nothing matches “{query.q}”.</ListEmpty>
+        ) : (
+          <ListEmpty action={<EmptyAction onClick={() => change({ ...query, progress: undefined })}>Clear filters</EmptyAction>}>
+            No atomic essays are {query.progress === "done" ? "done" : "in progress"}.
+          </ListEmpty>
+        )
       ) : board ? (
         <PieceBoard pieces={shownPieces} finished={shownFinished} />
       ) : (
-        <PieceList pieces={shownPieces} finished={shownFinished} now={now} onRemove={remove} actions={actions} />
+        <PieceList pieces={shownPieces} finished={shownFinished} now={now} group={query.group} sort={query.sort} onRemove={remove} actions={actions} />
       )}
     </Page>
   );

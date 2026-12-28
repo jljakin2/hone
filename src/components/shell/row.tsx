@@ -1,28 +1,14 @@
 "use client";
 
-import { CopyIcon, EllipsisIcon, ExternalLinkIcon, Trash2Icon } from "lucide-react";
+import { EllipsisIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
-import { Keys } from "@/components/command-menu/keys";
-import { focusUndo, showStatus } from "@/components/shell/bar-status";
-import { Mark, type MarkOf } from "@/components/shell/mark";
+import { focusUndo } from "@/components/shell/bar-status";
+import { linkActions, type MenuAction, type MenuGroups, MenuItems, useHold, useMenu } from "@/components/shell/menu";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuLinkItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-} from "@/components/ui/dropdown-menu";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { DropdownMenu, DropdownMenuContent } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { when, whenInFull } from "@/lib/when";
 
@@ -35,8 +21,6 @@ export type RowItem = {
   title: string;
   /** Said quietly in place of a title that is empty. */
   untitled?: string;
-  /** What it is, or how far along, drawn in the margin before its words. Left out where every row is the same thing. */
-  mark?: MarkOf;
   /** What it is, in a word, for a screen reader and for what is said when it is deleted. */
   kind: string;
   /** One quiet fact straight after the title: where it came from, how far along it is. Left out on a phone. */
@@ -44,7 +28,7 @@ export type RowItem = {
   /** Something the writer has to know, such as a save that has not gone through. Shown on a phone too. */
   note?: React.ReactNode;
   tags?: RowTag[];
-  /** When it was last changed. */
+  /** The date the list is in the order of. Given only where it is in the order of one. */
   at?: string;
   /** In a list with no dates, the quiet fact at a row's right end, such as how many things carry a tag. */
   end?: React.ReactNode;
@@ -56,20 +40,8 @@ export type RowItem = {
 
 export type RowSection = { id: string; label?: string; items: RowItem[] };
 
-/** Something a row's menu does besides opening and deleting it. With `choices` it is a choice of one, in a sub-menu. */
-export type RowAction = {
-  id: string;
-  label: string;
-  icon: React.ReactNode;
-  /** The key that does it from the row, shown beside it. The list that passes it binds it. */
-  keys?: string;
-  choices?: { value: string; label: string; mark?: MarkOf }[];
-  /** The choice the row is on now, ticked. */
-  value?: string;
-  /** Said in place of the choices when there are none. */
-  none?: string;
-  onChoose?: (value: string) => void;
-  onSelect?: () => void;
+/** Something a row's menu does besides opening and deleting it. */
+export type RowAction = MenuAction & {
   /** Choosing takes the row from the list, so the cursor goes to the next one. */
   takes?: boolean;
 };
@@ -89,19 +61,15 @@ export function fitTags(tags: RowTag[]): { shown: RowTag[]; more: number } {
   return { shown, more: tags.length - shown.length };
 }
 
-const menuButton = (row: Element | null | undefined) =>
-  [...(row?.querySelectorAll<HTMLElement>("[data-row-menu]") ?? [])].find((button) => button.offsetParent) ?? null;
-
 /**
- * The one list (decision 0045). Each row is a single line, 36px on a computer
- * and 44px under a thumb. Its words start on the x of the page's title, with
- * the mark of what it is hanging in the margin before them; one quiet fact
- * follows the title directly; its tags, only as many as fit whole, sit against
- * the date at the right. The whole row opens it. Up and down move between
- * rows and Enter opens one. A row's actions come up over its date under the
- * pointer or the cursor, and all of them are in its menu, which a right click
- * opens too; on a phone the menu is behind the "…" at the row's end, or a
- * thumb held on the row.
+ * The one list (decisions 0045 and 0060). A section starts with a band that
+ * holds its name and its count, and under it each row is a single quiet line,
+ * 36px on a computer and 44px under a thumb: a title in the page's own
+ * weight, one quiet fact straight after it, and its tags, only as many as fit
+ * whole, at the right. A date shows only where the list is in its order. The
+ * whole row opens it. Up and down move between rows and Enter opens one. A
+ * right click, or a held thumb, opens the row's menu at the pointer; the "…"
+ * at the row's end opens the same one.
  */
 export function Rows({
   label,
@@ -114,14 +82,9 @@ export function Rows({
   opening,
   current,
   narrow = false,
-  margin = true,
-  columns = 1,
+  pane = false,
   className,
 }: {
-  /** How many columns each section runs in, read down one and then the next: for rows that are a name and a number. */
-  columns?: number;
-  /** False for a list inside a document, whose margin on a phone has no room for the marks: there they are left out. */
-  margin?: boolean;
   /** The list's name, for a screen reader. */
   label: string;
   sections: RowSection[];
@@ -131,8 +94,10 @@ export function Rows({
   onOpen?: (id: string) => void;
   /** Deletes a row marked removable. */
   onRemove?: (item: RowItem) => void;
-  /** What removing a row is called and drawn as, where it is not a delete: taking a primitive out of an essay. */
-  /** `plain` when nothing is lost by it, so it does not take the colour of a delete. */
+  /**
+   * What removing a row is called and drawn as, where it is not a delete: taking a primitive out of an essay.
+   * `plain` when nothing is lost by it, so it does not take the colour of a delete.
+   */
   removal?: { label: string; icon: React.ReactNode; plain?: boolean };
   /** What else a row's menu does. */
   actions?: (item: RowItem) => RowAction[];
@@ -140,25 +105,24 @@ export function Rows({
   opening?: string | null;
   /**
    * The row shown beside the list, where the page shows one (null while it shows none).
-   * A click then shows a row there and Enter opens it, and the page moves up and down itself.
+   * With `onOpen` a click then shows a row there and Enter opens it, and the page moves up and down itself.
    */
   current?: string | null;
   /** In a pane on a computer: a row keeps its title and its date there, and drops the rest. */
   narrow?: boolean;
+  /** In a pane that scrolls by itself on a computer, so its bands stop at the pane's top and not under the bar. */
+  pane?: boolean;
   className?: string;
 }) {
   const list = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<{ item: RowItem; anchor: HTMLElement } | null>(null);
-  const [open, setOpen] = useState(false);
-  // A thumb held on a row opens its menu, as a right click does; the lift that follows opens and closes nothing.
-  const hold = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const held = useRef(false);
+  // The row whose menu it is, what the menu holds, and the "…" it opened under. Opened at the pointer it has none.
+  const [asked, setAsked] = useState<{ item: RowItem; groups: MenuGroups; button: HTMLElement | null } | null>(null);
+  const menu = useMenu();
+  const { opened, ...hold } = useHold();
+  // The row under the pointer or the thumb, until its menu opens.
+  const pressed = useRef<RowItem | null>(null);
   // Where the cursor goes when the menu closes, if not back to the row it was opened on.
   const after = useRef<HTMLElement | null>(null);
-  // What a menu item asked for, done when the menu has closed.
-  const then = useRef<(() => void) | null>(null);
-  // Such an item was picked: where the cursor goes next is its own business.
-  const acted = useRef(false);
 
   const links = () => [...(list.current?.querySelectorAll<HTMLAnchorElement>("a[data-row-link]") ?? [])];
   const linkOf = (id: string) => list.current?.querySelector<HTMLAnchorElement>(`[data-row="${id}"] a[data-row-link]`) ?? null;
@@ -167,17 +131,15 @@ export function Rows({
     return sections.flatMap((section) => section.items).find((item) => item.id === id);
   };
 
-  function openMenu(item: RowItem, anchor: HTMLElement) {
+  function openMenu(item: RowItem, button: HTMLElement | null) {
     after.current = null;
-    then.current = null;
-    acted.current = false;
-    setMenu({ item, anchor });
-    setOpen(true);
+    setAsked({ item, groups: groupsFor(item), button });
+    menu.setOpen(true);
   }
 
   function follow(event: React.MouseEvent, id: string) {
     // A new tab or window follows the link as it is.
-    if (current !== undefined && event.detail === 0) return;
+    if (current !== undefined && onOpen && event.detail === 0) return;
     if (!onOpen || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     onOpen(id);
@@ -193,17 +155,6 @@ export function Rows({
     next?.focus();
   }
 
-  // A sheet on a phone closes without saying when it has gone: what a menu item asked for runs then all the same.
-  useEffect(() => {
-    if (open || !then.current) return;
-    const wait = setTimeout(() => {
-      const next = then.current;
-      then.current = null;
-      next?.();
-    }, 250);
-    return () => clearTimeout(wait);
-  }, [open]);
-
   /** The row after this one, for the cursor when an action takes the row from the list. */
   function leave(item: RowItem) {
     const all = links();
@@ -211,430 +162,320 @@ export function Rows({
     after.current = all[at + 1] ?? all[at - 1] ?? null;
   }
 
-  async function copy(item: RowItem) {
-    try {
-      await navigator.clipboard.writeText(new URL(item.href, location.origin).href);
-      showStatus({ message: "Link copied" });
-    } catch {
-      showStatus({ message: "The link could not be copied.", tone: "error" });
-    }
-    setTimeout(() => showStatus(null), 2000);
+  /** All a row's menu holds, for the pointer's and the button's alike. */
+  function groupsFor(item: RowItem): MenuGroups {
+    const own = (actions?.(item) ?? []).map(({ takes, ...action }): MenuAction => {
+      if (!takes) return action;
+      return {
+        ...action,
+        onSelect: action.onSelect && (() => {
+          leave(item);
+          action.onSelect?.();
+          after.current?.focus();
+        }),
+        onChoose: action.onChoose && ((value) => {
+          leave(item);
+          action.onChoose?.(value);
+        }),
+      };
+    });
+    return [
+      own,
+      linkActions(item.href),
+      item.removable && onRemove
+        ? [
+            {
+              id: "remove",
+              label: removal?.label ?? "Delete",
+              icon: removal?.icon ?? <Trash2Icon aria-hidden="true" />,
+              keys: "Mod-⌫",
+              removes: !removal?.plain,
+              onSelect: () => remove(item),
+            },
+          ]
+        : [],
+    ];
   }
 
-  const own = menu ? (actions?.(menu.item) ?? []) : [];
+  const items = asked && <MenuItems groups={asked.groups} menu={menu} />;
+  const menuLabel = `More for ${asked?.item.title || "this"}`;
+  // Back to the row: its words, which every size shows, not a button that only hover does.
+  const finalFocus = () => after.current ?? (asked && linkOf(asked.item.id)) ?? false;
+  const gone = (open: boolean) => {
+    if (!open) menu.settle();
+  };
+
   // A list with no dates keeps no column for them.
   const dated = sections.some((section) =>
     section.items.some((item) => item.at),
   );
 
   return (
-    <div
-      ref={list}
-      className={cn("flex flex-col gap-step-4", className)}
-      onKeyDown={(event) => {
-        const row = (event.target as Element).closest?.("a[data-row-link]");
-        if (!row) return;
-        // After a delete, Tab goes to its Undo.
-        if (event.key === "Tab" && !event.shiftKey && focusUndo()) return event.preventDefault();
-        const all = links();
-        const at = all.indexOf(row as HTMLAnchorElement);
-        const to =
-          current !== undefined
-            ? undefined
-            : event.key === "ArrowDown"
-            ? all[at + 1]
-            : event.key === "ArrowUp"
-              ? all[at - 1]
-              : event.key === "Home"
-                ? all[0]
-                : event.key === "End"
-                  ? all.at(-1)
-                  : undefined;
-        if (to) {
-          event.preventDefault();
-          to.focus();
-          return;
-        }
-        // Up from the first row goes back to the list's search field.
-        if (event.key === "ArrowUp" && at === 0 && current === undefined) {
-          const search = document.querySelector<HTMLElement>("[data-page-bar] input[type=search]:not([hidden])");
-          if (search?.offsetParent) {
-            event.preventDefault();
-            search.focus();
-          }
-          return;
-        }
-        const item = itemOf(row);
-        if (item?.removable && onRemove && modKey(event) && (event.key === "Backspace" || event.key === "Delete")) {
-          event.preventDefault();
-          remove(item);
-        }
-      }}
-      onTouchStart={(event) => {
-        const row = (event.target as Element).closest?.("[data-row]");
-        const item = itemOf(row ?? null);
-        const anchor = menuButton(row);
-        held.current = false;
-        clearTimeout(hold.current);
-        if (!item || !anchor || event.touches.length > 1 || (event.target as Element).closest("button")) return;
-        hold.current = setTimeout(() => {
-          held.current = true;
-          openMenu(item, anchor);
-        }, 450);
-      }}
-      onTouchMove={() => clearTimeout(hold.current)}
-      onTouchEnd={(event) => {
-        clearTimeout(hold.current);
-        // The lift ends the hold and nothing more: without this the browser follows it with a
-        // mouse press and a click where the finger was, which is now the sheet's backdrop.
-        if (held.current && event.cancelable) event.preventDefault();
-      }}
-      onTouchCancel={() => clearTimeout(hold.current)}
-      onClickCapture={(event) => {
-        if (!held.current) return;
-        held.current = false;
-        event.preventDefault();
-        event.stopPropagation();
-      }}
-      onContextMenu={(event) => {
-        const row = (event.target as Element).closest?.("[data-row]");
-        const item = itemOf(row ?? null);
-        const anchor = menuButton(row);
-        if (!item || !anchor) return;
-        event.preventDefault();
-        if (!held.current) openMenu(item, anchor);
-      }}
-    >
-      {sections.map((section) => (
-        <section key={section.id} aria-labelledby={section.label ? `rows-${section.id}` : undefined}>
-          {section.label && (
-            <h2
-              id={`rows-${section.id}`}
-              className="sticky top-under-bar z-10 -ms-8 -me-step-2 flex h-heading items-center gap-step-2 bg-background ps-8 pe-step-2 text-caption font-medium text-muted-foreground"
-            >
-              {section.label}
-              <span className="font-normal tabular-nums">{section.items.length}</span>
-            </h2>
-          )}
-          <ul
-            aria-label={section.label ? undefined : label}
-            aria-labelledby={section.label ? `rows-${section.id}` : undefined}
-            className={cn(columns > 1 && "gap-x-step-5")}
-            style={columns > 1 ? { columnCount: columns } : undefined}
-          >
-            {section.items.map((item) => {
-              const tags = fitTags(item.tags ?? []);
-              const menuOpen = open && menu?.item.id === item.id;
-              // In columns nothing hangs in a margin: the next column is there.
-              const inColumn = columns > 1 && "-ms-step-2 break-inside-avoid ps-step-2";
-              if (item.replace !== undefined) {
-                // The row's own box, drawn as the row the keys are on, with its fact still at its end. What went wrong may hang below it, so nothing is clipped.
-                return (
-                  <li
-                    key={item.id}
-                    data-row={item.id}
-                    className={cn(
-                      "relative -ms-8 flex h-touch items-center gap-step-3 rounded-md bg-accent ps-8 pe-step-2 ring-2 ring-ring/60 ring-inset md:h-row pointer-fine:-me-step-2",
-                      !margin && "max-md:ms-0 max-md:ps-0",
-                      inColumn,
-                    )}
-                  >
-                    {item.replace}
-                    {!dated && item.end !== undefined && (
-                      <span className="shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums">{item.end}</span>
-                    )}
-                  </li>
-                );
+    <>
+      <ContextMenu
+        open={menu.open && asked?.button === null}
+        onOpenChange={(open) => {
+          if (!open) return menu.setOpen(false);
+          if (!pressed.current) return;
+          opened();
+          openMenu(pressed.current, null);
+        }}
+        onOpenChangeComplete={gone}
+      >
+        <ContextMenuTrigger
+          ref={list}
+          className={cn("flex flex-col gap-step-5", className)}
+          onKeyDown={(event) => {
+            const row = (event.target as Element).closest?.("a[data-row-link]");
+            if (!row) return;
+            // After a delete, Tab goes to its Undo.
+            if (event.key === "Tab" && !event.shiftKey && focusUndo()) return event.preventDefault();
+            const all = links();
+            const at = all.indexOf(row as HTMLAnchorElement);
+            const to =
+              current !== undefined && onOpen
+                ? undefined
+                : event.key === "ArrowDown"
+                ? all[at + 1]
+                : event.key === "ArrowUp"
+                  ? all[at - 1]
+                  : event.key === "Home"
+                    ? all[0]
+                    : event.key === "End"
+                      ? all.at(-1)
+                      : undefined;
+            if (to) {
+              event.preventDefault();
+              to.focus();
+              return;
+            }
+            // Up from the first row goes back to the list's search field.
+            if (event.key === "ArrowUp" && at === 0 && !(current !== undefined && onOpen)) {
+              const search = document.querySelector<HTMLElement>("[data-page-bar] input[type=search]:not([hidden])");
+              if (search?.offsetParent) {
+                event.preventDefault();
+                search.focus();
               }
-              return (
-                <li
-                  key={item.id}
-                  data-row={item.id}
-                  data-held={menuOpen || opening === item.id || undefined}
-                  data-current={current === item.id || undefined}
-                  aria-busy={opening === item.id || undefined}
-                  className={cn(
-                    "group/row relative -ms-8 flex h-touch items-center gap-step-3 rounded-md ps-8 [content-visibility:auto]",
-                    !margin && "max-md:ms-0 max-md:ps-0",
-                    inColumn,
-                    " pointer-coarse:[-webkit-touch-callout:none] pointer-coarse:select-none pointer-fine:-me-step-2 pointer-fine:pe-step-2 pointer-fine:hover:bg-accent has-[a:focus-visible]:bg-accent has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/60 has-[a:focus-visible]:ring-inset data-current:bg-accent data-held:bg-accent md:h-row",
-                    // A narrow column gives a title a second line, not a cut.
-                    narrow && "lg:max-[100rem]:h-auto lg:max-[100rem]:min-h-row lg:max-[100rem]:py-step-2",
-                  )}
+              return;
+            }
+            const item = itemOf(row);
+            if (item?.removable && onRemove && modKey(event) && (event.key === "Backspace" || event.key === "Delete")) {
+              event.preventDefault();
+              remove(item);
+            }
+          }}
+          {...hold}
+          onTouchStart={(event) => {
+            hold.onTouchStart();
+            const target = event.target as Element;
+            pressed.current = target.closest("button, input") ? null : (itemOf(target) ?? null);
+            if (!pressed.current) event.preventBaseUIHandler();
+          }}
+          onContextMenu={(event) => {
+            const target = event.target as Element;
+            pressed.current = target.closest("input") ? null : (itemOf(target) ?? null);
+            if (pressed.current) return;
+            // Between the rows, and in a name being typed, the browser's own menu.
+            event.preventBaseUIHandler();
+            event.nativeEvent.stopImmediatePropagation();
+          }}
+        >
+          {sections.map((section) => (
+            <section key={section.id} aria-labelledby={section.label ? `rows-${section.id}` : undefined}>
+              {section.label && (
+                <h2
+                  id={`rows-${section.id}`}
+                  className={cn("sticky top-under-bar z-10 -ms-step-2 bg-background pb-step-1 pointer-fine:-me-step-2", pane && "lg:top-0")}
                 >
-                  {item.mark && <Mark of={item.mark} className={cn("absolute start-step-2", !margin && "max-md:hidden")} />}
-                  <span className="sr-only">{item.kind}:</span>
-                  {/* Stretched over the row, so a click anywhere on it, or Enter, opens it. */}
-                  <Link
-                    data-row-link=""
-                    href={item.href}
-                    aria-current={current === item.id || undefined}
-                    title={item.title || undefined}
-                    onClick={(event) => follow(event, item.id)}
-                    className={cn(
-                      "min-w-0 truncate text-ui font-medium outline-none after:absolute after:inset-0",
-                      narrow && "lg:max-[100rem]:line-clamp-2 lg:max-[100rem]:whitespace-normal",
-                    )}
-                  >
-                    {item.title || <span className="font-normal text-muted-foreground">{item.untitled ?? "Untitled"}</span>}
-                  </Link>
-                  {item.note && <span className="min-w-0 shrink-0 text-caption text-muted-foreground empty:hidden">{item.note}</span>}
-                  {item.meta && (
-                    <span className={cn("min-w-0 shrink-[1000] truncate text-caption text-muted-foreground max-md:hidden", narrow && "lg:hidden")}>
-                      {item.meta}
-                    </span>
-                  )}
-                  <span className="min-w-0 flex-1" />
-                  {tags.shown.length > 0 && !narrow && (
-                    <span className="hidden max-w-72 shrink-0 items-center justify-end gap-step-3 overflow-hidden lg:flex">
-                      {tags.shown.map((tag) => (
-                        <span key={tag.id} className="truncate text-caption text-muted-foreground/75">
-                          {tag.name}
-                        </span>
-                      ))}
-                      {tags.more > 0 && (
-                        <span
-                          title={item.tags!.slice(tags.shown.length).map((tag) => tag.name).join(", ")}
-                          className="relative z-10 shrink-0 text-caption text-muted-foreground/75 tabular-nums"
-                        >
-                          +{tags.more}
-                          <span className="sr-only"> more tags</span>
-                        </span>
-                      )}
-                    </span>
-                  )}
-                  {!dated && item.end !== undefined && (
-                    <span className="shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums pointer-fine:group-focus-within/row:invisible pointer-fine:group-hover/row:invisible pointer-fine:group-data-held/row:invisible">
-                      {item.end}
-                    </span>
-                  )}
-                  {dated && (
-                    <time
-                      dateTime={item.at}
-                      title={item.at ? whenInFull(item.at) : undefined}
-                      suppressHydrationWarning
+                  <span className="flex h-row items-center gap-step-2 rounded-md bg-muted px-step-2 text-ui font-medium">
+                    <span className="truncate">{section.label}</span>
+                    <span className="font-normal text-muted-foreground tabular-nums">{section.items.length.toLocaleString("en-GB")}</span>
+                  </span>
+                </h2>
+              )}
+              <ul
+                aria-label={section.label && section.label !== label ? `${label}: ${section.label}` : label}
+              >
+                {section.items.map((item) => {
+                  const tags = fitTags(item.tags ?? []);
+                  const menuOpen = menu.open && asked?.item.id === item.id;
+                  if (item.replace !== undefined) {
+                    // The row's own box, drawn as the row the keys are on, with its fact still at its end. What went wrong may hang below it, so nothing is clipped.
+                    return (
+                      <li
+                        key={item.id}
+                        data-row={item.id}
+                        className="relative -ms-step-2 flex h-touch items-center gap-step-3 rounded-md bg-accent px-step-2 ring-2 ring-ring/60 ring-inset md:h-row pointer-fine:-me-step-2"
+                      >
+                        {item.replace}
+                        {!dated && item.end !== undefined && (
+                          <span className="shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums">{item.end}</span>
+                        )}
+                      </li>
+                    );
+                  }
+                  return (
+                    <li
+                      key={item.id}
+                      data-row={item.id}
+                      data-held={menuOpen || opening === item.id || undefined}
+                      data-current={current === item.id || undefined}
+                      aria-busy={opening === item.id || undefined}
                       className={cn(
-                        "shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums pointer-fine:group-focus-within/row:invisible pointer-fine:group-hover/row:invisible pointer-fine:group-data-held/row:invisible md:w-20",
-                        // As wide as the two actions that come up over it, and no wider than it has to be.
-                        narrow && "lg:w-auto lg:min-w-14",
+                        "group/row relative -ms-step-2 flex h-touch items-center gap-step-3 rounded-md ps-step-2 [content-visibility:auto]",
+                        "pointer-coarse:select-none pointer-fine:-me-step-2 pointer-fine:pe-step-2 pointer-fine:hover:bg-accent has-[a:focus-visible]:bg-accent has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/60 has-[a:focus-visible]:ring-inset data-current:bg-accent data-held:bg-accent md:h-row",
+                        // A narrow column gives a title a second line, not a cut.
+                        narrow && "lg:max-[100rem]:h-auto lg:max-[100rem]:min-h-row lg:max-[100rem]:py-step-2",
                       )}
                     >
-                      {item.at ? when(item.at, now) : ""}
-                    </time>
-                  )}
-                  {/* Over the date, under a pointer or the cursor. */}
-                  <span className="absolute inset-y-0 end-step-1 z-10 hidden items-center gap-step-1 pointer-fine:group-focus-within/row:flex pointer-fine:group-hover/row:flex pointer-fine:group-data-held/row:flex">
-                    {item.removable && onRemove && (
+                      <span className="sr-only">{item.kind}:</span>
+                      {/* Stretched over the row, so a click anywhere on it, or Enter, opens it. */}
+                      <Link
+                        data-row-link=""
+                        href={item.href}
+                        aria-current={current === item.id || undefined}
+                        title={item.title || undefined}
+                        onClick={(event) => follow(event, item.id)}
+                        className={cn(
+                          "min-w-0 truncate text-ui outline-none after:absolute after:inset-0",
+                          narrow && "lg:max-[100rem]:line-clamp-2 lg:max-[100rem]:whitespace-normal",
+                        )}
+                      >
+                        {item.title || <span className="text-muted-foreground">{item.untitled ?? "Untitled"}</span>}
+                      </Link>
+                      {item.note && <span className="min-w-0 shrink-0 text-caption text-muted-foreground empty:hidden">{item.note}</span>}
+                      {item.meta && (
+                        <span className={cn("min-w-0 shrink-[1000] truncate text-caption text-muted-foreground max-md:hidden", narrow && "lg:hidden")}>
+                          {item.meta}
+                        </span>
+                      )}
+                      <span className="min-w-0 flex-1" />
+                      {tags.shown.length > 0 && !narrow && (
+                        <span className="hidden max-w-72 shrink-0 items-center justify-end gap-step-3 overflow-hidden lg:flex">
+                          {tags.shown.map((tag) => (
+                            <span key={tag.id} className="truncate text-caption text-muted-foreground/75">
+                              {tag.name}
+                            </span>
+                          ))}
+                          {tags.more > 0 && (
+                            <span
+                              title={item.tags!.slice(tags.shown.length).map((tag) => tag.name).join(", ")}
+                              className="relative z-10 shrink-0 text-caption text-muted-foreground/75 tabular-nums"
+                            >
+                              +{tags.more}
+                              <span className="sr-only"> more tags</span>
+                            </span>
+                          )}
+                        </span>
+                      )}
+                      {!dated && item.end !== undefined && (
+                        <span className="shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums pointer-fine:group-focus-within/row:invisible pointer-fine:group-hover/row:invisible pointer-fine:group-data-held/row:invisible">
+                          {item.end}
+                        </span>
+                      )}
+                      {dated && (
+                        <time
+                          dateTime={item.at}
+                          title={item.at ? whenInFull(item.at) : undefined}
+                          suppressHydrationWarning
+                          className={cn(
+                            "shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums pointer-fine:group-focus-within/row:invisible pointer-fine:group-hover/row:invisible pointer-fine:group-data-held/row:invisible md:w-20",
+                            // As wide as the two actions that come up over it, and no wider than it has to be.
+                            narrow && "lg:w-auto lg:min-w-14",
+                          )}
+                        >
+                          {item.at ? when(item.at, now) : ""}
+                        </time>
+                      )}
+                      {/* Over the date, under a pointer or the cursor. */}
+                      <span className="absolute inset-y-0 end-step-1 z-10 hidden items-center gap-step-1 pointer-fine:group-focus-within/row:flex pointer-fine:group-hover/row:flex pointer-fine:group-data-held/row:flex">
+                        {item.removable && onRemove && (
+                          <Button
+                            type="button"
+                            variant="row"
+                            size="icon-sm"
+                            aria-label={`${removal?.label ?? "Delete"} ${item.title || "this"}`}
+                            title={removal?.label ?? "Delete"}
+                            onClick={() => remove(item)}
+                          >
+                            {removal?.icon ?? (
+                              <Trash2Icon aria-hidden="true" strokeWidth={1.5} />
+                            )}
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          variant="row"
+                          size="icon-sm"
+                          aria-label={`More for ${item.title || "this"}`}
+                          aria-haspopup="menu"
+                          aria-expanded={menuOpen}
+                          title="More"
+                          onClick={(event) => openMenu(item, event.currentTarget)}
+                        >
+                          <EllipsisIcon aria-hidden="true" strokeWidth={1.5} />
+                        </Button>
+                      </span>
+                      {/* Where this is what the list is for, a thumb does not have to look for it in the menu. */}
+                      {item.removable && onRemove && removal?.plain && (
+                        <Button
+                          type="button"
+                          variant="quiet"
+                          size="icon-tap"
+                          aria-label={`${removal.label} ${item.title || "this"}`}
+                          className="relative z-10 -ms-step-3 hidden pointer-coarse:inline-flex"
+                          onClick={() => remove(item)}
+                        >
+                          {removal.icon}
+                        </Button>
+                      )}
+                      {/* Under a thumb there is no hover: the way to a row's actions is always there, quiet, a thumb wide. */}
                       <Button
                         type="button"
-                        variant="row"
-                        size="icon-sm"
-                        aria-label={`${removal?.label ?? "Delete"} ${item.title || "this"}`}
-                        title={removal?.label ?? "Delete"}
-                        onClick={() => remove(item)}
+                        variant="quiet"
+                        size="icon-tap"
+                        aria-label={`More for ${item.title || "this"}`}
+                        aria-haspopup="menu"
+                        aria-expanded={menuOpen}
+                        className="relative z-10 -ms-step-3 hidden pointer-coarse:inline-flex"
+                        onClick={(event) => openMenu(item, event.currentTarget)}
                       >
-                        {removal?.icon ?? (
-                          <Trash2Icon aria-hidden="true" strokeWidth={1.5} />
-                        )}
+                        <EllipsisIcon aria-hidden="true" strokeWidth={1.5} />
                       </Button>
-                    )}
-                    <Button
-                      type="button"
-                      data-row-menu=""
-                      variant="row"
-                      size="icon-sm"
-                      aria-label={`More for ${item.title || "this"}`}
-                      aria-haspopup="menu"
-                      aria-expanded={menuOpen}
-                      title="More"
-                      onClick={(event) => openMenu(item, event.currentTarget)}
-                    >
-                      <EllipsisIcon aria-hidden="true" strokeWidth={1.5} />
-                    </Button>
-                  </span>
-                  {/* Where this is what the list is for, a thumb does not have to look for it in the menu. */}
-                  {item.removable && onRemove && removal?.plain && (
-                    <Button
-                      type="button"
-                      variant="quiet"
-                      size="icon-tap"
-                      aria-label={`${removal.label} ${item.title || "this"}`}
-                      className="relative z-10 -ms-step-3 hidden pointer-coarse:inline-flex"
-                      onClick={() => remove(item)}
-                    >
-                      {removal.icon}
-                    </Button>
-                  )}
-                  {/* Under a thumb there is no hover: the way to a row's actions is always there, quiet, a thumb wide. */}
-                  <Button
-                    type="button"
-                    data-row-menu=""
-                    variant="quiet"
-                    size="icon-tap"
-                    aria-label={`More for ${item.title || "this"}`}
-                    aria-haspopup="menu"
-                    aria-expanded={menuOpen}
-                    className="relative z-10 -ms-step-3 hidden pointer-coarse:inline-flex"
-                    onClick={(event) => openMenu(item, event.currentTarget)}
-                  >
-                    <EllipsisIcon aria-hidden="true" strokeWidth={1.5} />
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-
-      {/* One menu for the whole list, opened against the row that asked. */}
-      <DropdownMenu
-        open={open}
-        onOpenChange={setOpen}
-        // However it closed, the cursor ends on a row: the next one after a delete, else the one it was opened on.
-        onOpenChangeComplete={(now) => {
-          if (now || !menu) return;
-          // An action that opens something of its own runs once the menu has gone, so the two do not fight over the cursor.
-          const next = then.current;
-          then.current = null;
-          if (next) return next();
-          if (acted.current) return;
-          const to = after.current ?? linkOf(menu.item.id);
-          if (to?.isConnected) to.focus();
-        }}
-      >
-        {menu && (
-          <DropdownMenuContent
-            anchor={menu.anchor}
-            align="end"
-            aria-label={`More for ${menu.item.title || "this"}`}
-            // Back to the row: its words, which every size shows, not a button that only hover does.
-            finalFocus={() => after.current ?? linkOf(menu.item.id) ?? false}
-          >
-            {own.length > 0 && (
-              <>
-                <DropdownMenuGroup>
-                  {own.map((action) =>
-                    action.choices ? (
-                      <DropdownMenuSub key={action.id}>
-                        <DropdownMenuSubTrigger>
-                          {action.icon}
-                          {action.label}
-                        </DropdownMenuSubTrigger>
-                        <DropdownMenuSubContent>
-                          <DropdownMenuGroup>
-                            <DropdownMenuLabel>{action.label}</DropdownMenuLabel>
-                            {!action.choices.length ? (
-                              <DropdownMenuItem disabled>{action.none}</DropdownMenuItem>
-                            ) : action.value !== undefined ? (
-                              <DropdownMenuRadioGroup
-                                value={action.value}
-                                onValueChange={(value: string) => {
-                                  setOpen(false);
-                                  action.onChoose?.(value);
-                                }}
-                              >
-                                {action.choices.map((choice) => (
-                                  <DropdownMenuRadioItem key={choice.value} value={choice.value}>
-                                    {choice.mark && <Mark of={choice.mark} />}
-                                    {choice.label}
-                                  </DropdownMenuRadioItem>
-                                ))}
-                              </DropdownMenuRadioGroup>
-                            ) : (
-                              action.choices.map((choice) => (
-                                <DropdownMenuItem
-                                  key={choice.value}
-                                  onClick={() => {
-                                    if (action.takes) leave(menu.item);
-                                    setOpen(false);
-                                    action.onChoose?.(choice.value);
-                                  }}
-                                >
-                                  {choice.mark && <Mark of={choice.mark} />}
-                                  <span className="truncate">{choice.label}</span>
-                                </DropdownMenuItem>
-                              ))
-                            )}
-                          </DropdownMenuGroup>
-                        </DropdownMenuSubContent>
-                      </DropdownMenuSub>
-                    ) : (
-                      <DropdownMenuItem
-                        key={action.id}
-                        onClick={() => {
-                          if (action.takes) leave(menu.item);
-                          then.current = action.onSelect ?? null;
-                          acted.current = true;
-                          setOpen(false);
-                        }}
-                      >
-                        {action.icon}
-                        {action.label}
-                        {action.keys && (
-                          <DropdownMenuShortcut>
-                            <Keys keys={action.keys} joined />
-                          </DropdownMenuShortcut>
-                        )}
-                      </DropdownMenuItem>
-                    ),
-                  )}
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <DropdownMenuGroup>
-              <DropdownMenuLinkItem render={<a href={menu.item.href} target="_blank" rel="noreferrer" />}>
-                <ExternalLinkIcon aria-hidden="true" />
-                Open in a new tab
-              </DropdownMenuLinkItem>
-              <DropdownMenuItem onClick={() => void copy(menu.item)}>
-                <CopyIcon aria-hidden="true" />
-                Copy link
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            {menu.item.removable && onRemove && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant={removal?.plain ? "default" : "destructive"}
-                  onClick={() => remove(menu.item)}
-                >
-                  {removal?.icon ?? <Trash2Icon aria-hidden="true" />}
-                  {removal?.label ?? "Delete"}
-                  <DropdownMenuShortcut>
-                    <Keys keys="Mod-⌫" joined />
-                  </DropdownMenuShortcut>
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </ContextMenuTrigger>
+        <ContextMenuContent aria-label={menuLabel} finalFocus={finalFocus}>
+          {items}
+        </ContextMenuContent>
+      </ContextMenu>
+      {/* The same menu, under the "…" that was pressed. Beside the other and not in it: see context-menu.tsx. */}
+      <DropdownMenu open={menu.open && Boolean(asked?.button)} onOpenChange={menu.setOpen} onOpenChangeComplete={gone}>
+        <DropdownMenuContent anchor={asked?.button} align="end" aria-label={menuLabel} finalFocus={finalFocus}>
+          {items}
+        </DropdownMenuContent>
       </DropdownMenu>
-    </div>
+    </>
   );
 }
 
-/** A list's place while it loads: rows of the height and shape they will have, held still. */
+/** A list's place while it loads: rows of the height and shape they will have, held still. `heading` is for a list in groups. */
 export function RowsSkeleton({ rows = 14, heading = false }: { rows?: number; heading?: boolean }) {
   const widths = ["w-2/5", "w-1/2", "w-1/3", "w-3/5", "w-2/5", "w-1/4", "w-1/2"];
   return (
     <div aria-hidden="true">
       {heading && (
-        <div className="flex h-heading items-center">
-          <div className="h-3 w-20 rounded-md bg-muted" />
+        <div className="-ms-step-2 pb-step-1 pointer-fine:-me-step-2">
+          <div className="flex h-row items-center rounded-md bg-muted" />
         </div>
       )}
       {Array.from({ length: rows }, (_, row) => (
-        <div key={row} className="relative flex h-touch items-center gap-step-3 md:h-row">
-          <div className="absolute -start-step-5 flex size-mark items-center justify-center">
-            <div className="size-2 rounded-full bg-muted" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className={cn("h-3.5 rounded-md bg-muted", widths[row % widths.length])} />
-          </div>
-          <div className="flex w-20 shrink-0 justify-end">
-            <div className="h-3 w-8 rounded-md bg-muted" />
-          </div>
+        <div key={row} className="flex h-touch items-center md:h-row">
+          <div className={cn("h-3.5 rounded-md bg-muted", widths[row % widths.length])} />
         </div>
       ))}
     </div>

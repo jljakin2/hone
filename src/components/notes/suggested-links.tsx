@@ -19,8 +19,8 @@ import { cn } from "@/lib/utils";
 
 const shownAtOnce = 3;
 
-// Folded away on one note, it stays so on the next.
-let folded = false;
+// Kept suggestions wait behind their heading. Opened or folded away on one note, they stay so on the next.
+let folded = true;
 
 async function find(noteId: string, ask: Ask): Promise<Found | null> {
   const response = await fetch("/suggested-links", {
@@ -63,6 +63,8 @@ async function takeKept(noteId: string): Promise<Found | null> {
 
 /** What the keys of the page round the suggestions do to them. Each says whether there was one to do it to. */
 export type SuggestionKeys = {
+  /** Asks for them, or opens those already kept. */
+  ask: () => void;
   /** Adds the one at this place, from 0. With `stay`, the writer is not done with this note. */
   add: (at: number, stay: boolean) => boolean;
   /** Dismisses the first. */
@@ -92,8 +94,9 @@ function putBack(notes: SuggestedLink[], note: SuggestedLink, at: number): Sugge
 
 /**
  * Under the links: a few of the writer's own notes this one might link to,
- * each shown as itself. Opening a note shows only those already kept for it;
- * otherwise they wait to be asked for, so nothing is sent by looking around.
+ * each shown as itself. Opening a note folds those already kept for it behind
+ * their heading; otherwise they wait to be asked for, so nothing is sent by
+ * looking around.
  * The writer adds or dismisses each; Hone links nothing, and says nothing
  * about why a note is here (decision 0056).
  */
@@ -135,6 +138,12 @@ export function SuggestedLinks({
   const [acted, setActed] = useState(false);
   const [dismissed, setDismissed] = useState<{ note: SuggestedLink; at: number }>();
   const [error, setError] = useState<string>();
+  // The switch may be turned on or off over the note.
+  const [wasAsked, setWasAsked] = useState(asked);
+  if (wasAsked !== asked) {
+    setWasAsked(asked);
+    if (asked) setOpen(true);
+  }
   // Asked for and not yet answered. Going out of view and back does not ask again after that.
   const toAsk = useRef(asked);
   // Whether those on offer are not the model's, so are not among the kept.
@@ -182,6 +191,10 @@ export function SuggestedLinks({
     setState(answer?.picked || notes.length ? "answered" : answer?.spent ? "spent" : "failed");
   }, [noteId, rest]);
 
+  useEffect(() => {
+    toAsk.current = asked;
+  }, [asked]);
+
   // Afresh each time they come into view, as on coming back to this page: one may have been changed or deleted since.
   useEffect(() => {
     if (!inView) return;
@@ -189,7 +202,7 @@ export function SuggestedLinks({
     return () => {
       latest.current += 1;
     };
-  }, [inView, load]);
+  }, [inView, load, asked]);
 
   // The button that was pressed is gone, so the cursor goes to the row in its place, or to what is said
   // instead, unless the writer has gone on to something else.
@@ -203,11 +216,12 @@ export function SuggestedLinks({
     if (!active || active.contains(root.current) || root.current.contains(active)) next.focus({ preventScroll: true });
   }, [found, state]);
 
-  function askFor() {
+  function askFor(pressed: boolean) {
     toAsk.current = true;
     setOpen(true);
     setState("searching");
-    focusAt.current = 0;
+    // A key leaves the cursor where it was.
+    if (pressed) focusAt.current = 0;
     void load();
   }
 
@@ -260,6 +274,10 @@ export function SuggestedLinks({
   }
 
   useImperativeHandle(keys?.ref, () => ({
+    ask() {
+      if (shown.length) setOpen(true);
+      else if (state !== "searching") askFor(false);
+    },
     add(at, stay) {
       if (!open || !shown[at]) return false;
       void add(shown[at], at, stay, false);
@@ -275,8 +293,9 @@ export function SuggestedLinks({
 
   const Heading = inPage ? "h2" : "h4";
   const askButton = (
-    <Button variant="muted" size="sm" onClick={askFor} className="max-md:h-11">
+    <Button variant={inPage ? "outline" : "muted"} size="sm" aria-keyshortcuts={keys && "S"} onClick={() => askFor(true)} className="max-md:h-11">
       Suggest links
+      {keys && <Kbd aria-hidden="true">S</Kbd>}
     </Button>
   );
   if (!shown.length && !acted && !dismissed && !error) {
@@ -329,7 +348,7 @@ export function SuggestedLinks({
           <p role="alert" className="text-sm text-pretty text-muted-foreground">
             Suggestions didn&apos;t load.
           </p>
-          <Button variant="outline" size="sm" onClick={askFor} className="max-md:h-11">
+          <Button variant="outline" size="sm" onClick={() => askFor(true)} className="max-md:h-11">
             Try again
           </Button>
         </div>

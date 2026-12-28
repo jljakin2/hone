@@ -139,19 +139,20 @@ export function SidebarSkeleton() {
         <SidebarGroup>
           <SidebarMenu>
             <Row label="w-12" />
+            <Row label="w-12" />
           </SidebarMenu>
         </SidebarGroup>
         <RowGroup>
-          <Row label="w-12" />
           <Row label="w-14" />
           <Row label="w-20" />
           <Row label="w-24">
             <EssayRows />
           </Row>
-          <Row label="w-9" />
         </RowGroup>
         <RowGroup>
+          <Row label="w-9" />
           <Row label="w-12" />
+          <Row label="w-24" />
         </RowGroup>
       </SidebarContent>
       <SidebarFooter aria-hidden="true">

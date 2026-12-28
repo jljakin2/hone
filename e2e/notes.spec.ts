@@ -167,37 +167,19 @@ test("A7 a writer files a capture as a note, kept as plain Markdown, which saves
   await expect(page.getByRole("button", { name: "Kind: Idea" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add source" })).toBeVisible();
 
-  // An existing tag added, a new one made, one removed.
+  // A tag, for the undo of a delete to bring back.
   await page.getByRole("button", { name: "Add tag" }).click();
   const tags = page.getByRole("combobox", { name: "Tags" });
-  await expect(page.getByRole("option", { name: "paper" })).toBeVisible();
-  await page.getByRole("option", { name: "writing" }).click();
-  await expect(page.getByRole("button", { name: "Remove writing" })).toBeVisible();
   await tags.fill("Thinking");
   await page.getByRole("option", { name: "Create “Thinking”" }).click();
   await expect(page.getByRole("button", { name: "Remove Thinking" })).toBeVisible();
-  await expect.poll(() => tagsOfNote(id)).toEqual(["Thinking", "writing"]);
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Remove writing" }).click();
   await expect.poll(() => tagsOfNote(id)).toEqual(["Thinking"]);
   await page.reload();
   await expect(page.getByRole("button", { name: "Remove Thinking" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Remove writing" })).toHaveCount(0);
-  // The new tag is one of the writer's tags now, offered on other notes.
-  await page.goto(`/notes/${otherId}`);
-  await page.getByRole("button", { name: "Add a tag" }).click();
-  await expect(page.getByRole("option", { name: "Thinking" })).toBeVisible();
-
-  // Found by tag and by text search, which only Postgres runs.
+  // Found by text search, which only Postgres runs.
   await page.goto("/notecards");
   const list = page.getByRole("list", { name: "Primitives" });
   await expect(list.getByRole("listitem")).toHaveCount(4);
-  await page.locator("[data-page-bar]").getByLabel("Tag", { exact: true }).click();
-  await page.getByRole("option", { name: "paper", exact: true }).click();
-  await expect(page).toHaveURL(/tag=/);
-  await expect(list.getByRole("listitem")).toHaveCount(2);
-  await page.locator("[data-page-bar]").getByRole("button", { name: "Clear", exact: true }).click();
-  await expect(page).not.toHaveURL(/tag=/);
   await page.getByRole("searchbox", { name: "Search primitives" }).fill("notebook");
   await page.getByRole("searchbox", { name: "Search primitives" }).press("Enter");
   await expect(page).toHaveURL(/q=notebook/);

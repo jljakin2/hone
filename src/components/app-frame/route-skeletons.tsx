@@ -6,8 +6,8 @@ import { exportLine, exportTitle, importLine, importTitle, PageHead } from "@/co
 import { NewCapture } from "@/components/inbox/new-capture";
 import { NewPrimitive } from "@/components/library/new-primitive";
 import { NotLinkedSkeleton } from "@/components/library/not-linked";
-import { ImportSources, TagSkeleton } from "@/components/library/screens";
-import { unlinkedBody } from "@/components/library/unlinked-frame";
+import { ImportSources } from "@/components/library/screens";
+import { deskClass, listPaneClass, unlinkedBody } from "@/components/library/unlinked-frame";
 import { NoteBarEnd } from "@/components/notes/note-bar-end";
 import { NoteFrame } from "@/components/notes/note-frame";
 import { ArrangeSkeleton } from "@/components/pieces/arrange-step";
@@ -39,12 +39,12 @@ export function EssaysSkeleton() {
       type="list"
       title="Atomic Essays"
       list={
-        <ControlsSkeleton views>
+        <ControlsSkeleton display>
           <StartEssay />
         </ControlsSkeleton>
       }
     >
-      <RowsSkeleton />
+      <RowsSkeleton heading />
     </Page>
   );
 }
@@ -58,24 +58,30 @@ function EssayBarSkeleton() {
   );
 }
 
-/** `path` is an address, with `*` for one part of it that varies. The first that fits is shown. */
 /** The Tags page before its tags have come. */
 export function TagsSkeleton() {
   return (
     <Page
       type="list"
+      bar="canvas"
+      className={unlinkedBody}
       title="Tags"
       list={
-        <ControlsSkeleton sort>
+        <ControlsSkeleton display>
           <BarAction label="New tag" icon={<PlusIcon aria-hidden="true" />} disabled />
         </ControlsSkeleton>
       }
     >
-      <RowsSkeleton />
+      <div className={deskClass}>
+        <div className={listPaneClass}>
+          <RowsSkeleton />
+        </div>
+      </div>
     </Page>
   );
 }
 
+/** `path` is an address, with `*` for one part of it that varies. The first that fits is shown. */
 export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
   {
     path: "/",
@@ -108,12 +114,12 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
         type="list"
         title="Sources"
         list={
-          <ControlsSkeleton filters={["Type"]} sort>
+          <ControlsSkeleton display>
             <ImportSources />
           </ControlsSkeleton>
         }
       >
-        <RowsSkeleton />
+        <RowsSkeleton heading />
       </Page>
     ),
   },
@@ -124,18 +130,18 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
         type="list"
         title="Primitives"
         list={
-          <ControlsSkeleton filters={["Kind", "Tag"]} sort views>
+          <ControlsSkeleton display>
             <NewPrimitive />
           </ControlsSkeleton>
         }
       >
-        <RowsSkeleton />
+        <RowsSkeleton heading />
       </Page>
     ),
   },
   { path: "/essays", page: <EssaysSkeleton /> },
   { path: "/tags", page: <TagsSkeleton /> },
-  { path: "/tags/*", page: <TagSkeleton /> },
+  { path: "/tags/*", page: <TagsSkeleton /> },
   {
     path: "/graph",
     page: (

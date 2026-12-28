@@ -1,24 +1,24 @@
 "use client";
 
-import { ArrowDownIcon, ArrowUpIcon, UnlinkIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, SparklesIcon, UnlinkIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { unlinkedKeys } from "@/components/command-menu/app-keys";
-import { ReadView } from "@/components/editor/formatted";
 import { isEditable } from "@/components/inbox/editable";
 import { setLeftHere } from "@/components/library/left-unlinked";
 import type { PickedTag } from "@/components/library/tag-dialog";
 import { type NoteRow, NoteRows } from "@/components/library/note-rows";
+import { fetchWords, NoteWords } from "@/components/library/note-words";
 import { deskClass, emptyPaneClass, listPaneClass } from "@/components/library/unlinked-frame";
 import { aged, arrived, type Doing, listedRows, type Made, onwards, opened, shownNote, stepFrom, type Unlinked } from "@/components/library/unlinked-list";
 import { KeepOrder, keptOrder } from "@/components/notes/step-through";
+import { useSuggestAsIGo } from "@/components/notes/suggest-as-i-go";
 import { readAhead, SuggestedLinks, type SuggestionKeys } from "@/components/notes/suggested-links";
 import { showStatus, type Status } from "@/components/shell/bar-status";
 import { setGone } from "@/components/shell/count";
 import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
-import { Mark } from "@/components/shell/mark";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { leaveUnlinked, linkNotes, putBackUnlinked, undoDismissLink, unlinkNotes, type LinkResult } from "@/lib/notes/actions";
@@ -27,7 +27,7 @@ import type { SuggestedLink } from "@/lib/notes/suggested-links";
 
 // From here up the note is beside its list. Below it, a row opens the note's own page. `deskClass` says the same in CSS.
 const wideQuery = "(min-width: 64rem)";
-/** How long a note is looked at before the model is asked about it. */
+/** With "Suggest as I go" on, how long a note is looked at before the model is asked about it. */
 const restFor = 600;
 /** A press this soon after a note is shown was meant for the one before it. */
 const tooSoon = 400;
@@ -68,10 +68,12 @@ const failed = (message: string) => showStatus({ message, tone: "error" });
 
 /**
  * "Not linked yet" (decision 0058). On a computer the list is on the left and
- * the note picked in it, with its suggestions, on the right, and all of it is
- * worked by keys: linking a note takes it off the list and shows the next.
- * Every change shows at once and is saved behind it. In a narrower window and
- * on a phone it is the list alone, and a row opens the note's own page.
+ * the note picked in it on the right, and all of it is worked by keys. The
+ * model is asked for a note only when the writer asks, or for each one while
+ * "Suggest as I go" is on (0060). Linking a note takes it off the list and
+ * shows the next. Every change shows at once and is saved behind it. In a
+ * narrower window and on a phone it is the list alone, and a row opens the
+ * note's own page.
  */
 export function UnlinkedDesk({
   rows: sent,
@@ -92,6 +94,7 @@ export function UnlinkedDesk({
   if (list.sent !== sent) setList(arrived(list, sent));
 
   const wide = useSyncExternalStore(subscribeWide, () => window.matchMedia(wideQuery).matches, () => false);
+  const asIGo = useSuggestAsIGo();
   const lastAt = useSyncExternalStore(nothing, keptAt, () => null);
   const lastOrder = useSyncExternalStore(nothing, keptOrder, () => null);
   const shown = wide ? shownNote(list, { at: lastAt, order: lastOrder?.split(" ") ?? [] }) : null;
@@ -304,6 +307,7 @@ export function UnlinkedDesk({
           arrowdown: () => goTo(next),
           k: () => goTo(previous),
           arrowup: () => goTo(previous),
+          s: () => settled() && suggestions.current?.ask(),
           x: () => settled() && suggestions.current?.dismiss(),
           l: () => settled() && shown && !partners.length && leave(shown),
           z: () => undo(),
@@ -351,8 +355,19 @@ export function UnlinkedDesk({
                   return id === shown ? { ...after, at: onwards(after, id) } : after;
                 }),
             }}
-            extra={(one) =>
-              list.made.some((made) => made.note === one.id || made.other === one.id)
+            extra={(one) => [
+              ...(wide && one.id === shown
+                ? [
+                    {
+                      id: "suggest",
+                      label: unlinkedKeys.suggest.label,
+                      icon: <SparklesIcon aria-hidden="true" />,
+                      keys: unlinkedKeys.suggest.keys[0],
+                      onSelect: () => suggestions.current?.ask(),
+                    },
+                  ]
+                : []),
+              ...(list.made.some((made) => made.note === one.id || made.other === one.id)
                 ? []
                 : [
                     {
@@ -363,8 +378,8 @@ export function UnlinkedDesk({
                       takes: true,
                       onSelect: () => leave(one.id),
                     },
-                  ]
-            }
+                  ]),
+            ]}
           />
         ) : (
           (none ?? (
@@ -411,7 +426,7 @@ export function UnlinkedDesk({
                 <SuggestedLinks
                   key={shown}
                   inPage
-                  asked
+                  asked={asIGo}
                   noteId={shown}
                   thing="primitive"
                   linked={partners.map((id) => ({ id, title: "" }))}
@@ -435,70 +450,5 @@ export function UnlinkedDesk({
         </section>
       )}
     </div>
-  );
-}
-
-// The words of the notes gone past, to show at once on the way back.
-const readWords = new Map<string, string>();
-
-async function fetchWords(id: string, signal: AbortSignal): Promise<string | null> {
-  const response = await fetch(`/note-words?note=${id}`, { signal }).catch(() => null);
-  const found = response?.ok ? ((await response.json().catch(() => null)) as { words: string } | null) : null;
-  if (found) readWords.set(id, found.words);
-  return found?.words ?? null;
-}
-
-/** The note as its own page shows it, to read: its title, what it is, and its words. */
-function NoteWords({ row }: { row: NoteRow }) {
-  const [words, setWords] = useState<string | null | undefined>(() => readWords.get(row.id));
-  const [tries, setTries] = useState(0);
-
-  useEffect(() => {
-    const leaving = new AbortController();
-    void fetchWords(row.id, leaving.signal).then((found) => {
-      if (!leaving.signal.aborted) setWords((now) => found ?? now ?? null);
-    });
-    return () => leaving.abort();
-  }, [row.id, tries]);
-
-  return (
-    <article className="mx-auto flex w-full max-w-165 flex-col gap-step-4 px-step-5 py-step-5 min-[100rem]:py-step-7 min-[100rem]:[--reading-size:1.125rem]">
-      <header className="flex flex-col gap-step-2">
-        <h2 className="text-title text-balance wrap-anywhere">{row.title || "Untitled"}</h2>
-        <p className="flex flex-wrap items-center gap-x-step-3 gap-y-step-1 text-ui text-muted-foreground">
-          <span className="inline-flex items-center gap-step-1">
-            {row.mark && <Mark of={row.mark} />}
-            {row.kind}
-          </span>
-          {row.meta && <span className="wrap-anywhere">{row.meta}</span>}
-          {row.tags?.map((tag) => <span key={tag.id}>#{tag.name}</span>)}
-        </p>
-      </header>
-      {words ? (
-        <div className="text-reading">
-          <ReadView text={words} />
-        </div>
-      ) : words === "" ? (
-        <p className="text-ui text-muted-foreground">No words yet.</p>
-      ) : words === null ? (
-        <div className="flex flex-wrap items-center gap-step-2">
-          <p role="alert" className="text-ui text-pretty text-muted-foreground">
-            The words didn&apos;t load.
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setWords(undefined);
-              setTries((count) => count + 1);
-            }}
-          >
-            Try again
-          </Button>
-        </div>
-      ) : (
-        <div aria-busy="true" className="min-h-40" />
-      )}
-    </article>
   );
 }

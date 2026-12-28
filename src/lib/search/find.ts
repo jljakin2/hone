@@ -1,5 +1,3 @@
-import type { MarkOf } from "@/components/shell/mark";
-
 // What the command menu finds (decision 0051). Everything with a name is read
 // once and kept in the browser, so typing asks the server for nothing: each
 // key narrows what is already here.
@@ -21,8 +19,6 @@ export type Found = {
   line?: string;
   /** What it is and where it came from, said quietly: "Quote · Atomic Habits". */
   fact?: string;
-  /** Drawn before its name as the lists and the graph draw it; a tag has a tag. */
-  mark: MarkOf | "tag";
   /** When it was last changed; a tag has none. */
   at?: string;
 };

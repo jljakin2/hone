@@ -28,7 +28,7 @@ export default function NotecardsPage({ searchParams }: PageProps<"/notecards">)
       list={
         <Suspense
           fallback={
-            <ControlsSkeleton filters={["Kind", "Tag"]} sort views>
+            <ControlsSkeleton display>
               <NewPrimitive />
             </ControlsSkeleton>
           }
@@ -37,7 +37,7 @@ export default function NotecardsPage({ searchParams }: PageProps<"/notecards">)
         </Suspense>
       }
     >
-      <Suspense fallback={<RowsSkeleton />}>
+      <Suspense fallback={<RowsSkeleton heading />}>
         <PrimitivesList searchParams={searchParams} />
       </Suspense>
     </Page>

@@ -1,29 +1,21 @@
 "use client";
 
-import { PlusIcon, XIcon } from "lucide-react";
+import { PlusIcon, UnlinkIcon, XIcon } from "lucide-react";
 import Link from "next/link";
-import { createContext, useEffect, useId, useOptimistic, useState, useTransition } from "react";
+import { useEffect, useId, useOptimistic, useState, useTransition } from "react";
 
+import { linkActions, WithMenu } from "@/components/shell/menu";
 import { Button } from "@/components/ui/button";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { findNotesToLink, linkNotes, unlinkNotes, type LinkResult } from "@/lib/notes/actions";
 import type { Thing } from "@/lib/notes/kinds";
 import type { StoneNote } from "@/lib/notes/stones";
-import { cn } from "@/lib/utils";
 
 import { Picker } from "./picker";
+import { useSuggestAsIGo } from "./suggest-as-i-go";
 import { SuggestedLinks } from "./suggested-links";
 
 type Change = { add: StoneNote } | { remove: string };
-
-const narrowHidden = "@max-[34.5rem]/links:hidden";
-
-/**
- * For the map inside the list: where the panel is too narrow for the map, its
- * stones are drawn as an outline that says every linked note by name, so the
- * outline takes the list's place and each of its rows takes the list's Unlink.
- */
-export const UnlinkContext = createContext<{ linked: (id: string) => boolean; unlink: (note: StoneNote) => void } | null>(null);
 
 type Search = { query: string; notes: StoneNote[]; failed?: boolean };
 
@@ -35,9 +27,8 @@ function applyChange(linked: StoneNote[], change: Change) {
 const searchDelay = 150;
 
 /**
- * In the details: what this is linked to. The map of what is nearby comes in
- * as `children`; under it every linked primitive by title, each with its own
- * Unlink, and "Link a primitive…", which finds the writer's own notes as they
+ * In the details: what this is linked to. Every linked primitive by title,
+ * each with its own Unlink, and "Link a primitive…", which finds the writer's own notes as they
  * type. Picking one links it, and it shows at once. Only the writer links.
  */
 export function Links({
@@ -45,16 +36,14 @@ export function Links({
   linked,
   thing,
   arrived,
-  children,
 }: {
   noteId: string;
   linked: StoneNote[];
   thing: Thing;
-  /** Opened from "Not linked yet": its suggestions are there without being asked for. */
+  /** Opened from "Not linked yet": its suggestions are asked for if the writer has said to as they go. */
   arrived?: boolean;
-  /** The map, when there is something to draw. */
-  children?: React.ReactNode;
 }) {
+  const asIGo = useSuggestAsIGo();
   const [shown, change] = useOptimistic(linked, applyChange);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -102,53 +91,50 @@ export function Links({
     });
   }
 
-  const pending = shown.filter((note) => !linked.some((one) => one.id === note.id));
   const unlink = (note: StoneNote) => save({ remove: note.id }, () => unlinkNotes(noteId, note.id));
 
   return (
-    <section aria-labelledby={headingId} className="@container/links flex flex-col gap-3">
+    <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <h3 id={headingId} className="flex items-baseline gap-2 text-sm font-medium">
-        Links
+        Linked
         {shown.length > 0 && <span className="text-xs font-normal text-muted-foreground tabular-nums">{shown.length}</span>}
       </h3>
-      <UnlinkContext value={{ linked: (id) => shown.some((note) => note.id === id), unlink }}>{children}</UnlinkContext>
       {shown.length > 0 ? (
-        // Beside a map, the list. Under an outline, which already names each one, it would say them twice:
-        // there it shows only one just linked, which the outline does not have until the server answers.
-        <ul aria-label="Linked primitives" className={cn("-mx-2 flex flex-col", children && !pending.length && narrowHidden)}>
+        <ul aria-label="Linked primitives" className="-mx-2 flex flex-col">
           {shown.map((note) => (
-            <li
+            <WithMenu
               key={note.id}
-              className={cn(
-                "group/reveal relative flex items-center rounded-md hover:bg-muted/60",
-                children && linked.some((one) => one.id === note.id) && narrowHidden,
-              )}
+              label={`More for ${note.title}`}
+              groups={[
+                linkActions(`/notes/${note.id}`),
+                [{ id: "unlink", label: "Unlink", icon: <UnlinkIcon aria-hidden="true" />, removes: true, onSelect: () => void unlink(note) }],
+              ]}
             >
-              <Link
-                href={`/notes/${note.id}`}
-                title={note.title}
-                className="min-w-0 flex-1 truncate rounded-md py-1.5 ps-2 pe-9 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-2.5"
-              >
-                {note.title}
-              </Link>
-              <Button
-                variant="muted"
-                size="icon-xs"
-                reveal
-                thumb
-                aria-label={`Unlink ${note.title}`}
-                onClick={() => unlink(note)}
-                className="absolute end-1.5 max-md:size-8"
-              >
-                <XIcon />
-              </Button>
-            </li>
+              <li className="group/reveal relative flex items-center rounded-md hover:bg-muted/60">
+                <Link
+                  href={`/notes/${note.id}`}
+                  title={note.title}
+                  className="min-w-0 flex-1 truncate rounded-md py-1.5 ps-2 pe-9 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-2.5"
+                >
+                  {note.title}
+                </Link>
+                <Button
+                  variant="muted"
+                  size="icon-xs"
+                  reveal
+                  thumb
+                  aria-label={`Unlink ${note.title}`}
+                  onClick={() => unlink(note)}
+                  className="absolute end-1.5 max-md:size-8"
+                >
+                  <XIcon />
+                </Button>
+              </li>
+            </WithMenu>
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-pretty text-muted-foreground">
-          Nothing is linked to this {thing} yet. Link it to a primitive it builds on or argues with, and the two show here as stepping stones.
-        </p>
+        <p className="text-sm text-pretty text-muted-foreground">Nothing is linked to this {thing} yet.</p>
       )}
       <div className="flex flex-wrap gap-2">
         <Picker
@@ -199,7 +185,7 @@ export function Links({
           noteId={noteId}
           thing={thing}
           linked={shown}
-          asked={arrived}
+          asked={arrived && asIGo}
           onAdd={({ id, title }) => save({ add: { id, title } }, () => linkNotes(noteId, id))}
         />
         {error && (

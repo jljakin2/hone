@@ -16,7 +16,6 @@ import {
   SettingsIcon,
   SquarePenIcon,
   SunMoonIcon,
-  TagIcon,
   TagsIcon,
   UnlinkIcon,
   UploadIcon,
@@ -32,7 +31,6 @@ import { noteVisit, readFindIndex, recentKeys, useFindIndex } from "@/components
 import { Keys, withMod } from "@/components/command-menu/keys";
 import { openKeysPanel, touchOnly } from "@/components/command-menu/keys-panel";
 import { holdKeys, isEditable, openCapture } from "@/components/inbox/editable";
-import { Mark } from "@/components/shell/mark";
 import { Button } from "@/components/ui/button";
 import { Command, CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command";
 import { Kbd } from "@/components/ui/kbd";
@@ -603,7 +601,7 @@ function Visits() {
   return null;
 }
 
-/** One thing found: its mark, its name with the letters typed a little stronger, its first line under it, and what it is at the right. */
+/** One thing found: its name with the letters typed a little stronger, its first line under it, and what it is at the right. */
 function FoundRow({ row, words, onSelect }: { row: Extract<Row, { is: "found" }>; words: string[]; onSelect: () => void }) {
   const { one, line } = row;
   const strong = (text: string, marked: string[]) =>
@@ -618,13 +616,6 @@ function FoundRow({ row, words, onSelect }: { row: Extract<Row, { is: "found" }>
     );
   return (
     <CommandItem value={row.value} onSelect={onSelect} className={line ? "items-start" : one.fact ? "max-md:items-start" : undefined}>
-      <span className="flex h-5 w-4 shrink-0 items-center justify-center">
-        {one.mark === "tag" ? (
-          <TagIcon aria-hidden="true" strokeWidth={1.5} className="size-3.5 text-muted-foreground" />
-        ) : (
-          <Mark of={one.mark} />
-        )}
-      </span>
       <span className="flex min-w-0 flex-1 flex-col">
         {one.title ? (
           <span className="truncate">{strong(one.title, words)}</span>

@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
-import { TagScreen, TagSkeleton } from "@/components/library/screens";
+import { TagPaneSkeleton } from "@/components/tags/tag-pane";
+import { TagScreen } from "@/components/tags/tags-screen";
 import { isUuid } from "@/lib/notes/note-input";
 import { getTagged } from "@/lib/notes/queries";
 import { createClient } from "@/lib/supabase/server";
@@ -14,10 +15,10 @@ export async function generateMetadata({ params }: PageProps<"/tags/[id]">): Pro
   return { title: "Tag · Hone" };
 }
 
-export default function TagPage({ params, searchParams }: PageProps<"/tags/[id]">) {
+export default function TagPage({ params }: PageProps<"/tags/[id]">) {
   return (
-    <Suspense fallback={<TagSkeleton />}>
-      <TagScreen params={params} searchParams={searchParams} />
+    <Suspense fallback={<TagPaneSkeleton />}>
+      <TagScreen params={params} />
     </Suspense>
   );
 }

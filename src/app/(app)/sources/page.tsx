@@ -21,7 +21,7 @@ export default function SourcesPage({ searchParams }: PageProps<"/sources">) {
       list={
         <Suspense
           fallback={
-            <ControlsSkeleton filters={["Type"]} sort>
+            <ControlsSkeleton display>
               <ImportSources />
             </ControlsSkeleton>
           }
@@ -30,7 +30,7 @@ export default function SourcesPage({ searchParams }: PageProps<"/sources">) {
         </Suspense>
       }
     >
-      <Suspense fallback={<RowsSkeleton />}>
+      <Suspense fallback={<RowsSkeleton heading />}>
         <SourcesList searchParams={searchParams} />
       </Suspense>
     </Page>

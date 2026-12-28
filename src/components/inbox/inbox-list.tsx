@@ -1,7 +1,7 @@
 "use client";
 
 import { ImageIcon, LinkIcon } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 
 import { ClearSearch } from "@/components/shell/list-controls";
 import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
@@ -19,8 +19,7 @@ export const captureTitle = (card: Card) => card.title.trim() || firstLine(card.
 /**
  * The inbox in the one list: a row per capture, newest first (decisions 0019
  * and 0045). A row shows the writer's own title, or else their first line,
- * small marks for links and images, and when it was added; the whole row
- * opens it. Each working folder from a vault's inbox is a group under its own
+ * and small icons for links and images; the whole row opens it. Each working folder from a vault's inbox is a group under its own
  * name (0039). `children` is the server's pile streaming in, with its
  * placeholder rows.
  */
@@ -51,17 +50,13 @@ export function InboxList({
   opening?: string | null;
   children?: React.ReactNode;
 }) {
-  // Told from now in the browser, where the captures are kept; the server draws none of these rows.
-  const [now] = useState(() => Date.now());
   const item = (card: Card): RowItem => ({
     id: card.id,
     href: `/notes/${card.id}`,
     title: captureTitle(card),
     untitled: "Image",
-    mark: "capture",
     kind: "Capture",
     note: <CaptureState card={card} opening={opening === card.id} />,
-    at: card.createdAt || new Date(now).toISOString(),
     // One the server has not taken yet is opened and finished first.
     removable: !isRetrying(card.id) && refusalOf(card.id) === undefined,
   });
@@ -75,7 +70,7 @@ export function InboxList({
   return (
     <>
       {sections.length > 0 && (
-        <Rows label="Inbox" sections={sections} now={now} onOpen={onOpen} onRemove={onRemove} actions={actions} opening={opening} />
+        <Rows label="Inbox" sections={sections} now={0} onOpen={onOpen} onRemove={onRemove} actions={actions} opening={opening} />
       )}
       {arrived &&
         !cards.length &&

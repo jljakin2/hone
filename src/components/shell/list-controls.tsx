@@ -1,15 +1,6 @@
 "use client";
 
-import {
-  ArrowDownUpIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  LayoutListIcon,
-  ListFilterIcon,
-  SearchIcon,
-  SlidersHorizontalIcon,
-  XIcon,
-} from "lucide-react";
+import { ArrowDownUpIcon, ChevronRightIcon, LayoutListIcon, ListFilterIcon, Rows3Icon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -17,8 +8,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { isEditable } from "@/components/inbox/editable";
 import { BarStatus } from "@/components/shell/bar-status";
 import { Found } from "@/components/shell/count";
-import { Mark, type MarkOf } from "@/components/shell/mark";
 import { EmptyAction } from "@/components/shell/list-empty";
+import { useMenu } from "@/components/shell/menu";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Combobox,
@@ -27,7 +18,6 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
-  ComboboxTrigger,
 } from "@/components/ui/combobox";
 import {
   DropdownMenu,
@@ -47,12 +37,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { listHref, type ListQuery } from "@/lib/list-query";
 
 export type { ListQuery };
 
-export type Choice = { value: string; label: string; mark?: MarkOf; count?: number };
+export type Choice = { value: string; label: string; count?: number };
 
 /** One filter: a name, and the choices under it. A long list of choices can be typed into. */
 export type ListFilter = { key: string; label: string; choices: Choice[]; searchable?: boolean };
@@ -75,7 +64,6 @@ let emptyField: (() => void) | null = null;
 export function ClearSearch() {
   return <EmptyAction onClick={() => emptyField?.()}>Clear search</EmptyAction>;
 }
-
 
 /** Puts the cursor in the search field of the list on screen. False when there is none. */
 export function focusListSearch() {
@@ -126,17 +114,18 @@ export function ListViews({
 }
 
 /**
- * The right side of a list's bar: search that narrows the list as it is typed
- * in, each filter as a compact menu that shows what it is set to, one Clear
- * for all of them, the sort, the page's one action and its menu. On a phone
- * search is an icon that opens over the bar, and the filters, the sort and
- * the views are in the menu.
+ * The right side of a list's bar: what the list is narrowed to, each with a
+ * way to take it off, then search that narrows the list as it is typed in,
+ * the one Display menu that groups, sorts and filters it (decision 0060), and
+ * the page's one action. On a phone search is an icon that opens over the
+ * bar, and the views are in the Display menu too.
  */
 export function ListControls({
   path,
   query,
   search,
   filters = [],
+  group,
   sort,
   views,
   focusSearch = false,
@@ -153,6 +142,8 @@ export function ListControls({
   /** What the search field is called: "Search primitives". */
   search?: string;
   filters?: ListFilter[];
+  /** What the list is grouped by. */
+  group?: ListChoice;
   sort?: ListChoice;
   /** The page's views, for the menu on a phone. */
   views?: ListChoice;
@@ -166,8 +157,6 @@ export function ListControls({
   const field = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(query.q ?? "");
   const [searching, setSearching] = useState(false);
-  // The filter a phone's menu asked to open, as a drawer of its own.
-  const [opened, setOpened] = useState<string | null>(null);
   const typed = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // The list stays as it is until the narrowed one arrives, so typing never empties the page.
@@ -177,8 +166,11 @@ export function ListControls({
       : startTransition(() => router.replace(listHref(path, query, change), { scroll: false }));
 
   const narrowed = Boolean(query.q) || filters.some((filter) => query[filter.key]);
-  const sorted = Boolean(sort && query[sort.key]);
-  // One Clear puts back everything the bar changed: the search, the filters and the order.
+  const set = filters.flatMap((filter) => {
+    const choice = filter.choices.find((one) => one.value === query[filter.key]);
+    return choice ? [{ filter, choice }] : [];
+  });
+  // One Reset puts back everything the bar changed: the search, the filters, the groups and the order.
   const clear = () => {
     clearTimeout(typed.current);
     setText("");
@@ -186,6 +178,7 @@ export function ListControls({
       q: undefined,
       ...Object.fromEntries(filters.map((filter) => [filter.key, undefined])),
       ...(sort ? { [sort.key]: undefined } : {}),
+      ...(group ? { [group.key]: undefined } : {}),
     });
   };
   const count = found && narrowed && (
@@ -242,38 +235,26 @@ export function ListControls({
     };
   }, [focusSearch, search]);
 
-  const sortValue = sort ? (query[sort.key] ?? sort.choices[0].value) : undefined;
-  const sortLabel = sort?.choices.find((choice) => choice.value === sortValue)?.label;
-  const viewValue = views ? (query[views.key] ?? views.choices[0].value) : undefined;
-  const choose = (choice: ListChoice, value: string) =>
-    go({ [choice.key]: value === choice.choices[0].value ? undefined : value });
-
   return (
     <>
       {/* What the list is narrowed to grows rightward into the bar's free middle, so setting a filter moves nothing else. */}
-      {filters.length > 0 && (
-        <div className="ms-step-2 flex shrink-0 items-center gap-step-1 max-md:hidden">
-          {filters.map((filter) =>
-            filter.searchable ? (
-              <FilterCombobox
-                key={filter.key}
-                filter={filter}
-                value={query[filter.key]}
-                open={opened === filter.key}
-                onOpenChange={(open) => setOpened(open ? filter.key : null)}
-                onChange={(value) => go({ [filter.key]: value })}
-              />
-            ) : (
-              <FilterMenu key={filter.key} filter={filter} value={query[filter.key]} onChange={(value) => go({ [filter.key]: value })} />
-            ),
-          )}
-
-          {/* The search field has its own way to empty it. */}
-          {(filters.some((filter) => query[filter.key]) || sorted) && (
-            <Button type="button" variant="bar" size="bar" onClick={clear}>
-              Clear
+      {set.length > 0 && (
+        <div className="ms-step-2 flex min-w-0 items-center gap-step-1 overflow-hidden max-md:hidden">
+          {set.map(({ filter, choice }) => (
+            <Button
+              key={filter.key}
+              type="button"
+              variant="bar"
+              size="bar"
+              data-set=""
+              aria-label={`Stop filtering by ${filter.label.toLowerCase()}: ${choice.label}`}
+              onClick={() => go({ [filter.key]: undefined })}
+              className="min-w-0 shrink"
+            >
+              <span className="max-w-32 truncate">{choice.label}</span>
+              <XIcon aria-hidden="true" />
             </Button>
-          )}
+          ))}
         </div>
       )}
       <BarStatus />
@@ -373,116 +354,133 @@ export function ListControls({
         </>
       )}
 
-      {sort && (
-        <DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      variant="bar"
-                      size={sorted ? "bar" : "icon"}
-                      data-set={sorted ? "" : undefined}
-                      aria-label={`${sort.label}: ${sortLabel}`}
-                      className="max-md:hidden"
-                    />
-                  }
-                />
-              }
-            >
-              <ArrowDownUpIcon aria-hidden="true" strokeWidth={1.5} />
-              {/* An order the writer chose is named on its control; the page's own order is the icon alone. */}
-              {sorted && sortLabel}
-            </TooltipTrigger>
-            <TooltipContent side="bottom">
-              {sort.label}: {sortLabel}
-            </TooltipContent>
-          </Tooltip>
-          <DropdownMenuContent align="end">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>{sort.label}</DropdownMenuLabel>
-              <DropdownMenuRadioGroup value={sortValue} onValueChange={(value: string) => choose(sort, value)}>
-                {sort.choices.map((choice) => (
-                  <DropdownMenuRadioItem key={choice.value} value={choice.value} closeOnClick>
-                    {choice.label}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+      {(filters.length > 0 || group || sort || views) && (
+        <DisplayMenu
+          query={query}
+          views={views}
+          group={group}
+          sort={sort}
+          filters={filters}
+          narrowed={set.length > 0}
+          onChange={go}
+          onReset={narrowed || [group, sort].some((choice) => choice && query[choice.key]) ? clear : undefined}
+        />
       )}
-
       {children}
-
-      {/* On a phone the views, the filters and the sort are in one menu. */}
-      {(views || filters.length > 0 || sort) && (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={<Button variant="muted" size="icon-bar" aria-label="View, filter and sort" className="relative md:hidden" />}
-          >
-            <SlidersHorizontalIcon aria-hidden="true" strokeWidth={1.5} />
-            {/* A dot says a filter is set. */}
-            {(filters.some((filter) => query[filter.key]) || sorted) && (
-              <span aria-hidden="true" className="absolute end-step-2 top-step-2 size-1.5 rounded-full bg-foreground" />
-            )}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuGroup>
-              {views && (
-                <ChoiceSub
-                  icon={<LayoutListIcon aria-hidden="true" />}
-                  choice={views}
-                  value={viewValue!}
-                  onChange={(value) => choose(views, value)}
-                />
-              )}
-              {filters.map((filter) =>
-                filter.searchable ? (
-                  // Its drawer opens once this one has closed.
-                  <DropdownMenuItem key={filter.key} onClick={() => setTimeout(() => setOpened(filter.key), 250)}>
-                    <ListFilterIcon aria-hidden="true" />
-                    {filter.label}
-                    <DropdownMenuValue>
-                      {filter.choices.find((choice) => choice.value === query[filter.key])?.label ?? `Any ${filter.label.toLowerCase()}`}
-                    </DropdownMenuValue>
-                    <ChevronRightIcon aria-hidden="true" />
-                  </DropdownMenuItem>
-                ) : (
-                  <ChoiceSub
-                    key={filter.key}
-                    icon={<ListFilterIcon aria-hidden="true" />}
-                    choice={{ ...filter, choices: [{ value: "", label: `Any ${filter.label.toLowerCase()}` }, ...filter.choices] }}
-                    value={query[filter.key] ?? ""}
-                    onChange={(value) => go({ [filter.key]: value || undefined })}
-                  />
-                ),
-              )}
-              {sort && (
-                <ChoiceSub
-                  icon={<ArrowDownUpIcon aria-hidden="true" />}
-                  choice={sort}
-                  value={sortValue!}
-                  onChange={(value) => choose(sort, value)}
-                />
-              )}
-            </DropdownMenuGroup>
-            {(narrowed || sorted) && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  <DropdownMenuItem onClick={clear}>
-                    <XIcon aria-hidden="true" />
-                    Clear search, filters and sort
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
       </div>
+    </>
+  );
+}
+
+/**
+ * How the list is shown, in one menu on every list: what it is grouped by,
+ * its order, and what it is narrowed to (Linear's display menu). A filter
+ * with a long list of choices, such as every tag, opens a list to type into.
+ */
+function DisplayMenu({
+  query,
+  views,
+  group,
+  sort,
+  filters,
+  narrowed,
+  onChange,
+  onReset,
+}: {
+  query: ListQuery;
+  views?: ListChoice;
+  group?: ListChoice;
+  sort?: ListChoice;
+  filters: ListFilter[];
+  /** Whether a filter is set, which a dot says on a phone. */
+  narrowed: boolean;
+  onChange: (change: ListQuery) => void;
+  /** Puts everything back as it was. Left out when nothing has been changed. */
+  onReset?: () => void;
+}) {
+  const menu = useMenu();
+  const button = useRef<HTMLButtonElement>(null);
+  // The filter whose list to type into is open.
+  const [searching, setSearching] = useState<string | null>(null);
+  const choice = (one: ListChoice, icon: React.ReactNode, className?: string) => (
+    <ChoiceSub
+      icon={icon}
+      choice={one}
+      value={query[one.key] ?? one.choices[0].value}
+      onChange={(value) => onChange({ [one.key]: value === one.choices[0].value ? undefined : value })}
+      className={className}
+    />
+  );
+  return (
+    <>
+      <DropdownMenu open={menu.open} onOpenChange={menu.setOpen} onOpenChangeComplete={(open) => !open && menu.settle()}>
+        <DropdownMenuTrigger render={<Button ref={button} variant="bar" size="bar-panel" aria-label="Display" className="relative" />}>
+          <SlidersHorizontalIcon aria-hidden="true" strokeWidth={1.5} />
+          <span className="max-md:hidden">Display</span>
+          {narrowed && <span aria-hidden="true" className="absolute end-step-2 top-step-2 size-1.5 rounded-full bg-foreground md:hidden" />}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          {(views || group || sort) && (
+            <DropdownMenuGroup>
+              {/* On a computer the views are tabs beside the title. */}
+              {views && choice(views, <LayoutListIcon aria-hidden="true" />, "md:hidden")}
+              {group && choice(group, <Rows3Icon aria-hidden="true" />)}
+              {sort && choice(sort, <ArrowDownUpIcon aria-hidden="true" />)}
+            </DropdownMenuGroup>
+          )}
+          {filters.length > 0 && (
+            <>
+              {(group || sort) && <DropdownMenuSeparator />}
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Filter</DropdownMenuLabel>
+                {filters.map((filter) => {
+                  const any = `Any ${filter.label.toLowerCase()}`;
+                  return filter.searchable ? (
+                    <DropdownMenuItem key={filter.key} onClick={() => menu.pick(() => setSearching(filter.key))}>
+                      <ListFilterIcon aria-hidden="true" />
+                      {filter.label}
+                      <DropdownMenuValue>{filter.choices.find((one) => one.value === query[filter.key])?.label ?? any}</DropdownMenuValue>
+                      <ChevronRightIcon aria-hidden="true" />
+                    </DropdownMenuItem>
+                  ) : (
+                    <ChoiceSub
+                      key={filter.key}
+                      icon={<ListFilterIcon aria-hidden="true" />}
+                      choice={{ ...filter, choices: [{ value: "", label: any }, ...filter.choices] }}
+                      value={query[filter.key] ?? ""}
+                      onChange={(value) => onChange({ [filter.key]: value || undefined })}
+                    />
+                  );
+                })}
+              </DropdownMenuGroup>
+            </>
+          )}
+          {onReset && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem onClick={onReset}>
+                  <XIcon aria-hidden="true" />
+                  Reset
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {filters
+        .filter((filter) => filter.searchable)
+        .map((filter) => (
+          <FilterCombobox
+            key={filter.key}
+            filter={filter}
+            value={query[filter.key]}
+            anchor={button}
+            open={searching === filter.key}
+            onOpenChange={(open) => setSearching(open ? filter.key : null)}
+            onChange={(value) => onChange({ [filter.key]: value })}
+          />
+        ))}
     </>
   );
 }
@@ -493,15 +491,17 @@ function ChoiceSub({
   choice,
   value,
   onChange,
+  className,
 }: {
   icon: React.ReactNode;
   choice: ListChoice;
   value: string;
   onChange: (value: string) => void;
+  className?: string;
 }) {
   return (
     <DropdownMenuSub>
-      <DropdownMenuSubTrigger>
+      <DropdownMenuSubTrigger className={className}>
         {icon}
         {choice.label}
         <DropdownMenuValue>{choice.choices.find((one) => one.value === value)?.label}</DropdownMenuValue>
@@ -512,8 +512,8 @@ function ChoiceSub({
           <DropdownMenuRadioGroup value={value} onValueChange={(next: string) => onChange(next)}>
             {choice.choices.map((one) => (
               <DropdownMenuRadioItem key={one.value} value={one.value} closeOnClick>
-                {one.mark && <Mark of={one.mark} />}
-                {one.label}
+                <span className="truncate">{one.label}</span>
+                {one.count !== undefined && <DropdownMenuValue>{one.count.toLocaleString("en-GB")}</DropdownMenuValue>}
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
@@ -523,69 +523,19 @@ function ChoiceSub({
   );
 }
 
-// A filter's trigger in the bar is the `bar` button. Unset, it is its name,
-// quiet. Set, it is what it is set to, on the selection's ground, so a glance
-// along the bar finds it.
-
-/** A filter with a few choices: a menu of them, the one set ticked. */
-function FilterMenu({
-  filter,
-  value,
-  onChange,
-}: {
-  filter: ListFilter;
-  value: string | undefined;
-  onChange: (value: string | undefined) => void;
-}) {
-  const set = filter.choices.find((choice) => choice.value === value);
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="bar"
-            size="bar"
-            data-set={set ? "" : undefined}
-            aria-label={set ? `${filter.label}: ${set.label}` : filter.label}
-            className="max-md:hidden"
-          />
-        }
-      >
-        {set?.mark && <Mark of={set.mark} />}
-        <span className="max-w-32 truncate">{set?.label ?? filter.label}</span>
-        <ChevronDownIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Filter by {filter.label.toLowerCase()}</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={value ?? ""} onValueChange={(next: string) => onChange(next || undefined)}>
-            <DropdownMenuRadioItem value="" closeOnClick>
-              Any {filter.label.toLowerCase()}
-            </DropdownMenuRadioItem>
-            <DropdownMenuSeparator />
-            {filter.choices.map((choice) => (
-              <DropdownMenuRadioItem key={choice.value} value={choice.value} closeOnClick>
-                {choice.mark && <Mark of={choice.mark} />}
-                {choice.label}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-/** A filter with many choices, such as every tag: the same menu with a field to type in. */
+/** A filter with many choices, such as every tag: the same menu with a field to type in, where the Display menu was. */
 function FilterCombobox({
   filter,
   value,
+  anchor,
   open,
   onOpenChange,
   onChange,
 }: {
   filter: ListFilter;
   value: string | undefined;
+  /** The button it opens under, and hands the cursor back to. */
+  anchor: React.RefObject<HTMLButtonElement | null>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onChange: (value: string | undefined) => void;
@@ -601,20 +551,7 @@ function FilterCombobox({
       isItemEqualToValue={(a: Choice, b: Choice) => a.value === b.value}
       itemToStringLabel={(choice: Choice) => choice.label}
     >
-      <ComboboxTrigger
-        render={
-          <Button
-            variant="bar"
-            size="bar"
-            data-set={set ? "" : undefined}
-            aria-label={set ? `${filter.label}: ${set.label}` : filter.label}
-            className="max-md:hidden"
-          />
-        }
-      >
-        <span className="max-w-32 truncate">{set?.label ?? filter.label}</span>
-      </ComboboxTrigger>
-      <ComboboxContent align="start" className="w-56 min-w-56" searchPlaceholder={`Find a ${filter.label.toLowerCase()}`}>
+      <ComboboxContent anchor={anchor} align="end" finalFocus={anchor} className="w-64 min-w-64" searchPlaceholder={`Find a ${filter.label.toLowerCase()}`}>
         <ComboboxInput
           showTrigger={false}
           aria-label={`Find a ${filter.label.toLowerCase()}`}

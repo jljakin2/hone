@@ -1,8 +1,11 @@
 "use client";
 
+import { ArrowUpRightIcon, FocusIcon, PanelRightIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { isEditable } from "@/components/inbox/editable";
+import { linkActions, WithMenu } from "@/components/shell/menu";
 import { showPanel, SidePanel, usePanel } from "@/components/shell/side-panel";
 import { saveMapPlaces } from "@/lib/graph/actions";
 import { type Filter, filterLabels, type GraphTag, type Layer, layerOf, passes, type PlacedItem } from "@/lib/graph/graph";
@@ -172,6 +175,11 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const surface = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+  // What last pressed the graph: a menu event does not say in every browser.
+  const pressedBy = useRef("");
+  // The node a right click opened the menu on.
+  const [asked, setAsked] = useState<PlacedItem | null>(null);
   const card = useRef<HTMLElement>(null);
   const panels = useRef<HTMLDivElement>(null);
   const percent = useRef<HTMLSpanElement>(null);
@@ -662,6 +670,7 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
   };
   function down(event: React.PointerEvent) {
     const state = scene.current;
+    pressedBy.current = event.pointerType;
     if (!camera.current || (event.pointerType === "mouse" && event.button !== 0)) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     state.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -774,6 +783,22 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
     } else drop();
   }
 
+  /** A right click on a node opens its menu, and is no drag. A finger held on one has taken hold of it instead. */
+  function askFor(event: React.MouseEvent) {
+    const item = hit(event, 4);
+    if (!item) return false;
+    if (pressedBy.current === "touch") {
+      event.preventDefault();
+      return false;
+    }
+    letGo();
+    const { current: state } = scene;
+    state.gesture = null;
+    state.pointers.clear();
+    setAsked(item);
+    return true;
+  }
+
   // Escape goes back one step: out of the focus view, then off the item picked, then off the tag, then off the filter.
   const backToGraph = useCallback(() => {
     focusCard.current = true;
@@ -847,18 +872,35 @@ export function GraphMap({ items, tags }: { items: PlacedItem[]; tags: GraphTag[
       data-map
       className="absolute inset-0 overflow-hidden bg-graph-board outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
     >
-      <div
-        ref={surface}
-        inert={focused !== null}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={up}
-        onPointerLeave={() => !scene.current.gesture && point(null)}
-        className={cn("absolute inset-0 touch-none transition-opacity duration-200 select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none]", focused && "opacity-0")}
+      <WithMenu
+        label={`More for ${asked?.title || "this"}`}
+        groups={
+          asked
+            ? [
+                [
+                  { id: "open", label: "Open", icon: <ArrowUpRightIcon aria-hidden="true" />, onSelect: () => router.push(asked.href) },
+                  { id: "details", label: "Show details", icon: <PanelRightIcon aria-hidden="true" />, onSelect: () => pick(asked) },
+                  { id: "focus", label: "Focus", icon: <FocusIcon aria-hidden="true" />, onSelect: () => setFocused(asked.id) },
+                ],
+                linkActions(asked.href),
+              ]
+            : []
+        }
+        asks={askFor}
       >
-        <canvas ref={canvas} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full" />
-      </div>
+        <div
+          ref={surface}
+          inert={focused !== null}
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerCancel={up}
+          onPointerLeave={() => !scene.current.gesture && point(null)}
+          className={cn("absolute inset-0 touch-none transition-opacity duration-200 select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none]", focused && "opacity-0")}
+        >
+          <canvas ref={canvas} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full" />
+        </div>
+      </WithMenu>
 
       <div ref={panels} inert={focused !== null} className={cn("pointer-events-none absolute inset-0 transition-opacity duration-200", focused && "opacity-0")}>
         {/* The graph's one cluster of controls: find, layers, and on a computer the zoom, which a phone keeps by the thumb. */}

@@ -24,8 +24,6 @@ const listeners = new Set<() => void>();
 const mounted = new Map<string, number>();
 // The field on this page that last had the caret, to give it back when the panel closes.
 let field: HTMLElement | null = null;
-// The panel opened by the way the writer came to this page, not by them: what they do with it here is not remembered.
-let visiting = false;
 
 function noteField(event: FocusEvent) {
   const target = event.target;
@@ -59,18 +57,20 @@ function tell() {
 /** Where this device keeps whether a panel was left open. A note's is where it has always been. */
 const memory = (name: string) => `hone:${name}-details`;
 
-function leftOpen(name: string) {
+/** Whether a panel opens with its page: as it was left, or before it has been opened or closed, by `atFirst` where there is room for it. */
+function opensWithPage(name: string, atFirst: boolean) {
+  let left: string | null = null;
   try {
-    return window.localStorage.getItem(memory(name)) === "open";
+    left = window.localStorage.getItem(memory(name));
   } catch {
-    return false;
+    // Private browsing: as if it had never been opened or closed.
   }
+  return left === "open" || (atFirst && left !== "closed" && hasRoom());
 }
 
 function remember(name: string, open: boolean) {
   try {
-    if (open) window.localStorage.setItem(memory(name), "open");
-    else window.localStorage.removeItem(memory(name));
+    window.localStorage.setItem(memory(name), open ? "open" : "closed");
   } catch {
     // Private browsing: it is remembered for this page only.
   }
@@ -94,7 +94,7 @@ function change(name: string | null, how: "pointer" | "key" = "pointer") {
   // Closing with the cursor inside the panel hands it back to the page.
   if (name === null && active?.closest("[data-side-panel]")) giveBack();
   // A phone's sheet is opened each time it is wanted; only a panel beside the page is remembered.
-  if (!isPhone() && !visiting) {
+  if (!isPhone()) {
     if (current !== null && mounted.has(current)) remember(current, false);
     if (name !== null && mounted.has(name)) remember(name, true);
   }
@@ -134,30 +134,32 @@ const roomQuery = "(min-width: 80rem)";
 
 const hasRoom = () => typeof window.matchMedia !== "function" || window.matchMedia(roomQuery).matches;
 
-function subscribeRoom(listener: () => void) {
-  if (typeof window.matchMedia !== "function") return () => {};
-  const media = window.matchMedia(roomQuery);
-  media.addEventListener("change", listener);
-  return () => media.removeEventListener("change", listener);
+function subscribeOpens(listener: () => void) {
+  const stop = subscribe(listener);
+  window.addEventListener("resize", listener);
+  return () => {
+    stop();
+    window.removeEventListener("resize", listener);
+  };
 }
 
-/** Whether a panel that opens on arrival does so here, or would cover the page's words. */
-export function useRoomBeside() {
-  return useSyncExternalStore(subscribeRoom, hasRoom, () => true);
+/** Whether a panel that opens with its page (`atFirst`) stands open here: not where the writer closed it, nor where it would cover the page's words. */
+export function useOpensHere(name: string) {
+  return useSyncExternalStore(subscribeOpens, () => !isPhone() && opensWithPage(name, true), () => true);
 }
 
 /**
  * The server draws every panel closed, without knowing. This runs as the page
  * is parsed, before it is painted, and says a panel left open is open, so
- * nothing slides or jumps on arrival. With `from`, an address that says it
- * comes from there opens the panel too, where there is room for it. Only in the page the server sent: a
+ * nothing slides or jumps on arrival. Only in the page the server sent: a
  * script React makes in the browser never runs, and there the panel already knows.
  */
-function OpenIfLeftOpen({ name, from }: { name: string; from?: string }) {
+function OpenIfLeftOpen({ name, atFirst }: { name: string; atFirst: boolean }) {
   if (!useFromServer()) return null;
   const script = `(function () {
   try {
-    if (${from ? `(matchMedia(${JSON.stringify(roomQuery)}).matches && new URLSearchParams(location.search).get("from") === ${JSON.stringify(from)}) || ` : ""}(matchMedia("(min-width: 48rem)").matches && localStorage.getItem(${JSON.stringify(memory(name))}) === "open"))
+    var left = localStorage.getItem(${JSON.stringify(memory(name))});
+    if (matchMedia("(min-width: 48rem)").matches && (left === "open"${atFirst ? ` || (left !== "closed" && matchMedia(${JSON.stringify(roomQuery)}).matches)` : ""}))
       document.documentElement.dataset.details = ${JSON.stringify(name)};
   } catch (e) {}
 })();`;
@@ -169,12 +171,11 @@ function OpenIfLeftOpen({ name, from }: { name: string; from?: string }) {
  * one the key and the bar open, and it opens as it was left. Before the first
  * paint in the browser, so a page reached by a link has its column in place.
  */
-function usePanelPlace(name: string, from?: string) {
+function usePanelPlace(name: string, atFirst: boolean) {
   useLayoutEffect(() => {
     mounted.set(name, (mounted.get(name) ?? 0) + 1);
     document.addEventListener("focusin", noteField);
-    visiting = from !== undefined && hasRoom() && new URLSearchParams(window.location.search).get("from") === from;
-    if (current === null && !isPhone() && (visiting || leftOpen(name))) {
+    if (current === null && !isPhone() && opensWithPage(name, atFirst)) {
       current = name;
       tell();
     }
@@ -184,7 +185,6 @@ function usePanelPlace(name: string, from?: string) {
       if (others > 0) mounted.set(name, others);
       else mounted.delete(name);
       if (mounted.size === 0) {
-        visiting = false;
         document.removeEventListener("focusin", noteField);
         field = null;
       }
@@ -196,18 +196,18 @@ function usePanelPlace(name: string, from?: string) {
       // Once the page that takes this one's place is there: closed for a moment between them, its column would slide.
       queueMicrotask(paint);
     };
-  }, [name, from]);
+  }, [name, atFirst]);
 }
 
 /** A panel's place before its page arrives: the column already stands where it will, and nothing moves when the panel comes. */
-export function PanelPlace({ name, from }: { name: string; /** What `from` in the address opens it on arrival. */ from?: string }) {
-  usePanelPlace(name, from);
-  return <OpenIfLeftOpen name={name} from={from} />;
+export function PanelPlace({ name, atFirst = false }: { name: string; atFirst?: boolean }) {
+  usePanelPlace(name, atFirst);
+  return <OpenIfLeftOpen name={name} atFirst={atFirst} />;
 }
 
 /**
- * The one details panel (decision 0049): what a page holds until it is asked
- * for. A note's links, an essay's outline, the board's order. On a computer
+ * The one details panel (decisions 0049 and 0060): what stands beside a
+ * page. A note's local graph, tags and links, an essay's outline, the board's order. On a computer
  * it stands at the page's right edge, under the bar, and the page stays in
  * use beside it; the page's column steps aside (`details-open:`) and never
  * changes width. Its button in the bar or Cmd or Ctrl+Shift+\ opens and
@@ -219,14 +219,14 @@ export function PanelPlace({ name, from }: { name: string; /** What `from` in th
 export function SidePanel({
   name,
   title,
-  from,
+  atFirst = false,
   className,
   children,
 }: {
   name: string;
   title: string;
-  /** What `from` in the address opens it on arrival. */
-  from?: string;
+  /** Open on a computer until the writer closes it (0060). */
+  atFirst?: boolean;
   /** A wider panel, where what it holds needs the room and the page has it. */
   className?: string;
   children?: React.ReactNode;
@@ -234,7 +234,7 @@ export function SidePanel({
   const open = usePanel() === name;
   const phone = usePhoneWhileOpen(open);
 
-  usePanelPlace(name, from);
+  usePanelPlace(name, atFirst);
   // What it holds is drawn once it has been opened, and in the page the server sent, where it may have been left open.
   const fromServer = useFromServer();
   const [opened, setOpened] = useState(false);
@@ -290,7 +290,7 @@ export function SidePanel({
         className,
       )}
     >
-      <OpenIfLeftOpen name={name} from={from} />
+      <OpenIfLeftOpen name={name} atFirst={atFirst} />
       <div className="flex h-bar shrink-0 items-center justify-between ps-step-4 pe-step-2">
         <h2 className="text-ui font-medium text-balance">{title}</h2>
         <Tooltip>

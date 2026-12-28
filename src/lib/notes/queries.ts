@@ -336,7 +336,15 @@ export async function listFromSource(supabase: Client, sourceId: string): Promis
   return mixed(supabase, rows);
 }
 
-export type SourceSummary = { id: string; title: string; type: SourceType | null; noteCount: number; updatedAt: string };
+export type SourceSummary = {
+  id: string;
+  title: string;
+  type: SourceType | null;
+  noteCount: number;
+  tags: Tag[];
+  createdAt: string;
+  updatedAt: string;
+};
 
 /** Every source, by title, each with how many notes came from it. */
 export async function listSources(supabase: Client): Promise<SourceSummary[]> {
@@ -344,12 +352,13 @@ export async function listSources(supabase: Client): Promise<SourceSummary[]> {
     everyPage((start, end) =>
       supabase
         .from("notes")
-        .select("id, title, source_type, updated_at")
+        .select(mixedColumns)
         .eq("kind", "source")
         .eq("in_inbox", false)
         .order("title")
         .order("id")
-        .range(start, end),
+        .range(start, end)
+        .overrideTypes<SummaryRow[], { merge: false }>(),
     ),
     everyPage((start, end) =>
       supabase.from("notes").select("source_id").not("source_id", "is", null).order("id").range(start, end),
@@ -362,6 +371,8 @@ export async function listSources(supabase: Client): Promise<SourceSummary[]> {
     title: row.title,
     type: isSourceType(row.source_type) ? row.source_type : null,
     noteCount: counts.get(row.id) ?? 0,
+    tags: tagsOf(row.tags),
+    createdAt: row.created_at,
     updatedAt: row.updated_at,
   }));
 }

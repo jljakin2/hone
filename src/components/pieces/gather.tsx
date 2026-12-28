@@ -12,7 +12,6 @@ import { useEffect, useId, useState } from "react";
 import { StoneMap } from "@/components/notes/stone-map";
 import { showStatus } from "@/components/shell/bar-status";
 import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
-import { markOf } from "@/components/shell/mark";
 import { Rows, type RowItem } from "@/components/shell/row";
 import { showPanel, usePanel } from "@/components/shell/side-panel";
 import { Button } from "@/components/ui/button";
@@ -68,7 +67,7 @@ type GatherProps = {
 };
 
 const headingClass =
-  "sticky top-under-bar z-10 -ms-8 -me-step-2 flex h-heading items-center gap-step-2 bg-background ps-8 pe-step-2 text-caption font-medium text-muted-foreground";
+  "-ms-step-2 flex h-row items-center gap-step-2 rounded-md bg-muted px-step-2 text-ui font-medium pointer-fine:-me-step-2";
 
 /**
  * Gather: what the essay has to work with. The writer's ideas, then the
@@ -169,7 +168,6 @@ export function Gather({
     id: note.id,
     href: noteFromPiece(note.id, pieceId, ticked),
     title: note.title,
-    mark: markOf({ kind: note.kind }),
     kind: note.kind ? kindLabels[note.kind] : "Primitive",
     meta: sources[note.id],
     tags: (tagsOf.get(note.id) ?? []).flatMap((id) =>
@@ -184,20 +182,14 @@ export function Gather({
         <section aria-labelledby="gather-ideas">
           <h2 id="gather-ideas" className={headingClass}>
             Ideas
-            <span className="font-normal tabular-nums">{ideas.length}</span>
+            <span className="font-normal text-muted-foreground tabular-nums">{ideas.length}</span>
           </h2>
           <ul aria-labelledby="gather-ideas">
             {ideas.map((idea) => (
               <li
                 key={idea.id}
-                className="relative -ms-8 flex min-h-touch items-center ps-8 text-ui md:min-h-row"
+                className="flex min-h-touch items-center text-ui md:min-h-row"
               >
-                <span
-                  aria-hidden="true"
-                  className="absolute start-step-2 flex size-mark items-center justify-center text-muted-foreground"
-                >
-                  <span className="size-1 rounded-full bg-current" />
-                </span>
                 <span className="min-w-0 py-step-1 text-pretty">
                   {idea.body}
                 </span>

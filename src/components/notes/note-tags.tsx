@@ -1,0 +1,234 @@
+"use client";
+
+import { PlusIcon } from "lucide-react";
+import { createContext, use, useEffect, useId, useRef, useState, useTransition } from "react";
+
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command";
+import { addTag, createTag, removeTag, type TagResult } from "@/lib/notes/actions";
+import { tagNameMax } from "@/lib/notes/note-input";
+import type { CountedTag, Tag } from "@/lib/notes/queries";
+import { cn } from "@/lib/utils";
+
+const byName = (a: Tag, b: Tag) => a.name.localeCompare(b.name);
+
+/** A note's tags as its page has them now, and the ways to change them. */
+export type NoteTags = {
+  /** Every tag the writer has, with how many things carry each. */
+  tags: CountedTag[];
+  selected: Tag[];
+  error?: string;
+  add: (tag: Tag) => void;
+  remove: (tag: Tag) => void;
+  create: (name: string) => void;
+};
+
+/**
+ * The tags on one note. Each change shows at once and is saved behind it; one
+ * that fails undoes only itself. `onChange` hears each change as it is made,
+ * and again, turned round, if it fails.
+ */
+export function useNoteTags({
+  noteId,
+  noteTags,
+  allTags,
+  onChange,
+}: {
+  noteId: string;
+  noteTags: Tag[];
+  allTags: CountedTag[];
+  onChange?: (name: string, on: boolean) => void;
+}): NoteTags {
+  const [tags, setTags] = useState(allTags);
+  const [selected, setSelected] = useState(noteTags);
+  const [error, setError] = useState<string>();
+  const [, startTransition] = useTransition();
+  const heard = useRef(onChange);
+  useEffect(() => {
+    heard.current = onChange;
+  });
+
+  const count = (id: string, by: number) =>
+    setTags((current) => current.map((tag) => (tag.id === id ? { ...tag, count: Math.max(0, tag.count + by) } : tag)));
+
+  function save(change: Promise<TagResult>, undo: () => void, then?: (result: TagResult) => void) {
+    setError(undefined);
+    startTransition(async () => {
+      // A change that never reached the server (offline, a dropped connection) is said like any other that failed.
+      const result = await change.catch((): TagResult => ({ error: "That didn't save. Try again." }));
+      if (result.error) {
+        undo();
+        setError(result.error);
+      } else {
+        then?.(result);
+      }
+    });
+  }
+
+  const put = (tag: Tag) => setSelected((current) => (current.some((one) => one.id === tag.id) ? current : [...current, tag].sort(byName)));
+  const take = (tag: Tag) => setSelected((current) => current.filter((one) => one.id !== tag.id));
+
+  return {
+    tags,
+    selected,
+    error,
+    add(tag) {
+      if (selected.some((one) => one.id === tag.id)) return;
+      put(tag);
+      count(tag.id, 1);
+      heard.current?.(tag.name, true);
+      save(addTag(noteId, tag.id), () => {
+        take(tag);
+        count(tag.id, -1);
+        heard.current?.(tag.name, false);
+      });
+    },
+    remove(tag) {
+      take(tag);
+      count(tag.id, -1);
+      heard.current?.(tag.name, false);
+      save(removeTag(noteId, tag.id), () => {
+        put(tag);
+        count(tag.id, 1);
+        heard.current?.(tag.name, true);
+      });
+    },
+    create(name) {
+      heard.current?.(name, true);
+      save(
+        createTag(noteId, name),
+        () => heard.current?.(name, false),
+        ({ tag }) => {
+          if (!tag) return;
+          setTags((current) => (current.some((one) => one.id === tag.id) ? current : [...current, { ...tag, count: 1 }].sort(byName)));
+          put(tag);
+        },
+      );
+    },
+  };
+}
+
+const ShareContext = createContext<((tags: NoteTags | null) => void) | null>(null);
+const SharedContext = createContext<NoteTags | null>(null);
+
+/** Lets the tags under a note's title and the ones in its panel be the same tags. */
+export function NoteTagsProvider({ children }: { children: React.ReactNode }) {
+  const [shared, setShared] = useState<NoteTags | null>(null);
+  return (
+    <ShareContext value={setShared}>
+      <SharedContext value={shared}>{children}</SharedContext>
+    </ShareContext>
+  );
+}
+
+/** Gives the note's tags to the panel beside it. */
+export function useShareTags(noteTags: NoteTags) {
+  const share = use(ShareContext);
+  const { tags, selected, error } = noteTags;
+  useEffect(() => {
+    share?.(noteTags);
+    // The ways to change them read only what is listed here and refs, so a key typed in the note passes nothing on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [share, tags, selected, error]);
+  useEffect(() => () => share?.(null), [share]);
+}
+
+/** Every tag the writer has, those on the note first and ticked, with a field to search them and a row to create the name typed. */
+export function TagList({
+  label,
+  note,
+  query,
+  onQuery,
+  className,
+  listClassName,
+}: {
+  /** The field's name, for a screen reader. */
+  label: string;
+  note: NoteTags;
+  query: string;
+  onQuery: (query: string) => void;
+  className?: string;
+  listClassName?: string;
+}) {
+  const { tags, selected } = note;
+  const typed = query.trim().replace(/\s+/g, " ");
+  const has = (id: string) => selected.some((tag) => tag.id === id);
+  const matching = typed ? tags.filter((tag) => tag.name.toLowerCase().includes(typed.toLowerCase())) : tags;
+  const exists = tags.some((tag) => tag.name.toLowerCase() === typed.toLowerCase());
+  // The tags already on it come first, so taking one off is never a search.
+  const onNote = matching.filter((tag) => has(tag.id));
+  const others = matching.filter((tag) => !has(tag.id));
+  const row = (tag: CountedTag) => (
+    <CommandItem
+      key={tag.id}
+      value={tag.id}
+      data-checked={has(tag.id)}
+      onSelect={() => {
+        if (has(tag.id)) note.remove(tag);
+        else note.add(tag);
+        onQuery("");
+      }}
+    >
+      <span className="min-w-0 flex-1 truncate">{tag.name}</span>
+      <span className="text-xs text-muted-foreground tabular-nums">{tag.count.toLocaleString("en-GB")}</span>
+    </CommandItem>
+  );
+  return (
+    <Command shouldFilter={false} label={label} className={className}>
+      <CommandInput value={query} onValueChange={onQuery} placeholder="Search or create a tag…" maxLength={tagNameMax} />
+      <CommandList className={listClassName}>
+        {!matching.length && !typed && <CommandEmpty>No tags yet. Type a name to create one.</CommandEmpty>}
+        {onNote.length > 0 && <CommandGroup heading="On this">{onNote.map(row)}</CommandGroup>}
+        {others.length > 0 && <CommandGroup heading={onNote.length ? "Your tags" : undefined}>{others.map(row)}</CommandGroup>}
+        {typed && !exists && (
+          <>
+            {matching.length > 0 && <CommandSeparator />}
+            <CommandGroup>
+              <CommandItem
+                value={`create:${typed}`}
+                onSelect={() => {
+                  note.create(typed);
+                  onQuery("");
+                }}
+              >
+                <PlusIcon aria-hidden="true" className="text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">Create “{typed}”</span>
+              </CommandItem>
+            </CommandGroup>
+          </>
+        )}
+      </CommandList>
+    </Command>
+  );
+}
+
+const nothing = () => {};
+
+/** In the panel: every tag, to tick on and off. What is under the title follows, and the other way round. */
+export function TagSection({ noteTags, allTags }: { noteTags: Tag[]; allTags: CountedTag[] }) {
+  const shared = use(SharedContext);
+  const [query, setQuery] = useState("");
+  const headingId = useId();
+  // As the page arrives, before the note's own controls have joined it.
+  const note = shared ?? { tags: allTags, selected: noteTags, add: nothing, remove: nothing, create: nothing };
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-step-2">
+      <h3 id={headingId} className="flex items-baseline gap-step-2 text-ui font-medium">
+        Tags
+        {note.selected.length > 0 && <span className="font-normal text-muted-foreground tabular-nums">{note.selected.length}</span>}
+      </h3>
+      <TagList
+        label="Find a tag"
+        note={note}
+        query={query}
+        onQuery={setQuery}
+        className={cn("h-auto rounded-lg border", !shared && "pointer-events-none")}
+        listClassName="max-h-64"
+      />
+      {note.error && (
+        <p role="alert" className="text-ui text-destructive">
+          {note.error}
+        </p>
+      )}
+    </section>
+  );
+}
