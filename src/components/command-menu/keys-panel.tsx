@@ -76,7 +76,7 @@ export function RowKeys({ row, marks = false }: { row: KeyRow; marks?: boolean }
 function overlayOpen() {
   return (
     document.querySelector(
-      '[role="dialog"]:not([data-capture-dialog]):not([data-keys-panel]), [role="alertdialog"], [role="menu"]',
+      '[role="dialog"]:not([data-capture-dialog]):not([data-slot="toast"]):not([data-keys-panel]), [role="alertdialog"], [role="menu"]',
     ) !== null
   );
 }

@@ -14,7 +14,7 @@ export function CaptureKey() {
   useEffect(() => {
     const open = (early?: HeldKey[]) => {
       // The capture itself, still closing, is no reason not to open it again.
-      if (document.querySelector('[role="dialog"]:not([data-capture-dialog]), [role="alertdialog"], [role="menu"]')) return false;
+      if (document.querySelector('[role="dialog"]:not([data-capture-dialog]):not([data-slot="toast"]), [role="alertdialog"], [role="menu"]')) return false;
       holdKeys(early);
       openCapture();
       return true;

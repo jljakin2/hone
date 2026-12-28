@@ -133,7 +133,7 @@ async function goBy(way: "back" | "forward", router: ReturnType<typeof useRouter
 
 /** Whether a menu, or a dialog other than the capture, is open over the page. */
 function overlayOpen() {
-  return document.querySelector('[role="dialog"]:not([data-capture-dialog]), [role="alertdialog"], [role="menu"]') !== null;
+  return document.querySelector('[role="dialog"]:not([data-capture-dialog]):not([data-slot="toast"]), [role="alertdialog"], [role="menu"]') !== null;
 }
 
 type Row =

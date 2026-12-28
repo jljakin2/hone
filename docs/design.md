@@ -43,6 +43,15 @@ Whether the writer is getting on, then their own old thinking (decision 0055, wh
 
 Every primitive with no links, under Views (decisions 0057 and 0058): the ones Hone has the strongest candidates for first, and how many there are beside the title. On a computer the list is on the left and the picked note on the right, to read, and it is worked by keys: step, suggest, add, dismiss, leave unlinked, undo, open. No suggestion is shown or read, not even one kept from before, until the writer presses "Suggest links" (S), which shows those kept or asks the model. "Suggest as I go", a switch in the bar, off until turned on and then remembered, asks for each note as it is stepped to (decision 0060). Each key is shown on its control. Linking a note takes it off the list and shows the next. In a window under 1024px and on a phone, a row opens the note's page, with "Suggest links" and the same switch under the words, two arrows in its bar and "Leave unlinked". Those left unlinked are one press away in the bar, each with Put back.
 
+## The graph
+
+Obsidian's graph (decisions 0041 and 0052), and the place to link notes by hand (decision 0061).
+
+- **Not linked yet,** in Layers, keeps the primitives with no links at full strength, named as soon as there is room, and fades the rest. The count beside its name is the one on the page of that name. It is off until chosen, then remembered.
+- **To link two notes,** drag from the small + beside the node pointed at or picked, and let go on the other. The line is dashed after the pointer and whole once it is on a node that will take it. Dragging the node itself only moves it. "Link to…", in a node's menu and its details, does the same without a drag: the next item picked or found is the other end. Escape or Cancel stops it. While a link is being made nothing is faded.
+- **A right click on a line** offers "Remove link". A line to a primitive's source, or to an essay written in Hone, is changed on its own page, and its menu goes there.
+- **Each is undone** from a toast at the foot for eight seconds, or by Cmd or Ctrl+Z. Nothing on the graph moves when a link is made or removed.
+
 ## The note screen
 
 The words first, with what they are tied to beside them on a computer (decision 0060, which overrules the "alone" of 0046).

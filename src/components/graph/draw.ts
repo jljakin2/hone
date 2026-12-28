@@ -79,6 +79,15 @@ export type DrawnTitle = {
 /** Every link once: its two ends by item number, and how well linked the two are, from 0 to 1. */
 export type Links = { from: Uint32Array; to: Uint32Array; weight: Float32Array };
 
+/** The handle a link is drawn from: a small ring beside the node pointed at or picked, `turn` round from its right. */
+export type Handle = { item: PlacedItem; turn: number };
+export const handleSize = 8;
+/** How far from the edge of its node the middle of the handle is. */
+export const handleAway = 14;
+
+/** A link being drawn, from a node to a point of the screen, or to the node there that will take it. */
+export type Drawing = { from: PlacedItem; to: PlacedItem | null; at: { x: number; y: number } | null };
+
 export type View = {
   width: number;
   height: number;
@@ -107,6 +116,12 @@ export type View = {
   hovered: PlacedItem | null;
   /** The node under the writer's finger, which shows it has been taken hold of. */
   held: PlacedItem | null;
+  /** How far what a tag or a filter fades has faded, from 0 to 1: it comes back while a link is drawn. */
+  hush: number;
+  handle: Handle | null;
+  drawing: Drawing | null;
+  /** The two ends of the line whose menu is open. */
+  marked: readonly [PlacedItem, PlacedItem] | null;
   titles: DrawnTitle[];
   /** The writer's own settings: how large the nodes and how thick the lines, where 1 is the usual. */
   nodeSize: number;
@@ -158,6 +173,32 @@ export function lineLook(weight: number, inward: number): { tone: number; wide: 
   return { tone: shown * (tone + (0.66 - tone) * close), wide: wide + (1.1 - wide) * close };
 }
 
+const placeOn = (camera: Camera, { x, y }: PlacedItem) => ({ x: x * camera.zoom + camera.x, y: y * camera.zoom + camera.y });
+
+/** Where on the screen the middle of a handle is. */
+export function handleAt({ item, turn }: Handle, camera: Camera, nodeSize: number) {
+  const { x, y } = placeOn(camera, item);
+  const away = reachOf(item, camera.zoom, nodeSize) + handleAway;
+  return { x: x + away * Math.cos(turn), y: y + away * Math.sin(turn) };
+}
+
+/** A small plus in a ring. */
+function drawHandle(pen: CanvasRenderingContext2D, paint: Paint, view: View, handle: Handle) {
+  const { x, y } = handleAt(handle, view.camera, view.nodeSize);
+  pen.globalAlpha = 1;
+  pen.beginPath();
+  pen.arc(x, y, handleSize, 0, Math.PI * 2);
+  pen.fillStyle = paint.board;
+  pen.fill();
+  pen.strokeStyle = paint.accent;
+  pen.lineWidth = 1.5;
+  pen.moveTo(x - 3.5, y);
+  pen.lineTo(x + 3.5, y);
+  pen.moveTo(x, y - 3.5);
+  pen.lineTo(x, y + 3.5);
+  pen.stroke();
+}
+
 function outline(path: CanvasPath, shape: PlacedItem["shape"], x: number, y: number, reach: number) {
   if (shape === "source") {
     const half = reach * squareHalf;
@@ -199,6 +240,7 @@ function strokeEach(pen: CanvasRenderingContext2D, ends: number[]) {
 function lines(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
   const { width, height, camera, items, links, off, bright, lit, litLinks, dim } = view;
   const inward = stepsIn(camera.zoom, view.whole);
+  const hushed = 1 - (1 - faded) * view.hush;
   // The look of a line is worked out once for each of a few weights, not once a line.
   const looks = Array.from({ length: 9 }, (_, at) => lineLook(at / 8, inward));
   const plain = new Map<number, Stroke>();
@@ -215,7 +257,7 @@ function lines(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
     let tone = look.tone;
     // What is pointed at or picked keeps its own lines at any zoom; the rest fade under it.
     if (lit) tone *= 1 - (step ? 1 : 1 - faded) * dim;
-    else if (bright && !(bright[a] && bright[b])) tone *= faded;
+    else if (bright && !(bright[a] && bright[b])) tone *= hushed;
     const level = Math.round(tone * 24);
     if (!level) continue;
     const key = Math.round(look.wide * 8) * 32 + level;
@@ -251,6 +293,24 @@ function lines(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
     pen.lineJoin = "round";
     pen.stroke();
   }
+  if (view.marked) {
+    const [from, to] = view.marked.map((item) => placeOn(camera, item));
+    pen.globalAlpha = 1;
+    pen.strokeStyle = paint.accent;
+    pen.lineWidth = 2.75;
+    strokeEach(pen, [from.x, from.y, to.x, to.y]);
+  }
+  // The link being drawn: dashed after the pointer, and one whole line once it is on a node that will take it.
+  const end = view.drawing && (view.drawing.to ? placeOn(camera, view.drawing.to) : view.drawing.at);
+  if (view.drawing && end) {
+    const from = placeOn(camera, view.drawing.from);
+    pen.globalAlpha = 1;
+    pen.strokeStyle = paint.accent;
+    pen.lineWidth = 2;
+    if (!view.drawing.to) pen.setLineDash([6, 5]);
+    strokeEach(pen, [from.x, from.y, end.x, end.y]);
+    pen.setLineDash([]);
+  }
 }
 
 function ring(pen: CanvasRenderingContext2D, view: View, item: PlacedItem, room: number, wide: number, colour: string) {
@@ -274,7 +334,7 @@ function nodes(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
     if (x < -reach || x > width + reach || y < -reach || y > height + reach) continue;
     let tone = 1;
     if (lit) tone = 1 - (1 - (lit[item.index] ? stepTone[lit[item.index]] : faded)) * dim;
-    else if (bright && !bright[item.index]) tone = faded;
+    else if (bright && !bright[item.index]) tone = 1 - (1 - faded) * view.hush;
     shown.push({ item, x, y, reach, level: Math.round(tone * 12) });
   }
   if (lit || bright) shown.sort((one, other) => one.level - other.level);
@@ -289,16 +349,19 @@ function nodes(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
   if (view.shared && lit) {
     for (const item of items) if (view.shared[item.index] && !off[item.index] && dim > 0.5) ring(pen, view, item, 2.5, 1.25, paint.accent);
   }
-  if (view.held) {
+  // A node taken hold of, and one that will take the link being drawn, stand in a soft disc.
+  const taken = view.held ?? view.drawing?.to;
+  if (taken) {
     const halo = new Path2D();
-    const reach = reachOf(view.held, camera.zoom, view.nodeSize) + 12;
-    halo.arc(view.held.x * camera.zoom + camera.x, view.held.y * camera.zoom + camera.y, reach, 0, Math.PI * 2);
+    const { x, y } = placeOn(camera, taken);
+    halo.arc(x, y, reachOf(taken, camera.zoom, view.nodeSize) + 12, 0, Math.PI * 2);
     pen.globalAlpha = 0.16;
     pen.fillStyle = paint.accent;
     pen.fill(halo);
   }
   if (view.hovered && view.hovered !== view.picked && !off[view.hovered.index]) ring(pen, view, view.hovered, 2.5, 1.5, paint.accent);
   if (view.picked) ring(pen, view, view.picked, 3, 2, paint.accent);
+  if (view.drawing) for (const end of [view.drawing.from, view.drawing.to]) if (end && end !== view.picked) ring(pen, view, end, 3, 2, paint.accent);
 }
 
 export function draw(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
@@ -349,5 +412,6 @@ export function draw(pen: CanvasRenderingContext2D, paint: Paint, view: View) {
       }
     }
   }
+  if (view.handle) drawHandle(pen, paint, view, view.handle);
   pen.globalAlpha = 1;
 }

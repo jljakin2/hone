@@ -253,6 +253,9 @@ export async function readTags(rawIds: string[]): Promise<{ tags: Tag[]; on: Rec
 
 export type LinkResult = { error?: string };
 
+/** When a link was made and whether an import made it: kept through an undo, since Home counts the links the writer made each day. */
+export type LinkMade = { created_at: string; imported: boolean };
+
 /**
  * A link has no direction, so each pair is stored once, smaller id first.
  * Lower case ids sort as Postgres sorts uuids.
@@ -262,8 +265,8 @@ function linkPair(noteId: string, otherId: string) {
   return one < other ? { note_a: one, note_b: other } : { note_a: other, note_b: one };
 }
 
-/** `quietly` leaves the page that asked as it is: it shows the change itself, and reading it again would hold up the next one. */
-export async function linkNotes(noteId: string, otherId: string, quietly = false): Promise<LinkResult & { already?: true }> {
+/** `quietly` leaves the page that asked as it is: it shows the change itself, and reading it again would hold up the next one. `made` puts back a link unlinkNotes took. */
+export async function linkNotes(noteId: string, otherId: string, quietly = false, made?: LinkMade): Promise<LinkResult & { already?: true }> {
   if (!isUuid(noteId) || !isUuid(otherId) || noteId.toLowerCase() === otherId.toLowerCase()) {
     return { error: unexpected };
   }
@@ -274,7 +277,7 @@ export async function linkNotes(noteId: string, otherId: string, quietly = false
 
   const { error } = await supabase
     .from("note_links")
-    .insert({ ...linkPair(noteId, otherId), workspace_id: note.data.workspace_id });
+    .insert({ ...linkPair(noteId, otherId), workspace_id: note.data.workspace_id, ...(made && { created_at: made.created_at, imported: made.imported }) });
   // 23505: the notes are already linked, which is what was asked for.
   if (error && error.code !== "23505") return { error: unexpected };
 
@@ -282,16 +285,16 @@ export async function linkNotes(noteId: string, otherId: string, quietly = false
   return error ? { already: true } : {};
 }
 
-export async function unlinkNotes(noteId: string, otherId: string, quietly = false): Promise<LinkResult> {
+export async function unlinkNotes(noteId: string, otherId: string, quietly = false): Promise<LinkResult & { made?: LinkMade }> {
   if (!isUuid(noteId) || !isUuid(otherId)) return { error: unexpected };
 
   const supabase = await signedInClient();
   const { note_a, note_b } = linkPair(noteId, otherId);
-  const { error } = await supabase.from("note_links").delete().eq("note_a", note_a).eq("note_b", note_b);
+  const { data, error } = await supabase.from("note_links").delete().eq("note_a", note_a).eq("note_b", note_b).select("created_at, imported").maybeSingle();
   if (error) return { error: unexpected };
 
   if (!quietly) refreshNotes();
-  return {};
+  return data ? { made: data } : {};
 }
 
 const findMax = 8;
