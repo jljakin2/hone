@@ -7,8 +7,10 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { addTag, createTag, removeTag, type TagResult } from "@/lib/notes/actions";
 import { tagNameMax } from "@/lib/notes/note-input";
 import type { CountedTag, Tag } from "@/lib/notes/queries";
+import { dropTagChange, heldTagChanges, holdTagChange, tagChangeSaved } from "@/lib/notes/tag-changes";
 import { cn } from "@/lib/utils";
 
+const plain = ({ id, name }: Tag) => ({ id, name });
 const byName = (a: Tag, b: Tag) => a.name.localeCompare(b.name);
 
 /** A note's tags as its page has them now, and the ways to change them. */
@@ -25,7 +27,8 @@ export type NoteTags = {
 /**
  * The tags on one note. Each change shows at once and is saved behind it; one
  * that fails undoes only itself. `onChange` hears each change as it is made,
- * and again, turned round, if it fails.
+ * and again, turned round, if it fails. One made just before a reload shows on
+ * the page that comes back, and goes again if it had no answer.
  */
 export function useNoteTags({
   noteId,
@@ -50,22 +53,52 @@ export function useNoteTags({
   const count = (id: string, by: number) =>
     setTags((current) => current.map((tag) => (tag.id === id ? { ...tag, count: Math.max(0, tag.count + by) } : tag)));
 
-  function save(change: Promise<TagResult>, undo: () => void, then?: (result: TagResult) => void) {
+  function save(held: { id?: string; name: string; on: boolean }, change: Promise<TagResult>, undo: () => void, then?: (result: TagResult) => void) {
+    const key = holdTagChange(noteId, held);
     setError(undefined);
     startTransition(async () => {
       // A change that never reached the server (offline, a dropped connection) is said like any other that failed.
       const result = await change.catch((): TagResult => ({ error: "That didn't save. Try again." }));
       if (result.error) {
+        dropTagChange(noteId, key);
         undo();
         setError(result.error);
       } else {
+        tagChangeSaved(noteId, key, result.tag?.id);
         then?.(result);
       }
     });
   }
 
   const put = (tag: Tag) => setSelected((current) => (current.some((one) => one.id === tag.id) ? current : [...current, tag].sort(byName)));
+  const made = ({ tag }: TagResult) => {
+    if (!tag) return;
+    setTags((current) => (current.some((one) => one.id === tag.id) ? current : [...current, { ...tag, count: 1 }].sort(byName)));
+    put(tag);
+  };
   const take = (tag: Tag) => setSelected((current) => current.filter((one) => one.id !== tag.id));
+
+  // The note's own text is left alone here: its hidden line went with the words it was kept with.
+  useEffect(() => {
+    let here = true;
+    const putBack = () => {
+      if (!here) return;
+      for (const { id, name, on, done } of heldTagChanges(noteId)) {
+        const tag = id === undefined ? undefined : { id, name };
+        if (tag) (on ? put : take)(tag);
+        if (done) continue;
+        if (!tag) save({ name, on }, createTag(noteId, name), () => {}, made);
+        else if (on) save({ ...tag, on }, addTag(noteId, tag.id), () => take(tag));
+        else save({ ...tag, on }, removeTag(noteId, tag.id), () => put(tag));
+      }
+    };
+    void Promise.resolve().then(putBack);
+    return () => {
+      here = false;
+    };
+    // Once, as the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noteId]);
 
   return {
     tags,
@@ -76,7 +109,7 @@ export function useNoteTags({
       put(tag);
       count(tag.id, 1);
       heard.current?.(tag.name, true);
-      save(addTag(noteId, tag.id), () => {
+      save({ ...plain(tag), on: true }, addTag(noteId, tag.id), () => {
         take(tag);
         count(tag.id, -1);
         heard.current?.(tag.name, false);
@@ -86,7 +119,7 @@ export function useNoteTags({
       take(tag);
       count(tag.id, -1);
       heard.current?.(tag.name, false);
-      save(removeTag(noteId, tag.id), () => {
+      save({ ...plain(tag), on: false }, removeTag(noteId, tag.id), () => {
         put(tag);
         count(tag.id, 1);
         heard.current?.(tag.name, true);
@@ -94,15 +127,7 @@ export function useNoteTags({
     },
     create(name) {
       heard.current?.(name, true);
-      save(
-        createTag(noteId, name),
-        () => heard.current?.(name, false),
-        ({ tag }) => {
-          if (!tag) return;
-          setTags((current) => (current.some((one) => one.id === tag.id) ? current : [...current, { ...tag, count: 1 }].sort(byName)));
-          put(tag);
-        },
-      );
+      save({ name, on: true }, createTag(noteId, name), () => heard.current?.(name, false), made);
     },
   };
 }

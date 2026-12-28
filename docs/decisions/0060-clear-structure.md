@@ -7,6 +7,7 @@
 - **The panel is open on a computer** until closed: local graph, tags, then links. The owner overruled the "words alone" of 0046. It opens by itself from 1280px, where it covers no words.
 - **Tags is one column and a pane**, under Views. Overrules the columns of 0051.
 - **Home and Inbox** stand together above Library.
+- **A page older than the last save** shows the words that landed, and the tag just ticked, for 30 seconds; after that, typing on it is set aside, never saved over them (extends 0048).
 - **Not done:** an essay written in Hone (`/pieces`) has no tags or links in the database, so it keeps its own panels. An essay kept as a note has the new one.
 - **Rejected:** colours to set per kind in Settings (the shapes left the lists instead); a menu in place of the graph's touch hold, which moves a node.
 - **From:** Linear (group rows, display menu), Spellbook (short menus), Front (tag picker), Bonsai (panel), Evernote (list beside the note).

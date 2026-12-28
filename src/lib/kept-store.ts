@@ -21,6 +21,11 @@
 // that is gone (a reload, a closed tab, an earlier visit), shows and sends
 // them, and deletes them only once the server has those very words.
 //
+// A page can be drawn from what the server read just before a save landed: the
+// words kept here go as the app opens, while the page is still on its way. So
+// the last words to land are remembered for a moment, across a reload too, and
+// a page that arrives with a copy from before them shows them, not its own.
+//
 // The inbox's captures (capture-store.ts) and filed notes (note-store.ts) each
 // have a store of their own, sharing the scope, as do an atomic essay's claim,
 // ideas, brain dump and paragraphs (components/pieces/piece-store.ts).
@@ -160,6 +165,14 @@ type StoreOptions<T> = {
 
 // How many copies that may have reached the server are remembered for one thing.
 const maybeMost = 6;
+// How many of the copies the server held before the last words to land are remembered for one thing.
+const olderMost = 30;
+/**
+ * How long words that landed stand in for an older copy a page arrives with:
+ * longer than a page takes to load. After it such a copy is taken as it is,
+ * and typing on it is refused as a change made somewhere else, not saved over.
+ */
+export const landedFor = 30_000;
 
 export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, where }: StoreOptions<T>) {
   const queues = new Map<string, Promise<SaveResult<T>>>();
@@ -188,6 +201,10 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
   const conflictListeners = new Map<string, Set<(current: T | undefined) => void>>();
   // Words another page left on this device that this page has taken up, and where they sit.
   const taken = new Map<string, { key: string; json: string }>();
+  // The last words the server took from this tab, its mark of them, and the marks of the copies it held before.
+  type Landed = { value: T; token: string; older: string[]; at: number };
+  const landed = new Map<string, Landed>();
+  const landedPrefix = prefix.replace(/^hone:/, "hone:landed:");
   let openedFor: string | null = null;
   const ownKey = (scope: string, id: string) => `${prefix}${scope}:${id}~${page}`;
 
@@ -226,6 +243,8 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
     maybe.clear();
     asides.clear();
     taken.clear();
+    landed.clear();
+    dropLanded();
     openedFor = null;
     notify();
   }
@@ -239,6 +258,7 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
     known.clear();
     maybe.clear();
     taken.clear();
+    landed.clear();
     const store = storage();
     if (store && owner) {
       const keys = Array.from({ length: store.length }, (_, i) => store.key(i));
@@ -286,6 +306,43 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
       else storage()?.removeItem(asideKey(scope, id));
     } catch {
       // Storage full or refused: the words still show on this page.
+    }
+  }
+
+  /** Takes this store's landed words out of the tab's own storage, which holds the last thing's only. */
+  function dropLanded() {
+    try {
+      const store = window.sessionStorage;
+      for (const key of Array.from({ length: store.length }, (_, i) => store.key(i))) if (key?.startsWith(landedPrefix)) store.removeItem(key);
+    } catch {
+      // Storage refused: there is nothing in it.
+    }
+  }
+
+  function setLanded(id: string, value: T, token: string, seen: string[], scope: string) {
+    const older = [...new Set([...(landedOf(id)?.older ?? []), ...seen])].filter((one) => one !== token).slice(-olderMost);
+    const next = { value: { ...value, bases: undefined }, token, older, at: Date.now() };
+    landed.set(id, next);
+    dropLanded();
+    try {
+      window.sessionStorage.setItem(`${landedPrefix}${scope}:${id}`, JSON.stringify(next));
+    } catch {
+      // Storage full or refused: this page still remembers them.
+    }
+  }
+
+  /** The last words to land for this thing, from this page or the one this tab showed before a reload. */
+  function landedOf(id: string): Landed | undefined {
+    const here = landed.get(id);
+    if (here || !owner) return here;
+    try {
+      const found: unknown = JSON.parse(window.sessionStorage.getItem(`${landedPrefix}${owner}:${id}`) ?? "null");
+      if (!found || typeof found !== "object" || !("value" in found && "token" in found && "older" in found && "at" in found)) return undefined;
+      const { value, token, older, at } = found;
+      if (!isValue(value) || typeof token !== "string" || typeof at !== "number" || !Array.isArray(older)) return undefined;
+      return { value, token, at, older: older.filter((one): one is string => typeof one === "string") };
+    } catch {
+      return undefined;
     }
   }
 
@@ -474,6 +531,8 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
     // Overtaken by a newer save, or by signing out or another writer signing in.
     const stale = () => wanted.get(id) !== asked || owner !== scope;
     let sent = false;
+    // The copies the server may have held as these words went.
+    let before: string[] = [];
     const run = (queues.get(id) ?? Promise.resolve())
       .then(async (): Promise<SaveResult<T>> => {
         if (stale()) return {};
@@ -486,14 +545,18 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
           maybe.set(id, [...new Set([...(maybe.get(id) ?? []), tokenOf(value)])].slice(-maybeMost));
           rebase(id, scope);
         }
-        return send(writerOf(scope), id, based(id, value));
+        const going = based(id, value);
+        before = basesOf(going) ?? [];
+        return send(writerOf(scope), id, going);
       })
       .catch((): SaveResult<T> => ({ error: "Not saved yet." }))
       .then((result) => {
         if (sent && tokenOf && owner === scope) {
           if (!result.error) {
             // The server holds these words now, whatever was typed since.
-            known.set(id, result.token ?? tokenOf(value));
+            const token = result.token ?? tokenOf(value);
+            setLanded(id, value, token, before, scope);
+            known.set(id, token);
             maybe.delete(id);
             if (stale()) rebase(id, scope);
           } else if (result.refused) {
@@ -533,13 +596,20 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
    * Called by the page that shows a thing, with the server's words as it
    * loaded them. Answers with the words this browser kept for it, to show and
    * send, unless the server's copy changed somewhere else meanwhile: then they
-   * are set aside, and the page shows the server's.
+   * are set aside, and the page shows the server's. If the page was read
+   * before this device's last words landed, those are the ones to show, and
+   * `landed` says there is nothing to send.
    */
-  function open(id: string, loaded: T): { kept?: T; aside: T[] } {
+  function open(id: string, loaded: T): { kept?: T; landed?: true; aside: T[] } {
     const value = read(id) ?? (owner ? takeUp(id, owner) : undefined);
-    // A save from this page's own earlier visit is still running: what it knows is newer than the page.
-    if (!wanted.has(id) && tokenOf) {
-      const mark = tokenOf(loaded);
+    // A save from this page's own earlier visit is still running, or was refused: what it knows is newer than the page.
+    const running = wanted.has(id) && (pending.has(id) || refusals.has(id));
+    if (!running && tokenOf) {
+      const last = landedOf(id);
+      const shown = tokenOf(loaded);
+      const old = last !== undefined && last.older.includes(shown) && Date.now() - last.at < landedFor;
+      // The server's own copy, where the page came with an older one or already shows the words that landed.
+      const mark = last && (old || shown === tokenOf(last.value)) ? last.token : shown;
       const bases = basesOf(value);
       if (value && bases && owner && !refusals.has(id) && changedElsewhere(mark, tokenOf(value), bases)) {
         known.set(id, mark);
@@ -551,6 +621,7 @@ export function keptStore<T extends object>({ prefix, send, isValue, tokenOf, wh
       const others = bases?.filter((one) => one !== mark) ?? [];
       if (others.length) maybe.set(id, others);
       else maybe.delete(id);
+      if (!value && last && old) return { kept: last.value, landed: true, aside: asides.get(id) ?? [] };
     }
     return { kept: value, aside: asides.get(id) ?? [] };
   }

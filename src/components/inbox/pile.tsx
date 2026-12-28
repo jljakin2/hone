@@ -410,11 +410,15 @@ function useInboxState({
   // Whether the server's pile has come, so the inbox's count can be told.
   const [arrived, setArrived] = useState(false);
   const receive = useCallback(
-    (cards: PileCard[], id: string) => {
+    (pile: PileCard[], id: string) => {
       workspace.resolve(id);
       setArrived(true);
       // The store is told each copy the server sent, so a save can tell if one changed somewhere else.
-      for (const card of cards) seen(card.id, card.body, card.createdAt);
+      // Where this device's words are newer than the copy sent, they are the ones shown.
+      const cards = pile.map((card) => {
+        const kept = seen(card.id, card.body, card.createdAt);
+        return kept === undefined || kept === card.body ? card : { ...card, body: kept };
+      });
       setEntries((current) => {
         const sent = new Map(cards.map((card) => [card.id, card]));
         // Gone from the server's pile, as one filed on its own page is, unless it may not be there yet.

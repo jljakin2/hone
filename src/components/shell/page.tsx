@@ -27,7 +27,8 @@ export type PageType = "list" | "document" | "canvas" | "wide";
 /** Where the page under the bar puts what it adds to the bar's right end, such as a note's details and its menu. */
 export const barEndId = "frame-bar-end";
 
-const listColumn = "mx-auto w-full max-w-list";
+// Read as the variable: the utility `max-w-list` has the theme's 60rem written into it, whatever a large screen sets.
+const listColumn = "mx-auto w-full max-w-(--container-list)";
 
 /** For a board that fills the screen: it runs on under a phone's dock, and its own tools stand clear of it by `--foot-room`. */
 export const underDock = "-mb-(--dock-room)";

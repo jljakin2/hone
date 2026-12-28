@@ -185,6 +185,7 @@ export function NoteEditor({
     // Words this browser kept that may not have reached the server: shown, and
     // sent unless the server refused them for good. Those wait for an edit.
     // If the note changed somewhere else meanwhile, they are set aside instead.
+    // Words that landed after this page was read are only shown.
     const opened = noteStore.open(id, latest.current);
     const show = (words: NoteFields) => {
       // Words kept before notes had a page leave the page as the server has it.
@@ -199,7 +200,7 @@ export function NoteEditor({
     };
     if (opened.kept) {
       const value = show(opened.kept);
-      if (!noteStore.refusalOf(id)) void noteStore.save(id, value);
+      if (!opened.landed && !noteStore.refusalOf(id)) void noteStore.save(id, value);
     }
     setAside(opened.aside);
     const stopAside = noteStore.onAside(id, (current) => {
