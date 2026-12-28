@@ -218,8 +218,9 @@ export const noteItem = (note: ListedNote | MixedNote, meta?: string | null): No
   const primitive = !mixed?.inInbox && primitiveKinds.some((kind) => kind === note.kind);
   return {
     id: note.id,
-    href: `/notes/${note.id}`,
+    href: mixed?.piece ? `/pieces/${note.id}` : `/notes/${note.id}`,
     title: note.title,
+    untitled: mixed?.piece ? "No claim yet" : undefined,
     kind: mixed?.inInbox
       ? "Capture"
       : mixed?.sourceType
@@ -230,7 +231,8 @@ export const noteItem = (note: ListedNote | MixedNote, meta?: string | null): No
     meta: meta ?? undefined,
     tags: note.tags,
     // A capture is filed or deleted from the inbox, where what it holds can be seen.
-    removable: !mixed?.inInbox,
+    // An essay written in Hone has no delete.
+    removable: !mixed?.inInbox && !mixed?.piece,
     primitive: primitive ? note.kind : undefined,
   };
 };

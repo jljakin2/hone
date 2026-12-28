@@ -31,18 +31,18 @@ const testsPerSpec: Record<string, number> = {
   "offline.spec.ts": 1,
   "pieces.spec.ts": 2,
   "readability.spec.ts": 1,
-  "rls.spec.ts": 23,
+  "rls.spec.ts": 24,
   "shared-browser.spec.ts": 2,
   "write.spec.ts": 3,
 };
 
 describe("the browser suite", () => {
-  it("is the 42 tests it was cut to, and added to on purpose, in these files", () => {
+  it("is the 43 tests it was cut to, and added to on purpose, in these files", () => {
     const counts = Object.fromEntries(
       specs.map((name) => [name, source(name).match(/^\s*(test|signedInTest)\(/gm)?.length ?? 0]),
     );
     expect(counts).toEqual(testsPerSpec);
-    expect(Object.values(counts).reduce((sum, count) => sum + count, 0)).toBe(42);
+    expect(Object.values(counts).reduce((sum, count) => sum + count, 0)).toBe(43);
   });
 
   // A test makes no account of its own: browser tests share the worker's. Only

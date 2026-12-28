@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { isUuid, titleMax, titlePattern } from "@/lib/notes/note-input";
+import type { LinkResult, TagResult } from "@/lib/notes/actions";
+import { isUuid, parseTagName, titleMax, titlePattern } from "@/lib/notes/note-input";
 import { isKind } from "@/lib/notes/kinds";
-import { signedInClient, workspaceId } from "@/lib/supabase/signed-in";
+import { tagNamed } from "@/lib/notes/tag-named";
+import { signedInClient, workspaceId, type Client } from "@/lib/supabase/signed-in";
 
 import { brainDumpMax, claimMax, ideaMax, parseClaim, parseIdea } from "./piece-input";
 import { type FoundNote, noteTextColumns, noteWords } from "./queries";
@@ -255,6 +257,67 @@ export async function removeGatheredNote(pieceId: string, noteId: string): Promi
     .eq("note_id", noteId.toLowerCase());
   if (error) return { error: unexpected };
 
+  refreshPieces();
+  return {};
+}
+
+async function pieceWorkspace(supabase: Client, pieceId: string): Promise<string | undefined> {
+  return (await supabase.from("pieces").select("workspace_id").eq("id", pieceId).maybeSingle()).data?.workspace_id;
+}
+
+async function tagPiece(supabase: Client, workspace: string, pieceId: string, tagId: string): Promise<TagResult> {
+  const { error } = await supabase.from("piece_tags").insert({ piece_id: pieceId, tag_id: tagId, workspace_id: workspace });
+  // It has the tag already, which is what was asked for.
+  if (error && error.code !== keyTaken) return { error: unexpected };
+  refreshPieces();
+  return {};
+}
+
+export async function addPieceTag(pieceId: string, tagId: string): Promise<TagResult> {
+  if (!isUuid(pieceId) || !isUuid(tagId)) return { error: unexpected };
+  const supabase = await signedInClient();
+  const workspace = await pieceWorkspace(supabase, pieceId);
+  return workspace ? tagPiece(supabase, workspace, pieceId, tagId) : { error: unexpected };
+}
+
+/** Makes a new tag in the piece's workspace and puts it on the piece. */
+export async function createPieceTag(pieceId: string, rawName: string): Promise<TagResult> {
+  const name = parseTagName(rawName);
+  if (!isUuid(pieceId) || !name) return { error: "Tags need a name under 60 characters." };
+  const supabase = await signedInClient();
+  const workspace = await pieceWorkspace(supabase, pieceId);
+  const tag = workspace && (await tagNamed(supabase, workspace, name));
+  if (!workspace || !tag) return { error: unexpected };
+  const result = await tagPiece(supabase, workspace, pieceId, tag.id);
+  return result.error ? result : { tag };
+}
+
+export async function removePieceTag(pieceId: string, tagId: string): Promise<TagResult> {
+  if (!isUuid(pieceId) || !isUuid(tagId)) return { error: unexpected };
+  const supabase = await signedInClient();
+  const { error } = await supabase.from("piece_tags").delete().eq("piece_id", pieceId).eq("tag_id", tagId);
+  if (error) return { error: unexpected };
+  refreshPieces();
+  return {};
+}
+
+/** Links one of the writer's notes to the piece. What the piece gathered is apart from this, and stays as it is. */
+export async function linkPiece(pieceId: string, noteId: string): Promise<LinkResult> {
+  if (!isUuid(pieceId) || !isUuid(noteId)) return { error: unexpected };
+  const supabase = await signedInClient();
+  const workspace = await pieceWorkspace(supabase, pieceId);
+  if (!workspace) return { error: unexpected };
+  const { error } = await supabase.from("piece_links").insert({ piece_id: pieceId, note_id: noteId, workspace_id: workspace });
+  if (error && error.code !== keyTaken) return { error: unexpected };
+  refreshPieces();
+  return {};
+}
+
+export async function unlinkPiece(pieceId: string, noteId: string): Promise<LinkResult> {
+  if (!isUuid(pieceId) || !isUuid(noteId)) return { error: unexpected };
+  const supabase = await signedInClient();
+  const { error } = await supabase.from("piece_links").delete().eq("piece_id", pieceId).eq("note_id", noteId);
+  if (error) return { error: unexpected };
   refreshPieces();
   return {};
 }

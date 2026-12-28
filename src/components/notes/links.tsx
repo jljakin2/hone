@@ -7,9 +7,10 @@ import { useEffect, useId, useOptimistic, useState, useTransition } from "react"
 import { linkActions, WithMenu } from "@/components/shell/menu";
 import { Button } from "@/components/ui/button";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { findNotesToLink, linkNotes, unlinkNotes, type LinkResult } from "@/lib/notes/actions";
+import { findNotesForPiece, findNotesToLink, linkNotes, unlinkNotes, type LinkResult } from "@/lib/notes/actions";
 import type { Thing } from "@/lib/notes/kinds";
 import type { StoneNote } from "@/lib/notes/stones";
+import { linkPiece, unlinkPiece } from "@/lib/pieces/actions";
 
 import { Picker } from "./picker";
 import { useSuggestAsIGo } from "./suggest-as-i-go";
@@ -26,6 +27,9 @@ function applyChange(linked: StoneNote[], change: Change) {
 
 const searchDelay = 150;
 
+const ofNote = { find: (id: string, typed: string) => findNotesToLink(id, typed), link: (id: string, other: string) => linkNotes(id, other), unlink: (id: string, other: string) => unlinkNotes(id, other) };
+const ofPiece = { find: (id: string, typed: string) => findNotesForPiece(id, typed), link: (id: string, other: string) => linkPiece(id, other), unlink: (id: string, other: string) => unlinkPiece(id, other) };
+
 /**
  * In the details: what this is linked to. Every linked primitive by title,
  * each with its own Unlink, and "Link a primitive…", which finds the writer's own notes as they
@@ -36,13 +40,17 @@ export function Links({
   linked,
   thing,
   arrived,
+  piece,
 }: {
   noteId: string;
   linked: StoneNote[];
   thing: Thing;
   /** Opened from "Not linked yet": its suggestions are asked for if the writer has said to as they go. */
   arrived?: boolean;
+  /** `noteId` is an essay written in Hone. Hone looks for suggestions from a note only, so it offers none here. */
+  piece?: boolean;
 }) {
+  const ways = piece ? ofPiece : ofNote;
   const asIGo = useSuggestAsIGo();
   const [shown, change] = useOptimistic(linked, applyChange);
   const [open, setOpen] = useState(false);
@@ -60,7 +68,7 @@ export function Links({
     if (!typed) return;
     let current = true;
     const timer = setTimeout(async () => {
-      const search = await findNotesToLink(noteId, typed).then(
+      const search = await ways.find(noteId, typed).then(
         ({ notes }) => ({ query: typed, notes }),
         () => ({ query: typed, notes: [], failed: true }),
       );
@@ -70,7 +78,7 @@ export function Links({
       current = false;
       clearTimeout(timer);
     };
-  }, [noteId, typed]);
+  }, [noteId, typed, ways]);
 
   function emptyText() {
     if (!typed) return "Type a few words of its title.";
@@ -91,7 +99,7 @@ export function Links({
     });
   }
 
-  const unlink = (note: StoneNote) => save({ remove: note.id }, () => unlinkNotes(noteId, note.id));
+  const unlink = (note: StoneNote) => save({ remove: note.id }, () => ways.unlink(noteId, note.id));
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
@@ -162,7 +170,7 @@ export function Links({
                       key={note.id}
                       value={note.id}
                       onSelect={() => {
-                        save({ add: note }, () => linkNotes(noteId, note.id));
+                        save({ add: note }, () => ways.link(noteId, note.id));
                         setQuery("");
                         setOpen(false);
                       }}
@@ -181,14 +189,16 @@ export function Links({
             </CommandList>
           </Command>
         </Picker>
-        <SuggestedLinks
+        {!piece && (
+          <SuggestedLinks
           noteId={noteId}
           thing={thing}
           linked={shown}
           asked={arrived && asIGo}
           waits={arrived}
-          onAdd={({ id, title }) => save({ add: { id, title } }, () => linkNotes(noteId, id))}
-        />
+          onAdd={({ id, title }) => save({ add: { id, title } }, () => ways.link(noteId, id))}
+          />
+        )}
         {error && (
           <p id={errorId} role="alert" className="basis-full text-sm text-pretty text-destructive">
             {error}

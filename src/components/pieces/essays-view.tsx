@@ -110,14 +110,21 @@ export function EssaysViews({
   });
   const kept = finished.filter((essay) => !hidden.has(essay.id));
   const tagging = useRowTags({
-    rows: useMemo(() => finished.map(({ id, title, tags }) => ({ id, title, tags, href: `/notes/${id}`, kind: "Atomic essay" })), [finished]),
+    rows: useMemo(
+      () => [
+        ...pieces.map(({ id, claim, tags }) => ({ id, title: claim, tags, href: `/pieces/${id}`, kind: "Atomic essay" })),
+        ...finished.map(({ id, title, tags }) => ({ id, title, tags, href: `/notes/${id}`, kind: "Atomic essay" })),
+      ],
+      [pieces, finished],
+    ),
     tags,
   });
 
   // An essay written in Hone is marked done, or taken back up, from its row, as from its own steps.
   function actions(item: RowItem): RowAction[] {
     const piece = pieces.find((one) => one.id === item.id);
-    if (!piece) return [{ id: "tag", label: "Add tag…", icon: <TagIcon aria-hidden="true" />, onSelect: () => tagging.open(item) }];
+    const tag: RowAction = { id: "tag", label: "Add tag…", icon: <TagIcon aria-hidden="true" />, onSelect: () => tagging.open(item) };
+    if (!piece) return [tag];
     const done = piece.doneAt !== null;
     return [
       {
@@ -129,6 +136,7 @@ export function EssaysViews({
             result.error ? showStatus({ message: result.error, tone: "error" }) : router.refresh(),
           ),
       },
+      tag,
     ];
   }
 
@@ -189,15 +197,13 @@ export function EssaysViews({
           onSort={(next) => change({ ...query, ...next })}
           onRemove={remove}
           actions={actions}
-          many={(items) =>
-            // An essay written in Hone has no tags and no delete yet, so nothing is offered that would pass it by.
-            items.every((item) => item.removable)
-              ? [
-                  ...tagging.many(items),
-                  { id: "delete", label: "Delete", icon: <Trash2Icon aria-hidden="true" />, keys: "Mod-⌫", removes: true, onSelect: () => remove(items) },
-                ]
-              : []
-          }
+          many={(items) => [
+            ...tagging.many(items),
+            // An essay written in Hone has no delete, so with one ticked none is offered that would pass it by.
+            ...(items.every((item) => item.removable)
+              ? [{ id: "delete", label: "Delete", icon: <Trash2Icon aria-hidden="true" />, keys: "Mod-⌫", removes: true, onSelect: () => remove(items) }]
+              : []),
+          ]}
         />
       )}
       {tagging.dialog}

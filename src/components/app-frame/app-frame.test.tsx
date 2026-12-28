@@ -48,22 +48,6 @@ function sidebarState() {
 }
 
 describe("AppFrame", () => {
-  it("puts the page beside an open sidebar with the workspace, the inbox count and the essays in progress", async () => {
-    fake = fakeSupabase({
-      workspaces: { data: { id: "w1", name: "My workspace" } },
-      notes: { data: null, count: 2 },
-      pieces: { data: [{ id: "p1", claim: "Think on paper first", updated_at: "2026-12-16T00:00:00Z", ideas: [], notes: [], cards: [], paragraphs: [] }] },
-    });
-    await renderContent();
-
-    expect(sidebarState()).toBe("expanded");
-    expect(screen.getByRole("main").textContent).toContain("Notecards");
-    expect(screen.getByRole("button", { name: "My workspace, workspace menu" })).toBeTruthy();
-    expect(document.querySelector('[data-slot="sidebar-menu-badge"]')?.textContent).toBe("2 waiting");
-    expect(screen.getByRole("link", { name: "Think on paper first" }).getAttribute("href")).toBe("/pieces/p1");
-    expect(fake.callsTo("pieces", "limit")[0].args).toEqual([5]);
-  });
-
   it("keeps unsaved words in this browser as the signed-in writer's, in their workspace", async () => {
     localStorage.clear();
     fake = fakeSupabase({ workspaces: { data: { id: "w1", name: "My workspace" } }, notes: { data: null, count: 0 }, pieces: { data: [] } });

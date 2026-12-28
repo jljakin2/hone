@@ -12,6 +12,7 @@ import { NoteBarEnd } from "@/components/notes/note-bar-end";
 import { NoteFrame } from "@/components/notes/note-frame";
 import { ArrangeSkeleton } from "@/components/pieces/arrange-step";
 import { EssayActionsSkeleton, EssaySteps } from "@/components/pieces/essay-bar";
+import { essayPanels } from "@/components/pieces/essay-panels";
 import { EssayPage } from "@/components/pieces/essay-page";
 import { StartEssay } from "@/components/pieces/essays-view";
 import { GatherSkeleton, IdeasSkeleton } from "@/components/pieces/screens";
@@ -23,6 +24,7 @@ import { BarAction } from "@/components/shell/list-controls";
 import { Crumb } from "@/components/shell/crumb";
 import { Page, PageBar, PageBody } from "@/components/shell/page";
 import { RowsSkeleton } from "@/components/shell/row";
+import { PanelPlace } from "@/components/shell/side-panel";
 import { leftUnlinked, notLinked } from "@/lib/notes/note-input";
 
 /**
@@ -199,6 +201,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     page: (
       <>
         <EssayBarSkeleton />
+        <PanelPlace name={essayPanels.details} atFirst />
         <EssayPage className="gap-step-5">
           <IdeasSkeleton />
         </EssayPage>
@@ -210,7 +213,8 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     page: (
       <>
         <EssayBarSkeleton />
-        <div className="@container/essay flex flex-1 flex-col">
+        <PanelPlace name={essayPanels.details} atFirst />
+        <div className="@container/essay flex flex-1 flex-col md:details-open:pe-(--container-details)">
           <div className="essay-top flex flex-1 flex-col">
             <PageBody type="list" className="gap-step-4 pt-0">
               <GatherSkeleton />
@@ -225,6 +229,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     page: (
       <>
         <EssayBarSkeleton />
+        <PanelPlace name={essayPanels.details} atFirst />
         <PageBody type="canvas">
           <ArrangeSkeleton />
         </PageBody>
@@ -236,6 +241,7 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     page: (
       <>
         <EssayBarSkeleton />
+        <PanelPlace name={essayPanels.details} atFirst />
         <WriteSkeleton />
       </>
     ),

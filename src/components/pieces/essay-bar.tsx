@@ -8,6 +8,7 @@ import {
   ListOrderedIcon,
   ListTreeIcon,
   NotebookPenIcon,
+  PanelRightIcon,
   PlusIcon,
   SearchIcon,
 } from "lucide-react";
@@ -38,15 +39,9 @@ import { type Step, stepHref, stepPaths, steps } from "@/lib/pieces/step";
 import { cn } from "@/lib/utils";
 
 import { BrainDump, type DumpState } from "./brain-dump";
+import { essayPanels } from "./essay-panels";
 import { OpenPrimitive } from "./open-primitive";
 import { PieceSources } from "./piece-sources";
-
-/** The panels an essay's steps keep until they are asked for, by the name each is opened with. */
-export const essayPanels = {
-  finder: "essay-finder",
-  order: "essay-order",
-  outline: "essay-outline",
-} as const;
 
 // A step's name takes the room of its heavier form, so the steps keep their places whichever is the current one.
 const label = (step: Step) => (
@@ -118,6 +113,7 @@ export function EssayActionsSkeleton() {
   return (
     <div aria-hidden="true" className="flex shrink-0 items-center gap-step-1">
       <Skeleton className="size-control max-md:hidden md:w-24" />
+      <Skeleton className="size-control max-md:hidden lg:w-24" />
       <span className="size-touch md:size-control" />
     </div>
   );
@@ -126,8 +122,8 @@ export function EssayActionsSkeleton() {
 /**
  * The bar's right end on every step of an essay: the step's one action, then
  * a menu with everything else an essay offers. Ideas adds an idea, Gather
- * opens the finder, and Arrange and Write open the panel each keeps closed:
- * the order the arrows give, and the outline.
+ * opens the finder, and Arrange and Write open the panel each has of its own:
+ * the order the arrows give, and the outline. The details are on every step.
  */
 export function EssayActions({
   pieceId,
@@ -161,8 +157,8 @@ export function EssayActions({
     });
   }
 
-  // The step's panel: the one details button, said by what it holds, with the key every such panel answers to.
-  const toggle = (name: string, label: string, icon: React.ReactNode) => (
+  // A panel's button, said by what it holds. The key opens and closes the details, and closes whichever is open.
+  const toggle = (name: string, label: string, icon: React.ReactNode, className?: string) => (
     <Tooltip>
       <TooltipTrigger
         render={
@@ -173,8 +169,9 @@ export function EssayActions({
             size="bar-panel"
             aria-label={label}
             aria-expanded={panel === name}
-            aria-keyshortcuts="Meta+Shift+Backslash Control+Shift+Backslash"
+            aria-keyshortcuts={name === essayPanels.details || panel === name ? "Meta+Shift+Backslash Control+Shift+Backslash" : undefined}
             onClick={() => togglePanel(name)}
+            className={className}
           />
         }
       >
@@ -183,7 +180,7 @@ export function EssayActions({
       </TooltipTrigger>
       <TooltipContent side="bottom">
         {panel === name ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
-        <Keys keys={appKeys.details.keys[0]} />
+        {(name === essayPanels.details || panel === name) && <Keys keys={appKeys.details.keys[0]} />}
       </TooltipContent>
     </Tooltip>
   );
@@ -230,6 +227,8 @@ export function EssayActions({
           "Outline",
           <ListTreeIcon aria-hidden="true" strokeWidth={1.5} />,
         )}
+      {/* A phone's bar has no room for it: there it is in the menu. */}
+      {toggle(essayPanels.details, "Details", <PanelRightIcon aria-hidden="true" strokeWidth={1.5} />, "max-md:hidden")}
 
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -266,6 +265,10 @@ export function EssayActions({
                 <CircleCheckIcon aria-hidden="true" />
               )}
               {shownDone ? "Take back up" : "Mark as done"}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => togglePanel(essayPanels.details)}>
+              <PanelRightIcon aria-hidden="true" />
+              {panel === essayPanels.details ? "Hide details" : "Show details"}
             </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />

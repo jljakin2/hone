@@ -55,7 +55,7 @@ export type NoteFilters = {
   limit?: number;
 };
 
-type TagRows = { tags: Tag | null }[];
+export type TagRows = { tags: Tag | null }[];
 
 export function tagsOf(rows: TagRows): Tag[] {
   return rows
@@ -80,7 +80,7 @@ export async function listNotes(supabase: Client, filters: NoteFilters): Promise
         filters.tagId ? ", tagged:note_tags!inner(tag_id)" : ""
       }${
         loose
-          ? ", linked_a:note_links!note_links_note_a_workspace_id_fkey(note_a), linked_b:note_links!note_links_note_b_workspace_id_fkey(note_b), gathered:piece_notes(piece_id)"
+          ? ", linked_a:note_links!note_links_note_a_workspace_id_fkey(note_a), linked_b:note_links!note_links_note_b_workspace_id_fkey(note_b), gathered:piece_notes(piece_id), beside:piece_links(piece_id)"
           : inbox
             ? ""
             : ", links_a:note_links!note_links_note_a_workspace_id_fkey(count), links_b:note_links!note_links_note_b_workspace_id_fkey(count)"
@@ -90,7 +90,7 @@ export async function listNotes(supabase: Client, filters: NoteFilters): Promise
   // Sources and atomic essays have sections of their own.
   if (!inbox) query = query.in("kind", [...primitiveKinds]);
   query = loose
-    ? query.is("linked_a", null).is("linked_b", null).is("gathered", null).order("updated_at", { ascending: true })
+    ? query.is("linked_a", null).is("linked_b", null).is("gathered", null).is("beside", null).order("updated_at", { ascending: true })
     : query.order("created_at", { ascending: false });
 
   if (filters.kind) query = query.eq("kind", filters.kind);
@@ -262,18 +262,18 @@ export async function listTags(supabase: Client): Promise<Tag[]> {
 /** A tag with how many things carry it. */
 export type CountedTag = Tag & { count: number };
 
-/** Every tag by name, each with how many notes, sources and captures carry it. */
+/** Every tag by name, each with how many things carry it. */
 export async function listTagsWithCounts(supabase: Client): Promise<CountedTag[]> {
   const rows = await everyPage((from, to) =>
     supabase
       .from("tags")
-      .select("id, name, note_tags(count)")
+      .select("id, name, note_tags(count), piece_tags(count)")
       .order("name")
       .order("id")
       .range(from, to)
-      .overrideTypes<{ id: string; name: string; note_tags: { count: number }[] }[], { merge: false }>(),
+      .overrideTypes<{ id: string; name: string; note_tags: { count: number }[]; piece_tags: { count: number }[] }[], { merge: false }>(),
   );
-  return rows.map(({ id, name, note_tags }) => ({ id, name, count: note_tags[0]?.count ?? 0 }));
+  return rows.map(({ id, name, note_tags, piece_tags }) => ({ id, name, count: (note_tags[0]?.count ?? 0) + (piece_tags[0]?.count ?? 0) }));
 }
 
 type SummaryRow = {
@@ -288,8 +288,8 @@ type SummaryRow = {
   tags: TagRows;
 };
 
-/** A note in a list that mixes notes, sources and captures. */
-export type MixedNote = NoteSummary & { source: string | null; sourceType: SourceType | null; inInbox: boolean; updatedAt: string };
+/** A note in a list that mixes notes, sources, captures and, under a tag, the essays written in Hone (`piece`). */
+export type MixedNote = NoteSummary & { piece?: true; source: string | null; sourceType: SourceType | null; inInbox: boolean; updatedAt: string };
 
 /** Only an untitled capture is named by its text, so only those texts are read. */
 async function mixed(supabase: Client, rows: SummaryRow[]): Promise<MixedNote[]> {
@@ -315,9 +315,9 @@ async function mixed(supabase: Client, rows: SummaryRow[]): Promise<MixedNote[]>
 
 const mixedColumns = "id, title, kind, source, source_type, in_inbox, created_at, updated_at, tags:note_tags(tags(id, name))";
 
-/** A tag and everything under it, by title: notes, sources and captures. Null when there is no such tag. */
+/** A tag and everything under it: notes, sources and captures by title, then essays written in Hone. Null when there is no such tag. */
 export async function getTagged(supabase: Client, tagId: string): Promise<{ tag: Tag; notes: MixedNote[] } | null> {
-  const [tag, notes] = await Promise.all([
+  const [tag, notes, pieces] = await Promise.all([
     supabase.from("tags").select("id, name").eq("id", tagId).maybeSingle(),
     everyPage((from, to) =>
       supabase
@@ -329,9 +329,30 @@ export async function getTagged(supabase: Client, tagId: string): Promise<{ tag:
         .range(from, to)
         .overrideTypes<SummaryRow[], { merge: false }>(),
     ),
+    everyPage((from, to) =>
+      supabase
+        .from("pieces")
+        .select("id, claim, created_at, updated_at, tags:piece_tags(tags(id, name)), tagged:piece_tags!inner(tag_id)")
+        .eq("tagged.tag_id", tagId)
+        .order("id")
+        .range(from, to)
+        .overrideTypes<{ id: string; claim: string; created_at: string; updated_at: string; tags: TagRows }[], { merge: false }>(),
+    ),
   ]);
   if (tag.error) throw tag.error;
-  return tag.data && { tag: tag.data, notes: await mixed(supabase, notes) };
+  const essays = pieces.map((piece): MixedNote => ({
+    id: piece.id,
+    title: piece.claim,
+    kind: "atomic_essay",
+    source: null,
+    sourceType: null,
+    inInbox: false,
+    createdAt: piece.created_at,
+    updatedAt: piece.updated_at,
+    tags: tagsOf(piece.tags),
+    piece: true,
+  }));
+  return tag.data && { tag: tag.data, notes: [...(await mixed(supabase, notes)), ...essays] };
 }
 
 /** The notes that came from a source, by title. */
