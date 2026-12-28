@@ -105,6 +105,7 @@ export function SuggestedLinks({
   thing,
   linked,
   asked = false,
+  waits = false,
   inPage = false,
   onAdd,
   keys,
@@ -115,6 +116,8 @@ export function SuggestedLinks({
   linked: StoneNote[];
   /** The way the writer came here asks for them, so they need no press. */
   asked?: boolean;
+  /** Nothing is read or shown, not even what is kept, until it is asked for (0060). */
+  waits?: boolean;
   /** Under a note's words, not in the details. */
   inPage?: boolean;
   /** Links the note, and says whether it was saved. */
@@ -129,7 +132,9 @@ export function SuggestedLinks({
   };
 }) {
   // "looking" until what is kept is known, "quiet" with nothing asked, and the rest is how an ask is going.
-  const [state, setState] = useState<"looking" | "quiet" | "searching" | "answered" | "spent" | "failed">(asked && !keys ? "searching" : "looking");
+  const [state, setState] = useState<"looking" | "quiet" | "searching" | "answered" | "spent" | "failed">(
+    asked && !keys ? "searching" : waits && !asked ? "quiet" : "looking",
+  );
   const rest = keys?.rest ?? 0;
   const [open, setOpen] = useState(() => asked || !folded);
   // The ones on offer, the rest waiting behind them.
@@ -146,6 +151,8 @@ export function SuggestedLinks({
   }
   // Asked for and not yet answered. Going out of view and back does not ask again after that.
   const toAsk = useRef(asked);
+  // Whether what is kept may be read: at once, or from the first ask on.
+  const reads = useRef(!waits);
   // Whether those on offer are not the model's, so are not among the kept.
   const stoodIn = useRef(false);
   // Which search is the latest: an earlier one still on its way is not listened to.
@@ -193,11 +200,12 @@ export function SuggestedLinks({
 
   useEffect(() => {
     toAsk.current = asked;
+    if (asked) reads.current = true;
   }, [asked]);
 
   // Afresh each time they come into view, as on coming back to this page: one may have been changed or deleted since.
   useEffect(() => {
-    if (!inView) return;
+    if (!inView || !reads.current) return;
     void load();
     return () => {
       latest.current += 1;
@@ -218,6 +226,7 @@ export function SuggestedLinks({
 
   function askFor(pressed: boolean) {
     toAsk.current = true;
+    reads.current = true;
     setOpen(true);
     setState("searching");
     // A key leaves the cursor where it was.

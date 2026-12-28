@@ -140,6 +140,7 @@ export function TagList({
   onQuery,
   className,
   listClassName,
+  ...props
 }: {
   /** The field's name, for a screen reader. */
   label: string;
@@ -148,7 +149,7 @@ export function TagList({
   onQuery: (query: string) => void;
   className?: string;
   listClassName?: string;
-}) {
+} & Pick<React.ComponentProps<typeof Command>, "value" | "onValueChange">) {
   const { tags, selected } = note;
   const typed = query.trim().replace(/\s+/g, " ");
   const has = (id: string) => selected.some((tag) => tag.id === id);
@@ -173,7 +174,7 @@ export function TagList({
     </CommandItem>
   );
   return (
-    <Command shouldFilter={false} label={label} className={className}>
+    <Command shouldFilter={false} label={label} className={className} {...props}>
       <CommandInput value={query} onValueChange={onQuery} placeholder="Search or create a tag…" maxLength={tagNameMax} />
       <CommandList className={listClassName}>
         {!matching.length && !typed && <CommandEmpty>No tags yet. Type a name to create one.</CommandEmpty>}
@@ -207,6 +208,8 @@ const nothing = () => {};
 export function TagSection({ noteTags, allTags }: { noteTags: Tag[]; allTags: CountedTag[] }) {
   const shared = use(SharedContext);
   const [query, setQuery] = useState("");
+  // On none to begin with. The list would go to its first tag as it opens, and scroll the panel down to it.
+  const [at, setAt] = useState("none");
   const headingId = useId();
   // As the page arrives, before the note's own controls have joined it.
   const note = shared ?? { tags: allTags, selected: noteTags, add: nothing, remove: nothing, create: nothing };
@@ -221,8 +224,10 @@ export function TagSection({ noteTags, allTags }: { noteTags: Tag[]; allTags: Co
         note={note}
         query={query}
         onQuery={setQuery}
+        value={at}
+        onValueChange={setAt}
         className={cn("h-auto rounded-lg border", !shared && "pointer-events-none")}
-        listClassName="max-h-64"
+        listClassName="max-h-44"
       />
       {note.error && (
         <p role="alert" className="text-ui text-destructive">

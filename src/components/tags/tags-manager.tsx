@@ -309,6 +309,7 @@ export function TagsManager({
       bar="canvas"
       className={unlinkedBody}
       title="Tags"
+      headClassName={cn(picked && "max-lg:hidden")}
       count={shown.length > 0 ? number(shown.length) : undefined}
       list={
         <>
@@ -364,6 +365,7 @@ export function TagsManager({
                   label="Tags"
                   now={0}
                   current={picked}
+                  narrow
                   sections={[{ id: "tags", items: visible.map(row) }]}
                   onRemove={(item) => setDeleting(tagOf(item) ?? null)}
                   actions={(item) => {

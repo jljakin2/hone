@@ -1,7 +1,8 @@
 "use client";
 
-import { EllipsisIcon, Trash2Icon } from "lucide-react";
+import { EllipsisIcon, TagIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { focusUndo } from "@/components/shell/bar-status";
@@ -50,8 +51,12 @@ function modKey(event: React.KeyboardEvent) {
   return (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
 }
 
-// About as many letters of tags as the room before the date holds at the caption size.
+// About as many letters of tags as the room after the title holds at the caption size.
 const tagLetters = 30;
+
+// At a row's end, what is there goes from under the actions that come up over it. Beside the title it stays.
+const givesWay = "pointer-fine:group-focus-within/row:invisible pointer-fine:group-hover/row:invisible pointer-fine:group-data-held/row:invisible";
+const phoneGivesWay = "max-md:pointer-fine:group-focus-within/row:invisible max-md:pointer-fine:group-hover/row:invisible max-md:pointer-fine:group-data-held/row:invisible";
 
 /** The tags a row has room for, whole: the first, the second too if both fit, and how many are left for "+n". */
 export function fitTags(tags: RowTag[]): { shown: RowTag[]; more: number } {
@@ -62,13 +67,16 @@ export function fitTags(tags: RowTag[]): { shown: RowTag[]; more: number } {
 }
 
 /**
- * The one list (decisions 0045 and 0060). A section starts with a band that
- * holds its name and its count, and under it each row is a single quiet line,
+ * The one list (decisions 0045 and 0060). A section starts with its name and
+ * its count on a thin line, and under it each row is a single quiet line,
  * 36px on a computer and 44px under a thumb: a title in the page's own
- * weight, one quiet fact straight after it, and its tags, only as many as fit
- * whole, at the right. A date shows only where the list is in its order. The
+ * weight and, straight after it, what else there is to say: one quiet fact, a
+ * count, a date only where the list is in its order, and its tags, only as
+ * many as fit whole. On a phone and in a pane the count or date is at the
+ * row's end. The
  * whole row opens it. Up and down move between rows and Enter opens one. A
- * right click, or a held thumb, opens the row's menu at the pointer; the "…"
+ * right click, or a held thumb, opens the row's menu at the pointer, or a
+ * tag's where it lands on a tag; the "…"
  * at the row's end opens the same one.
  */
 export function Rows({
@@ -108,19 +116,20 @@ export function Rows({
    * With `onOpen` a click then shows a row there and Enter opens it, and the page moves up and down itself.
    */
   current?: string | null;
-  /** In a pane on a computer: a row keeps its title and its date there, and drops the rest. */
+  /** In a pane on a computer: a row keeps its title and its count or date there, and drops the rest. */
   narrow?: boolean;
-  /** In a pane that scrolls by itself on a computer, so its bands stop at the pane's top and not under the bar. */
+  /** In a pane that scrolls by itself on a computer, so its headings stop at the pane's top and not under the bar. */
   pane?: boolean;
   className?: string;
 }) {
   const list = useRef<HTMLDivElement>(null);
   // The row whose menu it is, what the menu holds, and the "…" it opened under. Opened at the pointer it has none.
-  const [asked, setAsked] = useState<{ item: RowItem; groups: MenuGroups; button: HTMLElement | null } | null>(null);
+  const [asked, setAsked] = useState<{ item: RowItem; label: string; groups: MenuGroups; button: HTMLElement | null } | null>(null);
+  const router = useRouter();
   const menu = useMenu();
   const { opened, ...hold } = useHold();
   // The row under the pointer or the thumb, until its menu opens.
-  const pressed = useRef<RowItem | null>(null);
+  const pressed = useRef<{ item: RowItem; tag?: RowTag } | null>(null);
   // Where the cursor goes when the menu closes, if not back to the row it was opened on.
   const after = useRef<HTMLElement | null>(null);
 
@@ -133,8 +142,33 @@ export function Rows({
 
   function openMenu(item: RowItem, button: HTMLElement | null) {
     after.current = null;
-    setAsked({ item, groups: groupsFor(item), button });
+    setAsked({ item, label: item.title, groups: groupsFor(item), button });
     menu.setOpen(true);
+  }
+
+  /** The menu at the pointer: the tag's where it is on one, and the row's anywhere else. */
+  function openAtPointer({ item, tag }: { item: RowItem; tag?: RowTag }) {
+    if (!tag) return openMenu(item, null);
+    const href = `/tags/${tag.id}`;
+    after.current = null;
+    setAsked({
+      item,
+      label: tag.name,
+      groups: [[{ id: "open", label: "Open tag", icon: <TagIcon aria-hidden="true" />, onSelect: () => router.push(href) }], linkActions(href)],
+      button: null,
+    });
+    menu.setOpen(true);
+  }
+
+  /** What is at a point of the list. A row's link lies over its tags, so a tag is found by its place. */
+  function at(target: Element, { clientX, clientY }: { clientX: number; clientY: number }) {
+    const item = itemOf(target);
+    if (!item) return null;
+    const chip = [...(target.closest("[data-row]")?.querySelectorAll<HTMLElement>("[data-tag]") ?? [])].find((one) => {
+      const box = one.getBoundingClientRect();
+      return clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom;
+    });
+    return { item, tag: item.tags?.find((tag) => tag.id === chip?.dataset.tag) };
   }
 
   function follow(event: React.MouseEvent, id: string) {
@@ -198,7 +232,7 @@ export function Rows({
   }
 
   const items = asked && <MenuItems groups={asked.groups} menu={menu} />;
-  const menuLabel = `More for ${asked?.item.title || "this"}`;
+  const menuLabel = `More for ${asked?.label || "this"}`;
   // Back to the row: its words, which every size shows, not a button that only hover does.
   const finalFocus = () => after.current ?? (asked && linkOf(asked.item.id)) ?? false;
   const gone = (open: boolean) => {
@@ -218,13 +252,13 @@ export function Rows({
           if (!open) return menu.setOpen(false);
           if (!pressed.current) return;
           opened();
-          openMenu(pressed.current, null);
+          openAtPointer(pressed.current);
         }}
         onOpenChangeComplete={gone}
       >
         <ContextMenuTrigger
           ref={list}
-          className={cn("flex flex-col gap-step-5", className)}
+          className={cn("flex flex-col gap-step-6", className)}
           onKeyDown={(event) => {
             const row = (event.target as Element).closest?.("a[data-row-link]");
             if (!row) return;
@@ -268,12 +302,12 @@ export function Rows({
           onTouchStart={(event) => {
             hold.onTouchStart();
             const target = event.target as Element;
-            pressed.current = target.closest("button, input") ? null : (itemOf(target) ?? null);
+            pressed.current = target.closest("button, input") ? null : at(target, event.touches[0]);
             if (!pressed.current) event.preventBaseUIHandler();
           }}
           onContextMenu={(event) => {
             const target = event.target as Element;
-            pressed.current = target.closest("input") ? null : (itemOf(target) ?? null);
+            pressed.current = target.closest("input") ? null : at(target, event);
             if (pressed.current) return;
             // Between the rows, and in a name being typed, the browser's own menu.
             event.preventBaseUIHandler();
@@ -285,12 +319,13 @@ export function Rows({
               {section.label && (
                 <h2
                   id={`rows-${section.id}`}
-                  className={cn("sticky top-under-bar z-10 -ms-step-2 bg-background pb-step-1 pointer-fine:-me-step-2", pane && "lg:top-0")}
+                  className={cn(
+                    "sticky top-under-bar z-10 -ms-step-2 mb-step-1 flex h-row items-center gap-step-2 border-b bg-background px-step-2 text-ui font-medium pointer-fine:-me-step-2",
+                    pane && "lg:top-0",
+                  )}
                 >
-                  <span className="flex h-row items-center gap-step-2 rounded-md bg-muted px-step-2 text-ui font-medium">
-                    <span className="truncate">{section.label}</span>
-                    <span className="font-normal text-muted-foreground tabular-nums">{section.items.length.toLocaleString("en-GB")}</span>
-                  </span>
+                  <span className="truncate">{section.label}</span>
+                  <span className="text-caption font-normal text-muted-foreground tabular-nums">{section.items.length.toLocaleString("en-GB")}</span>
                 </h2>
               )}
               <ul
@@ -349,11 +384,12 @@ export function Rows({
                           {item.meta}
                         </span>
                       )}
-                      <span className="min-w-0 flex-1" />
+                      {/* On a computer it comes last, with room for the actions, so the rest stays by the title. */}
+                      <span className={cn("min-w-0 flex-1", !narrow && "md:order-2 md:min-w-18")} />
                       {tags.shown.length > 0 && !narrow && (
-                        <span className="hidden max-w-72 shrink-0 items-center justify-end gap-step-3 overflow-hidden lg:flex">
+                        <span className="hidden max-w-72 shrink-0 items-center gap-step-3 overflow-hidden lg:order-1 lg:flex">
                           {tags.shown.map((tag) => (
-                            <span key={tag.id} className="truncate text-caption text-muted-foreground/75">
+                            <span key={tag.id} data-tag={tag.id} className="truncate text-caption text-muted-foreground/75">
                               {tag.name}
                             </span>
                           ))}
@@ -369,7 +405,7 @@ export function Rows({
                         </span>
                       )}
                       {!dated && item.end !== undefined && (
-                        <span className="shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums pointer-fine:group-focus-within/row:invisible pointer-fine:group-hover/row:invisible pointer-fine:group-data-held/row:invisible">
+                        <span className={cn("shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums", narrow ? givesWay : phoneGivesWay)}>
                           {item.end}
                         </span>
                       )}
@@ -379,7 +415,8 @@ export function Rows({
                           title={item.at ? whenInFull(item.at) : undefined}
                           suppressHydrationWarning
                           className={cn(
-                            "shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums pointer-fine:group-focus-within/row:invisible pointer-fine:group-hover/row:invisible pointer-fine:group-data-held/row:invisible md:w-20",
+                            "shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums",
+                            narrow ? givesWay : phoneGivesWay,
                             // As wide as the two actions that come up over it, and no wider than it has to be.
                             narrow && "lg:w-auto lg:min-w-14",
                           )}
@@ -387,7 +424,7 @@ export function Rows({
                           {item.at ? when(item.at, now) : ""}
                         </time>
                       )}
-                      {/* Over the date, under a pointer or the cursor. */}
+                      {/* At the row's end, under a pointer or the cursor. */}
                       <span className="absolute inset-y-0 end-step-1 z-10 hidden items-center gap-step-1 pointer-fine:group-focus-within/row:flex pointer-fine:group-hover/row:flex pointer-fine:group-data-held/row:flex">
                         {item.removable && onRemove && (
                           <Button
@@ -423,7 +460,7 @@ export function Rows({
                           variant="quiet"
                           size="icon-tap"
                           aria-label={`${removal.label} ${item.title || "this"}`}
-                          className="relative z-10 -ms-step-3 hidden pointer-coarse:inline-flex"
+                          className="relative z-10 -ms-step-3 hidden md:order-3 pointer-coarse:inline-flex"
                           onClick={() => remove(item)}
                         >
                           {removal.icon}
@@ -437,7 +474,7 @@ export function Rows({
                         aria-label={`More for ${item.title || "this"}`}
                         aria-haspopup="menu"
                         aria-expanded={menuOpen}
-                        className="relative z-10 -ms-step-3 hidden pointer-coarse:inline-flex"
+                        className="relative z-10 -ms-step-3 hidden md:order-3 pointer-coarse:inline-flex"
                         onClick={(event) => openMenu(item, event.currentTarget)}
                       >
                         <EllipsisIcon aria-hidden="true" strokeWidth={1.5} />
@@ -469,8 +506,8 @@ export function RowsSkeleton({ rows = 14, heading = false }: { rows?: number; he
   return (
     <div aria-hidden="true">
       {heading && (
-        <div className="-ms-step-2 pb-step-1 pointer-fine:-me-step-2">
-          <div className="flex h-row items-center rounded-md bg-muted" />
+        <div className="-ms-step-2 mb-step-1 flex h-row items-center border-b px-step-2 pointer-fine:-me-step-2">
+          <div className="h-3.5 w-20 rounded-md bg-muted" />
         </div>
       )}
       {Array.from({ length: rows }, (_, row) => (

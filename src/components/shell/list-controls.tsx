@@ -72,8 +72,8 @@ export function focusListSearch() {
 }
 
 /**
- * The page's views, as tabs beside its title: Linear's, where the bar holds
- * the title and the ways of looking at the list. Each is a link, so a view has
+ * The page's views, as tabs at the start of the bar: the ways of looking
+ * at the list. Each is a link, so a view has
  * an address. On a phone they are in the page's menu.
  */
 export function ListViews({
@@ -90,7 +90,7 @@ export function ListViews({
 }) {
   const current = query[views.key] ?? "";
   return (
-    <nav aria-label={views.label} className="ms-step-2 flex shrink-0 items-center gap-step-1 max-md:hidden">
+    <nav aria-label={views.label} className="flex shrink-0 items-center gap-step-1 max-md:hidden">
       {views.choices.map((view, at) => {
         const here = at === 0 ? !current : current === view.value;
         const change = { [views.key]: at === 0 ? undefined : view.value };
@@ -422,7 +422,7 @@ function DisplayMenu({
         <DropdownMenuContent align="end" className="w-64">
           {(views || group || sort) && (
             <DropdownMenuGroup>
-              {/* On a computer the views are tabs beside the title. */}
+              {/* On a computer the views are tabs in the bar. */}
               {views && choice(views, <LayoutListIcon aria-hidden="true" />, "md:hidden")}
               {group && choice(group, <Rows3Icon aria-hidden="true" />)}
               {sort && choice(sort, <ArrowDownUpIcon aria-hidden="true" />)}
@@ -543,6 +543,8 @@ function FilterCombobox({
   const set = filter.choices.find((choice) => choice.value === value) ?? null;
   return (
     <Combobox
+      // Enter picks the first that fits what is typed.
+      autoHighlight
       items={filter.choices}
       value={set}
       open={open}

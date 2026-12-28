@@ -74,7 +74,8 @@
   --container-measure: 46ch;
 
   /* The page shell (decision 0045). Every page is one of three types, and its
-     width comes from the type, never from the page. A list is 60rem. A
+     width comes from the type, never from the page. A list is 60rem, and
+     80rem on a large screen (below, at 100rem). A
      document is the reading measure at reading size and its gutters, about 70
      characters a line. A canvas has no width: it runs to every edge. */
   --container-list: 60rem;
@@ -122,6 +123,8 @@
   /* Where the page starts under the bar: an essay's bar grows by a row when
      there is something to read about the save (components/saving). */
   --spacing-under-bar: calc(var(--spacing-bar) + var(--bar-line, 0px) + var(--safe-top));
+  /* The title over a list with a pane beside it. */
+  --spacing-page-head: 4rem;
   --spacing-row: 2.25rem;
   --spacing-control: 2rem;
   --spacing-touch: 2.75rem;
@@ -261,6 +264,7 @@
 @media (min-width: 100rem) {
   :root {
     --container-details: 37.5rem;
+    --container-list: 80rem;
   }
 }
 

@@ -78,6 +78,7 @@ export function PageSuggestions({ noteId, thing, linked }: { noteId: string; thi
       <SuggestedLinks
         inPage
         asked={asIGo}
+        waits
         noteId={noteId}
         thing={thing}
         linked={linked}

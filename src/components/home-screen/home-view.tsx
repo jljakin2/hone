@@ -15,7 +15,7 @@ import { Section } from "./section";
 import { YearGrid, YearGridSkeleton } from "./year-grid";
 
 /** Home's parts, down the page. */
-export const homeClass = "gap-step-7 max-md:pe-step-4 md:pt-step-6";
+export const homeClass = "gap-step-7 max-md:pe-step-4";
 
 const periodNames = [
   { id: "week", name: "This week" },

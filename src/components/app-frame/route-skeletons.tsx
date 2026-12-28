@@ -163,10 +163,11 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
     page: (
       <Page
         type="list"
-        title={
-          <Crumb href={notLinked.href} title={leftUnlinked.label}>
-            {notLinked.label}
-          </Crumb>
+        title={leftUnlinked.label}
+        views={
+          <span className="text-ui">
+            <Crumb href={notLinked.href}>{notLinked.label}</Crumb>
+          </span>
         }
       >
         <RowsSkeleton />

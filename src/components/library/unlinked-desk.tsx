@@ -161,10 +161,10 @@ export function UnlinkedDesk({
   useEffect(() => {
     if (!next) return;
     const leaving = new AbortController();
-    readAhead(next);
+    if (asIGo) readAhead(next);
     void fetchWords(next, leaving.signal);
     return () => leaving.abort();
-  }, [next]);
+  }, [next, asIGo]);
 
   const settled = () => Date.now() - shownAt.current >= tooSoon;
 
@@ -266,7 +266,7 @@ export function UnlinkedDesk({
       if (id === shown) suggestions.current?.bringBack(other, what.at);
     }
     // Its suggestions are read once this is saved, so what was taken back is among them.
-    readAhead(id, saving);
+    if (asIGo) readAhead(id, saving);
     follow.current = true;
     void saving.then(({ error }) => {
       if (error) {
@@ -427,6 +427,7 @@ export function UnlinkedDesk({
                   key={shown}
                   inPage
                   asked={asIGo}
+                  waits
                   noteId={shown}
                   thing="primitive"
                   linked={partners.map((id) => ({ id, title: "" }))}
@@ -437,7 +438,7 @@ export function UnlinkedDesk({
                     onDismiss: (other, at, saved) => {
                       note({ did: "dismiss", note: shown, other, at }, "Dismissed.", saved);
                       // Left and come back to before it is saved, the note does not offer it again.
-                      readAhead(shown, saved);
+                      if (asIGo) readAhead(shown, saved);
                       void saved.then((ok) => {
                         if (!ok) failed(unsaved);
                       });
