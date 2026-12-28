@@ -178,7 +178,7 @@ function PageHead({ title, count, desk, className }: { title: React.ReactNode; c
       className={cn(
         "shrink-0 pt-step-5 pb-step-2 pe-step-4 ps-step-4 md:pt-step-6 md:pb-step-3 md:ps-11",
         xlInset,
-        desk ? "lg:flex lg:h-page-head lg:items-center lg:border-b lg:py-0 lg:ps-step-4" : listColumn,
+        desk ? "lg:flex lg:h-page-head lg:items-center lg:border-b lg:py-0 lg:ps-step-5" : listColumn,
         className,
       )}
     >

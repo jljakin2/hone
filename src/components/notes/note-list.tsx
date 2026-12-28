@@ -42,7 +42,7 @@ export function NoteRow({ note, when }: { note: Row; when?: React.ReactNode }) {
   return (
     <Link
       href={`/notes/${note.id}`}
-      className="flex min-w-0 flex-1 flex-col gap-1 rounded-md px-3 py-2.5 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="flex min-w-0 flex-1 flex-col gap-1 rounded-md px-step-3 py-step-3 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <span className="truncate text-sm font-medium">{note.title}</span>
       <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">

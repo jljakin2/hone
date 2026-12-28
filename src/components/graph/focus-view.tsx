@@ -260,8 +260,8 @@ export function FocusView({
           <Kbd className="max-md:hidden">Esc</Kbd>
         </Button>
       </div>
-      <div className="@container mx-auto flex min-h-[calc(100%-3.5rem)] w-full max-w-6xl flex-col px-4 pb-16 md:justify-center md:px-8">
-        <div ref={board} className="relative grid gap-8 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)] @3xl:items-center @3xl:gap-x-14 @3xl:gap-y-16 @3xl:[--focus-lines:1]">
+      <div className="@container mx-auto flex min-h-[calc(100%-3.5rem)] w-full max-w-6xl flex-col px-step-4 pb-step-7 md:justify-center md:px-8">
+        <div ref={board} className="relative grid gap-8 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)] @3xl:items-center @3xl:gap-step-7 @3xl:[--focus-lines:1]">
           {lines && (
             <svg
               aria-hidden="true"
@@ -276,7 +276,7 @@ export function FocusView({
             data-focus-item={item.id}
             data-focus-side="middle"
             aria-labelledby="focus-title"
-            className="relative flex flex-col gap-2.5 rounded-xl border border-graph-line bg-card p-5 text-card-foreground @3xl:col-start-2 @3xl:row-start-1"
+            className="relative flex flex-col gap-step-3 rounded-xl border border-graph-line bg-card p-step-5 text-card-foreground @3xl:col-start-2 @3xl:row-start-1"
           >
             <KindLine item={item} />
             <h2 id="focus-title" className="line-clamp-6 text-xl leading-snug font-semibold tracking-tight text-balance wrap-anywhere">
@@ -294,7 +294,7 @@ export function FocusView({
                   ))}
               </ul>
             )}
-            <Link href={item.href} className={cn(buttonVariants({ size: "sm", variant: "outline" }), "mt-1.5 self-start")}>
+            <Link href={item.href} className={cn(buttonVariants({ size: "sm", variant: "outline" }), "mt-step-2 self-start")}>
               Open
             </Link>
           </article>

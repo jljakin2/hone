@@ -27,7 +27,7 @@ export function KeptAside({
       <AlertTitle>Changed in two places. Both are kept.</AlertTitle>
       <AlertDescription>
         <p className="text-pretty">{what} changed somewhere else while your words waited on this device. The saved copy is shown. Yours are here:</p>
-        <div className="max-h-48 overflow-y-auto rounded-md bg-muted px-2.5 py-2 text-foreground whitespace-pre-wrap">{children}</div>
+        <div className="max-h-48 overflow-y-auto rounded-md bg-muted px-step-3 py-step-2 text-foreground whitespace-pre-wrap">{children}</div>
         <div className="mt-2 flex flex-wrap gap-1">
           <Button size="sm" variant="outline" onClick={onUse}>
             Use these words

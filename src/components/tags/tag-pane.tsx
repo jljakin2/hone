@@ -65,7 +65,7 @@ const isPiece = (row: NoteRow) => row.href.startsWith("/pieces/");
 /** What can be done to a tag, as its row in the list beside the pane offers it. */
 export const TagMenuContext = createContext<(id: string) => MenuGroups>(() => []);
 
-const headClass = "flex h-bar shrink-0 items-center gap-step-2 border-b max-lg:-mt-step-2 max-lg:mb-step-4 lg:ps-step-5 lg:pe-step-3";
+const headClass = "flex h-bar shrink-0 items-center gap-step-2 border-b max-lg:-mt-step-2 max-lg:mb-step-4 lg:ps-step-5 lg:pe-step-4";
 const bodyClass = "flex min-h-0 flex-1 flex-col lg:overflow-y-auto lg:overscroll-contain";
 
 /**
@@ -213,7 +213,7 @@ export function NoTagPane() {
       <div className={headClass}>
         <h2 className="text-title text-muted-foreground">No tag picked</h2>
       </div>
-      <div className={cn(bodyClass, "lg:px-step-5 lg:pt-step-3")}>
+      <div className={cn(bodyClass, "lg:px-step-5")}>
         <ListEmpty>Pick a tag to see what it is on.</ListEmpty>
       </div>
     </div>

@@ -1,10 +1,12 @@
 "use client";
 
-import { EllipsisIcon, Trash2Icon } from "lucide-react";
+import { EllipsisIcon } from "lucide-react";
 import Link from "next/link";
 
 import { RowArea, type RowAreaProps, type RowSection, type RowTag, useRowArea } from "@/components/shell/row-area";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { MoreButton } from "@/components/shell/data-table";
+import { rowSides, sidesGround } from "@/components/shell/sides";
 import { cn } from "@/lib/utils";
 import { when, whenInFull } from "@/lib/when";
 
@@ -12,10 +14,6 @@ export type { RowAction, RowItem, RowSection, RowTag } from "@/components/shell/
 
 // About as many letters of tags as the room after the title holds at the caption size.
 const tagLetters = 30;
-
-// At a row's end, what is there goes from under the actions that come up over it. Beside the title it stays.
-const givesWay = "pointer-fine:group-focus-within/row:invisible pointer-fine:group-hover/row:invisible pointer-fine:group-data-held/row:invisible";
-const phoneGivesWay = "max-md:pointer-fine:group-focus-within/row:invisible max-md:pointer-fine:group-hover/row:invisible max-md:pointer-fine:group-data-held/row:invisible";
 
 /** The tags a row has room for, whole: the first, the second too if both fit, and how many are left for "+n". */
 export function fitTags(tags: RowTag[]): { shown: RowTag[]; more: number } {
@@ -36,7 +34,8 @@ export function fitTags(tags: RowTag[]): { shown: RowTag[]; more: number } {
  * whole row opens it. Up and down move between rows and Enter opens one. A
  * right click, or a held thumb, opens the row's menu at the pointer, or a
  * tag's where it lands on a tag; the "…"
- * at the row's end opens the same one.
+ * opens the same one, in the margin at the row's end, and nothing keeps room
+ * for it.
  */
 export function Rows({ className, ...props }: RowsProps) {
   return (
@@ -78,7 +77,8 @@ function Sections({ label, sections, now, onRemove, removal, current, narrow = f
               {section.label && (
                 <div
                   className={cn(
-                    "sticky top-under-bar z-10 -ms-step-2 mb-step-1 flex h-row items-center gap-step-2 border-b bg-background px-step-2 pointer-fine:-me-step-2",
+                    "sticky top-under-bar z-10 mb-step-1 flex h-row items-center gap-step-2 border-b bg-background",
+                    sidesGround,
                     section.top && "max-md:h-touch",
                     pane && "lg:top-0",
                   )}
@@ -110,7 +110,7 @@ function Sections({ label, sections, now, onRemove, removal, current, narrow = f
                       <li
                         key={item.id}
                         data-row={item.id}
-                        className="relative -ms-step-2 flex h-touch items-center gap-step-3 rounded-md bg-accent px-step-2 ring-2 ring-ring/60 ring-inset md:h-row pointer-fine:-me-step-2"
+                        className={cn("relative flex h-touch items-center gap-step-3 rounded-md bg-accent ring-2 ring-ring/60 ring-inset md:h-row", rowSides)}
                       >
                         {item.replace}
                         {!dated && item.end !== undefined && (
@@ -126,8 +126,9 @@ function Sections({ label, sections, now, onRemove, removal, current, narrow = f
                       data-held={menuOpen || undefined}
                       data-current={current === item.id || undefined}
                       className={cn(
-                        "group/row relative -ms-step-2 flex h-touch items-center gap-step-3 rounded-md ps-step-2 [content-visibility:auto]",
-                        "pointer-coarse:select-none pointer-fine:-me-step-2 pointer-fine:pe-step-2 pointer-fine:hover:bg-accent has-[a:focus-visible]:bg-accent has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/60 has-[a:focus-visible]:ring-inset data-current:bg-accent data-held:bg-accent md:h-row",
+                        "group/reveal relative flex h-touch items-center gap-step-3 rounded-md [content-visibility:auto]",
+                        rowSides,
+                        "pointer-coarse:select-none pointer-fine:hover:bg-accent has-[a:focus-visible]:bg-accent has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/60 has-[a:focus-visible]:ring-inset data-current:bg-accent data-held:bg-accent md:h-row",
                         // A narrow column gives a title a second line, not a cut.
                         narrow && "lg:max-[100rem]:h-auto lg:max-[100rem]:min-h-row lg:max-[100rem]:py-step-2",
                       )}
@@ -153,8 +154,8 @@ function Sections({ label, sections, now, onRemove, removal, current, narrow = f
                           {item.meta}
                         </span>
                       )}
-                      {/* On a computer it comes last, with room for the actions, so the rest stays by the title. */}
-                      <span className={cn("min-w-0 flex-1", !narrow && "md:order-2 md:min-w-18")} />
+                      {/* On a computer it comes last, so the rest stays by the title. */}
+                      <span className={cn("min-w-0 flex-1", !narrow && "md:order-2")} />
                       {tags.shown.length > 0 && !narrow && (
                         <span className="hidden max-w-72 shrink-0 items-center gap-step-3 overflow-hidden lg:order-1 lg:flex">
                           {tags.shown.map((tag) => (
@@ -174,7 +175,7 @@ function Sections({ label, sections, now, onRemove, removal, current, narrow = f
                         </span>
                       )}
                       {!dated && item.end !== undefined && (
-                        <span className={cn("shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums", narrow ? givesWay : phoneGivesWay)}>
+                        <span className="shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums">
                           {item.end}
                         </span>
                       )}
@@ -183,59 +184,29 @@ function Sections({ label, sections, now, onRemove, removal, current, narrow = f
                           dateTime={item.at}
                           title={item.at ? whenInFull(item.at) : undefined}
                           suppressHydrationWarning
-                          className={cn(
-                            "shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums",
-                            narrow ? givesWay : phoneGivesWay,
-                            // As wide as the two actions that come up over it, and no wider than it has to be.
-                            narrow && "lg:w-auto lg:min-w-14",
-                          )}
+                          className="shrink-0 text-end text-caption whitespace-nowrap text-muted-foreground tabular-nums"
                         >
                           {item.at ? when(item.at, now) : ""}
                         </time>
                       )}
-                      {/* At the row's end, under a pointer or the cursor. */}
-                      <span className="absolute inset-y-0 end-step-1 z-10 hidden items-center gap-step-1 pointer-fine:group-focus-within/row:flex pointer-fine:group-hover/row:flex pointer-fine:group-data-held/row:flex">
-                        {item.removable && onRemove && (
-                          <Button
-                            type="button"
-                            variant="row"
-                            size="icon-sm"
-                            aria-label={`${removal?.label ?? "Delete"} ${item.title || "this"}`}
-                            title={removal?.label ?? "Delete"}
-                            onClick={() => remove(item)}
-                          >
-                            {removal?.icon ?? (
-                              <Trash2Icon aria-hidden="true" strokeWidth={1.5} />
-                            )}
-                          </Button>
-                        )}
-                        <Button
-                          type="button"
-                          variant="row"
-                          size="icon-sm"
-                          aria-label={`More for ${item.title || "this"}`}
-                          aria-haspopup="menu"
-                          aria-expanded={menuOpen}
-                          title="More"
-                          onClick={(event) => openMenu(item, event.currentTarget)}
-                        >
-                          <EllipsisIcon aria-hidden="true" strokeWidth={1.5} />
-                        </Button>
-                      </span>
-                      {/* Where this is what the list is for, a thumb does not have to look for it in the menu. */}
+                      {/* In the page's margin, under a pointer or the cursor. */}
+                      <MoreButton item={item} className="absolute end-0 top-1/2 z-10 size-6 -translate-y-1/2 max-md:hidden pointer-coarse:hidden" />
+                      {/* Where this is what the list is for, it is always there, and nobody has to look for it in the menu. */}
                       {item.removable && onRemove && removal?.plain && (
                         <Button
                           type="button"
                           variant="quiet"
-                          size="icon-tap"
+                          size="icon-bar"
+                          thumb
                           aria-label={`${removal.label} ${item.title || "this"}`}
-                          className="relative z-10 -ms-step-3 hidden md:order-3 pointer-coarse:inline-flex"
+                          title={removal.label}
+                          className="relative z-10 -me-step-2 md:order-3 max-md:-ms-step-3 max-md:me-0"
                           onClick={() => remove(item)}
                         >
                           {removal.icon}
                         </Button>
                       )}
-                      {/* Under a thumb there is no hover: the way to a row's actions is always there, quiet, a thumb wide. */}
+                      {/* Under a thumb there is no hover, and a phone's margin has no room: there it is always in the row, quiet, a thumb wide. */}
                       <Button
                         type="button"
                         variant="quiet"
@@ -243,7 +214,7 @@ function Sections({ label, sections, now, onRemove, removal, current, narrow = f
                         aria-label={`More for ${item.title || "this"}`}
                         aria-haspopup="menu"
                         aria-expanded={menuOpen}
-                        className="relative z-10 -ms-step-3 hidden md:order-3 pointer-coarse:inline-flex"
+                        className="relative z-10 -ms-step-3 md:order-3 md:pointer-fine:hidden"
                         onClick={(event) => openMenu(item, event.currentTarget)}
                       >
                         <EllipsisIcon aria-hidden="true" strokeWidth={1.5} />
@@ -264,7 +235,7 @@ export function RowsSkeleton({ rows = 14, heading = false }: { rows?: number; he
   return (
     <div aria-hidden="true">
       {heading && (
-        <div className="-ms-step-2 mb-step-1 flex h-row items-center border-b px-step-2 pointer-fine:-me-step-2">
+        <div className="mb-step-1 flex h-row items-center border-b">
           <div className="h-3.5 w-20 rounded-md bg-muted" />
         </div>
       )}

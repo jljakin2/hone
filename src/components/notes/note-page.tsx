@@ -32,9 +32,9 @@ const pageClass = "@container/note relative flex min-h-full flex-1 flex-col over
 const columnClass = cn(
   // The words' line holds 65 to 75 characters at every size: 580px of 17px type, then 620px of 18px, and on a
   // large screen 700px of 20px. The title grows with them. A margin either side that a phone keeps.
-  "mx-auto flex w-full max-w-155 flex-1 flex-col px-5 pt-6 pb-24 text-reading [--title-size:var(--text-2xl)] md:[--title-size:var(--text-3xl)] @min-[52rem]/note:pt-12",
-  "@min-[64rem]/note:max-w-165 @min-[64rem]/note:[--reading-size:1.125rem] @min-[64rem]/note:[--title-size:2.125rem] @min-[64rem]/note:[--reading-leading:1.7]",
-  "@min-[90rem]/note:max-w-185 @min-[90rem]/note:pt-16 @min-[90rem]/note:[--reading-size:1.25rem] @min-[90rem]/note:[--title-size:2.5rem] @min-[90rem]/note:[--reading-leading:1.65]",
+  "mx-auto flex w-full max-w-157 flex-1 flex-col px-step-4 pt-step-5 pb-24 text-reading md:px-step-5 [--title-size:var(--text-2xl)] md:[--title-size:var(--text-3xl)] @min-[52rem]/note:pt-12",
+  "@min-[64rem]/note:max-w-167 @min-[64rem]/note:[--reading-size:1.125rem] @min-[64rem]/note:[--title-size:2.125rem] @min-[64rem]/note:[--reading-leading:1.7]",
+  "@min-[90rem]/note:max-w-187 @min-[90rem]/note:pt-16 @min-[90rem]/note:[--reading-size:1.25rem] @min-[90rem]/note:[--title-size:2.5rem] @min-[90rem]/note:[--reading-leading:1.65]",
   // Where there is room for both, the column moves to the middle of what the panel leaves.
   "transition-[translate] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] details-instant:transition-none motion-reduce:transition-none",
   // By half the panel's width, whatever the screen makes it.

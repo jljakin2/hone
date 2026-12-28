@@ -34,7 +34,7 @@ export function Names({ hint, children, ...list }: { hint?: string; children: Re
 /** One named file: its path in the vault, then what is said about it. Paths are long and unbroken, so they wrap anywhere. */
 export function Name({ name, children }: { name: string; children: React.ReactNode }) {
   return (
-    <li className="flex flex-col gap-0.5 border-t border-dashed py-step-2 first:border-t-0">
+    <li className="flex flex-col gap-step-1 border-t border-dashed py-step-2 first:border-t-0">
       <span className="font-mono text-caption wrap-anywhere">{name}</span>
       <span className="break-words text-muted-foreground">{children}</span>
     </li>

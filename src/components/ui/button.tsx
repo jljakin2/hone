@@ -91,7 +91,7 @@ const buttonVariants = cva(
       },
       // Shown when its row (a `group/reveal`) is pointed at or holds the cursor, and always on a phone, which has no pointing.
       reveal: {
-        true: "opacity-0 group-focus-within/reveal:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:hover)]:group-hover/reveal:opacity-100 [@media(hover:none)]:opacity-100",
+        true: "opacity-0 group-focus-within/reveal:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:hover)]:group-hover/reveal:opacity-100 max-md:opacity-100 [@media(hover:none)]:opacity-100",
         false: "",
       },
       // Drawn smaller than a thumb, a thumb's target all the same (`thumb`, in globals.css). Its place must be positioned.

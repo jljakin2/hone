@@ -35,11 +35,11 @@ import { ideasStore } from "./piece-store";
 // Its mark sits before the words; the row, not the field, shows
 // the pointer and the cursor.
 const rowClass =
-  "group/row relative flex min-h-touch items-center rounded-md ps-step-5 has-[textarea:focus-visible]:bg-accent pointer-fine:hover:bg-accent/60 pointer-fine:has-[textarea:focus-visible]:bg-accent md:-ms-step-2 md:-me-step-2 md:min-h-row md:ps-8 md:pe-step-2";
+  "group/reveal relative flex min-h-touch items-center rounded-md ps-step-5 has-[textarea:focus-visible]:bg-accent pointer-fine:hover:bg-accent/60 pointer-fine:has-[textarea:focus-visible]:bg-accent md:-mx-step-5 md:min-h-row md:ps-step-7 md:pe-step-5";
 
 // The mark sits on the first line of the words, whatever their size: it has the field's own padding and line height.
 const markClass =
-  "absolute start-0 top-0 flex w-step-4 justify-center py-step-3 leading-snug text-muted-foreground md:start-step-2 md:py-step-2";
+  "absolute start-0 top-0 flex w-step-4 justify-center py-step-3 leading-snug text-muted-foreground md:start-step-5 md:py-step-2";
 const markLine = "flex h-lh items-center";
 
 // An idea is one line of the writer's own words, however long.
@@ -270,42 +270,7 @@ function IdeaRow({
           }}
         />
       </div>
-      {/* At the row's end, under the pointer or beside the cursor; they take no room until then, so a long idea wraps under them only while they show. */}
-      <div className="hidden shrink-0 items-center gap-step-1 self-start ps-step-2 md:h-row pointer-fine:group-focus-within/row:flex pointer-fine:group-hover/row:flex">
-        <Button
-          type="button"
-          variant="row"
-          size="icon-sm"
-          aria-label={`Move idea ${number} up`}
-          title="Move up"
-          disabled={first}
-          onClick={() => onMove(-1)}
-        >
-          <ArrowUpIcon aria-hidden="true" strokeWidth={1.5} />
-        </Button>
-        <Button
-          type="button"
-          variant="row"
-          size="icon-sm"
-          aria-label={`Move idea ${number} down`}
-          title="Move down"
-          disabled={last}
-          onClick={() => onMove(1)}
-        >
-          <ArrowDownIcon aria-hidden="true" strokeWidth={1.5} />
-        </Button>
-        <Button
-          type="button"
-          variant="row"
-          size="icon-sm"
-          aria-label={`Remove idea ${number}`}
-          title="Remove"
-          onClick={onRemove}
-        >
-          <XIcon aria-hidden="true" strokeWidth={1.5} />
-        </Button>
-      </div>
-      {/* Under a thumb there is no hover: the row's menu is always there, quiet, a thumb wide. */}
+      {/* In the margin at the row's end, under the pointer or beside the cursor, so the words never make room for it. Under a thumb, and on a phone, it is always in the row. */}
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
@@ -314,7 +279,8 @@ function IdeaRow({
               variant="quiet"
               size="icon-tap"
               aria-label={`More for idea ${number}`}
-              className="hidden self-start pointer-coarse:inline-flex"
+              reveal
+              className="self-start md:pointer-fine:absolute md:pointer-fine:end-0 md:pointer-fine:top-1.5 md:pointer-fine:size-6"
             />
           }
         >

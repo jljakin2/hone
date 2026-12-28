@@ -64,7 +64,7 @@ export function SummaryList({ rows }: { rows: SummaryRow[] }) {
             <dt className={cn(inside && "text-muted-foreground")}>{label}</dt>
             <dd className={cn("text-end tabular-nums", inside && "text-muted-foreground")}>{value}</dd>
             {parts && parts.length > 0 && (
-              <dd className="flex basis-full flex-wrap gap-x-step-3 pt-0.5 text-caption text-muted-foreground">
+              <dd className="flex basis-full flex-wrap gap-x-step-3 pt-step-1 text-caption text-muted-foreground">
                 {parts.map((part) => (
                   <span key={part.label} className="whitespace-nowrap">
                     {part.label} <span className="tabular-nums">{part.value}</span>

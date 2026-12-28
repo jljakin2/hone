@@ -8,6 +8,7 @@ import { type RowItem, useRowArea } from "@/components/shell/row-area";
 import { SelectArea, Tick, useTicks } from "@/components/shell/select-area";
 import { Card, CardContent, CardFooter, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { sidesGround } from "@/components/shell/sides";
 import { cn } from "@/lib/utils";
 
 /**
@@ -53,6 +54,7 @@ export function CardGrid({
             <h2
               className={cn(
                 "sticky top-under-bar z-10 mb-step-4 flex h-11 items-end gap-step-2 border-b bg-background pb-step-2 text-ui font-medium",
+                sidesGround,
                 pane && "lg:top-0",
               )}
             >
@@ -88,21 +90,19 @@ function ItemCard({ item, opening, pickable, withoutSource, held }: { item: RowI
       className={cn("group/reveal pointer-coarse:select-none", held && heldCardClass)}
       onClick={clickThrough}
     >
-      <CardTitle className="flex items-start gap-step-2">
+      {/* On the card's corners, over none of its words, so nothing makes room for them. */}
+      {pickable && <Tick item={item} className="absolute -start-step-2 -top-step-2 z-1 rounded-sm bg-background" />}
+      <MoreButton item={item} variant="chip" className="absolute -end-step-1 -top-step-2 z-1 size-6" />
+      <CardTitle>
         <Link
           data-row-link=""
           href={item.href}
           onClick={(event) => follow(event, item.id)}
           title={held ? item.title : undefined}
-          className={cn("min-w-0 flex-1 text-pretty rounded-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring/60", held && "line-clamp-2")}
+          className={cn("text-pretty rounded-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring/60", held && "line-clamp-2")}
         >
           {item.title || <span className="text-muted-foreground">{item.untitled ?? "Untitled"}</span>}
         </Link>
-        {/* Their room is always kept, so a title breaks in the same place when they come. */}
-        <span className="-me-step-2 -mt-step-1 flex shrink-0 items-center gap-step-1">
-          {pickable && <Tick item={item} className={cn(!ticked.size && "max-md:hidden")} />}
-          <MoreButton item={item} />
-        </span>
       </CardTitle>
       {item.words !== null && item.words !== "" && (
         <CardContent>
