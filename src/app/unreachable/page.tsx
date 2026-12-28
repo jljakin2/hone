@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { Logo } from "@/components/brand/logo";
 import { Unreachable } from "@/components/saving/unreachable";
 
 export const metadata: Metadata = { title: "Hone" };
@@ -10,7 +11,8 @@ export const metadata: Metadata = { title: "Hone" };
  */
 export default function UnreachablePage() {
   return (
-    <main className="flex flex-1 items-center justify-center p-6">
+    <main className="flex flex-1 flex-col items-center justify-center gap-step-5 p-step-5">
+      <Logo variant="mark" className="h-6" />
       <Unreachable />
     </main>
   );

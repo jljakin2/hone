@@ -1,10 +1,10 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Activity, useEffect, useRef, useState, useTransition } from "react";
 
+import { LoadingMark } from "@/components/brand/logo";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { cn } from "@/lib/utils";
 import { sortImportedNotes } from "@/lib/vault/actions";
 
 /**
@@ -16,8 +16,6 @@ import { sortImportedNotes } from "@/lib/vault/actions";
  */
 export function SortOnArrival({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  // The graph runs to every edge and has no margin of its own to lend.
-  const bare = usePathname() === "/graph";
   const [state, setState] = useState<"sorting" | "sorted" | "failed">("sorting");
   const [, startReading] = useTransition();
   const started = useRef(false);
@@ -40,15 +38,17 @@ export function SortOnArrival({ children }: { children: React.ReactNode }) {
   return (
     <>
       {state === "sorting" && (
-        <div role="status" className={cn("flex flex-col gap-1 text-sm", bare && "p-6")}>
-          <p className="font-medium text-balance">Sorting your vault…</p>
-          <p className="text-muted-foreground text-pretty">
-            Each file is going where its folder says: sources, primitives, atomic essays and the inbox. No words change. This happens once.
-          </p>
+        <div role="status" className="flex flex-1 items-center justify-center p-step-5">
+          <LoadingMark>
+            <p className="text-title text-balance">Sorting your vault…</p>
+            <p className="max-w-measure text-body text-pretty text-muted-foreground">
+              Each file is going where its folder says: sources, primitives, atomic essays and the inbox. No words change. This happens once.
+            </p>
+          </LoadingMark>
         </div>
       )}
       {state === "failed" && (
-        <div className={cn(bare && "p-6")}>
+        <div className="p-step-5">
           <Alert variant="destructive">
             <AlertTitle>Your vault could not be sorted</AlertTitle>
             <AlertDescription>

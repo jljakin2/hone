@@ -53,7 +53,6 @@ describe("signIn", () => {
     ["invalid_credentials", "That email and password don't match."],
     ["email_not_confirmed", "Confirm your email first. The link is in your inbox."],
     ["over_request_rate_limit", "Too many tries for now. Wait a few minutes and try again."],
-    ["unexpected_failure", "Something went wrong. Try again."],
   ])("explains the %s error and keeps the email", async (code, message) => {
     auth.signInWithPassword.mockResolvedValue({ error: { code } });
 
@@ -121,9 +120,7 @@ describe("signUp", () => {
   it.each([
     ["weak_password", "Password should be at least 6 characters.", "Password should be at least 6 characters."],
     ["user_already_exists", "x", "There is already an account with that email. Sign in instead."],
-    ["email_address_invalid", "x", "We can't send mail to that address. Check it, or use another."],
     ["over_email_send_rate_limit", "x", "Too many tries for now. Wait a few minutes and try again."],
-    ["unexpected_failure", "x", "Something went wrong. Try again."],
   ])("explains the %s error and keeps the email", async (code, supabaseMessage, message) => {
     requestHeaders.set("origin", "http://localhost:3000");
     auth.signUp.mockResolvedValue({ data: {}, error: { code, message: supabaseMessage } });

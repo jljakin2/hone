@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownIcon, ArrowUpIcon, SparklesIcon, UnlinkIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, HighlighterIcon, UnlinkIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -361,7 +361,7 @@ export function UnlinkedDesk({
                     {
                       id: "suggest",
                       label: unlinkedKeys.suggest.label,
-                      icon: <SparklesIcon aria-hidden="true" />,
+                      icon: <HighlighterIcon aria-hidden="true" />,
                       keys: unlinkedKeys.suggest.keys[0],
                       onSelect: () => suggestions.current?.ask(),
                     },

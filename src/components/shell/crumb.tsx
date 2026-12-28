@@ -40,7 +40,7 @@ export function Crumb({
     <span className="flex max-w-full min-w-0 items-center gap-step-1">
       <Link
         href={href}
-        className={cn("-mx-step-1 inline-flex h-control items-center max-md:h-touch", cut === "end" ? "min-w-0" : "shrink-0", " rounded-md px-step-1 font-normal text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50")}
+        className={cn("-mx-step-1 inline-flex h-control items-center max-md:h-touch", cut === "end" ? "min-w-0" : "shrink-0", onPage && "max-md:min-w-0 max-md:shrink", "rounded-md px-step-1 font-normal text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50")}
       >
         {onPage && <ChevronLeftIcon aria-hidden="true" strokeWidth={1.5} className="-ms-step-1 size-4 shrink-0 md:hidden" />}
         {/* In a bar short of room (an essay's, with its steps) the list's name gives way too. */}

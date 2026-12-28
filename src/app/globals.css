@@ -173,7 +173,7 @@
      on the page's ground, and thin grey lines. A primitive's dot takes its
      kind's colour, calm and a little muted, each dark enough to be seen as a
      small dot on white; a source is neutral; an atomic essay and whatever is
-     lit take the terracotta. Ink is for a lit line past the first step. */
+     lit take the terracotta. None is near Hone's amber. Ink is for a lit line past the first step. */
   --graph-board: var(--background);
   --graph-line: oklch(0.6 0 0);
   --graph-ink: oklch(0.36 0 0);
@@ -181,7 +181,7 @@
   --graph-idea: oklch(0.63 0.085 250);
   --graph-question: oklch(0.63 0.11 330);
   --graph-quote: oklch(0.66 0.09 170);
-  --graph-story: oklch(0.7 0.105 85);
+  --graph-story: oklch(0.7 0.105 115);
   --graph-experiment: oklch(0.6 0.12 295);
   --graph-plain: oklch(0.72 0 0);
   --graph-source: oklch(0.5 0 0);
@@ -237,7 +237,7 @@
   --graph-idea: oklch(0.72 0.085 250);
   --graph-question: oklch(0.72 0.105 330);
   --graph-quote: oklch(0.74 0.085 170);
-  --graph-story: oklch(0.78 0.1 85);
+  --graph-story: oklch(0.78 0.1 115);
   --graph-experiment: oklch(0.7 0.115 295);
   --graph-plain: oklch(0.6 0 0);
   --graph-source: oklch(0.7 0 0);
