@@ -20,7 +20,7 @@ Every list of the library is a table: Sources, Primitives, Atomic Essays, Inbox,
 - **Display** is the one menu in the bar that groups, sorts and filters a list, and hides and shows its columns, which is remembered for each list. What is filtered shows in the bar, each with a way to take it off.
 - **A right click,** or a held thumb, on a row, a tag, a place in the sidebar or a node of the graph opens its menu at the pointer. The "…" of the same thing holds the same actions.
 - **Cards.** "View" in the Display menu shows Primitives, or what a tag is on, as a table or as cards, remembered for each. A card is a title in the page's own size, up to eight lines of the note's own words (never its day, Tags line, repeated title or Source section; with no words, none), and quiet under them its source and tags. The groups are the same, by kind, source or tag, each a heading over a grid that takes the page's whole width: about five to a row at 2000px, one on a phone. Ticking, the menus, the keys and the bar are the table's. Grouped by tag, a primitive stands under each tag it has, and is ticked in all of them at once and counted once.
-- **A plain list,** one line and its one fact, is for a narrow pane or a short list: the tags, the primitives with no links, what Home shows, the first rows of each list on Health. A group in one can end after a few rows, with "See all" in its heading.
+- **A plain list,** one line and its one fact, is for a narrow pane or a short list: the tags, the primitives with no links, Home's essay in progress, the first rows of each list on Health. A group in one can end after a few rows, with "See all" in its heading.
 
 ## The graph's colours
 
@@ -37,7 +37,7 @@ Whether the writer is getting on, then their own old thinking (decision 0055, wh
 - **A year of days** first: a count of the primitives written, and a grid of the days, each filled in the terracotta by how much was done on it. It opens on the year up to today; each earlier year is one press away. Pointing at a day or tapping it says what was done, in the line under the grid. On a phone the year is two halves, one under the other, so all of it is seen at once.
 - **The numbers:** primitives written, links made, sources added and essays finished, this week, this month and this year, each beside the whole of the one before. A row with nothing in two years says so in words, not in six zeros.
 - **One quiet row** back to the essay in progress, only when there is one.
-- **On this day,** what was written on it in earlier years under how long ago that was, or the nearest within three days. Beside it, three primitives at random, and Shuffle for three others in the same places.
+- **On this day,** what was written on it in earlier years, or the nearest within three days, and under it three primitives at random. Each note is the card Primitives shows, with the same menu and nothing to tick; what was written on a day says in its last quiet line how long ago that was. Three cards fill the page's column, and there is one to a row on a phone. The heading says how many were written, or how many primitives there are to draw from. Shuffle brings three others in the same places: those cards keep one height, so nothing moves.
 - **A day is the day the writing was done.** A vault file's own date line, or for what is made in Hone the day it was made. What an import did is never a day's work: a file with no date line, and a link the import made, count on no day.
 
 ## Not linked yet

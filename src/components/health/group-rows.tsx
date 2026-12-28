@@ -2,10 +2,10 @@
 
 import { CircleCheckIcon, CircleDashedIcon, MergeIcon, PencilIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { createContext, use, useEffect, useId, useOptimistic, useState, useTransition } from "react";
+import { useEffect, useId, useOptimistic, useState, useTransition } from "react";
 
-import { useDeleteUndo } from "@/components/library/delete-undo";
-import { type Deletes, NoteRows } from "@/components/library/note-rows";
+import { NoteRows } from "@/components/library/note-rows";
+import { useSharedDeletes } from "@/components/library/shared-deletes";
 import { showStatus } from "@/components/shell/bar-status";
 import { setGone } from "@/components/shell/count";
 import { DataTable } from "@/components/shell/data-table";
@@ -28,29 +28,9 @@ type Heading = Pick<RowSection, "label" | "top">;
 const failed = (message: string) => showStatus({ message, tone: "error" });
 const saved = <T,>(action: Promise<T>) => action.catch(() => ({ error: "That didn't save. Try again." }));
 
-const DeletesContext = createContext<Deletes | null>(null);
-
-function useDeletes(): Deletes {
-  const deletes = use(DeletesContext);
-  if (!deletes) throw new Error("A Health list sits in HealthDeletes.");
-  return deletes;
-}
-
-/** Round the Health pages: a note may be in several of their lists, so a delete takes it from them all, and one undo puts it back. */
-export function HealthDeletes({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-  const remove = useDeleteUndo({
-    hide: (ids) => setHidden((now) => new Set([...now, ...ids])),
-    show: (ids) => setHidden((now) => new Set([...now].filter((id) => !ids.includes(id)))),
-    settled: () => router.refresh(),
-  });
-  return <DeletesContext value={{ hidden, remove }}>{children}</DeletesContext>;
-}
-
 /** The library's rows of notes. `none` is said once all of them have been deleted here. */
 export function HealthNoteRows({ none, ...rows }: React.ComponentProps<typeof NoteRows> & { none?: string }) {
-  const deletes = useDeletes();
+  const deletes = useSharedDeletes();
   return (
     <>
       <NoteRows {...rows} deletes={deletes} />
@@ -197,7 +177,7 @@ export type EssayRow = RowItem & { done?: boolean };
 /** Atomic essays, with what the Atomic Essays page does to one from its row. */
 export function EssayRows({ label, heading, items, none }: { label: string; heading?: Heading; items: EssayRow[]; none?: string }) {
   const router = useRouter();
-  const { hidden, remove } = useDeletes();
+  const { hidden, remove } = useSharedDeletes();
   const kept = items.filter((item) => !hidden.has(item.id));
   const gone = items.length - kept.length;
   useEffect(() => {
