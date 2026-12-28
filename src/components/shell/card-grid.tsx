@@ -97,17 +97,15 @@ function ItemCard({ item, opening, pickable, withoutSource }: { item: RowItem; o
           <MoreButton item={item} />
         </span>
       </CardTitle>
-      {item.words !== null && (
+      {item.words !== null && item.words !== "" && (
         <CardContent>
           {item.words === undefined ? (
             <span aria-hidden="true" className="flex flex-col gap-step-2 py-step-1">
               <Skeleton className="h-3.5 w-full" />
               <Skeleton className="h-3.5 w-3/4" />
             </span>
-          ) : item.words ? (
-            <p className="line-clamp-8 text-pretty wrap-anywhere">{item.words}</p>
           ) : (
-            <p className="text-muted-foreground">No words yet.</p>
+            <p className="line-clamp-8 text-pretty wrap-anywhere">{item.words}</p>
           )}
         </CardContent>
       )}

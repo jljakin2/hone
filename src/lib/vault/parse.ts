@@ -237,9 +237,11 @@ const isSourceHeading = (line: string) => /^sources?$/i.test(line.replace(/[^A-Z
  * The text's last "Source" section, when it holds at most one line: where it
  * starts and ends in the text, that line as written, without a list marker,
  * and whether the text ends with it. Headings inside code do not count.
+ * `most` lets it hold more lines than one; the line given is then its first.
  */
 export function sourceSectionOf(
   body: string,
+  most = 1,
 ): { start: number; end: number; line: { from: number; to: number } | null; raw: string; closing: boolean } | null {
   let fence: string | null = null;
   let section: { start: number; headingEnd: number; end: number } | null = null;
@@ -261,7 +263,7 @@ export function sourceSectionOf(
 
   const { start, headingEnd, end } = section;
   const lines = [...body.slice(headingEnd, end).matchAll(/[^\n]+/g)].filter((found) => found[0].trim() !== "");
-  if (lines.length > 1) return null;
+  if (lines.length > most) return null;
   const closing = end === body.length;
   if (!lines.length) return { start, end, line: null, raw: "", closing };
   const found = /^(\s*(?:[-*+]\s+)?)(.*?)\s*$/.exec(lines[0][0])!;

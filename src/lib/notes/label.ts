@@ -38,3 +38,11 @@ export function opening(words: string, max = openingMax): string {
     .trim();
   return plain.length > max ? plain.slice(0, max) : plain;
 }
+
+/** The same to be read, not counted: cut at a word, and saying with "…" that it goes on. */
+export function excerptOf(words: string): string {
+  const plain = opening(words, openingMax + 1);
+  if (plain.length <= openingMax) return plain;
+  const space = plain.lastIndexOf(" ");
+  return `${plain.slice(0, space > 0 ? space : openingMax).trimEnd()}…`;
+}
