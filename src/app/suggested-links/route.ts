@@ -1,5 +1,6 @@
 import { canReachModel } from "@/lib/notes/link-model";
 import { isUuid } from "@/lib/notes/note-input";
+import { withSharedFacts } from "@/lib/notes/shared-facts";
 import { findSuggestedLinks } from "@/lib/notes/suggested-links";
 import { createClient } from "@/lib/supabase/server";
 
@@ -23,9 +24,11 @@ export async function POST(request: Request) {
   const { data } = await supabase.auth.getClaims();
   if (!data?.claims) return Response.json({ error: "Signed out" }, { status: 401 });
 
-  const found = await findSuggestedLinks(supabase, sent.note.toLowerCase(), {
+  const noteId = sent.note.toLowerCase();
+  const found = await findSuggestedLinks(supabase, noteId, {
     ask: "ask" in sent && sent.ask === "now" ? "now" : "kept",
     reachable: canReachModel(request.headers),
   });
-  return found ? Response.json(found) : Response.json({ error: "Not found" }, { status: 503 });
+  if (!found) return Response.json({ error: "Not found" }, { status: 503 });
+  return Response.json({ ...found, notes: await withSharedFacts(supabase, noteId, found.notes) });
 }

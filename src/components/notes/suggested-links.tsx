@@ -97,8 +97,8 @@ function putBack(notes: SuggestedLink[], note: SuggestedLink, at: number): Sugge
  * each shown as itself. Opening a note folds those already kept for it behind
  * their heading; otherwise they wait to be asked for, so nothing is sent by
  * looking around.
- * The writer adds or dismisses each; Hone links nothing, and says nothing
- * about why a note is here (decision 0056).
+ * The writer adds or dismisses each; Hone links nothing, and says only what
+ * the two notes share (decision 0063).
  */
 export function SuggestedLinks({
   noteId,
@@ -399,7 +399,7 @@ export function SuggestedLinks({
   );
 }
 
-/** One note on offer: its title and how it starts, as the linked list shows one. A press opens its words in place. */
+/** One note on offer: its title, how it starts and what it shares with the open note. A press opens its words in place. */
 function Suggestion({
   note,
   addKey,
@@ -425,6 +425,9 @@ function Suggestion({
               <span className={cn("text-sm wrap-anywhere", !open && "line-clamp-2")}>{note.title}</span>
               {!open && note.opening && (
                 <span className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground">{note.opening}</span>
+              )}
+              {note.shares && note.shares.length > 0 && (
+                <span className={cn("pt-0.5 text-xs wrap-anywhere text-muted-foreground", !open && "line-clamp-2")}>{note.shares.join(" · ")}</span>
               )}
             </span>
           </CollapsibleTrigger>
