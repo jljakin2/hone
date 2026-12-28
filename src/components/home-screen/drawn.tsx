@@ -78,7 +78,7 @@ export function Drawn({ first, of, ...menu }: { first: Memory[]; of: number } & 
         )
       }
     >
-      <MemoryCards label="From your primitives" sections={sections} held {...menu} />
+      <MemoryCards label="From your primitives" sections={sections} {...menu} />
     </Section>
   );
 }

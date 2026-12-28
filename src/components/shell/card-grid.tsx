@@ -25,7 +25,6 @@ export function CardGrid({
   pane = false,
   withoutSource = false,
   few = false,
-  held = false,
   onOpen,
   onRemove,
   removal,
@@ -33,10 +32,8 @@ export function CardGrid({
 }: Omit<DataTableProps, "now" | "table" | "onSort"> & {
   /** The headings say it. */
   withoutSource?: boolean;
-  /** A few cards on a page that is not their list: three across fill its column. */
+  /** A few cards on a page that is not their list: three across fill its column, and all are one height, so others can take their places and nothing moves. */
   few?: boolean;
-  /** Every card one height whatever it says, so others can take their places and nothing moves. */
-  held?: boolean;
 }) {
   return (
     <SelectArea
@@ -66,7 +63,7 @@ export function CardGrid({
             {section.items.map((item) => (
               // A set column, so a long source is cut at the card's edge and never widens it.
               <li key={item.id} className="grid min-w-0 grid-cols-1">
-                <ItemCard item={item} opening={opening === item.id} pickable={many !== undefined} withoutSource={withoutSource} held={held} />
+                <ItemCard item={item} opening={opening === item.id} pickable={many !== undefined} withoutSource={withoutSource} held={few} />
               </li>
             ))}
           </ul>
@@ -129,7 +126,7 @@ function ItemCard({ item, opening, pickable, withoutSource, held }: { item: RowI
               ))}
             </p>
           )}
-          {item.note && <p className="empty:hidden">{item.note}</p>}
+          {item.note && <p className={cn("empty:hidden", held && "truncate")}>{item.note}</p>}
         </CardFooter>
       )}
     </Card>

@@ -121,3 +121,6 @@ export function onThisDay<T extends { day: string }>(written: T[], today: string
   if (exact.length) return { exact: true, found: exact.sort(latest) };
   return { exact: false, found: found.sort((a, b) => a.away - b.away || latest(a, b)).slice(0, nearMost).sort(latest) };
 }
+
+/** How many written on one day are shown at first. */
+export const atFirst = 3;

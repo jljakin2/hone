@@ -7,8 +7,8 @@ export const cardsClass = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,19re
 // For a few cards in a page's own column: three fill it from edge to edge. Its parent is the container it measures.
 export const fewCardsClass = "grid gap-step-4 @2xl:grid-cols-2 @4xl:grid-cols-3";
 
-/** A card kept at one height: room for two lines of title, four of words, its source and its tags. */
-export const heldCardClass = "h-60";
+/** A card kept at one height: room for two lines of title, four of words, its source, its tags and one line more. */
+export const heldCardClass = "h-64";
 
 /** The place of a few cards of one height while they load. */
 export function HeldCardsSkeleton({ cards }: { cards: number }) {

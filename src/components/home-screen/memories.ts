@@ -3,7 +3,7 @@ import { noteItem } from "@/components/library/screens";
 import { type DatedNote, listDatedNotes, tagsOf } from "@/lib/notes/queries";
 import { isKind } from "@/lib/notes/kinds";
 import { noteLabel } from "@/lib/notes/label";
-import { noteOpening, noteTextColumns, noteWords } from "@/lib/pieces/queries";
+import { noteOpening, noteTextColumns, noteWords, sourceOnCard } from "@/lib/pieces/queries";
 import type { Client } from "@/lib/supabase/signed-in";
 
 import { isDay } from "./days";
@@ -28,19 +28,18 @@ export async function readMemories(supabase: Client, ids: string[]): Promise<Mem
   );
   const read = new Map(
     parts.flat().map((note) => {
-      const source = note.source?.trim() || null;
       const memory: Memory = {
         ...noteItem({
           id: note.id,
           title: noteLabel({ title: note.title, body: noteWords(note) }),
           kind: isKind(note.kind) ? note.kind : null,
-          source,
+          source: note.source,
           tags: tagsOf(note.tags),
           createdAt: note.created_at,
           updatedAt: note.updated_at,
         }),
         words: noteOpening(note),
-        cells: { source },
+        cells: { source: sourceOnCard(note) },
       };
       return [note.id, memory];
     }),
