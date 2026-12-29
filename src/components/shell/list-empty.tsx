@@ -1,10 +1,10 @@
-import Image from "next/image";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 
+import { Painted } from "./plants/painted";
 import flowerDark from "./plants/flower-dark.webp";
 import flowerLight from "./plants/flower-light.webp";
 import sprigDark from "./plants/sprig-dark.webp";
@@ -16,22 +16,10 @@ import sprigLight from "./plants/sprig-light.webp";
  * flower smaller for the inbox, which is cleared every day.
  */
 const plants = {
-  sprig: { light: sprigLight, dark: sprigDark, width: 52, height: 100 },
-  flower: { light: flowerLight, dark: flowerDark, width: 54, height: 92 },
-  smallFlower: { light: flowerLight, dark: flowerDark, width: 36, height: 61 },
+  sprig: { light: sprigLight, dark: sprigDark, width: 50, height: 100 },
+  flower: { light: flowerLight, dark: flowerDark, width: 52, height: 92 },
+  smallFlower: { light: flowerLight, dark: flowerDark, width: 35, height: 62 },
 };
-
-function Plant({ name }: { name: keyof typeof plants }) {
-  const { light, dark, width, height } = plants[name];
-  // Loaded lazily, so only the one for the theme in use is fetched.
-  const image = { width, height, unoptimized: true };
-  return (
-    <>
-      <Image {...image} src={light} alt="" className="dark:hidden" />
-      <Image {...image} src={dark} alt="" className="hidden dark:block" />
-    </>
-  );
-}
 
 /**
  * A list with nothing in it, the same on every page (decisions 0050 and 0066):
@@ -69,7 +57,7 @@ export function ListEmpty({
       {/* On a phone held sideways a canvas has no room for it: the action would go under the dock. */}
       {plant && (
         <div className={cn("flex w-full", centred && "justify-center [@media(max-height:26rem)]:hidden")}>
-          <Plant name={plant} />
+          <Painted {...plants[plant]} />
         </div>
       )}
       <p className="py-step-2 text-ui text-pretty wrap-anywhere text-muted-foreground">{children}</p>
