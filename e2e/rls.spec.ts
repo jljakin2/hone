@@ -13,6 +13,7 @@ import {
   test,
   type Account,
 } from "./support/accounts";
+import { readSnapshots } from "../src/lib/notes/snapshot";
 import { signEmbeds } from "../src/lib/vault/embeds";
 
 import { imageBucket, imageFilesUnder, onePixelPng, removeImageFiles, vaultFileBucket } from "./support/images";
@@ -1432,8 +1433,20 @@ test.describe("row-level security and the database's rules", () => {
     });
     expect(paragraph.error).toBeNull();
 
+    for (const { error } of await Promise.all([
+      asFirst.from("map_places").insert({ note_id: keptId, workspace_id: firstWorkspaceId, x: 12.5, y: -3 }),
+      asFirst.from("link_dismissals").insert({ note_id: keptId, dismissed_id: firstNotes[1], workspace_id: firstWorkspaceId }),
+      asFirst.from("notes_left_unlinked").insert({ note_id: keptId, workspace_id: firstWorkspaceId }),
+      asFirst.from("piece_links").insert({ piece_id: pieceId, note_id: keptId, workspace_id: firstWorkspaceId }),
+    ]))
+      expect(error).toBeNull();
+
+    // What the page keeps before it asks for the delete is all that the delete hands back.
+    const read = await readSnapshots(asFirst, [keptId]);
+    expect(await readSnapshots(asSecond, [keptId])).toEqual([]);
     const deleted = await asFirst.rpc("delete_note", { note: keptId });
     expect(deleted.error).toBeNull();
+    expect(read).toEqual([{ id: keptId, snapshot: deleted.data }]);
     expect((await admin.from("notes").select("id").eq("id", keptId)).data).toEqual([]);
     const restored = await asFirst.rpc("restore_note", { snapshot: deleted.data });
     expect(restored.error).toBeNull();

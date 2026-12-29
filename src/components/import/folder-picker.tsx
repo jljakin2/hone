@@ -102,7 +102,7 @@ export function WhatHoneDoes() {
       </h2>
       <dl className="flex flex-col text-ui">
         {does.map(([what, how]) => (
-          <div key={what} className="flex gap-x-step-4 gap-y-0.5 border-t py-step-2 max-md:flex-col">
+          <div key={what} className="flex gap-x-step-4 gap-y-step-1 border-t py-step-2 max-md:flex-col">
             <dt className="w-24 shrink-0">{what}</dt>
             <dd className="min-w-0 text-pretty text-muted-foreground">{how}</dd>
           </div>

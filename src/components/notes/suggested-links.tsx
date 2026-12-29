@@ -425,13 +425,13 @@ function Suggestion({
       <Collapsible open={open} onOpenChange={setOpen}>
         <div className="flex items-start gap-1">
           <CollapsibleTrigger render={<Button data-suggestion="" variant="option" size="option" className="min-w-0 flex-1 shrink" />}>
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="flex min-w-0 flex-1 flex-col gap-step-1">
               <span className={cn("text-sm wrap-anywhere", !open && "line-clamp-2")}>{note.title}</span>
               {!open && note.opening && (
                 <span className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground">{note.opening}</span>
               )}
               {note.shares && note.shares.length > 0 && (
-                <span className={cn("pt-0.5 text-xs wrap-anywhere text-muted-foreground", !open && "line-clamp-2")}>{note.shares.join(" · ")}</span>
+                <span className={cn("text-xs wrap-anywhere text-muted-foreground", !open && "line-clamp-2")}>{note.shares.join(" · ")}</span>
               )}
             </span>
           </CollapsibleTrigger>

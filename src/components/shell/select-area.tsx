@@ -1,6 +1,6 @@
 "use client";
 
-import { SquareCheckIcon, XIcon } from "lucide-react";
+import { ListChecksIcon, SquareCheckIcon, XIcon } from "lucide-react";
 import { createContext, use, useRef, useState } from "react";
 
 import type { MenuAction, MenuGroups } from "@/components/shell/menu";
@@ -30,7 +30,7 @@ export const useTicks = () => use(TicksContext);
  * table or as cards. A box comes up on the row pointed at and all of them
  * stay once one is ticked. Shift and a click ticks a range, Cmd or Ctrl+A or
  * the box in a table's headings all of them, and Escape none. While any is ticked a bar at the foot of the list
- * says how many and what can be done to them; a right click on a ticked row
+ * says how many, ticks the rest, and holds what can be done to them; a right click on a ticked row
  * offers the same. Only rows on the screen count: one that a search or a
  * filter has taken off the list is left alone, tick or no tick.
  */
@@ -93,8 +93,10 @@ export function SelectArea({
     actions.filter((action) => action.removes),
   ];
 
+  const all = items.length > 0 && items.every((item) => ticked.has(item.id));
+
   return (
-    <TicksContext value={{ ticked, tick, tickAll, all: items.length > 0 && items.every((item) => ticked.has(item.id)) }}>
+    <TicksContext value={{ ticked, tick, tickAll, all }}>
       <div ref={root} data-ticking={ticked.size > 0 || undefined}>
         <RowArea
           {...area}
@@ -126,7 +128,7 @@ export function SelectArea({
             <div
               role="toolbar"
               aria-label="Selection"
-              className="sticky bottom-[calc(var(--foot-room)+var(--spacing-step-4))] z-20 mx-auto mt-step-4 flex w-fit max-w-full items-center gap-step-1 rounded-lg border bg-popover p-step-1 shadow-md"
+              className="sticky bottom-[calc(var(--foot-room)+var(--spacing-step-4))] z-20 mx-auto mt-step-4 flex w-fit max-w-full flex-wrap items-center justify-center gap-step-1 rounded-lg border bg-popover p-step-1 shadow-md"
             >
               <Button type="button" variant="muted" size="icon-bar" aria-label="Clear selection" title="Clear selection" onClick={clear}>
                 <XIcon aria-hidden="true" strokeWidth={1.5} />
@@ -134,6 +136,11 @@ export function SelectArea({
               <p aria-live="polite" className="shrink-0 pe-step-2 text-ui whitespace-nowrap tabular-nums">
                 {chosen.length.toLocaleString("en-GB")} selected
               </p>
+              {/* A table folded to one column has no headings, and cards never do: here it is at every width. */}
+              <Button type="button" variant="muted" size="bar-panel" aria-label="Select all" title="Select all" disabled={all} onClick={() => tickAll(true)}>
+                <ListChecksIcon aria-hidden="true" strokeWidth={1.5} />
+                <span className="max-md:hidden">Select all</span>
+              </Button>
               {actions.map((action) => (
                 <Button
                   key={action.id}
@@ -141,11 +148,12 @@ export function SelectArea({
                   variant={action.removes ? "danger" : "muted"}
                   size="bar-panel"
                   aria-label={action.label}
+                  title={action.label}
                   aria-keyshortcuts={action.removes ? "Control+Backspace Meta+Backspace" : undefined}
                   onClick={action.onSelect}
                 >
                   {action.icon}
-                  <span className="max-md:hidden">{action.label.replace("…", "")}</span>
+                  <span className="max-md:hidden @max-xl:hidden">{action.label.replace("…", "")}</span>
                 </Button>
               ))}
             </div>
@@ -156,6 +164,9 @@ export function SelectArea({
   );
 }
 
+// Hidden, and never on a narrow screen or under a thumb, where nothing is pointed at and "Select" in a row's menu ticks the first.
+const untilTicking = "opacity-0 focus-within:opacity-100 group-hover/reveal:opacity-100 max-md:hidden [@media(hover:none)]:invisible";
+
 /** A row's own box: there on the row pointed at or holding the cursor, and on every row once one is ticked. */
 export function Tick({ item, className }: { item: RowItem; className?: string }) {
   const { ticked, tick } = useTicks();
@@ -164,7 +175,7 @@ export function Tick({ item, className }: { item: RowItem; className?: string })
     <span
       className={cn(
         "flex items-center",
-        !ticked.size && "opacity-0 focus-within:opacity-100 group-hover/reveal:opacity-100 [@media(hover:none)]:invisible",
+        !ticked.size && untilTicking,
         className,
       )}
       onPointerDownCapture={(event) => {
@@ -185,11 +196,11 @@ export function Tick({ item, className }: { item: RowItem; className?: string })
   );
 }
 
-/** The box over a table's rows: ticks every row on the list as it is searched and filtered now, and with all of them ticked, none. */
-export function TickAll() {
+/** The box over a table's rows, there as theirs are: ticks every row on the list as it is searched and filtered now, and with all of them ticked, none. */
+export function TickAll({ className }: { className?: string }) {
   const { ticked, all, tickAll } = useTicks();
   return (
-    <span className="flex items-center">
+    <span className={cn("flex items-center", !ticked.size && untilTicking, className)}>
       <Checkbox aria-label="Select all" title={all ? "Select none" : "Select all"} checked={all} indeterminate={ticked.size > 0 && !all} onCheckedChange={() => tickAll(!all)} />
     </span>
   );

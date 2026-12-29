@@ -15,7 +15,8 @@ export function Highlight({ small = false, children }: { small?: boolean; childr
       {/* Sized by its frame, so a button's own rule for its icons leaves it alone. */}
       <span
         aria-hidden="true"
-        className={cn("absolute", small ? "-inset-x-[0.6em] top-[0.12em] -bottom-[0.02em]" : "-inset-x-[0.08em] top-[0.2em] bottom-[0.02em]")}
+        data-pass=""
+        className={cn("absolute overflow-hidden", small ? "-inset-x-[0.6em] top-[0.12em] -bottom-[0.02em]" : "-inset-x-[0.08em] top-[0.2em] bottom-[0.02em]")}
       >
         <svg viewBox={small ? "-13 -48 225 56" : "-14 -48 230 56"} preserveAspectRatio="none" className="block size-full fill-hone">
           <path d={pass} transform={passTransform} fillRule="evenodd" />

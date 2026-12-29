@@ -23,7 +23,7 @@ export function ChipLinks({
   if (chips.length < 2) return null;
   const all = [{ value: undefined, label: "All", count: total }, ...chips];
   return (
-    <nav aria-label={label} className="flex flex-wrap gap-1.5">
+    <nav aria-label={label} className="flex flex-wrap gap-step-2">
       {all.map((chip) => (
         <Link
           key={chip.label}

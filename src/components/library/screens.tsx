@@ -15,7 +15,7 @@ import { kindLabels, kindPlurals, primitiveKinds, sourceTypeLabels, sourceTypes,
 import { looseEndsParam, param } from "@/lib/notes/note-input";
 import { readLeftUnlinked } from "@/lib/notes/not-linked";
 import { countPrimitives, listNotes, listSources, listTags, type ListedNote, type MixedNote, type TabledNote } from "@/lib/notes/queries";
-import { getOpenings, listPieces } from "@/lib/pieces/queries";
+import { getCards, listPieces } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
 import { visitTime } from "@/lib/visit";
 
@@ -263,11 +263,11 @@ export async function PrimitivesList({ searchParams }: { searchParams: SearchPar
   }
 
   const cards = await seenAsCards("primitives");
-  const words = cards ? await getOpenings(await createClient(), notes.map((note) => note.id)) : null;
+  const read = cards ? await getCards(await createClient(), notes.map((note) => note.id)) : null;
   const item = (note: TabledNote): NoteRow => ({
     ...noteItem(note),
-    words: words ? (words.get(note.id) ?? "") : undefined,
-    cells: { kind: note.kind && kindLabels[note.kind], source: note.source, links: note.links, written: note.writtenAt, edited: note.updatedAt },
+    words: read ? (read.get(note.id)?.words ?? "") : undefined,
+    cells: { kind: note.kind && kindLabels[note.kind], source: note.source || read?.get(note.id)?.source, links: note.links, written: note.writtenAt, edited: note.updatedAt },
   });
   const sorted = query.show ? notes : sortPrimitives(notes, query);
   let sections: NoteSection[];

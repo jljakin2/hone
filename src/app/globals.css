@@ -8,6 +8,8 @@
    while it was the key that opened or closed it, which does not slide. */
 @custom-variant details-open (&:where(html[data-details] *));
 @custom-variant details-instant (&:where(html[data-details-instant] *));
+/* The last thing used was a key, not a pointer (lib/motion.ts): what it does moves nothing. */
+@custom-variant by-key (&:where(html[data-by-key] *));
 
 @theme inline {
   --color-background: var(--background);
@@ -90,7 +92,7 @@
   /* The one details panel beside a page, read as var(--container-details) so
      the screen can set it. One width for every
      panel at a given screen: 24rem, and on a large screen (below, at 100rem)
-     37.5rem, the least that holds the stepping stones as a map. */
+     38rem, the least that holds the stepping stones as a map. */
   --container-details: 24rem;
 
   /* Type: six roles and no other size. text-caption for metadata, counts and
@@ -140,6 +142,15 @@
 }
 
 :root {
+  /* Motion (decision 0065). Whatever shows where a thing went takes --pace.
+     --ease-land is for what arrives or closes up, --ease-travel for what
+     crosses the page. The last two are only for an essay done: the pass being
+     drawn, and how long the moment stays. lib/motion.ts reads them too. */
+  --pace: 200ms;
+  --ease-land: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-travel: cubic-bezier(0.77, 0, 0.175, 1);
+  --pace-pass: 500ms;
+  --pace-moment: 1300ms;
   /* A phone's edges: the notch, the rounded corners and the home indicator.
      All 0 on a computer. What is pinned to an edge pads itself by these. */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -279,14 +290,9 @@
 
 @media (min-width: 100rem) {
   :root {
-    --container-details: 37.5rem;
+    --container-details: 38rem;
     --container-list: 80rem;
   }
-}
-
-/* A list seen as cards takes the page's width, its bar and its title with it. */
-[data-cards] {
-  --container-list: 110rem;
 }
 
 @layer base {
@@ -355,35 +361,55 @@
   }
 }
 
-/* An essay's page, on Ideas and on Write: one centred column at the measure a
+/* An essay's page, on Ideas, Gather and Write: one centred column at the measure a
    note's page uses, read from the room the page has, not from the window.
    620px at 17px; from 64rem of page, 18px; from 90rem (a 2000px screen with
    the sidebar open), 700px of words at 20px. */
-/* Where an essay's step starts under the bar when it is a list, not the column: the same line the column starts on. */
-@utility essay-top {
-  padding-top: var(--spacing-step-5);
-  @container essay (min-width: 52rem) {
-    padding-top: var(--spacing-step-7);
+/* Cards in a list's column, two to five across by the room there is. A share of
+   the width is a part of a pixel, so each is cut to whole ones and the last
+   takes what is left: both edges are the column's. Rows are one height. */
+@utility card-grid {
+  --card: round(down, calc((100cqw - (var(--across) - 1) * var(--spacing-step-4)) / var(--across)), 1px);
+  display: grid;
+  gap: var(--spacing-step-4);
+  grid-template-columns: minmax(0, 1fr);
+  @container (min-width: 39rem) {
+    --across: 2;
+    grid-template-columns: var(--card) minmax(0, 1fr);
+    grid-auto-rows: 1fr;
   }
-  @container essay (min-width: 90rem) {
-    padding-top: 4rem;
+  @container (min-width: 59rem) {
+    --across: 3;
+    grid-template-columns: repeat(2, var(--card)) minmax(0, 1fr);
+  }
+  @container (min-width: 79rem) {
+    --across: 4;
+    grid-template-columns: repeat(3, var(--card)) minmax(0, 1fr);
+  }
+  @container (min-width: 99rem) {
+    --across: 5;
+    grid-template-columns: repeat(4, var(--card)) minmax(0, 1fr);
   }
 }
 
 @utility essay-column {
-  max-width: 38.75rem;
-  padding-inline: 1.25rem;
+  --essay-column: 39.25rem;
+  max-width: var(--essay-column);
+  padding-inline: var(--spacing-step-4);
+  @variant md {
+    padding-inline: var(--spacing-step-5);
+  }
   padding-top: var(--spacing-step-5);
   @container essay (min-width: 52rem) {
     padding-top: var(--spacing-step-7);
   }
   @container essay (min-width: 64rem) {
-    max-width: 41.25rem;
+    --essay-column: 41.75rem;
     --reading-size: 1.125rem;
     --reading-leading: 1.7;
   }
   @container essay (min-width: 90rem) {
-    max-width: 46.25rem;
+    --essay-column: 46.75rem;
     padding-top: 4rem;
     --reading-size: 1.25rem;
     --reading-leading: 1.65;
@@ -398,11 +424,15 @@ html[data-details]:not([data-details="essay"]) [data-side-panel="essay"] {
 }
 
 /* The column beside an open panel, which stands var(--container-details) wide at the page's right
-   edge: where the two would meet, the column steps aside by just that much,
-   and never past the page's left edge. A phone's panel is a drawer over the page. */
+   edge: the column stands in the middle of what the panel leaves, and is no wider than that, so its
+   margins are equal at every width. A page too narrow to leave a column's worth (20rem) stays as it is,
+   under the panel. A phone's panel is a drawer over the page. */
 @utility beside-panel {
   @variant md {
-    translate: max(calc((100% - 100cqw) / 2), min(0px, calc((100cqw - 100%) / 2 - var(--container-details)))) 0;
+    @container essay (min-width: 44rem) {
+      max-width: min(var(--essay-column), calc(100cqw - var(--container-details)));
+      translate: calc(var(--container-details) / -2) 0;
+    }
   }
 }
 

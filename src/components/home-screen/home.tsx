@@ -1,22 +1,23 @@
 import { headers } from "next/headers";
 
-import { listDatedNotes, listLinkTimes } from "@/lib/notes/queries";
+import { listDatedNotes, listLinkTimes, listTags } from "@/lib/notes/queries";
 import { listDoneTimes, listPieces } from "@/lib/pieces/queries";
 import { createClient } from "@/lib/supabase/server";
 import { visitTime } from "@/lib/visit";
 
 import { type Days, dayTeller, type Measure, nothing, onThisDay } from "./days";
 import { FirstSteps, HomeView } from "./home-view";
-import { dayWritten, drawnAtOnce, drawPrimitives, isPrimitive, readMemories } from "./memories";
+import { dayWritten, drawPrimitives, isPrimitive, readMemories } from "./memories";
 
 /** Home's data, read in one go. A writer with nothing at all gets a first step instead. */
 export async function Home() {
   const supabase = await createClient();
-  const [notes, links, done, [piece], sent, now] = await Promise.all([
+  const [notes, links, done, pieces, tags, sent, now] = await Promise.all([
     listDatedNotes(supabase),
     listLinkTimes(supabase),
     listDoneTimes(supabase),
-    listPieces(supabase, { limit: 1, inProgress: true }),
+    listPieces(supabase, { inProgress: true }),
+    listTags(supabase),
     headers(),
     visitTime(),
   ]);
@@ -54,9 +55,11 @@ export async function Home() {
     <HomeView
       days={days}
       today={today}
-      piece={piece}
+      piece={pieces[0]}
+      tags={tags}
+      essays={pieces.map(({ id, claim }) => ({ id, claim }))}
       past={{ exact, found: past }}
-      drawn={{ first, more: notes.filter(isPrimitive).length > drawnAtOnce }}
+      drawn={{ first, of: notes.filter(isPrimitive).length }}
     />
   );
 }

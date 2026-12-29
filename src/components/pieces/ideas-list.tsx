@@ -11,15 +11,8 @@ import { useEffect, useId, useReducer, useRef } from "react";
 
 import { KeptAside } from "@/components/saving/kept-aside";
 import { showStatus } from "@/components/shell/bar-status";
+import { MenuButton, type MenuGroups, WithMenu } from "@/components/shell/menu";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { ideaMax } from "@/lib/pieces/piece-input";
 import type { Idea } from "@/lib/pieces/queries";
@@ -32,14 +25,14 @@ import { ideasStore } from "./piece-store";
 
 // A row of the page's list, as the shell draws one (decision 0045): a thumb's
 // height on a phone, the row's on a computer, growing with an idea that wraps.
-// Its mark sits before the words; the row, not the field, shows
-// the pointer and the cursor.
+// Its words start on the claim's edge and its mark stands outside them, in the
+// margin; the row, not the field, shows the pointer and the cursor.
 const rowClass =
-  "group/row relative flex min-h-touch items-center rounded-md ps-step-5 has-[textarea:focus-visible]:bg-accent pointer-fine:hover:bg-accent/60 pointer-fine:has-[textarea:focus-visible]:bg-accent md:-ms-step-2 md:-me-step-2 md:min-h-row md:ps-8 md:pe-step-2";
+  "group/reveal relative flex min-h-touch items-center rounded-md -mx-step-4 px-step-4 has-[textarea:focus-visible]:bg-accent pointer-fine:hover:bg-accent/60 pointer-fine:has-[textarea:focus-visible]:bg-accent md:-mx-step-5 md:min-h-row md:px-step-5";
 
 // The mark sits on the first line of the words, whatever their size: it has the field's own padding and line height.
 const markClass =
-  "absolute start-0 top-0 flex w-step-4 justify-center py-step-3 leading-snug text-muted-foreground md:start-step-2 md:py-step-2";
+  "absolute start-0 top-0 flex w-step-4 justify-center py-step-3 leading-snug text-muted-foreground md:w-step-5 md:py-step-2";
 const markLine = "flex h-lh items-center";
 
 // An idea is one line of the writer's own words, however long.
@@ -57,9 +50,9 @@ const oneLine = (value: string) => value.replace(/[\r\n]+/g, " ");
  * waits beside it.
  *
  * An idea taken out leaves the screen at once and the list that is kept and
- * sent still holds it while the bar offers it back (see idea-removals): there
- * is nothing unsent in a removal that waits, and a page closed meanwhile keeps
- * the idea.
+ * sent still holds it while the bar offers it back (see idea-removals), so its
+ * card, arrows and paragraph are there to come back to. Leaving the page
+ * keeps and sends the list without it at once.
  */
 export function IdeasList({
   pieceId,
@@ -198,7 +191,7 @@ export function IdeasList({
         <p
           id={errorId}
           role="alert"
-          className="ps-step-5 pt-step-1 text-ui text-destructive md:ps-0"
+          className="pt-step-1 text-ui text-destructive"
         >
           {error}
         </p>
@@ -242,102 +235,70 @@ function IdeaRow({
   onNext: () => void;
 }) {
   const was = useRef(idea.body);
+  // Whether the cursor was in the idea already when the pointer went down, which puts it there.
+  const writing = useRef(false);
+  const groups: MenuGroups = [
+    [
+      ...(first ? [] : [{ id: "up", label: "Move up", icon: <ArrowUpIcon aria-hidden="true" />, onSelect: () => onMove(-1) }]),
+      ...(last ? [] : [{ id: "down", label: "Move down", icon: <ArrowDownIcon aria-hidden="true" />, onSelect: () => onMove(1) }]),
+    ],
+    [{ id: "remove", label: "Remove", icon: <XIcon aria-hidden="true" />, removes: true, onSelect: onRemove }],
+  ];
+  const label = `More for idea ${number}`;
   return (
-    <li data-idea={idea.id} className={rowClass}>
-      <span aria-hidden="true" className={markClass}>
-        <span className={markLine}>
-          <span className="size-1 rounded-full bg-current" />
+    // In an idea being written the browser's own menu opens, for its spelling and paste.
+    <WithMenu label={label} groups={groups} asks={() => !writing.current}>
+      <li
+        data-idea={idea.id}
+        className={rowClass}
+        onPointerDownCapture={(event) => {
+          writing.current = event.target instanceof HTMLTextAreaElement && event.target === document.activeElement;
+        }}
+      >
+        <span aria-hidden="true" className={markClass}>
+          <span className={markLine}>
+            <span className="size-1 rounded-full bg-current" />
+          </span>
         </span>
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <Textarea
-          rows={1}
-          variant="line"
-          aria-label={`Idea ${number}`}
-          value={idea.body}
-          maxLength={ideaMax}
-          onFocus={() => (was.current = idea.body)}
-          onChange={(event) => onEdit(oneLine(event.target.value))}
-          onBlur={() => onLeave(was.current)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              onNext();
-            } else if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
-              event.preventDefault();
-              onMove(event.key === "ArrowUp" ? -1 : 1);
-            }
-          }}
-        />
-      </div>
-      {/* At the row's end, under the pointer or beside the cursor; they take no room until then, so a long idea wraps under them only while they show. */}
-      <div className="hidden shrink-0 items-center gap-step-1 self-start ps-step-2 md:h-row pointer-fine:group-focus-within/row:flex pointer-fine:group-hover/row:flex">
-        <Button
-          type="button"
-          variant="row"
-          size="icon-sm"
-          aria-label={`Move idea ${number} up`}
-          title="Move up"
-          disabled={first}
-          onClick={() => onMove(-1)}
-        >
-          <ArrowUpIcon aria-hidden="true" strokeWidth={1.5} />
-        </Button>
-        <Button
-          type="button"
-          variant="row"
-          size="icon-sm"
-          aria-label={`Move idea ${number} down`}
-          title="Move down"
-          disabled={last}
-          onClick={() => onMove(1)}
-        >
-          <ArrowDownIcon aria-hidden="true" strokeWidth={1.5} />
-        </Button>
-        <Button
-          type="button"
-          variant="row"
-          size="icon-sm"
-          aria-label={`Remove idea ${number}`}
-          title="Remove"
-          onClick={onRemove}
-        >
-          <XIcon aria-hidden="true" strokeWidth={1.5} />
-        </Button>
-      </div>
-      {/* Under a thumb there is no hover: the row's menu is always there, quiet, a thumb wide. */}
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Textarea
+            rows={1}
+            variant="line"
+            aria-label={`Idea ${number}`}
+            value={idea.body}
+            maxLength={ideaMax}
+            onFocus={() => (was.current = idea.body)}
+            onChange={(event) => onEdit(oneLine(event.target.value))}
+            onBlur={() => onLeave(was.current)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                onNext();
+              } else if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+                event.preventDefault();
+                onMove(event.key === "ArrowUp" ? -1 : 1);
+              }
+            }}
+          />
+        </div>
+        {/* In the margin at the row's end, under the pointer or beside the cursor, so the words never make room for it. Under a thumb, and on a phone, it is always in the row. */}
+        <MenuButton
+          label={label}
+          groups={groups}
+          trigger={
             <Button
               type="button"
               variant="quiet"
               size="icon-tap"
-              aria-label={`More for idea ${number}`}
-              className="hidden self-start pointer-coarse:inline-flex"
-            />
+              aria-label={label}
+              reveal
+              className="self-start md:pointer-fine:absolute md:pointer-fine:end-0 md:pointer-fine:top-1.5 md:pointer-fine:size-6"
+            >
+              <EllipsisIcon aria-hidden="true" strokeWidth={1.5} />
+            </Button>
           }
-        >
-          <EllipsisIcon aria-hidden="true" strokeWidth={1.5} />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" aria-label={`More for idea ${number}`}>
-          <DropdownMenuGroup>
-            <DropdownMenuItem disabled={first} onClick={() => onMove(-1)}>
-              <ArrowUpIcon aria-hidden="true" />
-              Move up
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={last} onClick={() => onMove(1)}>
-              <ArrowDownIcon aria-hidden="true" />
-              Move down
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onClick={onRemove}>
-            <XIcon aria-hidden="true" />
-            Remove
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </li>
+        />
+      </li>
+    </WithMenu>
   );
 }

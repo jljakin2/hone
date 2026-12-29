@@ -29,6 +29,7 @@ import { KeysPanel } from "@/components/command-menu/keys-panel";
 import { health } from "@/components/health/lists";
 import { openCapture } from "@/components/inbox/editable";
 import { useInboxCount } from "@/components/inbox/inbox-count";
+import { markedEssay } from "@/components/pieces/done-moment";
 import { showStatus } from "@/components/shell/bar-status";
 import { linkActions, type MenuAction, WithMenu } from "@/components/shell/menu";
 import {
@@ -151,9 +152,13 @@ export function AppSidebar({
 
   /** Marks an essay as done, as its own steps do, which takes it from this list. */
   async function finish(id: string) {
+    const celebrate = markedEssay(id, true);
     const { error } = await markPieceDone(id, true).catch(() => ({ error: "That didn't save. Try again." }));
     if (error) showStatus({ message: error, tone: "error" });
-    else router.refresh();
+    else {
+      celebrate();
+      router.refresh();
+    }
   }
 
   // For the skeleton, the next time the page loads. See holdEssayRows.
@@ -170,7 +175,7 @@ export function AppSidebar({
           {/* Its own row and not the item, which holds the essays' rows with menus of their own. */}
           <div>
         <SidebarMenuButton
-          render={<Link href={href} aria-current={here ? "page" : undefined} onClick={closeSheet} />}
+          render={<Link href={href} data-place={href} aria-current={here ? "page" : undefined} onClick={closeSheet} />}
           isActive={current === place}
           tooltip={waiting ? `${label}, ${waiting} waiting` : label}
         >

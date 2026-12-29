@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createContext, use, useState } from "react";
+import { createContext, use, useLayoutEffect, useRef, useState } from "react";
 
 import { undoFor } from "@/components/tags/undo";
-import { deleteNote } from "@/lib/notes/actions";
+import { land, lift, onScreen } from "@/lib/motion";
+import { deleteKept, keep, type Kept } from "@/lib/notes/kept-deletes";
 import type { Thing } from "@/lib/notes/kinds";
 
-import { offerNoteUndo } from "./note-delete";
+import { noteBack, offerNoteUndo } from "./note-delete";
 import { noteStore } from "./note-store";
 
 // How long an undo stays offered: as for a tag, eight seconds.
@@ -65,25 +66,37 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
   const router = useRouter();
   const [going, setGoing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const titleField = () => page.current?.querySelector<HTMLTextAreaElement>("textarea[aria-label=Title]");
+  // Back by an undo, on a page drawn afresh or on this one shown again.
+  useLayoutEffect(() => {
+    if (!going) land(noteBack(noteId), titleField());
+  });
 
   function remove(thing: Thing) {
     if (going) return;
     setError(null);
+    const send = lift(titleField());
     setGoing(true);
+    const page: Kept["page"] = { thing };
     // Words still on their way land first, so an undo brings back the latest.
-    void noteStore
-      .whenSaved(noteId)
-      .then(() => deleteNote(noteId))
-      .then((result) => {
-        if (!result.deleted) throw new Error(result.error);
-        // A save still failing has words the server never got; an undo sends them again.
-        const unsaved = noteStore.kept().find((kept) => kept.id === noteId)?.value;
+    const ready = noteStore.whenSaved(noteId).then(() => {
+      // A save still failing has words the server never got; an undo sends them again.
+      page.words = noteStore.kept().find((kept) => kept.id === noteId)?.value;
+    });
+    const { kept, deleted } = deleteKept([noteId], { message: "", page }, ready);
+    void deleted
+      .then(([note]) => {
+        if (!note) throw new Error("Not deleted");
         noteStore.stop(noteId);
-        offerNoteUndo({ ...result.deleted, id: noteId, thing, unsaved }, () => {
+        kept.until = Date.now() + undoFor;
+        keep(kept);
+        offerNoteUndo(kept, note, () => {
           // The router may have kept this page as it was left: it shows the note again.
           setGoing(false);
           router.push(`/notes/${noteId}`);
         });
+        send(() => onScreen("[data-slot=toast]"));
         router.replace(cameFrom(noteId) ?? listOf[thing]);
         focusPageHeading(noteId);
       })
@@ -96,11 +109,11 @@ export function NoteShell({ noteId, children }: { noteId: string; children: Reac
   return (
     <DeleteContext value={remove}>
       {error && (
-        <p role="alert" className="px-5 pt-4 text-sm text-destructive">
+        <p role="alert" className="px-step-4 pt-step-4 md:px-step-5 text-sm text-destructive">
           {error}
         </p>
       )}
-      <div hidden={going} className="flex flex-1 flex-col">
+      <div ref={page} hidden={going} className="flex flex-1 flex-col">
         {children}
       </div>
     </DeleteContext>

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import type { LinkResult, TagResult } from "@/lib/notes/actions";
+import type { LinkMade, LinkResult, TagResult } from "@/lib/notes/actions";
 import { isUuid, parseTagName, titleMax, titlePattern } from "@/lib/notes/note-input";
 import { isKind } from "@/lib/notes/kinds";
 import { tagNamed } from "@/lib/notes/tag-named";
@@ -302,24 +302,24 @@ export async function removePieceTag(pieceId: string, tagId: string): Promise<Ta
 }
 
 /** Links one of the writer's notes to the piece. What the piece gathered is apart from this, and stays as it is. */
-export async function linkPiece(pieceId: string, noteId: string): Promise<LinkResult> {
+export async function linkPiece(pieceId: string, noteId: string, made?: LinkMade): Promise<LinkResult> {
   if (!isUuid(pieceId) || !isUuid(noteId)) return { error: unexpected };
   const supabase = await signedInClient();
   const workspace = await pieceWorkspace(supabase, pieceId);
   if (!workspace) return { error: unexpected };
-  const { error } = await supabase.from("piece_links").insert({ piece_id: pieceId, note_id: noteId, workspace_id: workspace });
+  const { error } = await supabase.from("piece_links").insert({ piece_id: pieceId, note_id: noteId, workspace_id: workspace, ...(made && { created_at: made.created_at }) });
   if (error && error.code !== keyTaken) return { error: unexpected };
   refreshPieces();
   return {};
 }
 
-export async function unlinkPiece(pieceId: string, noteId: string): Promise<LinkResult> {
+export async function unlinkPiece(pieceId: string, noteId: string): Promise<LinkResult & { made?: LinkMade }> {
   if (!isUuid(pieceId) || !isUuid(noteId)) return { error: unexpected };
   const supabase = await signedInClient();
-  const { error } = await supabase.from("piece_links").delete().eq("piece_id", pieceId).eq("note_id", noteId);
+  const { data, error } = await supabase.from("piece_links").delete().eq("piece_id", pieceId).eq("note_id", noteId).select("created_at").maybeSingle();
   if (error) return { error: unexpected };
   refreshPieces();
-  return {};
+  return data ? { made: { ...data, imported: false } } : {};
 }
 
 const findMax = 8;

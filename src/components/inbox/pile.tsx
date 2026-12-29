@@ -19,13 +19,17 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
 import {
+  dropImage,
   fileCapture,
   holdCapture,
+  recordImage,
   removeCapture,
   removeImage as deleteImage,
   type LinkPreview,
+  type Upload,
 } from "@/lib/notes/capture-actions";
 import { LoadFailedLine } from "@/components/saving/load-failed";
+import { aboutToMove, sendTo, sidebarPlace } from "@/lib/motion";
 import type { PileCard } from "@/lib/notes/pile";
 
 import { CaptureCard } from "./capture-card";
@@ -44,12 +48,17 @@ import {
 import { imageFiles, isEditable, onOpenCapture, typeIntoCapture } from "./editable";
 import { heldImages, holdImage, releaseImage, warmImages, type HeldImage } from "./image-store";
 import { showInboxCount, useServedInboxCount } from "./inbox-count";
-import { inboxColumns, InboxList } from "./inbox-list";
+import { captureTitle, inboxColumns, InboxList } from "./inbox-list";
 import { PileContext, type Card, type CardImage, type PileActions } from "./pile-context";
 import { doneSending, prepareImage, startSending, uploadImage } from "./upload";
 
 /** How long an undo stays offered. */
 const undoFor = 6000;
+
+const imageStayed = "That image wasn't removed. Try again.";
+
+/** Deletes the file of an image taken out for good. One that stays behind holds nothing up. */
+const dropFile = (image: Upload | undefined) => (image ? dropImage(image.path).catch(() => undefined) : undefined);
 
 /**
  * `restored` changes when words kept in the browser replace what the server
@@ -394,7 +403,10 @@ function useInboxState({
   const [error, setError] = useState<string | null>(null);
   const [removedImages, setRemovedImages] = useState<{ cardId: string; image: CardImage }[]>([]);
   const [workspace] = useState(() => deferred(workspaceId));
-  const imageTimers = useRef(new Map<string, { cardId: string; timer: ReturnType<typeof setTimeout> }>());
+  // Images taken out and still offered back: off the server already, their files kept until the offer is gone.
+  const imageTimers = useRef(
+    new Map<string, { cardId: string; timer: ReturnType<typeof setTimeout>; taken: Promise<Upload | undefined> }>(),
+  );
   // Images on their way, by capture, so opening one waits until they are there.
   const sending = useRef(new Map<string, Set<Promise<unknown>>>());
   // Captures being deleted, so an undo saves only once the delete is done.
@@ -406,14 +418,16 @@ function useInboxState({
   const failed = useRef(new Set<string>());
   // Cards filed or emptied here, which a slower server may still send.
   const gone = useRef(new Set<string>());
+  const removedRef = useRef(removedImages);
   const composerRef = useRef(composer);
   const entriesRef = useRef(entries);
   useLayoutEffect(() => {
     composerRef.current = composer;
+    removedRef.current = removedImages;
     entriesRef.current = entries;
     openRef.current = open;
     viewingRef.current = viewing;
-  }, [composer, entries, open, viewing]);
+  }, [composer, entries, open, removedImages, viewing]);
 
   /** Kept on the screen whatever the server's pile says, until its save has landed. */
   const markLocal = useCallback((id: string) => {
@@ -479,8 +493,8 @@ function useInboxState({
   }, []);
 
   /**
-   * Deletes a capture left with nothing in it: any image taken out of it goes
-   * now rather than when its undo runs out, then the capture itself.
+   * Deletes a capture left with nothing in it: the file of any image taken out
+   * of it goes now rather than when its undo runs out, then the capture itself.
    */
   const remove = useCallback((id: string) => {
     stop(id);
@@ -490,7 +504,7 @@ function useInboxState({
       imageTimers.current.delete(imageId);
     }
     setRemovedImages((current) => current.filter((removed) => removed.cardId !== id));
-    const removal = Promise.all([whenSaved(id), ...images.map(([imageId]) => deleteImage(imageId))]).then(() =>
+    const removal = Promise.all([whenSaved(id), ...images.map(([, { taken }]) => taken.then(dropFile))]).then(() =>
       removeCapture(id),
     );
     removals.current.set(id, removal);
@@ -632,6 +646,25 @@ function useInboxState({
     [router],
   );
 
+  /** Stops offering an image back. */
+  const withdrawImage = useCallback((imageId: string) => {
+    clearTimeout(imageTimers.current.get(imageId)?.timer);
+    imageTimers.current.delete(imageId);
+    setRemovedImages((current) => current.filter((item) => item.image.id !== imageId));
+  }, []);
+  /** Offers back an image just taken out; its file goes when the offer does. */
+  const offerImage = useCallback(
+    (cardId: string, image: CardImage, taken: Promise<Upload | undefined>) => {
+      setRemovedImages((current) => [...current, { cardId, image }]);
+      const timer = setTimeout(() => {
+        withdrawImage(image.id);
+        void taken.then(dropFile);
+      }, undoFor);
+      imageTimers.current.set(image.id, { cardId, taken, timer });
+    },
+    [withdrawImage],
+  );
+
   const actions = useMemo<PileActions>(
     () => ({
       setActive,
@@ -657,24 +690,48 @@ function useInboxState({
         })),
       removeImage: (cardId, image) => {
         update(cardId, (card) => ({ ...card, images: card.images.filter((other) => other.id !== image.id) }));
-        setRemovedImages((current) => [...current, { cardId, image }]);
-        imageTimers.current.set(image.id, {
-          cardId,
-          timer: setTimeout(() => {
-            imageTimers.current.delete(image.id);
-            setRemovedImages((current) => current.filter((removed) => removed.image.id !== image.id));
-            void deleteImage(image.id);
-          }, undoFor),
-        });
+        // Sent at once, so a reload while the undo is offered does not bring it back.
+        const taken = deleteImage(image.id)
+          .catch((): Awaited<ReturnType<typeof deleteImage>> => ({ error: imageStayed }))
+          .then((result) => {
+            if (!result.error) return result.removed;
+            // Not if the writer has taken it back already.
+            if (imageTimers.current.has(image.id)) {
+              setError(imageStayed);
+              withdrawImage(image.id);
+              update(cardId, (card) => ({ ...card, images: [...card.images, image] }));
+            }
+          });
+        offerImage(cardId, image, taken);
       },
       undoRemoveImage: (imageId) => {
-        clearTimeout(imageTimers.current.get(imageId)?.timer);
-        imageTimers.current.delete(imageId);
-        setRemovedImages((current) => {
-          const removed = current.find((item) => item.image.id === imageId);
-          if (removed) update(removed.cardId, (card) => ({ ...card, images: [...card.images, removed.image] }));
-          return current.filter((item) => item.image.id !== imageId);
-        });
+        const held = imageTimers.current.get(imageId);
+        const removed = removedRef.current.find((item) => item.image.id === imageId);
+        if (!held || !removed) return;
+        const { cardId, image } = removed;
+        withdrawImage(imageId);
+        // Back on the screen at once, and pending until the server has it again.
+        update(cardId, (card) => ({ ...card, images: [...card.images, { ...image, pending: true }] }));
+        const scope = currentScope();
+        const back = async (): Promise<CardImage | undefined> => {
+          const upload = await held.taken;
+          // It never left the server.
+          if (!upload) return image;
+          if (!scope) return undefined;
+          const { image: again } = await recordImage(writerOf(scope), cardId, upload);
+          return again && { ...again, url: image.url ?? again.url };
+        };
+        void back()
+          .catch(() => undefined)
+          .then((again) => {
+            update(cardId, (card) => ({
+              ...card,
+              images: card.images.flatMap((one) => (one.id !== imageId ? [one] : again ? [again] : [])),
+            }));
+            if (again) return;
+            setError("That image didn't come back. Try again.");
+            offerImage(cardId, image, held.taken);
+          });
       },
       settle: (id, body, createdAt, saved) => {
         const card = composerRef.current;
@@ -716,8 +773,14 @@ function useInboxState({
         gone.current.add(id);
         setActive(null);
         setError(null);
-        if (!alone) setEntries((current) => current.filter((item) => item.card.id !== id));
-        const section = kind === "atomic_essay" ? "Atomic Essays" : "Primitives";
+        const essay = kind === "atomic_essay";
+        const to = () => sidebarPlace(essay ? "/essays" : "/notecards");
+        if (alone) sendTo(title.trim() || (entry ? captureTitle(entry.card) : ""), to);
+        else {
+          aboutToMove({ to });
+          setEntries((current) => current.filter((item) => item.card.id !== id));
+        }
+        const section = essay ? "Atomic Essays" : "Primitives";
         setStatus(`Filed to ${section}.`);
         const failed = (message?: string) => {
           gone.current.delete(id);
@@ -753,7 +816,7 @@ function useInboxState({
           }, () => failed());
       },
     }),
-    [addFiles, alone, caughtAway, markLocal, remove, router, update],
+    [addFiles, alone, caughtAway, markLocal, offerImage, remove, router, update, withdrawImage],
   );
 
   /** Opens the capture, a fresh one, with the cursor in it. */

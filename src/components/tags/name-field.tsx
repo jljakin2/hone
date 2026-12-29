@@ -112,7 +112,7 @@ export function NameField({
 export function NameNote({ id, problem }: { id: string; problem: string | null }) {
   if (!problem) return null;
   return (
-    <div className="pointer-events-none absolute inset-s-0 top-full z-5 mt-1 w-max max-w-full rounded-md bg-popover px-2.5 py-1.5 text-popover-foreground shadow-md ring-1 ring-foreground/10">
+    <div className="pointer-events-none absolute inset-s-0 top-full z-5 mt-1 w-max max-w-full rounded-md bg-popover px-step-3 py-step-2 text-popover-foreground shadow-md ring-1 ring-foreground/10">
       <p id={id} role="alert" className="text-sm text-pretty text-destructive">
         {problem}
       </p>

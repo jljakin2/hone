@@ -7,6 +7,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { addTag, createTag, removeTag, type TagResult } from "@/lib/notes/actions";
 import { tagNameMax } from "@/lib/notes/note-input";
 import type { CountedTag, Tag } from "@/lib/notes/queries";
+import { aboutToMove } from "@/lib/motion";
 import { dropTagChange, heldTagChanges, holdTagChange, tagChangeSaved } from "@/lib/notes/tag-changes";
 import { cn } from "@/lib/utils";
 
@@ -88,6 +89,8 @@ export function useNoteTags({
   const put = (tag: Tag) => setSelected((current) => (current.some((one) => one.id === tag.id) ? current : [...current, tag].sort(byName)));
   const made = ({ tag }: TagResult) => {
     if (!tag) return;
+    // Made on the server first, so the press that asked for it is past.
+    aboutToMove({ flies: false });
     setTags((current) => (current.some((one) => one.id === tag.id) ? current : [...current, { ...tag, count: 1 }].sort(byName)));
     put(tag);
   };
@@ -125,6 +128,7 @@ export function useNoteTags({
     error,
     add(tag) {
       if (selected.some((one) => one.id === tag.id)) return;
+      aboutToMove();
       put(tag);
       count(tag.id, 1);
       heard.current?.(tag.name, true);
@@ -135,6 +139,7 @@ export function useNoteTags({
       });
     },
     remove(tag) {
+      aboutToMove();
       take(tag);
       count(tag.id, -1);
       heard.current?.(tag.name, false);

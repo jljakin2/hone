@@ -14,7 +14,7 @@ import type { Device } from "./device";
 
 const icloudFolder = "~/Library/Mobile Documents/iCloud~md~obsidian/Documents";
 
-const steps = "flex list-decimal flex-col gap-1.5 ps-5 text-sm text-pretty marker:text-muted-foreground";
+const steps = "flex list-decimal flex-col gap-step-2 ps-step-5 text-sm text-pretty marker:text-muted-foreground";
 
 function Keys({ keys }: { keys: string[] }) {
   return (
@@ -95,7 +95,7 @@ export function QuickSteps({ device }: { device: Device | null }) {
 /** On a phone whose browser cannot pick a folder: no picker that would pick nothing. */
 export function NeedsAComputer() {
   return (
-    <div className="flex flex-col gap-1 rounded-lg border border-dashed px-6 py-10 text-center">
+    <div className="flex flex-col gap-1 rounded-lg border border-dashed px-step-5 py-step-7 text-center">
       <p className="text-sm font-medium text-balance">Bringing in a vault needs a computer.</p>
       <p className="text-sm text-muted-foreground text-pretty">
         This browser can’t pick a folder. Open Hone on your computer and come back to this page.
@@ -185,7 +185,7 @@ export function WhereIsMyVault({ device }: { device: Device | null }) {
           className="transition-transform group-aria-expanded/trigger:rotate-180 motion-reduce:transition-none"
         />
       </CollapsibleTrigger>
-      <CollapsibleContent role="region" aria-labelledby={triggerId} className="flex flex-col gap-5 pb-1">
+      <CollapsibleContent role="region" aria-labelledby={triggerId} className="flex flex-col gap-step-5 pb-step-1">
         {fromObsidian}
         {computers}
         {inICloud}

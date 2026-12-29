@@ -24,7 +24,8 @@ vi.mock("@/lib/notes/capture-actions", () => ({
   holdCapture: (...args: unknown[]) => holdCapture(...args),
   signImage: (...args: unknown[]) => signImage(...args),
   previewLinks: (...args: unknown[]) => previewLinks(...args),
-  recordImage: vi.fn(),
+  recordImage: vi.fn(async () => ({ image: anImage })),
+  dropImage: vi.fn(async () => undefined),
 }));
 
 const prepareImage = vi.fn();
@@ -129,13 +130,15 @@ beforeEach(() => {
   heldImages.mockResolvedValue([]);
   saveCapture.mockResolvedValue({});
   removeCapture.mockResolvedValue({});
-  removeImage.mockResolvedValue({});
+  removeImage.mockResolvedValue({ removed: { path: "w1/a/i1.png", type: "image/png", bytes: 4, width: 4, height: 3 } });
   fileCapture.mockResolvedValue({ filed: true });
   previewLinks.mockResolvedValue({ previews: [] });
   prepareImage.mockImplementation(async (file: File) => ({ blob: file, type: "image/png", width: 4, height: 3 }));
   uploadImage.mockResolvedValue({ image: { ...anImage, id: "img1" } });
   URL.createObjectURL = vi.fn(() => "blob:local");
   vi.stubGlobal("ResizeObserver", Observer);
+  // jsdom lays nothing out; the bar asks where the caret is.
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 });
 afterEach(() => {
   cleanup();
@@ -319,11 +322,11 @@ describe("Pile, the inbox's table and capture", () => {
     fireEvent.paste(composer(), { clipboardData: { files: [photo()], getData: () => "" } });
     await waitFor(() => expect(uploadImage).toHaveBeenCalledTimes(1));
     await close();
-    expect(within(rows()[0]).getByText("1 image")).toBeTruthy();
+    expect(within(rows()[0]).getAllByText("1 image")).toBeTruthy();
     expect(labels()).toEqual(["Image"]);
     finish({ image: { ...anImage, id: "img1" } });
     await waitFor(() => expect(releaseImage).toHaveBeenCalledTimes(1));
-    expect(within(rows()[0]).getByText("1 image")).toBeTruthy();
+    expect(within(rows()[0]).getAllByText("1 image")).toBeTruthy();
     expect(removeCapture).not.toHaveBeenCalled();
   });
 
@@ -333,7 +336,7 @@ describe("Pile, the inbox's table and capture", () => {
     render(inbox([card("a", { body: "Older", createdAt: "2026-12-14T00:00:00Z" })]));
     await waitFor(() => expect(rows()).toHaveLength(2));
     expect(heldImages).toHaveBeenCalledWith("u1:w1");
-    expect(within(rows()[0]).getByText("1 image")).toBeTruthy();
+    expect(within(rows()[0]).getAllByText("1 image")).toBeTruthy();
     await waitFor(() => expect(releaseImage).toHaveBeenCalledWith("k1"));
     expect(holdCapture).toHaveBeenCalledWith("u1", "n1", "2026-12-16T00:00:00Z");
     expect(uploadImage).toHaveBeenCalledWith("u1", "w1", "n1", "k1", expect.anything(), expect.anything());
@@ -363,12 +366,12 @@ describe("Pile, the inbox's table and capture", () => {
       </Pile>,
     );
     await waitFor(() => expect(labels()[0]).toBe("Seen on the walk"));
-    expect(within(rows()[0]).getByText("1 image")).toBeTruthy();
+    expect(within(rows()[0]).getAllByText("1 image")).toBeTruthy();
     expect(labels()[1]).toBe("Typed, not saved");
-    expect(within(rows()[1]).getByText("1 image")).toBeTruthy();
+    expect(within(rows()[1]).getAllByText("1 image")).toBeTruthy();
     finish({ image: recorded });
     await waitFor(() => expect(releaseImage).toHaveBeenCalledWith("k1"));
-    expect(within(rows()[0]).getByText("1 image")).toBeTruthy();
+    expect(within(rows()[0]).getAllByText("1 image")).toBeTruthy();
   });
 
   it("leaves no empty row behind when its only image cannot be kept", async () => {

@@ -19,6 +19,7 @@ import { CaptureScope } from "@/components/inbox/capture-scope";
 import { InboxCapture } from "@/components/inbox/pile";
 import { NoteToasts } from "@/components/notes/note-delete";
 import { SendKeptNotes } from "@/components/notes/send-kept-notes";
+import { DoneMoment } from "@/components/pieces/done-moment";
 import { SidebarInset } from "@/components/ui/sidebar";
 import { countInbox } from "@/lib/notes/queries";
 import { listPieces } from "@/lib/pieces/queries";
@@ -70,8 +71,11 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
           <FrameCapture>{children}</FrameCapture>
         </Suspense>
         {/* A deleted note's toast, with its Undo, at the foot of whatever page the writer is back on. */}
-        <NoteToasts />
+        <Suspense fallback={null}>
+          <NoteToasts />
+        </Suspense>
       </SidebarInset>
+      <DoneMoment />
       <CommandMenu />
       <PhoneDock />
     </FrameProvider>

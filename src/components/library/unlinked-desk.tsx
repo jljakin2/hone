@@ -21,6 +21,7 @@ import { setGone } from "@/components/shell/count";
 import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { aboutToMove, sendTo, statusLine } from "@/lib/motion";
 import { leaveUnlinked, linkNotes, putBackUnlinked, undoDismissLink, unlinkNotes, type LinkResult } from "@/lib/notes/actions";
 import { fromNotLinked, notLinked } from "@/lib/notes/note-input";
 import type { SuggestedLink } from "@/lib/notes/suggested-links";
@@ -197,6 +198,8 @@ export function UnlinkedDesk({
 
   function link(id: string, other: SuggestedLink, at: number, stay: boolean): Promise<boolean> {
     const made: Made = { note: id, other: other.id, fresh: true };
+    aboutToMove();
+    sendTo(other.title, statusLine);
     setList((now) => {
       const after = { ...now, made: [...now.made, made] };
       return { ...after, at: stay ? id : onwards(after, id) };
@@ -219,6 +222,7 @@ export function UnlinkedDesk({
 
   function leave(id: string) {
     const leaving: Doing = { fresh: true };
+    aboutToMove({ to: statusLine });
     setList((now) => {
       const after = { ...now, left: new Map(now.left).set(id, leaving) };
       return { ...after, at: id === shown ? onwards(after, id) : now.at };
@@ -237,6 +241,7 @@ export function UnlinkedDesk({
   function undo(what = done.current.at(-1)) {
     if (!what || !done.current.includes(what)) return;
     done.current = done.current.filter((one) => one !== what);
+    aboutToMove();
     clearTimeout(timer.current);
     showStatus(null);
     const { note: id } = what;
@@ -398,7 +403,7 @@ export function UnlinkedDesk({
             event.stopPropagation();
           }}
         >
-          <div className="flex h-bar shrink-0 items-center gap-step-1 border-b px-step-3">
+          <div className="flex h-bar shrink-0 items-center gap-step-1 border-b px-step-4">
             <Button variant="muted" size="bar" disabled={!previous} aria-label={unlinkedKeys.previous.label} aria-keyshortcuts="K ArrowUp" onClick={() => goTo(previous)}>
               <ArrowUpIcon aria-hidden="true" />
               <Kbd aria-hidden="true">K</Kbd>
@@ -422,7 +427,7 @@ export function UnlinkedDesk({
               <NoteWords row={row} />
             </div>
             <div className="h-2/5 shrink-0 overflow-y-auto overscroll-contain border-t py-step-3 2xl:h-auto 2xl:w-80 2xl:border-s 2xl:border-t-0 min-[100rem]:w-md">
-              <div className="mx-auto max-w-165 px-step-5 2xl:px-step-4">
+              <div className="mx-auto max-w-165 px-step-5">
                 <SuggestedLinks
                   key={shown}
                   inPage

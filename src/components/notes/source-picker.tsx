@@ -117,7 +117,7 @@ export function SourcePicker({
               <CommandGroup
                 key={label}
                 heading={
-                  <span className="flex items-center gap-1.5">
+                  <span className="flex items-center gap-step-2">
                     <Icon aria-hidden="true" className="size-3.5" />
                     {label}
                   </span>
@@ -234,7 +234,7 @@ function ChangeButton(props: React.ComponentProps<"button">) {
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button variant="muted" size="icon-sm" reveal thumb aria-label="Change source" className="relative ms-1.5 max-md:size-9" {...props} />
+          <Button variant="muted" size="icon-sm" reveal thumb aria-label="Change source" className="relative ms-step-2 max-md:size-9" {...props} />
         }
       >
         <ChevronDownIcon aria-hidden="true" className="opacity-60" />

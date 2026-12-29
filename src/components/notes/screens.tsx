@@ -200,7 +200,7 @@ export async function BackToPiece({
               ? `/pieces/${piece.id}/${param(query.step)}`
               : `/pieces/${piece.id}`
         }
-        className="flex shrink-0 items-center gap-1.5 rounded-md font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex shrink-0 items-center gap-step-2 rounded-md font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <ArrowLeftIcon aria-hidden="true" className="size-4" />
         Back to the atomic essay

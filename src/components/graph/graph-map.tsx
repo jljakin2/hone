@@ -1196,7 +1196,7 @@ export function GraphMap({
         )}
         {narrow && pickedShown && !linking && (
           // On a phone it is a sheet at the foot of the screen, by the thumb.
-          <ItemCard {...cardProps(pickedShown)} onClose={drop} className="absolute inset-x-0 bottom-0 z-10 max-h-1/2 rounded-t-2xl rounded-b-none pb-[max(0.875rem,env(safe-area-inset-bottom))]" />
+          <ItemCard {...cardProps(pickedShown)} onClose={drop} className="absolute inset-x-0 bottom-0 z-10 max-h-1/2 rounded-t-2xl rounded-b-none pb-[max(var(--spacing-step-4),env(safe-area-inset-bottom))]" />
         )}
       </div>
       {!narrow && (

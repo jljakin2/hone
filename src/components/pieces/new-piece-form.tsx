@@ -60,7 +60,7 @@ export function NewPieceForm() {
     >
       {/* The piece's frame shows at once, while the server makes the piece. */}
       {pending && <StepBar current="Ideas" />}
-      <div className="flex flex-col gap-0.5">
+      <div className="flex flex-col gap-step-1">
         <Label htmlFor={id}>
           <span className="text-xs text-muted-foreground">Claim</span>
         </Label>

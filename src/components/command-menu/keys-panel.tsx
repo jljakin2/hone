@@ -185,7 +185,7 @@ export function KeysPanel() {
               {rows.map((row) => (
                 <div key={row.label + row.keys.join()} className="flex min-h-7 items-center justify-between gap-4">
                   <dt className="min-w-0 text-pretty">{row.label}</dt>
-                  <dd className="flex shrink-0 items-center gap-1.5">
+                  <dd className="flex shrink-0 items-center gap-step-2">
                     <RowKeys row={row} marks={marks} />
                   </dd>
                 </div>

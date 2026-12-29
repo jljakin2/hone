@@ -8,8 +8,8 @@ export const deskClass = "flex flex-1 lg:h-[calc(100dvh-var(--spacing-under-bar)
 
 export const listPaneClass = cn(
   "flex min-w-0 flex-1 flex-col",
-  "lg:w-72 lg:flex-none lg:overflow-y-auto lg:overscroll-contain lg:border-e lg:ps-step-4 lg:pe-step-3 lg:pb-step-2 lg:pt-step-2 xl:w-80 min-[100rem]:w-md",
+  "lg:w-72 lg:flex-none lg:overflow-y-auto lg:overscroll-contain lg:border-e lg:px-step-5 lg:pb-step-2 lg:pt-step-2 xl:w-80 min-[100rem]:w-md",
 );
 
 /** With nothing on the list there is no note to stand beside it. */
-export const emptyPaneClass = "flex min-w-0 flex-1 flex-col lg:px-11 lg:py-step-2";
+export const emptyPaneClass = "flex min-w-0 flex-1 flex-col lg:px-step-5 lg:py-step-2";

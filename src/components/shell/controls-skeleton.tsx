@@ -22,13 +22,13 @@ export function ControlsSkeleton({
   return (
     <>
       <BarStatus />
-      <div className="flex shrink-0 items-center gap-step-1">
+      <div className="order-2 flex shrink-0 items-center gap-step-1">
         {search && <div aria-hidden="true" className="h-control w-36 rounded-md bg-muted/60 max-md:hidden" />}
         {search && <div aria-hidden="true" className="size-touch md:hidden" />}
         {display && (
           <Button variant="bar" size="bar-panel" disabled aria-hidden="true" className={display === "phone" ? "md:hidden" : undefined}>
             <SlidersHorizontalIcon strokeWidth={1.5} />
-            <span className="max-md:hidden">Display</span>
+            <span className="max-md:hidden @max-[46rem]/bar:hidden">Display</span>
           </Button>
         )}
         {children}

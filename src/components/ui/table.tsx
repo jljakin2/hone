@@ -72,7 +72,8 @@ const tableRowVariants = cva("border-b transition-colors", {
       // A header or a message: nothing to point at.
       still: "",
       // One of Hone's lists: filled under the pointer, with the cursor in it, with its menu open or ticked.
-      item: "cursor-pointer border-0 hover:bg-accent has-[a:focus-visible]:bg-accent data-held:bg-accent data-ticked:bg-accent",
+      // The fill runs on into the page's margin on both sides, where a row's own controls come up, so its words stay on the page's edge.
+      item: "cursor-pointer border-0 hover:bg-accent has-[a:focus-visible]:bg-accent data-held:bg-accent data-ticked:bg-accent *:relative *:bg-inherit md:*:first:before:absolute md:*:first:before:inset-y-0 md:*:first:before:-bottom-px md:*:first:before:end-full md:*:first:before:w-step-5 md:*:first:before:rounded-s-md md:*:first:before:bg-inherit md:*:last:before:absolute md:*:last:before:inset-y-0 md:*:last:before:-bottom-px md:*:last:before:start-full md:*:last:before:w-step-5 md:*:last:before:rounded-e-md md:*:last:before:bg-inherit",
     },
   },
   defaultVariants: { variant: "default" },
@@ -98,12 +99,18 @@ const alignVariants = { start: "text-start", end: "text-end", center: "text-cent
 // column, so a heading that spans them all still spans as many as there are.
 const foldVariants = {
   never: "",
-  narrow: "@max-xl:p-0 @max-xl:*:hidden",
-  medium: "@max-4xl:p-0 @max-4xl:*:hidden",
+  narrow: "@max-lg:p-0 @max-lg:*:hidden",
+  medium: "@max-[52rem]:p-0 @max-[52rem]:*:hidden",
 }
 
-// A column of a control, which brings its own room, and the title's, whose words start where the page's do.
-const padVariants = { default: "", none: "px-0", title: "ps-0" }
+// None: a column of a control, and the title's, whose words start where the page's do. Before: the room is all at a
+// column's start, so the last one ends where the page does. Ticking: a phone has no margin for the boxes, so while
+// rows are ticked their titles make room for them.
+const padVariants = { default: "", none: "px-0", before: "ps-step-4 pe-0", ticking: "px-0 max-md:ps-step-6" }
+
+// Ground for the margins beside a heading that stays, so a box passing under it does not show there.
+const marginGround =
+  "md:first:before:absolute md:first:before:inset-y-0 md:first:before:-bottom-px md:first:before:end-full md:first:before:w-step-5 md:first:before:bg-background md:last:after:absolute md:last:after:inset-y-0 md:last:after:-bottom-px md:last:after:start-full md:last:after:w-step-5 md:last:after:bg-background"
 
 const tableHeadVariants = cva(
   "px-2 align-middle [&:has([role=checkbox])]:pe-0",
@@ -115,9 +122,9 @@ const tableHeadVariants = cva(
         // Names the rows under it, with room above to set them apart.
         group: "truncate pt-6 pb-2 text-sm font-medium",
         // A column's name over one of Hone's lists: the quietest words on the page, on a line, and there as the rows pass.
-        column: "z-10 h-row border-b bg-background text-caption font-normal whitespace-nowrap text-muted-foreground",
+        column: `z-10 h-row border-b bg-background text-caption font-normal whitespace-nowrap text-muted-foreground ${marginGround}`,
         // The name of the rows under it, a step louder than the columns'.
-        section: "z-5 h-11 border-b bg-background px-0 align-bottom text-ui font-medium md:ps-step-5",
+        section: `z-5 h-11 border-b bg-background px-0 align-bottom text-ui font-medium ${marginGround}`,
       },
       pad: padVariants,
       fold: foldVariants,

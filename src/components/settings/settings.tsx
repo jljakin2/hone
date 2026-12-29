@@ -39,7 +39,7 @@ function Row({ label, help, children }: { label: string; help: React.ReactNode; 
   return (
     // On a phone the control sits under its words, at the same edge on every row.
     <div className="flex items-center justify-between gap-x-step-5 gap-y-step-2 border-t py-step-3 max-md:flex-col max-md:items-start">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-step-1">
         <span className="text-ui font-medium">{label}</span>
         <span className="text-ui text-pretty text-muted-foreground">{help}</span>
       </div>
@@ -62,7 +62,7 @@ function KeyGroup({ heading, rows, marks }: ReturnType<typeof keyGroups>[number]
         {rows.map((row) => (
           <div key={row.label + row.keys.join()} className="flex min-h-control items-center justify-between gap-step-4">
             <dt className="min-w-0 text-ui text-pretty">{row.label}</dt>
-            <dd className="flex shrink-0 items-center gap-1.5">
+            <dd className="flex shrink-0 items-center gap-step-2">
               <RowKeys row={row} marks={marks} />
             </dd>
           </div>
