@@ -221,13 +221,9 @@ export const routeSkeletons: { path: string; page: React.ReactNode }[] = [
       <>
         <EssayBarSkeleton />
         <PanelPlace name={essayPanels.details} atFirst />
-        <div className="@container/essay flex flex-1 flex-col md:details-open:pe-(--container-details)">
-          <div className="essay-top flex flex-1 flex-col">
-            <PageBody type="list" className="gap-step-4 pt-0">
-              <GatherSkeleton />
-            </PageBody>
-          </div>
-        </div>
+        <EssayPage className="gap-step-4">
+          <GatherSkeleton />
+        </EssayPage>
       </>
     ),
   },

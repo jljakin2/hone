@@ -8,11 +8,12 @@ import { linkActions, WithMenu } from "@/components/shell/menu";
 import { Button } from "@/components/ui/button";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { aboutToMove, expectOn, useMoves } from "@/lib/motion";
-import { findNotesForPiece, findNotesToLink, linkNotes, unlinkNotes, type LinkResult } from "@/lib/notes/actions";
+import { findNotesForPiece, findNotesToLink, linkNotes, unlinkNotes, type LinkMade, type LinkResult } from "@/lib/notes/actions";
 import type { Thing } from "@/lib/notes/kinds";
 import type { StoneNote } from "@/lib/notes/stones";
 import { linkPiece, unlinkPiece } from "@/lib/pieces/actions";
 
+import { offerUnlinkUndo } from "./note-delete";
 import { Picker } from "./picker";
 import { stonesOf } from "./stone-map";
 import { useSuggestAsIGo } from "./suggest-as-i-go";
@@ -29,8 +30,8 @@ function applyChange(linked: StoneNote[], change: Change) {
 
 const searchDelay = 150;
 
-const ofNote = { find: (id: string, typed: string) => findNotesToLink(id, typed), link: (id: string, other: string) => linkNotes(id, other), unlink: (id: string, other: string) => unlinkNotes(id, other) };
-const ofPiece = { find: (id: string, typed: string) => findNotesForPiece(id, typed), link: (id: string, other: string) => linkPiece(id, other), unlink: (id: string, other: string) => unlinkPiece(id, other) };
+const ofNote = { find: (id: string, typed: string) => findNotesToLink(id, typed), link: (id: string, other: string, made?: LinkMade) => linkNotes(id, other, false, made), unlink: (id: string, other: string) => unlinkNotes(id, other) };
+const ofPiece = { find: (id: string, typed: string) => findNotesForPiece(id, typed), link: (id: string, other: string, made?: LinkMade) => linkPiece(id, other, made), unlink: (id: string, other: string) => unlinkPiece(id, other) };
 
 /**
  * In the details: what this is linked to. Every linked primitive by title,
@@ -105,7 +106,24 @@ export function Links({
     });
   }
 
-  const unlink = (note: StoneNote) => save({ remove: note.id }, () => ways.unlink(noteId, note.id));
+  async function unlink(note: StoneNote) {
+    let made: LinkMade | undefined;
+    const done = await save({ remove: note.id }, async () => {
+      const result = await ways.unlink(noteId, note.id);
+      made = result.made;
+      return result;
+    });
+    if (done) offerBack(note, made);
+  }
+
+  /** The Undo of an unlink puts the link back as it was made, and is offered again if that does not save. */
+  function offerBack(note: StoneNote, made?: LinkMade) {
+    offerUnlinkUndo(note.title, () => {
+      void save({ add: note }, () => ways.link(noteId, note.id, made)).then((done) => {
+        if (!done) offerBack(note, made);
+      });
+    });
+  }
 
   return (
     <section ref={section} aria-labelledby={headingId} className="flex flex-col gap-3">

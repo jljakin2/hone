@@ -37,9 +37,11 @@ export const underDock = "-mb-(--dock-room)";
 // Clear of the sidebar's toggle, and of the h beside it on a phone.
 const clearOfToggle = "ps-18 md:ps-11";
 
-// Where words start: clear of those while the column reaches them. A page seen as cards is wide enough to at any width.
-const xlInset = "xl:ps-step-5 xl:in-data-cards:ps-11";
+// Where words start: clear of those while the column reaches them.
+const xlInset = "xl:ps-step-5";
 const wordsInset = cn(clearOfToggle, xlInset);
+// A list has the same room at its end as at its start.
+const listEnd = "md:pe-11 xl:pe-step-5";
 
 /**
  * The one top bar. Left to right: the sidebar's toggle, the page's title with
@@ -109,7 +111,7 @@ export function PageBar({
           "relative flex min-w-0 items-center gap-step-2 pe-step-2",
           // The bar is 3rem with its line on every page: here the line is the header's, under this row.
           spread ? "-mb-px h-bar w-full shrink-0 ps-11 md:pe-step-3" : full ? "-mb-px h-bar shrink-0" : "h-full max-md:-mb-px max-md:h-bar max-md:shrink-0",
-          spread ? "" : type === "canvas" ? cn("w-full", clearOfToggle) : cn(listColumn, wordsInset, "md:pe-step-5"),
+          spread ? "" : type === "canvas" ? cn("w-full", clearOfToggle) : cn(listColumn, wordsInset, type === "list" ? listEnd : "md:pe-step-5"),
         )}
       >
         {title !== undefined && (
@@ -138,13 +140,17 @@ export function PageBar({
         ) : (
           <>
             {status && <BarStatus />}
-            {children}
-            {/* Whether the writer's words are saved, said in one place on every page. */}
-            <SaveStatus compact={full} />
+            {!status && children}
+            {/* Whether the writer's words are saved, said in one place on every page: after the bar's free middle and before
+                its controls (a list's come after it by `order-2`), so what it says takes room from the middle and moves nothing. */}
+            <div className={cn("flex shrink-0 items-center", !status && "order-1")}>
+              <SaveStatus compact={full} />
+            </div>
+            {status && children}
           </>
         )}
         {end && (
-          <div id={barEndId} className="flex shrink-0 items-center gap-step-1">
+          <div id={barEndId} className="order-2 flex shrink-0 items-center gap-step-1">
             {end === true ? null : end}
           </div>
         )}
@@ -164,7 +170,7 @@ export function PageBar({
 
 const bodyClass: Record<PageType, string> = {
   // A row's words start where the page's title does. On a phone the last row scrolls well clear of the dock and its fade.
-  list: cn(listColumn, "flex flex-1 flex-col ps-step-4 pe-step-2 pt-step-2 pb-step-7 max-md:pb-24 md:ps-11 md:pe-step-5", xlInset),
+  list: cn(listColumn, "flex flex-1 flex-col px-step-4 pt-step-2 pb-step-7 max-md:pb-24 md:ps-11", xlInset, listEnd),
   // The reading column, on the same centre line as a list.
   document: "flex w-full flex-1 flex-col items-center gap-step-5 px-step-4 py-step-5 md:px-step-5 *:w-full *:max-w-document",
   // A canvas fills what the bar leaves and places its own panels.

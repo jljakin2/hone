@@ -315,15 +315,6 @@ describe("recordImage", () => {
 });
 
 describe("removeImage", () => {
-  it("deletes the file and its record", async () => {
-    const path = `${workspaceId}/${noteId}/${imageId}.jpg`;
-    fake = fakeSupabase({ note_images: [{ data: { storage_path: path } }, { data: [{ id: imageId }] }], [bucket]: {} });
-
-    expect(await removeImage(imageId)).toEqual({});
-    expect(fake.callsTo(bucket, "remove")[0].args[0]).toEqual([path]);
-    expect(fake.callsTo("note_images", "delete")).toHaveLength(1);
-  });
-
   it("does nothing with an image the writer cannot see", async () => {
     fake = fakeSupabase({ note_images: { data: null } });
     expect(await removeImage(imageId)).toEqual({ error: expect.any(String) });

@@ -1,9 +1,10 @@
 import { cn } from "@/lib/utils";
 
 /**
- * An essay's page: one centred column at the reading measure, on Ideas and on
- * Write, so the claim at its head is in one place on both. While a panel is
- * open at the page's right edge, the column makes room for it.
+ * An essay's page: one centred column at the reading measure, on Ideas, Gather
+ * and Write, so each step's words start on the same edge and the claim is in
+ * one place. While a panel is open at the page's right edge, the column stands
+ * in the middle of what it leaves, narrower where that is less than its width.
  */
 export function EssayPage({
   className,
