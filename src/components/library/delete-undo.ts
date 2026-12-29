@@ -1,26 +1,22 @@
 "use client";
 
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { isEditable } from "@/components/inbox/editable";
 import { isSaid, offerStatus, showStatus, type Status } from "@/components/shell/bar-status";
-import { currentScope, onScope } from "@/lib/kept-store";
-import { deleteNotes, dropNoteImages, notesHere, restoreNotes, type DeletedNote } from "@/lib/notes/actions";
+import { onScope } from "@/lib/kept-store";
+import { aboutToMove, statusLine } from "@/lib/motion";
+import { comeBack, deleteKept, drop, keep, type Deleting, type Kept, onReturned, settleLeft, stand, takeUp, timeLeft, watch } from "@/lib/notes/kept-deletes";
 
 /** How long the undo of a delete stays offered: long enough to do something else first and then miss the notes. */
 const undoFor = 30_000;
 
 type Item = { id: string; kind: string };
 
-type Taken = { id: string; note: DeletedNote };
-/** What one delete took: the notes gone, in the order they went, once each is known. */
-type Gone = {
+/** What one delete took: the notes gone, once each is known, and what is kept of them. */
+type Gone = Deleting & {
   ids: string[];
-  deleted: Promise<Taken[]>;
-  /** Taken back before all had gone: the rest stay. */
-  stop: { now: boolean };
-  /** The page it was done on. */
-  path: string;
   /** The list it was done from, or null for one offered again after a reload. */
   from: Screen | null;
 };
@@ -36,68 +32,6 @@ type Screen = {
   plainKey?: boolean;
 };
 
-// How many notes go in one request, and about how many letters of them come back in one: a request holds a million.
-const perAsk = 20;
-const lettersPerAsk = 400_000;
-
-/** Deletes notes one after another. Those that would not go are left out of what comes back. */
-async function deleteAll(ids: string[], stop: Gone["stop"]): Promise<Taken[]> {
-  const taken: Taken[] = [];
-  for (let at = 0; at < ids.length && !stop.now; at += perAsk) {
-    const result = await deleteNotes(ids.slice(at, at + perAsk)).catch(() => null);
-    if (!result) break;
-    taken.push(...result.deleted);
-    if (result.stopped) break;
-  }
-  return taken;
-}
-
-/**
- * Puts notes back, the last gone first, so each finds the ones it was linked
- * to when it went. Hands back those that did not come.
- */
-async function restoreAll(taken: Taken[]): Promise<Taken[]> {
-  const left = [...taken];
-  while (left.length) {
-    const ask: Taken[] = [];
-    let letters = 0;
-    while (left.length > ask.length && ask.length < perAsk) {
-      const next = left[left.length - 1 - ask.length];
-      letters += JSON.stringify(next.note.snapshot).length;
-      if (ask.length && letters > lettersPerAsk) break;
-      ask.push(next);
-    }
-    const result = await restoreNotes(ask.map((one) => one.note.snapshot)).catch(() => null);
-    const back = result?.restored ?? 0;
-    left.splice(left.length - back, back);
-    if (back < ask.length) return left;
-  }
-  return left;
-}
-
-/** Those of them that are not there now, as the server has it. If it cannot be asked, all of them. */
-async function stillGone(taken: Taken[]): Promise<Taken[]> {
-  const here = new Set<string>();
-  try {
-    for (let at = 0; at < taken.length; at += 100) for (const id of await notesHere(taken.slice(at, at + 100).map((one) => one.id))) here.add(id);
-  } catch {
-    // Offline, say. What it did answer stands.
-  }
-  return taken.filter((one) => !here.has(one.id));
-}
-
-/** Puts notes back until all are there or no more will come. One that an undo cut off by a reload is still putting back counts as back. */
-async function bringBack(taken: Taken[]): Promise<Taken[]> {
-  let left = taken;
-  while (left.length) {
-    const before = left.length;
-    left = await restoreAll(left);
-    if (left.length) left = await stillGone(left);
-    if (left.length === before) break;
-  }
-  return left;
-}
-
 const notBack = (count: number, many: boolean) => (many ? `${count.toLocaleString("en-GB")} didn't come back. Try again.` : "That didn't come back. Try again.");
 
 const saidOf = (items: Item[]) => (items.length === 1 ? `${items[0].kind} deleted.` : `${items.length.toLocaleString("en-GB")} deleted.`);
@@ -111,85 +45,40 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let said: Status | null = null;
 /** The lists on the page now. */
 const screens = new Set<Screen>();
-
-const keptKey = "hone:deleted:";
-type Kept = { path: string; message: string; taken: Taken[]; /** Undo was pressed: they are to come back, whatever cut it off. */ undoing?: boolean };
-
-/** Keeps what was deleted in this tab while it can be taken back, so a reload offers it again. */
-function keep(kept: Kept | null) {
-  const scope = currentScope();
-  if (!scope) return;
-  try {
-    if (kept) window.sessionStorage.setItem(keptKey + scope, JSON.stringify(kept));
-    else window.sessionStorage.removeItem(keptKey + scope);
-  } catch {
-    // No room, or no storage: the undo is still offered on this page.
-  }
+/** The page's own way of reading itself again, for a delete whose list may have gone with its last row. */
+let refresh: (() => void) | null = null;
+function readAgain() {
+  if (refresh) return refresh();
+  for (const screen of screens) screen.settled?.();
 }
 
-// The kept delete being checked with the server, so two lists on a page ask once.
-let reviving = false;
-
-/**
- * Takes up again what a reload cut off. What this tab kept may be out of date:
- * the server is asked first which of the notes are gone, and one it has is
- * never hidden or spoken of. An undo that was under way is finished; a delete
- * is offered back.
- */
-async function revive() {
-  const scope = currentScope();
-  // While notes are on their way out or back, this page knows about them itself.
-  if (pending || reviving || moving || !scope) return;
-  const read = () => {
-    try {
-      return window.sessionStorage.getItem(keptKey + scope);
-    } catch {
-      return null;
-    }
-  };
-  const was = read();
-  let kept: Kept | null = null;
-  try {
-    kept = JSON.parse(was ?? "null") as Kept | null;
-  } catch {
-    // Nothing that can be read.
-  }
-  if (!kept || kept.path !== window.location.pathname) return;
-  const { message, path, undoing } = kept;
-  const all = kept.taken.length;
-  reviving = true;
-  let taken = await stillGone(kept.taken);
-  if (undoing && taken.length) {
-    const back = bringBack(taken);
-    whileMoving(back);
-    taken = await back;
-  }
-  reviving = false;
+/** Offers a delete the page before this one left, or finishes its undo. */
+async function revive(one: Kept) {
+  const all = one.taken.length;
+  const left = await settleLeft(one);
   // The page may have been read before the last of them came back.
-  if (taken.length < all) for (const screen of screens) screen.settled?.();
-  // Another delete was done meanwhile, and what is kept is that one's now.
-  if (pending || read() !== was) return;
-  if (!taken.length) return keep(null);
-  // Left for another page: this delete stands, as any does then.
-  if (path !== window.location.pathname) return;
-  pending = { ids: taken.map((one) => one.id), deleted: Promise.resolve(taken), stop: { now: false }, path, from: null };
+  if (left.length < all) readAgain();
+  if (!left.length) return;
+  // Another delete was done meanwhile, or the writer has gone on: an undo still goes on behind the page, and a delete stands.
+  if (pending || one.path !== window.location.pathname) return one.undoing ? watch(one) : stand(one);
+  pending = { ids: left.map(({ id }) => id), kept: one, stop: { now: false }, deleted: Promise.resolve(left), from: null };
   for (const screen of screens) screen.hide(pending.ids);
-  const says = undoing ? notBack(taken.length, all > 1) : taken.length === all ? message : `${taken.length.toLocaleString("en-GB")} deleted.`;
-  keep({ path, message: says, taken, undoing });
-  offer(says, undoing ? "error" : undefined);
-  runOut(pending);
+  if (one.undoing) one.message = notBack(left.length, all > 1);
+  else if (left.length < all) one.message = `${left.length.toLocaleString("en-GB")} deleted.`;
+  offer(one.message, one.undoing ? "error" : undefined);
+  runOut(pending, timeLeft(one, undoFor));
 }
 
-// Notes on their way out or back: the page asks before it closes on them.
-let moving = 0;
-function guard(event: BeforeUnloadEvent) {
-  event.preventDefault();
-}
-function whileMoving(work: Promise<unknown>) {
-  if (!moving++) window.addEventListener("beforeunload", guard);
-  void work.finally(() => {
-    if (!--moving) window.removeEventListener("beforeunload", guard);
-  });
+// Those deleted from their own page say so in a toast (notes/note-delete.tsx).
+let offerPage: ((one: Kept) => void) | null = null;
+const fromPages: Kept[] = [];
+function reviveAll() {
+  for (const one of takeUp()) {
+    if (one.page) fromPages.push(one);
+    else void revive(one);
+  }
+  // A list on the page looks before the frame round it does.
+  if (offerPage) for (const one of fromPages.splice(0)) offerPage(one);
 }
 
 /** Mod-Z takes the delete back while its Undo is offered. In a field it undoes typing. */
@@ -221,24 +110,26 @@ function finish() {
   if (!done) return;
   pending = null;
   withdraw();
-  keep(null);
-  void done.deleted.then((taken) => {
-    for (const { id, note } of taken) if (note.images.length) void dropNoteImages(id, note.images);
-  });
+  // One asked back that has not come yet goes on being asked for.
+  if (done.kept.undoing) return void watch(done.kept);
+  drop(done.kept);
+  void done.deleted.then(() => stand(done.kept));
 }
 
 /** The lists to tell about a delete: those on the page, and last the one it was done from, which knows its rows. */
 const listsOf = (gone: Gone) => [...[...screens].filter((screen) => screen !== gone.from), ...(gone.from ? [gone.from] : [])];
 const showAgain = (gone: Gone, ids: string[]) => listsOf(gone).forEach((screen) => screen.show(ids));
-const settle = (gone: Gone) => listsOf(gone).findLast((screen) => screen.settled)?.settled?.();
+const settle = (gone: Gone) => (gone.from ? listsOf(gone).findLast((screen) => screen.settled)?.settled?.() : readAgain());
 
-function runOut(gone: Gone) {
+function runOut(gone: Gone, after = undoFor) {
+  gone.kept.until = Date.now() + after;
+  keep(gone.kept);
   clearTimeout(timer);
   timer = setTimeout(() => {
     if (pending !== gone) return;
     finish();
     settle(gone);
-  }, undoFor);
+  }, after);
 }
 
 function undo() {
@@ -247,46 +138,45 @@ function undo() {
   pending = null;
   withdraw();
   done.stop.now = true;
+  // Kept as asked back before anything else, so a reload from here on finishes it.
+  done.kept.undoing = true;
+  keep(done.kept);
   const many = done.ids.length > 1;
   showStatus(many ? { message: "Putting them back…" } : null);
+  aboutToMove();
   showAgain(done, done.ids);
   // The cursor goes to the first row that came back.
   requestAnimationFrame(() =>
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-row="${done.ids[0]}"] a[data-row-link]`)?.focus()),
   );
-  whileMoving(
-    done.deleted.then(async (taken) => {
-      if (!pending) keep({ path: done.path, message: "", taken, undoing: true });
-      const left = await bringBack(taken);
-      if (many) showStatus((now) => (now?.message === "Putting them back…" ? null : now));
-      if (!left.length) {
-        if (!pending) keep(null);
-        // The page may have been read while they were gone.
-        settle(done);
-        return;
-      }
-      // What did not come back is kept, with its Undo, until it does.
-      const ids = left.map((one) => one.id);
-      for (const screen of listsOf(done)) screen.hide(ids);
-      if (pending) return showStatus({ message: "That didn't come back. Try again.", tone: "error" });
-      pending = { ...done, ids, deleted: Promise.resolve(left), stop: { now: false } };
-      const message = notBack(ids.length, many);
-      keep({ path: done.path, message, taken: left, undoing: true });
-      offer(message, "error");
-    }),
-  );
+  void done.deleted.then(async (taken) => {
+    const left = taken.length ? await comeBack(done.kept) : [];
+    if (many) showStatus((now) => (now?.message === "Putting them back…" ? null : now));
+    // The page may have been read while they were gone.
+    if (!left.length) return settle(done);
+    const ids = left.map((one) => one.id);
+    for (const screen of listsOf(done)) screen.hide(ids);
+    if (pending) {
+      void watch(done.kept);
+      return showStatus({ message: "That didn't come back. Try again.", tone: "error" });
+    }
+    // What did not come back is kept, with its Undo, until it does.
+    pending = { ...done, ids, deleted: Promise.resolve(left), stop: { now: false } };
+    done.kept.message = notBack(ids.length, many);
+    keep(done.kept);
+    offer(done.kept.message, "error");
+  });
 }
 
 function remove(from: Screen, items: Item[]) {
   if (!items.length) return;
   finish();
   const ids = items.map((item) => item.id);
-  const stop = { now: false };
-  const next: Gone = { ids, deleted: deleteAll(ids, stop), stop, path: window.location.pathname, from };
+  const next: Gone = { ...deleteKept(ids, { message: saidOf(items) }), ids, from };
   pending = next;
+  aboutToMove({ to: statusLine });
   from.hide(ids);
   offer(saidOf(items));
-  whileMoving(next.deleted);
   void next.deleted.then((taken) => {
     const gone = new Set(taken.map((one) => one.id));
     const kept = ids.filter((id) => !gone.has(id));
@@ -300,7 +190,7 @@ function remove(from: Screen, items: Item[]) {
       return;
     }
     if (kept.length) offer(`${taken.length.toLocaleString("en-GB")} deleted. ${kept.length.toLocaleString("en-GB")} didn't delete.`, "error");
-    keep({ path: next.path, message: `${taken.length === 1 && items.length === 1 ? saidOf(items) : `${taken.length.toLocaleString("en-GB")} deleted.`}`, taken });
+    if (kept.length) next.kept.message = `${taken.length.toLocaleString("en-GB")} deleted.`;
     runOut(next);
   });
 }
@@ -323,17 +213,40 @@ export function useDeleteUndo({ hide, show, settled, plainKey = false }: Screen)
   useEffect(() => {
     screens.add(screen);
     // Drawn afresh while a delete can be taken back: the page may have been read before the notes went.
-    if (pending && pending.path === window.location.pathname) screen.hide(pending.ids);
-    void revive();
-    const stop = onScope(() => void revive());
+    if (pending && pending.kept.path === window.location.pathname) screen.hide(pending.ids);
+    reviveAll();
+    const stop = onScope(reviveAll);
     return () => {
       stop();
       screens.delete(screen);
-      if (pending && pending.path !== window.location.pathname) finish();
+      if (pending && pending.kept.path !== window.location.pathname) finish();
       // Another page's bar does not say what was said on this one, but for a page that keeps its own words there.
       if (!screen.plainKey) showStatus(null);
     };
   }, [screen]);
 
   return (what: Item | Item[]) => remove(screen, Array.isArray(what) ? what : [what]);
+}
+
+/**
+ * In the app's frame, on every page: takes up what a reload cut off, whether or
+ * not the page still has a list, and hands those deleted from their own page
+ * to `toast`.
+ */
+export function useKeptDeletes(toast: (one: Kept) => void) {
+  const router = useRouter();
+  const path = usePathname();
+  useEffect(() => {
+    refresh = () => router.refresh();
+    offerPage = toast;
+    reviveAll();
+    const stops = [onScope(reviveAll), onReturned(readAgain)];
+    return () => {
+      for (const stop of stops) stop();
+      refresh = offerPage = null;
+    };
+  }, [router, toast]);
+  useEffect(() => {
+    if (pending && pending.kept.path !== window.location.pathname) finish();
+  }, [path]);
 }

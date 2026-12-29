@@ -20,6 +20,7 @@ import { markPieceDone } from "@/lib/pieces/actions";
 import type { PieceSummary } from "@/lib/pieces/queries";
 import { type EssaysView, essaysViewCookie, viewFrom } from "@/lib/pieces/view";
 
+import { markedEssay } from "./done-moment";
 import { PieceBoard } from "./piece-board";
 import { essayColumns, NoEssays, PieceList } from "./piece-list";
 
@@ -131,10 +132,14 @@ export function EssaysViews({
         id: "done",
         label: done ? "Take back up" : "Mark as done",
         icon: done ? <CircleDashedIcon aria-hidden="true" /> : <CircleCheckIcon aria-hidden="true" />,
-        onSelect: () =>
-          void markPieceDone(piece.id, !done).then((result) =>
-            result.error ? showStatus({ message: result.error, tone: "error" }) : router.refresh(),
-          ),
+        onSelect: () => {
+          const celebrate = markedEssay(piece.id, !done);
+          void markPieceDone(piece.id, !done).then((result) => {
+            if (result.error) return showStatus({ message: result.error, tone: "error" });
+            celebrate();
+            router.refresh();
+          });
+        },
       },
       tag,
     ];

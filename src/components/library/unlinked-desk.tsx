@@ -21,6 +21,7 @@ import { setGone } from "@/components/shell/count";
 import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { aboutToMove, sendTo, statusLine } from "@/lib/motion";
 import { leaveUnlinked, linkNotes, putBackUnlinked, undoDismissLink, unlinkNotes, type LinkResult } from "@/lib/notes/actions";
 import { fromNotLinked, notLinked } from "@/lib/notes/note-input";
 import type { SuggestedLink } from "@/lib/notes/suggested-links";
@@ -197,6 +198,8 @@ export function UnlinkedDesk({
 
   function link(id: string, other: SuggestedLink, at: number, stay: boolean): Promise<boolean> {
     const made: Made = { note: id, other: other.id, fresh: true };
+    aboutToMove();
+    sendTo(other.title, statusLine);
     setList((now) => {
       const after = { ...now, made: [...now.made, made] };
       return { ...after, at: stay ? id : onwards(after, id) };
@@ -219,6 +222,7 @@ export function UnlinkedDesk({
 
   function leave(id: string) {
     const leaving: Doing = { fresh: true };
+    aboutToMove({ to: statusLine });
     setList((now) => {
       const after = { ...now, left: new Map(now.left).set(id, leaving) };
       return { ...after, at: id === shown ? onwards(after, id) : now.at };
@@ -237,6 +241,7 @@ export function UnlinkedDesk({
   function undo(what = done.current.at(-1)) {
     if (!what || !done.current.includes(what)) return;
     done.current = done.current.filter((one) => one !== what);
+    aboutToMove();
     clearTimeout(timer.current);
     showStatus(null);
     const { note: id } = what;

@@ -40,6 +40,7 @@ import { type Step, stepHref, stepPaths, steps } from "@/lib/pieces/step";
 import { cn } from "@/lib/utils";
 
 import { BrainDump, type DumpState } from "./brain-dump";
+import { markedEssay } from "./done-moment";
 import { essayPanels } from "./essay-panels";
 import { OpenPrimitive } from "./open-primitive";
 import { PieceSources } from "./piece-sources";
@@ -152,11 +153,13 @@ export function EssayActions({
 
   function mark(next: boolean) {
     showStatus(null);
+    const celebrate = markedEssay(pieceId, next);
     startTransition(async () => {
       setShownDone(next);
       // One that never reached the server (offline, a dropped connection) is said like any other that failed.
       const result = await markPieceDone(pieceId, next).catch(() => ({ error: "That didn't save. Try again." }));
       if (result.error) showStatus({ message: result.error, tone: "error" });
+      else celebrate();
     });
   }
 
@@ -191,7 +194,7 @@ export function EssayActions({
   return (
     <div className="flex shrink-0 items-center md:gap-step-1">
       {shownDone && (
-        <span className="flex items-center gap-step-1 pe-step-2 text-caption text-muted-foreground max-lg:hidden">
+        <span data-done={pieceId} className="flex items-center gap-step-1 pe-step-2 text-caption text-muted-foreground max-lg:hidden">
           <CircleCheckIcon
             aria-hidden="true"
             className="size-3.5"

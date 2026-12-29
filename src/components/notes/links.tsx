@@ -2,13 +2,14 @@
 
 import { PlusIcon, UnlinkIcon, XIcon } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useOptimistic, useState, useTransition } from "react";
+import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
 
 import { kindLabels } from "@/lib/notes/kinds";
 import { iconName, KindIcon } from "@/components/shell/icons";
 import { linkActions, WithMenu } from "@/components/shell/menu";
 import { Button } from "@/components/ui/button";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { aboutToMove, expectOn, useMoves } from "@/lib/motion";
 import { findNotesForPiece, findNotesToLink, linkNotes, unlinkNotes, type LinkMade, type LinkResult } from "@/lib/notes/actions";
 import type { Thing } from "@/lib/notes/kinds";
 import type { StoneNote } from "@/lib/notes/stones";
@@ -16,6 +17,7 @@ import { linkPiece, unlinkPiece } from "@/lib/pieces/actions";
 
 import { offerUnlinkUndo } from "./note-delete";
 import { Picker } from "./picker";
+import { stonesOf } from "./stone-map";
 import { useSuggestAsIGo } from "./suggest-as-i-go";
 import { SuggestedLinks } from "./suggested-links";
 
@@ -64,6 +66,8 @@ export function Links({
   const [found, setFound] = useState<Search>({ query: "", notes: [] });
   const [error, setError] = useState<string>();
   const [, startTransition] = useTransition();
+  const section = useRef<HTMLElement>(null);
+  useMoves(section);
   const headingId = useId();
   const errorId = useId();
 
@@ -94,6 +98,8 @@ export function Links({
   /** Shows the change at once and saves it. Says whether it was saved. */
   function save(step: Change, action: () => Promise<LinkResult>): Promise<boolean> {
     setError(undefined);
+    aboutToMove();
+    if ("add" in step) expectOn(stonesOf(noteId));
     return new Promise((done) => {
       startTransition(async () => {
         change(step);
@@ -124,7 +130,7 @@ export function Links({
   }
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+    <section ref={section} aria-labelledby={headingId} className="flex flex-col gap-3">
       <h3 id={headingId} className="flex items-baseline gap-2 text-sm font-medium">
         <KindIcon name="link" className="self-center" />
         Linked
@@ -141,7 +147,7 @@ export function Links({
                 [{ id: "unlink", label: "Unlink", icon: <UnlinkIcon aria-hidden="true" />, removes: true, onSelect: () => void unlink(note) }],
               ]}
             >
-              <li className="group/reveal relative -mx-step-2 flex items-center rounded-md hover:bg-muted/60 md:-mx-step-5">
+              <li data-moves="" className="group/reveal relative -mx-step-2 flex items-center rounded-md hover:bg-muted/60 md:-mx-step-5">
                 <Link
                   href={`/notes/${note.id}`}
                   title={note.title}

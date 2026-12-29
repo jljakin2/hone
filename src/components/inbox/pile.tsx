@@ -29,6 +29,7 @@ import {
   type Upload,
 } from "@/lib/notes/capture-actions";
 import { LoadFailedLine } from "@/components/saving/load-failed";
+import { aboutToMove, sendTo, sidebarPlace } from "@/lib/motion";
 import type { PileCard } from "@/lib/notes/pile";
 
 import { CaptureCard } from "./capture-card";
@@ -47,7 +48,7 @@ import {
 import { imageFiles, isEditable, onOpenCapture, typeIntoCapture } from "./editable";
 import { heldImages, holdImage, releaseImage, warmImages, type HeldImage } from "./image-store";
 import { showInboxCount, useServedInboxCount } from "./inbox-count";
-import { inboxColumns, InboxList } from "./inbox-list";
+import { captureTitle, inboxColumns, InboxList } from "./inbox-list";
 import { PileContext, type Card, type CardImage, type PileActions } from "./pile-context";
 import { doneSending, prepareImage, startSending, uploadImage } from "./upload";
 
@@ -772,8 +773,14 @@ function useInboxState({
         gone.current.add(id);
         setActive(null);
         setError(null);
-        if (!alone) setEntries((current) => current.filter((item) => item.card.id !== id));
-        const section = kind === "atomic_essay" ? "Atomic Essays" : "Primitives";
+        const essay = kind === "atomic_essay";
+        const to = () => sidebarPlace(essay ? "/essays" : "/notecards");
+        if (alone) sendTo(title.trim() || (entry ? captureTitle(entry.card) : ""), to);
+        else {
+          aboutToMove({ to });
+          setEntries((current) => current.filter((item) => item.card.id !== id));
+        }
+        const section = essay ? "Atomic Essays" : "Primitives";
         setStatus(`Filed to ${section}.`);
         const failed = (message?: string) => {
           gone.current.delete(id);

@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { useOpensHere, usePanel } from "@/components/shell/side-panel";
 import { showStatus, type Status } from "@/components/shell/bar-status";
+import { onScreen, sendTo } from "@/lib/motion";
 import { leaveUnlinked, linkNotes, putBackUnlinked, type LinkResult } from "@/lib/notes/actions";
 import type { Thing } from "@/lib/notes/kinds";
 import { fromNotLinked, notLinked } from "@/lib/notes/note-input";
@@ -51,9 +52,11 @@ export function PageSuggestions({ noteId, thing, linked }: { noteId: string; thi
   const [error, setError] = useState<string>();
   const [leaving, startLeaving] = useTransition();
 
-  async function add(otherId: string) {
+  async function add({ id, title }: StoneNote) {
     setError(undefined);
-    const result = await linkNotes(noteId, otherId).catch((): LinkResult => ({ error: "That didn't save. Try again." }));
+    // The links are in the details, which are closed here: it goes to the button that opens them.
+    sendTo(title, () => onScreen("[data-details-toggle]"));
+    const result = await linkNotes(noteId, id).catch((): LinkResult => ({ error: "That didn't save. Try again." }));
     setError(result.error);
     return !result.error;
   }
@@ -82,7 +85,7 @@ export function PageSuggestions({ noteId, thing, linked }: { noteId: string; thi
         noteId={noteId}
         thing={thing}
         linked={linked}
-        onAdd={({ id }) => add(id)}
+        onAdd={add}
       />
       <div className="mt-step-3 flex flex-wrap items-center justify-between gap-step-3">
         {!linked.length && (

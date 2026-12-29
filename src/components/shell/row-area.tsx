@@ -9,6 +9,7 @@ import { focusUndo } from "@/components/shell/bar-status";
 import { linkActions, type MenuAction, type MenuGroups, MenuItems, useHold, useMenu } from "@/components/shell/menu";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { DropdownMenu, DropdownMenuContent } from "@/components/ui/dropdown-menu";
+import { useMoves } from "@/lib/motion";
 
 export type RowTag = { id: string; name: string };
 
@@ -141,6 +142,7 @@ export function RowArea({
   children: React.ReactNode;
 }) {
   const list = useRef<HTMLDivElement>(null);
+  useMoves(list);
   // The row whose menu it is, what the menu holds, and the "…" it opened under. Opened at the pointer it has none.
   const [asked, setAsked] = useState<{ item: RowItem; label: string; groups: MenuGroups; button: HTMLElement | null } | null>(null);
   const router = useRouter();
