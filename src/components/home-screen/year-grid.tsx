@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { KindIcon } from "@/components/shell/icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -87,7 +88,8 @@ export function YearGrid({ days, today }: { days: Days; today: string }) {
   return (
     <section aria-labelledby="home-year" className="flex flex-col gap-step-4">
       <div className="flex flex-col gap-x-step-5 gap-y-step-2 md:min-h-control md:flex-row md:items-center md:justify-between">
-        <h2 id="home-year" aria-live="polite" className="text-ui font-normal text-balance text-muted-foreground tabular-nums">
+        <h2 id="home-year" aria-live="polite" className="flex items-center gap-step-2 text-ui font-normal text-balance text-muted-foreground tabular-nums">
+          <KindIcon name="year" />
           {primitives ? primitives.toLocaleString("en-GB") : "No"} {primitives === 1 ? "primitive" : "primitives"} written {span}
         </h2>
         {years.length > 0 && (

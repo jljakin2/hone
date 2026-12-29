@@ -22,7 +22,7 @@ export function ListsSkeleton() {
 /** The Health page: the numbers, then the lists. Without them, their places while they are read. */
 export function HealthPage({ numbers = <NumbersStrip />, children = <ListsSkeleton /> }: { numbers?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <Page type="list" title={health.label} className="gap-step-6">
+    <Page type="list" title={health.label} icon="health" className="gap-step-6">
       {numbers}
       {children}
     </Page>
@@ -38,6 +38,7 @@ export function HealthListPage({ list, count, children = <ListSkeleton list={lis
     <Page
       type="list"
       title={healthLists.find(({ id }) => id === list)!.label}
+      icon={healthLists.find(({ id }) => id === list)!.icon}
       count={count}
       views={
         <span className="text-ui">

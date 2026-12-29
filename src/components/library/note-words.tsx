@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { iconName, KindIcon } from "@/components/shell/icons";
 import { ReadView } from "@/components/editor/formatted";
 import type { NoteRow } from "@/components/library/note-rows";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,10 @@ export function NoteWords({ row }: { row: Pick<NoteRow, "id" | "title" | "kind" 
       <header className="flex flex-col gap-step-2">
         <h2 className="text-title text-balance wrap-anywhere">{row.title || "Untitled"}</h2>
         <p className="flex flex-wrap items-center gap-x-step-3 gap-y-step-1 text-ui text-muted-foreground">
-          <span>{row.kind}</span>
+          <span className="flex items-center gap-step-2">
+            <KindIcon name={iconName(row.kind)} className="size-3.5" />
+            {row.kind}
+          </span>
           {row.meta && <span className="wrap-anywhere">{row.meta}</span>}
           {row.tags?.map((tag) => <span key={tag.id}>#{tag.name}</span>)}
         </p>

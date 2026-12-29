@@ -65,3 +65,8 @@ export const sourceTypeLabels: Record<SourceType, { one: string; many: string }>
 export function isSourceType(value: unknown): value is SourceType {
   return typeof value === "string" && (sourceTypes as readonly string[]).includes(value);
 }
+
+/** The kind and source type of a note as read, leaving out what it has none of. */
+export function kindsOf(row: { kind?: string | null; source_type?: string | null }): { kind?: Kind; sourceType?: SourceType } {
+  return { ...(isKind(row.kind) && { kind: row.kind }), ...(isSourceType(row.source_type) && { sourceType: row.source_type }) };
+}

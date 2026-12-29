@@ -16,7 +16,7 @@ export default function NotecardsPage({ searchParams }: PageProps<"/notecards">)
     <CardsFrame list="primitives">
       <Page
         type="list"
-        title="Primitives"
+        title="Primitives" icon="primitive"
         count={
           <Suspense>
             <PrimitivesCount searchParams={searchParams} />

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createContext, use, useEffect, useMemo, useRef, useState } from "react";
 
+import { KindIcon } from "@/components/shell/icons";
 import { type NoteRow, NoteRows, type NoteSection } from "@/components/library/note-rows";
 import { NoteWords } from "@/components/library/note-words";
 import type { PickedTag } from "@/components/library/tag-dialog";
@@ -46,7 +47,7 @@ function bySource(sections: NoteSection[]): NoteSection[] {
   }
   return [...under]
     .sort(([a], [b]) => Number(!a) - Number(!b) || a.localeCompare(b))
-    .map(([source, items]) => ({ id: `source-${source}`, label: source || "No source", items }));
+    .map(([source, items]) => ({ id: `source-${source}`, label: source || "No source", icon: "source" as const, items }));
 }
 
 const sort: ListChoice = {
@@ -133,6 +134,7 @@ export function TagPane({
           <Link href="/tags" aria-label="Back to Tags" className={cn(buttonVariants({ variant: "muted", size: "icon-bar" }), "-ms-step-2 lg:hidden")}>
             <ChevronLeftIcon aria-hidden="true" strokeWidth={1.5} />
           </Link>
+          <KindIcon name="tag" />
           <h2 className="min-w-0 truncate text-title">{tag.name}</h2>
           <span className="text-ui text-muted-foreground tabular-nums">{rows.length.toLocaleString("en-GB")}</span>
           <span className="flex-1" />
@@ -188,7 +190,8 @@ function ReadHead({ tag, row, onBack }: { tag: PickedTag; row: NoteRow; onBack: 
         <ArrowLeftIcon aria-hidden="true" strokeWidth={1.5} />
         Back
       </Button>
-      <h2 className="ms-step-1 min-w-0 truncate text-title">{tag.name}</h2>
+      <KindIcon name="tag" className="ms-step-1" />
+      <h2 className="min-w-0 truncate text-title">{tag.name}</h2>
       <span className="flex-1" />
       <Link href={row.href} className={buttonVariants({ variant: "outline", size: "sm" })}>
         Open

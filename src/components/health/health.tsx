@@ -74,7 +74,7 @@ async function essayItems(): Promise<EssayRow[]> {
 }
 
 /** How many one of the lists holds, and its rows: under the heading given, or on a page of their own. */
-async function readList(list: HealthList, heading?: Pick<RowSection, "label" | "top">) {
+async function readList(list: HealthList, heading?: Pick<RowSection, "label" | "top" | "icon">) {
   const { label, ...own } = healthLists.find(({ id }) => id === list)!;
   const none = heading ? undefined : own.none;
   const { tags, tagsOnce, tagOn, pieces } = await readLists();
@@ -114,10 +114,10 @@ export async function HealthLists() {
     );
   }
   const lists = await Promise.all(
-    healthLists.map(async ({ id, label, none }) => ({
+    healthLists.map(async ({ id, label, icon, none }) => ({
       id,
       none,
-      ...(await readList(id, { label, top: { rows: topRows, href: id === "no-links" ? notLinked.href : listHref(id), always: id === "no-links" } })),
+      ...(await readList(id, { label, icon, top: { rows: topRows, href: id === "no-links" ? notLinked.href : listHref(id), always: id === "no-links" } })),
     })),
   );
   const clear = lists.filter((list) => !list.count);

@@ -1,32 +1,12 @@
 "use client";
 
-import {
-  ActivityIcon,
-  DownloadIcon,
-  CircleHelpIcon,
-  CornerDownLeftIcon,
-  HouseIcon,
-  InboxIcon,
-  LibraryIcon,
-  LogOutIcon,
-  type LucideIcon,
-  NotebookTextIcon,
-  PanelLeftIcon,
-  PenLineIcon,
-  PlusIcon,
-  SettingsIcon,
-  SquarePenIcon,
-  SunMoonIcon,
-  TagsIcon,
-  UnlinkIcon,
-  UploadIcon,
-  WaypointsIcon,
-} from "lucide-react";
+import { DownloadIcon, CircleHelpIcon, CornerDownLeftIcon, LogOutIcon, type LucideIcon, PanelLeftIcon, PlusIcon, SquarePenIcon, SunMoonIcon, UploadIcon } from "lucide-react";
 import { cn } from "cn";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 
+import { iconName, icons, KindIcon } from "@/components/shell/icons";
 import { appKeys } from "@/components/command-menu/app-keys";
 import { noteVisit, readFindIndex, recentKeys, useFindIndex } from "@/components/command-menu/find-store";
 import { Keys, withMod } from "@/components/command-menu/keys";
@@ -199,23 +179,23 @@ export function CommandMenu() {
           keys: appKeys.newNote.keys[0],
           run: () => later(openCapture),
         },
-        go("new-piece", "New essay", PenLineIcon, "/pieces/new", "start atomic write"),
+        go("new-piece", "New essay", icons["atomic essay"], "/pieces/new", "start atomic write"),
       ],
     },
     {
       id: "go",
       heading: "Go to",
       items: [
-        go("home", "Home", HouseIcon, "/", "start"),
-        go("inbox", "Inbox", InboxIcon, "/inbox", "captures"),
-        go("sources", "Sources", LibraryIcon, "/sources", "books articles podcasts"),
-        go("notecards", "Primitives", NotebookTextIcon, "/notecards", "notes ideas quotes questions stories experiments"),
-        go("essays", "Atomic Essays", PenLineIcon, "/essays", "pieces writing"),
-        go("tags", "Tags", TagsIcon, "/tags"),
-        go("graph", "Graph", WaypointsIcon, "/graph", "map links"),
-        go("not-linked", notLinked.label, UnlinkIcon, notLinked.href, "primitives without links suggested unlinked"),
-        go("health", health.label, ActivityIcon, health.href, "graph work duplicates repeat one link tags used once numbers"),
-        go("settings", "Settings", SettingsIcon, "/settings", "account preferences theme workspace"),
+        go("home", "Home", icons.home, "/", "start"),
+        go("inbox", "Inbox", icons.inbox, "/inbox", "captures"),
+        go("sources", "Sources", icons.source, "/sources", "books articles podcasts"),
+        go("notecards", "Primitives", icons.primitive, "/notecards", "notes ideas quotes questions stories experiments"),
+        go("essays", "Atomic Essays", icons["atomic essay"], "/essays", "pieces writing"),
+        go("tags", "Tags", icons.tag, "/tags"),
+        go("graph", "Graph", icons.graph, "/graph", "map links"),
+        go("not-linked", notLinked.label, icons["not linked"], notLinked.href, "primitives without links suggested unlinked"),
+        go("health", health.label, icons.health, health.href, "graph work duplicates repeat one link tags used once numbers"),
+        go("settings", "Settings", icons.settings, "/settings", "account preferences theme workspace"),
       ],
     },
     {
@@ -538,7 +518,7 @@ export function CommandMenu() {
                     <FoundRow key={row.value} row={row} words={words} onSelect={() => pick(row)} />
                   ) : row.is === "more" ? (
                     <CommandItem key={row.value} value={row.value} onSelect={() => pick(row)} quiet>
-                      <span aria-hidden="true" className="size-4 shrink-0" />
+                      <KindIcon name={iconName(row.kind)} />
                       All {row.count.toLocaleString("en-GB")} {plurals[row.kind]}
                     </CommandItem>
                   ) : (
@@ -619,6 +599,8 @@ function FoundRow({ row, words, onSelect }: { row: Extract<Row, { is: "found" }>
     );
   return (
     <CommandItem value={row.value} onSelect={onSelect} className={line ? "items-start" : one.fact ? "max-md:items-start" : undefined}>
+      {/* What it is: its own kind where the fact opens with one. */}
+      <KindIcon name={one.kind === "essay" ? "atomic essay" : iconName(one.fact?.split(" · ")[0], iconName(one.kind))} className={line ? "mt-0.5" : one.fact ? "max-md:mt-0.5" : undefined} />
       <span className="flex min-w-0 flex-1 flex-col">
         {one.title ? (
           <span className="truncate">{strong(one.title, words)}</span>

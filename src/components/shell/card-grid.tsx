@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { iconName, KindIcon } from "@/components/shell/icons";
 import { cardsClass, fewCardsClass, heldCardClass } from "@/components/shell/cards-skeleton";
 import { clickThrough, type DataTableProps, MoreButton } from "@/components/shell/data-table";
 import { type RowItem, useRowArea } from "@/components/shell/row-area";
@@ -55,8 +56,13 @@ export function CardGrid({
                 pane && "lg:top-0",
               )}
             >
-              <span className="truncate">{section.label}</span>
-              <span className="text-caption font-normal text-muted-foreground tabular-nums">{section.items.length.toLocaleString("en-GB")}</span>
+              <span className="flex min-w-0 items-center gap-step-2">
+                {section.icon && <KindIcon name={section.icon} />}
+                <span className="flex min-w-0 items-baseline gap-step-2">
+                  <span className="truncate">{section.label}</span>
+                  <span className="text-caption font-normal text-muted-foreground tabular-nums">{section.items.length.toLocaleString("en-GB")}</span>
+                </span>
+              </span>
             </h2>
           )}
           <ul className={few ? fewCardsClass : cardsClass}>
@@ -90,7 +96,8 @@ function ItemCard({ item, opening, pickable, withoutSource, held }: { item: RowI
       {/* On the card's corners, over none of its words, so nothing makes room for them. */}
       {pickable && <Tick item={item} className="absolute -start-step-2 -top-step-2 z-1 rounded-sm bg-background" />}
       <MoreButton item={item} variant="chip" className="absolute -end-step-1 -top-step-2 z-1 size-6" />
-      <CardTitle>
+      <CardTitle className="flex items-start gap-step-2">
+        <KindIcon name={iconName(item.kind)} className="mt-0.5" />
         <Link
           data-row-link=""
           href={item.href}
@@ -115,15 +122,23 @@ function ItemCard({ item, opening, pickable, withoutSource, held }: { item: RowI
       )}
       {(source || item.tags?.length || item.note) && (
         <CardFooter className="flex flex-col gap-step-1">
-          {source && <p className="truncate">{source}</p>}
+          {source && (
+            <p className="flex items-center gap-step-2">
+              <KindIcon name={iconName(String(item.cells?.sourceType ?? ""), "source")} className="size-3.5" />
+              <span className="truncate">{source}</span>
+            </p>
+          )}
           {item.tags && item.tags.length > 0 && (
-            <p className={cn("wrap-anywhere", held ? "line-clamp-1" : "line-clamp-2")}>
+            <p className="flex items-start gap-step-2">
+              <KindIcon name="tag" className="size-3.5" />
+              <span className={cn("min-w-0 wrap-anywhere", held ? "line-clamp-1" : "line-clamp-2")}>
               {item.tags.map((tag, at) => (
                 <span key={tag.id}>
                   {at > 0 && ", "}
                   <span data-tag={tag.id}>{tag.name}</span>
                 </span>
               ))}
+              </span>
             </p>
           )}
           {item.note && <p className={cn("empty:hidden", held && "truncate")}>{item.note}</p>}

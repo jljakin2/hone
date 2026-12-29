@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
 
+import { iconName, KindIcon } from "@/components/shell/icons";
 import { appKeys } from "@/components/command-menu/app-keys";
 import { Keys } from "@/components/command-menu/keys";
 import { showStatus } from "@/components/shell/bar-status";
@@ -92,6 +93,7 @@ export function EssaySteps({
             aria-current={step === current ? "step" : undefined}
             className={cn(buttonVariants({ variant: "tab", size: "bar-tab" }), "relative")}
           >
+            <KindIcon name={iconName(step)} className="text-current max-lg:hidden" />
             {label(step)}
             {mark}
           </Link>
@@ -101,6 +103,7 @@ export function EssaySteps({
             aria-current={step === current ? "step" : undefined}
             className={cn(buttonVariants({ variant: "tab", size: "bar-tab" }), "relative")}
           >
+            <KindIcon name={iconName(step)} className="text-current max-lg:hidden" />
             {label(step)}
           </span>
         );

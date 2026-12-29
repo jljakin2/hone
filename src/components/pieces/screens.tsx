@@ -80,6 +80,7 @@ export async function PieceCrumb({
       href="/essays"
       title={piece.claim}
       untitled="No claim yet"
+      icon="atomic essay"
       follow='textarea[name="claim"]'
       cut="end"
     >

@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Graph · Hone" };
 
 export default function GraphPage() {
   return (
-    <Page type="canvas" title="Graph" className={underDock}>
+    <Page type="canvas" title="Graph" icon="graph" className={underDock}>
       <Suspense fallback={<MapSkeleton />}>
         <GraphScreen />
       </Suspense>

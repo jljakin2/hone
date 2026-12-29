@@ -1,5 +1,6 @@
 "use client";
 
+import { iconName, KindIcon } from "@/components/shell/icons";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -25,6 +26,7 @@ export function KindMenu({ kind, onChange }: { kind: Kind; onChange: (kind: Kind
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="muted" size="inline" aria-label={`Kind: ${kindLabels[kind]}`} className="-mx-1.5" />}>
+        <KindIcon name={iconName(kind)} className="size-3.5" />
         {kindLabels[kind]}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" alignOffset={-6} className="w-52">
@@ -33,6 +35,7 @@ export function KindMenu({ kind, onChange }: { kind: Kind; onChange: (kind: Kind
           <DropdownMenuRadioGroup value={kind} onValueChange={pick}>
             {primitiveKinds.map((one) => (
               <DropdownMenuRadioItem key={one} value={one} closeOnClick>
+                <KindIcon name={one} />
                 {kindLabels[one]}
               </DropdownMenuRadioItem>
             ))}
@@ -43,6 +46,7 @@ export function KindMenu({ kind, onChange }: { kind: Kind; onChange: (kind: Kind
           <DropdownMenuLabel>Your own thinking</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={kind} onValueChange={pick}>
             <DropdownMenuRadioItem value="atomic_essay" closeOnClick>
+              <KindIcon name="atomic essay" />
               {kindLabels.atomic_essay}
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>

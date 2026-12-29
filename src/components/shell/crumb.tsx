@@ -1,6 +1,7 @@
 import { ChevronLeftIcon } from "lucide-react";
 import Link from "next/link";
 
+import { type IconName, KindIcon } from "@/components/shell/icons";
 import { BarTitle } from "@/components/shell/bar-title";
 import { cn } from "@/lib/utils";
 
@@ -14,6 +15,7 @@ export function Crumb({
   children,
   title,
   untitled,
+  icon,
   follow,
   cut,
   onPage = false,
@@ -25,6 +27,8 @@ export function Crumb({
   title?: string;
   /** Said in place of a title that is empty. */
   untitled?: string;
+  /** What is open, as its icon beside the title. */
+  icon?: IconName;
   /** A selector for the field on the page that holds the title, so the bar follows it as it is typed. */
   follow?: string;
   /** Where a long title gives way: its middle, or its end. */
@@ -51,6 +55,7 @@ export function Crumb({
           <span aria-hidden="true" className="shrink-0 px-step-1 font-normal text-muted-foreground/60">
             /
           </span>
+          {icon && <KindIcon name={icon} className="me-step-2 self-center" />}
           <BarTitle title={title} untitled={untitled} follow={follow} cut={cut} />
         </span>
       )}

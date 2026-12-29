@@ -8,16 +8,11 @@ import {
   Position,
   useViewportStore,
 } from "@xyflow/react";
-import {
-  ArrowUpRightIcon,
-  FileTextIcon,
-  LightbulbIcon,
-  SplitIcon,
-  Undo2Icon,
-} from "lucide-react";
+import { ArrowUpRightIcon, SplitIcon, Undo2Icon } from "lucide-react";
 import Link from "next/link";
 import { createContext, use } from "react";
 
+import { iconName, icons } from "@/components/shell/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Tooltip,
@@ -95,7 +90,7 @@ export function BoardCard({ id, data, selected, width, positionAbsoluteX = 0, po
     return centre - reach < 0 ? "start" : centre + reach > flow.width ? "end" : "center";
   });
   const { item } = data;
-  const Icon = item.kind === "idea" ? LightbulbIcon : FileTextIcon;
+  const Icon = item.kind === "idea" ? icons.ideas : icons[iconName(item.noteKind)];
   const number = board?.numbers?.get(id);
   const open = board?.open?.get(id);
 

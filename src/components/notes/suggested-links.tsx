@@ -4,6 +4,7 @@ import { ChevronRightIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 
+import { iconName, KindIcon } from "@/components/shell/icons";
 import { SuggestedByHone } from "@/components/brand/highlight";
 import { Keys } from "@/components/command-menu/keys";
 import { ReadView } from "@/components/editor/formatted";
@@ -328,6 +329,7 @@ export function SuggestedLinks({
           <Heading className="flex text-balance">
             <CollapsibleTrigger render={<Button variant="link" size="sm" className="group/fold -ms-2.5 max-md:h-11" />}>
               {/* First, so it stays where it is as the arrow comes and goes. */}
+              <KindIcon name="link" className="me-step-2" />
               <SuggestedByHone />
               <ChevronRightIcon
                 data-icon="inline-end"
@@ -426,7 +428,10 @@ function Suggestion({
         <div className="flex items-start gap-1">
           <CollapsibleTrigger render={<Button data-suggestion="" variant="option" size="option" className="min-w-0 flex-1 shrink" />}>
             <span className="flex min-w-0 flex-1 flex-col gap-step-1">
-              <span className={cn("text-sm wrap-anywhere", !open && "line-clamp-2")}>{note.title}</span>
+              <span className="flex items-start gap-step-2">
+                <KindIcon name={iconName(note.thing)} className="mt-0.5" />
+                <span className={cn("min-w-0 text-sm wrap-anywhere", !open && "line-clamp-2")}>{note.title}</span>
+              </span>
               {!open && note.opening && (
                 <span className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground">{note.opening}</span>
               )}
