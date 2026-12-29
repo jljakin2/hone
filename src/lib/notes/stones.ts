@@ -1,3 +1,4 @@
+import type { Kind, SourceType } from "./kinds";
 // Stepping stones: a note in the middle, the notes linked to it on its two
 // sides, and their links one step further out beyond those. Each stone's title
 // wraps to three lines, so a title of up to about sixty characters shows whole.
@@ -8,7 +9,8 @@ export const farMax = 12;
 // Of the six near places, essays that use the note keep up to two.
 const essaysKept = 2;
 
-export type StoneNote = { id: string; title: string };
+/** `kind` and `sourceType` say which icon it is shown with, where the reader asked for them. */
+export type StoneNote = { id: string; title: string; kind?: Kind; sourceType?: SourceType };
 
 /** A link from a note on the near ring to a note one step further. */
 export type FarLink = { from: string; to: StoneNote };

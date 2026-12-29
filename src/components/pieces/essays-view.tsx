@@ -158,7 +158,7 @@ export function EssaysViews({
       // The board is a canvas, edge to edge, under the same bar as the list it is another view of.
       type={board ? "canvas" : "list"}
       bar="list"
-      title="Atomic Essays"
+      title="Atomic Essays" icon="atomic essay"
       count={<Count all={all} />}
       views={all > 0 && <ListViews path="/essays" query={query} views={views} onChange={change} />}
       list={

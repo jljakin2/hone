@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { iconName, KindIcon } from "@/components/shell/icons";
 import type { FinishedEssay } from "@/lib/notes/queries";
 import type { PieceSummary } from "@/lib/pieces/queries";
 import { stepHref, steps } from "@/lib/pieces/step";
@@ -46,6 +47,7 @@ export function PieceBoard({ pieces, finished }: { pieces: PieceSummary[]; finis
           return (
             <section key={column} aria-labelledby={id} className="flex snap-start flex-col gap-step-2 self-start rounded-lg bg-muted/60 p-step-2">
               <h2 id={id} className="flex h-heading items-center gap-step-2 px-step-1 text-ui font-medium">
+                <KindIcon name={iconName(column)} />
                 {column}
                 <span className="text-caption font-normal text-muted-foreground tabular-nums">{inColumn.length}</span>
               </h2>

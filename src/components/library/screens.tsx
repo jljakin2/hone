@@ -3,6 +3,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { cache } from "react";
 
+import { iconName } from "@/components/shell/icons";
 import { NewPrimitive, NoPrimitives } from "@/components/library/new-primitive";
 import { type NoteRow, NoteRows, type NoteSection } from "@/components/library/note-rows";
 import { BarAction, type Choice, ClearSearch, ListControls, type ListChoice, type ListFilter, ListViews } from "@/components/shell/list-controls";
@@ -267,7 +268,7 @@ export async function PrimitivesList({ searchParams }: { searchParams: SearchPar
   const item = (note: TabledNote): NoteRow => ({
     ...noteItem(note),
     words: read ? (read.get(note.id)?.words ?? "") : undefined,
-    cells: { kind: note.kind && kindLabels[note.kind], source: note.source || read?.get(note.id)?.source, links: note.links, written: note.writtenAt, edited: note.updatedAt },
+    cells: { kind: note.kind && kindLabels[note.kind], source: note.source || read?.get(note.id)?.source, sourceType: read?.get(note.id)?.sourceType, links: note.links, written: note.writtenAt, edited: note.updatedAt },
   });
   const sorted = query.show ? notes : sortPrimitives(notes, query);
   let sections: NoteSection[];
@@ -275,18 +276,18 @@ export async function PrimitivesList({ searchParams }: { searchParams: SearchPar
   else if (query.group === "source") {
     const named = [...new Set(notes.flatMap((note) => note.source?.trim() || []))].sort((a, b) => a.localeCompare(b));
     sections = [
-      ...named.map((source, at) => ({ id: `source-${at}`, label: source, items: sorted.filter((note) => note.source?.trim() === source).map(item) })),
-      { id: "no-source", label: "No source", items: sorted.filter((note) => !note.source?.trim()).map(item) },
+      ...named.map((source, at) => ({ id: `source-${at}`, label: source, icon: "source" as const, items: sorted.filter((note) => note.source?.trim() === source).map(item) })),
+      { id: "no-source", label: "No source", icon: "source", items: sorted.filter((note) => !note.source?.trim()).map(item) },
     ];
   } else if (query.group === "tag") {
     // Under each tag it has, so a tag's primitives are all in one place.
     const named = tags.filter((tag) => notes.some((note) => note.tags.some((one) => one.id === tag.id)));
     sections = [
-      ...named.map((tag) => ({ id: `tag-${tag.id}`, label: tag.name, items: sorted.filter((note) => note.tags.some((one) => one.id === tag.id)).map(item) })),
-      { id: "no-tag", label: "No tag", items: sorted.filter((note) => !note.tags.length).map(item) },
+      ...named.map((tag) => ({ id: `tag-${tag.id}`, label: tag.name, icon: "tag" as const, items: sorted.filter((note) => note.tags.some((one) => one.id === tag.id)).map(item) })),
+      { id: "no-tag", label: "No tag", icon: "tag", items: sorted.filter((note) => !note.tags.length).map(item) },
     ];
   } else {
-    sections = primitiveKinds.map((kind) => ({ id: kind, label: kindPlurals[kind], items: sorted.filter((note) => note.kind === kind).map(item) }));
+    sections = primitiveKinds.map((kind) => ({ id: kind, label: kindPlurals[kind], icon: kind, items: sorted.filter((note) => note.kind === kind).map(item) }));
   }
   sections = sections.filter((section) => section.items.length > 0);
   const table: TableSpec = {
@@ -436,7 +437,7 @@ export async function SourcesList({ searchParams }: { searchParams: SearchParams
   const sections: NoteSection[] = query.group
     ? [{ id: "sources", items: ordered.map(item) }]
     : types
-        .map((type) => ({ id: type.value, label: type.label, items: ordered.filter((source) => (source.type ?? "other") === type.value).map(item) }))
+        .map((type) => ({ id: type.value, label: type.label, icon: iconName(type.value, "source"), items: ordered.filter((source) => (source.type ?? "other") === type.value).map(item) }))
         .filter((section) => section.items.length > 0);
   const table: TableSpec = {
     list: "sources",

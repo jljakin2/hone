@@ -1,24 +1,11 @@
 "use client";
 
-import {
-  ActivityIcon,
-  CircleCheckIcon,
-  HouseIcon,
-  InboxIcon,
-  LibraryIcon,
-  type LucideIcon,
-  NotebookTextIcon,
-  PenLineIcon,
-  SearchIcon,
-  SquarePenIcon,
-  TagsIcon,
-  UnlinkIcon,
-  WaypointsIcon,
-} from "lucide-react";
+import { CircleCheckIcon, type LucideIcon, SearchIcon, SquarePenIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId } from "react";
 
+import { icons } from "@/components/shell/icons";
 import { essayRowsCookie, SidebarLogo } from "@/components/app-frame/frame-skeleton";
 import { type Place, useCurrentPlace } from "@/components/app-frame/place";
 import { WorkspaceMenu } from "@/components/app-frame/workspace-menu";
@@ -60,8 +47,8 @@ type PlaceLink = { place: Place; href: string; label: string; icon: LucideIcon }
 
 // Where the day starts, and what is waiting there.
 const first: PlaceLink[] = [
-  { place: "home", href: "/", label: "Home", icon: HouseIcon },
-  { place: "inbox", href: "/inbox", label: "Inbox", icon: InboxIcon },
+  { place: "home", href: "/", label: "Home", icon: icons.home },
+  { place: "inbox", href: "/inbox", label: "Inbox", icon: icons.inbox },
 ];
 
 // What the writer collects and makes, then the ways of looking at it.
@@ -69,18 +56,18 @@ const groups: { label: string; places: PlaceLink[] }[] = [
   {
     label: "Library",
     places: [
-      { place: "sources", href: "/sources", label: "Sources", icon: LibraryIcon },
-      { place: "notecards", href: "/notecards", label: "Primitives", icon: NotebookTextIcon },
-      { place: "essays", href: "/essays", label: "Atomic Essays", icon: PenLineIcon },
+      { place: "sources", href: "/sources", label: "Sources", icon: icons.source },
+      { place: "notecards", href: "/notecards", label: "Primitives", icon: icons.primitive },
+      { place: "essays", href: "/essays", label: "Atomic Essays", icon: icons["atomic essay"] },
     ],
   },
   {
     label: "Views",
     places: [
-      { place: "tags", href: "/tags", label: "Tags", icon: TagsIcon },
-      { place: "graph", href: "/graph", label: "Graph", icon: WaypointsIcon },
-      { place: "not-linked", href: notLinked.href, label: notLinked.label, icon: UnlinkIcon },
-      { place: "health", href: health.href, label: health.label, icon: ActivityIcon },
+      { place: "tags", href: "/tags", label: "Tags", icon: icons.tag },
+      { place: "graph", href: "/graph", label: "Graph", icon: icons.graph },
+      { place: "not-linked", href: notLinked.href, label: notLinked.label, icon: icons["not linked"] },
+      { place: "health", href: health.href, label: health.label, icon: icons.health },
     ],
   },
 ];

@@ -36,7 +36,7 @@ export function PastDays({ exact, past, ...menu }: { exact: boolean; past: Past[
     [all, first, past],
   );
   return (
-    <Section id="home-past" title={title} count={past.length}>
+    <Section id="home-past" title={title} icon="on this day" count={past.length}>
       {past.length ? (
         <MemoryCards label={title} sections={sections} {...menu} />
       ) : (

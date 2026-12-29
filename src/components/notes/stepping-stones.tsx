@@ -3,6 +3,7 @@
 import { unstable_rethrow } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 
+import { KindIcon } from "@/components/shell/icons";
 import { Button } from "@/components/ui/button";
 import type { Thing } from "@/lib/notes/kinds";
 import type { Stones } from "@/lib/notes/stones";
@@ -91,7 +92,8 @@ export function SteppingStones({
       }}
     >
       <div className={bare ? "order-last flex" : "flex flex-wrap items-center justify-between gap-x-3 gap-y-1"}>
-        <h2 id={headingId} className={bare ? "sr-only" : "text-sm font-medium"}>
+        <h2 id={headingId} className={bare ? "sr-only" : "flex items-center gap-step-2 text-sm font-medium"}>
+          <KindIcon name="graph" />
           Stepping stones
         </h2>
         {near.length > 0 && !picking && !piece && (

@@ -4,6 +4,8 @@ import { PlusIcon, UnlinkIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
 
+import { kindLabels } from "@/lib/notes/kinds";
+import { iconName, KindIcon } from "@/components/shell/icons";
 import { linkActions, WithMenu } from "@/components/shell/menu";
 import { Button } from "@/components/ui/button";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -32,6 +34,8 @@ const searchDelay = 150;
 
 const ofNote = { find: (id: string, typed: string) => findNotesToLink(id, typed), link: (id: string, other: string, made?: LinkMade) => linkNotes(id, other, false, made), unlink: (id: string, other: string) => unlinkNotes(id, other) };
 const ofPiece = { find: (id: string, typed: string) => findNotesForPiece(id, typed), link: (id: string, other: string, made?: LinkMade) => linkPiece(id, other, made), unlink: (id: string, other: string) => unlinkPiece(id, other) };
+
+const stoneIcon = (note: StoneNote) => iconName(note.sourceType ?? (note.kind && kindLabels[note.kind]));
 
 /**
  * In the details: what this is linked to. Every linked primitive by title,
@@ -128,6 +132,7 @@ export function Links({
   return (
     <section ref={section} aria-labelledby={headingId} className="flex flex-col gap-3">
       <h3 id={headingId} className="flex items-baseline gap-2 text-sm font-medium">
+        <KindIcon name="link" className="self-center" />
         Linked
         {shown.length > 0 && <span className="text-xs font-normal text-muted-foreground tabular-nums">{shown.length}</span>}
       </h3>
@@ -146,9 +151,10 @@ export function Links({
                 <Link
                   href={`/notes/${note.id}`}
                   title={note.title}
-                  className="min-w-0 flex-1 truncate rounded-md py-step-2 ps-step-2 pe-9 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-step-3 md:px-step-5"
+                  className="flex min-w-0 flex-1 items-center gap-step-2 rounded-md py-step-2 ps-step-2 pe-9 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-step-3 md:px-step-5"
                 >
-                  {note.title}
+                  <KindIcon name={stoneIcon(note)} />
+                  <span className="min-w-0 truncate">{note.title}</span>
                 </Link>
                 <Button
                   variant="muted"
@@ -199,6 +205,7 @@ export function Links({
                         setOpen(false);
                       }}
                     >
+                      <KindIcon name={stoneIcon(note)} />
                       <span className="min-w-0 flex-1 truncate" title={note.title}>
                         {note.title}
                       </span>

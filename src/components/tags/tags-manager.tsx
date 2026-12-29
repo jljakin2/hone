@@ -315,7 +315,7 @@ export function TagsManager({
       type="list"
       bar="canvas"
       className={unlinkedBody}
-      title="Tags"
+      title="Tags" icon="tag"
       headClassName={cn(picked && "max-lg:hidden")}
       count={shown.length > 0 ? number(shown.length) : undefined}
       list={

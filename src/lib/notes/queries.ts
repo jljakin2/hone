@@ -1,7 +1,7 @@
 import { everyPage } from "@/lib/supabase/every-page";
 import type { createClient } from "@/lib/supabase/server";
 
-import { isKind, isSourceType, type Kind, primitiveKinds, type SourceType } from "./kinds";
+import { isKind, kindsOf, isSourceType, type Kind, primitiveKinds, type SourceType } from "./kinds";
 import { noteLabel } from "./label";
 import type { FarLink, StoneNote } from "./stones";
 import { resolveLinkKeys } from "./wikilinks";
@@ -431,7 +431,7 @@ export async function listFinishedEssays(supabase: Client): Promise<FinishedEssa
   return rows.map((row) => ({ id: row.id, title: row.title, updatedAt: row.updated_at, fromVault: row.source_path !== null, tags: tagsOf(row.tags) }));
 }
 
-type LinkedNote = { id: string; title: string; body: string };
+type LinkedNote = { id: string; title: string; body: string; kind?: string | null; source_type?: string | null };
 
 type LinkRow = {
   note_a: string;
@@ -442,10 +442,10 @@ type LinkRow = {
 };
 
 const linkColumns =
-  "note_a, note_b, created_at, a:notes!note_links_note_a_workspace_id_fkey(id, title, body), b:notes!note_links_note_b_workspace_id_fkey(id, title, body)";
+  "note_a, note_b, created_at, a:notes!note_links_note_a_workspace_id_fkey(id, title, body, kind, source_type), b:notes!note_links_note_b_workspace_id_fkey(id, title, body, kind, source_type)";
 
 /** A linked note as a stone: a capture with no title is named by its first line. */
-const stone = (note: LinkedNote): StoneNote => ({ id: note.id, title: noteLabel(note) });
+const stone = (note: LinkedNote): StoneNote => ({ id: note.id, title: noteLabel(note), ...kindsOf(note) });
 
 /** The notes linked to a note, most recently linked first. */
 export async function getLinkedNotes(supabase: Client, noteId: string): Promise<StoneNote[]> {
@@ -497,4 +497,11 @@ export async function resolveNoteLinks(supabase: Client, keys: string[]): Promis
     keys,
     rows.map((row) => ({ id: row.id, title: row.title, sourcePath: row.source_path })),
   );
+}
+
+/** The type of each of the writer's sources that has one, by its title in lower case: a card names its source by title. */
+export async function sourceTypesByTitle(supabase: Client): Promise<Map<string, SourceType>> {
+  const { data, error } = await supabase.from("notes").select("title, source_type").eq("kind", "source").not("source_type", "is", null).limit(sourcesRead);
+  if (error) throw error;
+  return new Map(data.flatMap((row) => (isSourceType(row.source_type) ? [[row.title.trim().toLowerCase(), row.source_type] as const] : [])));
 }

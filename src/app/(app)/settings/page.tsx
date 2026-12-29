@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Settings · Hone" };
 export default async function SettingsPage() {
   const { claims, workspace } = await session();
   return (
-    <Page type="document" title="Settings">
+    <Page type="document" title="Settings" icon="settings">
       <Settings email={claims.email ?? ""} workspaceName={workspace?.name ?? ""} user={claims.sub} />
     </Page>
   );

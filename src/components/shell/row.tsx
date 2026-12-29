@@ -3,6 +3,7 @@
 import { EllipsisIcon } from "lucide-react";
 import Link from "next/link";
 
+import { iconName, KindIcon } from "@/components/shell/icons";
 import { RowArea, type RowAreaProps, type RowSection, type RowTag, useRowArea } from "@/components/shell/row-area";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { MoreButton } from "@/components/shell/data-table";
@@ -84,6 +85,7 @@ function Sections({ label, sections, now, onRemove, removal, current, narrow = f
                   )}
                 >
                   <h2 id={`rows-${section.id}`} className="flex min-w-0 items-center gap-step-2 text-ui font-medium">
+                    {section.icon && <KindIcon name={section.icon} />}
                     <span className="truncate">{section.label}</span>
                     <span className="text-caption font-normal text-muted-foreground tabular-nums">{section.items.length.toLocaleString("en-GB")}</span>
                   </h2>
@@ -134,6 +136,7 @@ function Sections({ label, sections, now, onRemove, removal, current, narrow = f
                       )}
                     >
                       <span className="sr-only">{item.kind}:</span>
+                      <KindIcon name={iconName(item.kind)} className="-me-step-1" />
                       {/* Stretched over the row, so a click anywhere on it, or Enter, opens it. */}
                       <Link
                         data-row-link=""

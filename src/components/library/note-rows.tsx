@@ -4,6 +4,7 @@ import { PenLineIcon, ShapesIcon, TagIcon, Trash2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
+import { KindIcon } from "@/components/shell/icons";
 import { useDeleteUndo } from "@/components/library/delete-undo";
 import { say, useRowTags } from "@/components/library/row-tags";
 import type { PickedTag } from "@/components/library/tag-dialog";
@@ -26,7 +27,7 @@ export type Deletes = { hidden: ReadonlySet<string>; remove: ReturnType<typeof u
 
 type PrimitiveKind = (typeof primitiveKinds)[number];
 
-const kindChoices = primitiveKinds.map((kind) => ({ value: kind as string, label: kindLabels[kind] }));
+const kindChoices = primitiveKinds.map((kind) => ({ value: kind as string, label: kindLabels[kind], icon: <KindIcon name={kind} /> }));
 
 /**
  * A list of notes read on the server, with what can be done to one from its
@@ -145,7 +146,7 @@ export function NoteRows({
               id: "essay",
               label: "Add to an essay",
               icon: <PenLineIcon aria-hidden="true" />,
-              choices: essays.map((essay) => ({ value: essay.id, label: essay.claim || "No claim yet" })),
+              choices: essays.map((essay) => ({ value: essay.id, label: essay.claim || "No claim yet", icon: <KindIcon name="atomic essay" /> })),
               none: "No atomic essay in progress",
               onChoose: (value: string) => {
                 const essay = essays.find((one) => one.id === value);

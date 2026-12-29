@@ -1,8 +1,9 @@
 "use client";
 
-import { FileTextIcon, LightbulbIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { useId } from "react";
 
+import { iconName, icons } from "@/components/shell/icons";
 import { Button } from "@/components/ui/button";
 
 import { type ArrangeItem, itemKey, kindLine } from "./board-card";
@@ -39,7 +40,7 @@ export function ArrangeTray({
       {items.length ? (
         <ul className="flex flex-col">
           {items.map((item) => {
-            const Icon = item.kind === "idea" ? LightbulbIcon : FileTextIcon;
+            const Icon = item.kind === "idea" ? icons.ideas : icons[iconName(item.noteKind)];
             return (
               <li
                 key={itemKey(item)}

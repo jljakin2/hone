@@ -1,3 +1,4 @@
+import { iconName } from "@/components/shell/icons";
 import { EmptyAction, ListEmpty } from "@/components/shell/list-empty";
 import { DataTable } from "@/components/shell/data-table";
 import type { RowAction, RowItem, RowSection } from "@/components/shell/row";
@@ -111,9 +112,9 @@ export function PieceList({
       ? [{ id: "essays", items: rows([...pieces, ...finished]) }]
       : [
           ...(group === "step"
-            ? steps.map((step) => ({ id: `essays-${step}`, label: step, items: rows(going.filter((piece) => piece.step === step)) }))
-            : [{ id: "essays-in-progress", label: "In progress", items: rows(going) }]),
-          { id: "essays-done", label: "Done", items: rows(done) },
+            ? steps.map((step) => ({ id: `essays-${step}`, label: step, icon: iconName(step), items: rows(going.filter((piece) => piece.step === step)) }))
+            : [{ id: "essays-in-progress", label: "In progress", icon: "in progress" as const, items: rows(going) }]),
+          { id: "essays-done", label: "Done", icon: "done" as const, items: rows(done) },
         ]
   ).filter((section) => section.items.length > 0);
 

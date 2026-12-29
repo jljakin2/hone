@@ -1,8 +1,8 @@
 "use client";
 
-import { HashIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { KindIcon } from "@/components/shell/icons";
 import { isEditable } from "@/components/inbox/editable";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Kbd } from "@/components/ui/kbd";
@@ -131,7 +131,7 @@ export function MapSearch({ items, tags, onPick, onTag }: { items: PlacedItem[];
                         onTag(tag);
                       }}
                     >
-                      <HashIcon aria-hidden="true" className="text-muted-foreground" />
+                      <KindIcon name="tag" />
                       <span className="flex-1 truncate">{tag.name}</span>
                       <span className="text-xs text-muted-foreground tabular-nums">{tagged(tag)}</span>
                     </CommandItem>
