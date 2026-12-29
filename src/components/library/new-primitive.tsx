@@ -22,6 +22,7 @@ export function NewPrimitive() {
 export function NoPrimitives() {
   return (
     <ListEmpty
+      plant="sprig"
       action={
         <span className="md:hidden">
           <EmptyAction onClick={() => openCapture()}>New primitive</EmptyAction>

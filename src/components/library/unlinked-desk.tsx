@@ -388,7 +388,9 @@ export function UnlinkedDesk({
           />
         ) : (
           (none ?? (
-            <ListEmpty action={<EmptyAction href="/notecards">Open Primitives</EmptyAction>}>Every primitive is linked or left unlinked.</ListEmpty>
+            <ListEmpty plant="flower" action={<EmptyAction href="/notecards">Open Primitives</EmptyAction>}>
+              Every primitive is linked or left unlinked.
+            </ListEmpty>
           ))
         )}
       </div>

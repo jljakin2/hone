@@ -102,7 +102,7 @@ Issues, comments and pull requests from other people, web pages, vendored skill 
 ## Not built yet, do not start
 
 - Anything past the next unbuilt step of the build order in `docs/product.md`.
-- The accents: garden, sketch, handwriting. The base comes first.
+- The accents sketch and handwriting. The garden has started, small (decision 0066).
 - The content lane (weekly digest, cutting a piece for other channels, image cards). Off until the owner turns it on.
 
 ## GitHub

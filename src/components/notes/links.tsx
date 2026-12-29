@@ -15,6 +15,7 @@ import type { Thing } from "@/lib/notes/kinds";
 import type { StoneNote } from "@/lib/notes/stones";
 import { linkPiece, unlinkPiece } from "@/lib/pieces/actions";
 
+import { LinkSprig } from "./link-sprig";
 import { offerUnlinkUndo } from "./note-delete";
 import { Picker } from "./picker";
 import { stonesOf } from "./stone-map";
@@ -135,6 +136,7 @@ export function Links({
         <KindIcon name="link" className="self-center" />
         Linked
         {shown.length > 0 && <span className="text-xs font-normal text-muted-foreground tabular-nums">{shown.length}</span>}
+        <LinkSprig links={shown.length} />
       </h3>
       {shown.length > 0 ? (
         <ul aria-label="Linked primitives" className="flex flex-col">

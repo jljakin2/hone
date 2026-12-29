@@ -4,15 +4,34 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 
+import { Painted } from "./plants/painted";
+import flowerDark from "./plants/flower-dark.webp";
+import flowerLight from "./plants/flower-light.webp";
+import sprigDark from "./plants/sprig-dark.webp";
+import sprigLight from "./plants/sprig-light.webp";
+
 /**
- * A list with nothing in it, the same on every page (decision 0050): where the
- * list's first row would be, one plain line saying what belongs here, then the
- * one thing that starts it. No picture and no box. On a canvas, which has no
- * first row, the same line sits in the middle.
+ * The garden's plants (decision 0066): a sprig still in bud where nothing has
+ * been kept yet, a flower where the writer has cleared the list, and the same
+ * flower smaller for the inbox, which is cleared every day.
+ */
+const plants = {
+  sprig: { light: sprigLight, dark: sprigDark, width: 50, height: 100 },
+  flower: { light: flowerLight, dark: flowerDark, width: 52, height: 92 },
+  smallFlower: { light: flowerLight, dark: flowerDark, width: 35, height: 62 },
+};
+
+/**
+ * A list with nothing in it, the same on every page (decisions 0050 and 0066):
+ * where the list's first row would be, one plain line saying what belongs here,
+ * then the one thing that starts it, and no box. A list never used, or one the
+ * writer has just cleared, has a small plant over the line; a search with no
+ * matches never does. On a canvas, which has no first row, it sits in the middle.
  */
 export function ListEmpty({
   children,
   action,
+  plant,
   centred = false,
   className,
 }: {
@@ -20,6 +39,8 @@ export function ListEmpty({
   children: React.ReactNode;
   /** One `EmptyAction`. */
   action?: React.ReactNode;
+  /** The plant over the line, where the list is new or cleared. */
+  plant?: keyof typeof plants;
   /** In the middle of a canvas. */
   centred?: boolean;
   className?: string;
@@ -29,10 +50,16 @@ export function ListEmpty({
       data-slot="list-empty"
       className={cn(
         "flex min-h-touch flex-wrap items-center gap-x-step-3 md:min-h-row",
-        centred && "absolute inset-0 flex-col justify-center gap-y-step-2 p-step-5 text-center",
+        centred && "absolute inset-0 flex-col flex-nowrap justify-center gap-y-step-2 p-step-5 text-center",
         className,
       )}
     >
+      {/* On a phone held sideways a canvas has no room for it: the action would go under the dock. */}
+      {plant && (
+        <div className={cn("flex w-full", centred && "justify-center [@media(max-height:26rem)]:hidden")}>
+          <Painted {...plants[plant]} />
+        </div>
+      )}
       <p className="py-step-2 text-ui text-pretty wrap-anywhere text-muted-foreground">{children}</p>
       {action}
     </div>

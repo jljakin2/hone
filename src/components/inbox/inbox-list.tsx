@@ -123,7 +123,9 @@ export function InboxList({
           <ListEmpty action={<ClearSearch />}>Nothing matches “{searched}”.</ListEmpty>
         ) : (
           // The sidebar and the bar both offer New capture with its key, so here the key is only named; a phone shows neither, and gets the button.
+          // The page cannot tell an inbox never used from one just emptied, so both get the flower.
           <ListEmpty
+            plant="smallFlower"
             action={
               <span className="md:hidden">
                 <EmptyAction onClick={onAdd}>New capture</EmptyAction>

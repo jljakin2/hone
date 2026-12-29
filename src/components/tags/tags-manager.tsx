@@ -346,7 +346,7 @@ export function TagsManager({
           {wentWrong}
 
           {shown.length === 0 && !adding ? (
-            <ListEmpty action={<EmptyAction onClick={addNew}>New tag</EmptyAction>}>
+            <ListEmpty plant="sprig" action={<EmptyAction onClick={addNew}>New tag</EmptyAction>}>
               Tags group what you collect, across sources and kinds.
             </ListEmpty>
           ) : (

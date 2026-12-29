@@ -59,7 +59,7 @@ const finishedRow = (essay: FinishedEssay, group: string | undefined): RowItem =
 /** The list with no atomic essay in it. */
 export function NoEssays() {
   return (
-    <ListEmpty action={<EmptyAction href="/pieces/new">Start an atomic essay</EmptyAction>}>
+    <ListEmpty plant="sprig" action={<EmptyAction href="/pieces/new">Start an atomic essay</EmptyAction>}>
       The atomic essays you write are listed here.
     </ListEmpty>
   );
