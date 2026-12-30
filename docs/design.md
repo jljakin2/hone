@@ -70,6 +70,8 @@ Obsidian's graph (decisions 0041 and 0052), and the place to link notes by hand 
 - **To link two notes,** drag from the small + beside the node pointed at or picked, and let go on the other. The line is dashed after the pointer and whole once it is on a node that will take it. Dragging the node itself only moves it. "Link to…", in a node's menu and its details, does the same without a drag: the next item picked or found is the other end. Escape or Cancel stops it. While a link is being made nothing is faded.
 - **A right click on a line** offers "Remove link". A line to a primitive's source, or to an essay written in Hone, is changed on its own page, and its menu goes there.
 - **Each is undone** from a toast at the foot for eight seconds, or by Cmd or Ctrl+Z. Nothing on the graph moves when a link is made or removed.
+- **Focus** puts one item in the middle and arranges the rest round it (decision 0067): what it came from below, what was made from it above, each two steps where there are two, and what is only linked to it beside. An essay also has, under Close to it, not in it, the primitives close to it but not in it, each with how many of its links lead there. Pressing any card puts that one in the middle. A step is one row until "more" is pressed, and a line is drawn only between cards that are tied. On a phone the groups are one column under their names, and it opens on the item.
+- **Many links, no atomic essay,** in Layers, keeps the primitives with three links or more, their own source not counted, that no atomic essay uses.
 
 ## The note screen
 

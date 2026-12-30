@@ -46,7 +46,7 @@ const rowClass = "flex min-h-8 cursor-pointer items-center gap-step-2 rounded-md
 
 /**
  * The graph's layers and its key: each row is one sort of node, drawn as it is
- * on the graph, with how many there are and a switch. Under them, the three
+ * on the graph, with how many there are and a switch. Under them, the four
  * things worth looking for, which fade everything else, and the settings
  * Obsidian's graph has that are worth having: how large, how thick, how tight.
  */
@@ -85,7 +85,7 @@ export function LayersMenu({
         onOpenChange={setOpen}
         title="Layers"
         sideOffset={8}
-        className="max-h-[calc(100dvh-8rem)] w-64 gap-1 overflow-y-auto"
+        className="max-h-[calc(100dvh-8rem)] w-72 gap-1 overflow-y-auto"
         trigger={
           <Button size={size === "tap" ? "tap" : "default"} variant="ghost">
             <LayersIcon data-icon="inline-start" aria-hidden="true" className="text-muted-foreground" />
