@@ -162,18 +162,23 @@ export const layerLabels: Record<Layer, string> = {
   plain: "No kind",
 };
 
-export const filters = ["unlinked", "unused", "empty"] as const;
+export const filters = ["unlinked", "unused", "ripe", "empty"] as const;
 export type Filter = (typeof filters)[number];
 
 export const filterLabels: Record<Filter, string> = {
   unlinked: "Not linked yet",
   unused: "Not in an atomic essay",
+  ripe: "Many links, no atomic essay",
   empty: "Empty sources",
 };
+
+/** How many links, its own source not counted, are many for a primitive. */
+const manyLinks = 3;
 
 /** Whether an item stays at full strength under a filter. */
 export function passes(filter: Filter, item: PlacedItem): boolean {
   if (filter === "unlinked") return item.unlinked;
   if (filter === "unused") return item.shape === "primitive" && !item.essays.length;
+  if (filter === "ripe") return passes("unused", item) && item.near.filter((one) => one.id !== item.sourceId).length >= manyLinks;
   return item.shape === "source" && !item.primitives.length;
 }

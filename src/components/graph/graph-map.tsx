@@ -1208,6 +1208,7 @@ export function GraphMap({
       {focused && (
         <FocusView
           item={focused}
+          size={items.length}
           tags={tags}
           onFocus={(item) => setFocused(item.id)}
           onBack={backToGraph}
